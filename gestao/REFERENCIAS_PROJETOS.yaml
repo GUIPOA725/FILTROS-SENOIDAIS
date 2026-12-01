@@ -147,5 +147,6 @@ referencias:
     - "Bobina de alumínio: 220 kg contra 136 kg do nosso modelo em cobre; envelope 650 × 550 × 270 mm (nosso 380 × 541 × 334) – a base aberta precisa ser refeita pela furação do desenho do fornecedor (400 ± 3 / 320 ± 5)."
     - "Faltam: curva L × I (L ≥ 90 % a 500 A pico, ≥ 70 % a 680 A), chapa/espessura/certificado do lote, preço do núcleo discriminado, entreferros, resistência, PTC 160 °C TH1/TH2 em série, ensaios de rotina, ruído."
     - "NCM 8504.33.00 é de transformador 16–500 kVA; indutor/reator costuma ser 8504.50.00 – conferir com o fiscal."
+    - "01/12 16:20 (engenheiro): a Wise falou que não faz (268 A está fora do catálogo de 7–171 A) e a IBT não respondeu – a Cootrans é a única cotação; próximos: cobrar a IBT, cotar a Eletromax; Pólux/Cosmo são concorrentes (só ET de desempenho ou NDA)."
   requisitos: [REQ-SEN-032, REQ-SEN-031]
   usada_em: "Revisão da cotação do indutor A&W em 01/12/2026"

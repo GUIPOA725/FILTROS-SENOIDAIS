@@ -421,3 +421,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "quero saber quais dos nossos aquivos simulados dos indutores posso mandar para eles" / "para tentar chegar no nosso tamanho"
 
 → PDF de 4 páginas Referencia_Tamanho_Perdas (folhas 1 e 4 do projeto de referência + análise avançada) gravado em 03_Fornecedores.
+
+### 01/12/2026 16:20
+> "a wise falou que não faz" / "a ibt não respondeu"
+
+→ REQ-SEN-034; Cootrans é a única cotação. Sugestão: cobrar a IBT, cotar a Eletromax e mandar à Cootrans o pacote de referência de tamanho.
