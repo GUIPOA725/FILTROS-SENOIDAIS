@@ -136,3 +136,16 @@ referencias:
     - "v1.33.0: manual ABB confirma 0,81 a 4 kHz (237 A) para o 293A-4 – o inversor do cliente não atende a 4 kHz; 363A-4 atende."
   requisitos: [REQ-SEN-026, REQ-SEN-027, REQ-INV-010]
   usada_em: "v1.33.0"
+- id: REF-COTACAO-COOTRANS-268A
+  nome: "Cotação Cootrans 0020/2026 – indutor L1 200 µH 268 A alumínio (A&W FSEN-LC-268A-440V)"
+  caminho: "PROJETOS/A & W Suprimentos Industriais/2026-11-26_FSEN-LC-268A-440V (anexos do chat 01/12: orc_01.11.2026_electric.pdf e 191340 L200UH 263A ALUMINIO-Modelo.pdf)"
+  licoes:
+    - "R$ 13.681/peça (ICMS 12 % incluso, IPI isento), 30 dias, FOB Diadema, validade 10 dias, multa de 20 % já nos 5 primeiros dias após o pedido – nossa estimativa de fabricação era R$ 7.768 (+76 %)."
+    - "Atende L 200 µH ±3 % (melhor que os ±5 % da ET) e 268 A; tensão aplicada 4 kV (> 3 kV pedido)."
+    - "Declara só 0–60 Hz e 0,7 kW: não cita a ondulação de 118 A p-p a 4 kHz nem as perdas de alta frequência – exigir perdas a 4 kHz e ensaio de aquecimento com inversor."
+    - "Proposta diz classe H (180 °C), desenho diz classe F (155 °C) e isolação 1 kV (ET: H e 1,1 kV) – corrigir o desenho."
+    - "Bobina de alumínio: 220 kg contra 136 kg do nosso modelo em cobre; envelope 650 × 550 × 270 mm (nosso 380 × 541 × 334) – a base aberta precisa ser refeita pela furação do desenho do fornecedor (400 ± 3 / 320 ± 5)."
+    - "Faltam: curva L × I (L ≥ 90 % a 500 A pico, ≥ 70 % a 680 A), chapa/espessura/certificado do lote, preço do núcleo discriminado, entreferros, resistência, PTC 160 °C TH1/TH2 em série, ensaios de rotina, ruído."
+    - "NCM 8504.33.00 é de transformador 16–500 kVA; indutor/reator costuma ser 8504.50.00 – conferir com o fiscal."
+  requisitos: [REQ-SEN-032, REQ-SEN-031]
+  usada_em: "Revisão da cotação do indutor A&W em 01/12/2026"
