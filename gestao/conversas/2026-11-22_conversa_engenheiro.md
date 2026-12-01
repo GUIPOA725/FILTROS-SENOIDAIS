@@ -411,3 +411,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "me mande quais arquivos madar"
 
 → Enviar agora: ET (PDF), Formulario_Resposta, Forma_de_onda, Protocolo_Ensaio, Anexo_Tecnico. Segurar: Projeto_Referencia, Memorial_Indutor, DXF e STEP. Observação: o Email_Indutor_L1.txt gerado pela plataforma já lista o pacote completo; decidir se o padrão muda.
+
+### 01/12/2026 16:16
+> "quero saber quais docs mandar achei ele muoto grajnde"
+
+→ REQ-SEN-033: mandar só a ET (PDF) e o formulário de resposta.
