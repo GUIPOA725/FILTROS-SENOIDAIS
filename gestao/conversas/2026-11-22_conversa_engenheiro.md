@@ -416,3 +416,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "quero saber quais docs mandar achei ele muoto grajnde"
 
 → REQ-SEN-033: mandar só a ET (PDF) e o formulário de resposta.
+
+### 01/12/2026 16:17–16:18
+> "quero saber quais dos nossos aquivos simulados dos indutores posso mandar para eles" / "para tentar chegar no nosso tamanho"
+
+→ PDF de 4 páginas Referencia_Tamanho_Perdas (folhas 1 e 4 do projeto de referência + análise avançada) gravado em 03_Fornecedores.
