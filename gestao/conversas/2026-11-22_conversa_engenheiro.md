@@ -401,3 +401,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "veja a resposta da cootrenas sobre o indutor do filtro senoidal G:\\...\\A & W Suprimentos Industriais\\2026-11-26_FSEN-LC-268A-440V" / "o nosso modelo tá no drive"
 
 → REQ-SEN-032 e REF-COTACAO-COOTRANS-268A: análise da cotação Cootrans 0020/2026 contra a ET e o indutor_projeto.json.
+
+### 01/12/2026 16:11
+> "vc acha que mando nosso dimensinamento para eles?"
+
+→ Recomendação: mandar a ET mais os números-alvo (ondulação, perdas por parcela, curva L × I, indução e chapa); NÃO mandar a construção (espiras, entreferro, condutor), porque a garantia do projeto fica com o fabricante e a construção é know-how da Electric (REQ-SEN-032).
