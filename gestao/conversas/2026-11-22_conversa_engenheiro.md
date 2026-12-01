@@ -406,3 +406,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "vc acha que mando nosso dimensinamento para eles?"
 
 → Recomendação: mandar a ET mais os números-alvo (ondulação, perdas por parcela, curva L × I, indução e chapa); NÃO mandar a construção (espiras, entreferro, condutor), porque a garantia do projeto fica com o fabricante e a construção é know-how da Electric (REQ-SEN-032).
+
+### 01/12/2026 16:15
+> "me mande quais arquivos madar"
+
+→ Enviar agora: ET (PDF), Formulario_Resposta, Forma_de_onda, Protocolo_Ensaio, Anexo_Tecnico. Segurar: Projeto_Referencia, Memorial_Indutor, DXF e STEP. Observação: o Email_Indutor_L1.txt gerado pela plataforma já lista o pacote completo; decidir se o padrão muda.
