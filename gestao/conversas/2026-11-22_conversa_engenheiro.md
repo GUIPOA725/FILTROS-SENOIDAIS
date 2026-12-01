@@ -426,3 +426,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "a wise falou que não faz" / "a ibt não respondeu"
 
 → REQ-SEN-034; Cootrans é a única cotação. Sugestão: cobrar a IBT, cotar a Eletromax e mandar à Cootrans o pacote de referência de tamanho.
+
+### 01/12/2026 16:21
+> "teria mais alguma no brasil parafazer este tipo de indutor" / "que tenha condiucçoes tecnicas"
+
+→ Pólux, Dicel (POA) e Cosmo, todos concorrentes; registrado em REF-COTACAO-COOTRANS-268A.

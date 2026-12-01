@@ -148,5 +148,6 @@ referencias:
     - "Faltam: curva L × I (L ≥ 90 % a 500 A pico, ≥ 70 % a 680 A), chapa/espessura/certificado do lote, preço do núcleo discriminado, entreferros, resistência, PTC 160 °C TH1/TH2 em série, ensaios de rotina, ruído."
     - "NCM 8504.33.00 é de transformador 16–500 kVA; indutor/reator costuma ser 8504.50.00 – conferir com o fiscal."
     - "01/12 16:20 (engenheiro): a Wise falou que não faz (268 A está fora do catálogo de 7–171 A) e a IBT não respondeu – a Cootrans é a única cotação; próximos: cobrar a IBT, cotar a Eletromax; Pólux/Cosmo são concorrentes (só ET de desempenho ou NDA)."
+    - "01/12 16:21 (engenheiro: teria mais alguma no Brasil ... que tenha condições técnicas): Pólux (Jaraguá do Sul/SC, vendas@polux.ind.br, (47) 3275-3541 – reatores trifásicos, reator refrigerado a água para entrada/saída de inversor até 2000 A, filtros senoidais e dV/dt); Dicel Engenharia (Porto Alegre/RS, (51) 3332-3218 – filtros senoidais LC e indutores de dessintonia); Cosmo (página de filtro senoidal, site fora do ar em 01/12). Os três vendem filtro senoidal próprio = concorrentes: só ET + formulário, NDA antes do projeto de referência."
   requisitos: [REQ-SEN-032, REQ-SEN-031]
   usada_em: "Revisão da cotação do indutor A&W em 01/12/2026"
