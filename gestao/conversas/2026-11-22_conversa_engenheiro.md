@@ -463,3 +463,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "faz tudo novamente pela medição da dicel do tr5 com DHTi real de inversores, e salva na pasta novamente tudo" / "essa medição do tr5 de dhti do re7000 tem erro na dhti?"
 
 → REQ-ATV-009; rev. 01: 24 módulos (4 painéis × 6), ocupação 49 % com 4 chillers.
+
+### 03/12/2026 17:11
+> "e outro detalhe, precisamos reduzir para quanto esse DHTi de corente, não para zero? quanto é o recomendado? quantos amps de AHF preciso instalar para deixar a DHTi dentro da IEEE 519 e a dhtv dentro da IEEE 519 , não zerar que custa muiuto caro, mas deixar dentro da ieee 519 para dhti ou tdd e dhtv harmonicas de tensão"
+
+→ REQ-ATV-010; pacote rev. 01 (24 módulos, 4 painéis) salvo na pasta FRAPORT.
