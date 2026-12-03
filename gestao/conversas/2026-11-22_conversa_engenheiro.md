@@ -473,3 +473,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "faz uma nova rodada com a dhti do tr5 com re7000 correta, , com folga de 70% para os filtros e só baixando a dhti no tr5 para valores abaixo da IEEE 519 de distorção de corrente etensão, consegue? a quantidade filtros tá muito grande" / "considerando tb 4 chillres né" / "passando pelo tr5"
 
 → REQ-ATV-011; rev. 02: 18 módulos (3 painéis × 6), 62,8 % com 4 chillers; salvo na pasta FRAPORT.
+
+### 03/12/2026 17:31
+> "tá muito estranho isso, não faz sentido pratico"
+
+→ REQ-ATV-012; diagnóstico das premissas e proposta de 12 módulos.
