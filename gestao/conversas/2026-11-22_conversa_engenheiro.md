@@ -446,3 +446,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "resaltando preciso que os filtros trabalhem com 50% de folga no pior caso dos piores casos de carga e disotrção harmonica"
 
 → REQ-ATV-006.
+
+### 03/12/2026 16:50–16:51
+> "o ideal é fazer o dimensionamento pela medição" / "como a medição mostra os dados x a foto de hoje do medidor x a carga instalada dos chilleres" / "vc acha que a medição não reflete a carga dos chillres, tenho que pegar mais dados?"
+
+→ REQ-ATV-007.
