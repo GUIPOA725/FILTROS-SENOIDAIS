@@ -458,3 +458,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "pelo relatório da dicel do tr5 de 2000mva quantos filtros deveria ativos para compensação da ditorção de corrente trablhando folgado? eu usei 50% mas talvez as recomendações para filtro ativos sejam de 80%, qual a folga tenho que ter?"
 
 → REQ-ATV-008; tabela 50/70/80 %.
+
+### 03/12/2026 17:08
+> "faz tudo novamente pela medição da dicel do tr5 com DHTi real de inversores, e salva na pasta novamente tudo" / "essa medição do tr5 de dhti do re7000 tem erro na dhti?"
+
+→ REQ-ATV-009; rev. 01: 24 módulos (4 painéis × 6), ocupação 49 % com 4 chillers.
