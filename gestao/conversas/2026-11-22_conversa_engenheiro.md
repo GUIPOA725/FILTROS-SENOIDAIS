@@ -436,3 +436,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "veja esse sdocumentos da fraport de porto alegre, eles querem filtros ativos na saída do transformador que alimenta a cag ou seja chillers. fui fazer uma visita hoje. ali temos comentos deles medições fotos e o TR. Sobre fornecer filtros ativos eu já usei da coepower chinesa e tenho testes nessa minha pasta G:\Drives compartilhados\Engenharia\5 - FILTROS-BANCOS-SINE WAVE - FORNECEDORES\8 - FILTRO ATIVO\COEPOWER como vc poderia me ajudar a dimensinar os filtros ativos chines para trabalhar a 50% da capacidade em modulos de 100A 380V https://www.coepowers.com/product-category/apf-ahf-adf/ veja como pode fazer esse dimensinamento. tenho uma plataforma de filtros senoidal filtro dessintonizafo e filtro sintonizado, como vc poderia adiconar lá filtros ativos seguindo o mesmo caminhos dos outros e agora com essa base de dados que estou enviando. preciso fazer uma cotação com a coepower para o filtro ativo para a fraport em ingles"
 
 → REQ-ATV-001 a 004.
+
+### 03/12/2026 16:45
+> "me faz um relatorio em portugues de engenahria para eu etender. outra coisa precisa de uma ET para cotar a instalação dos filtros, e uma ET dos filtros tudo precisa de ET em portugues e ingles, emauls em portugues e ingles e relatorio consolidado em portugues e ingles, salva tudo na pasta G:\\...\\FRAPORT"
+
+→ REQ-ATV-005.
