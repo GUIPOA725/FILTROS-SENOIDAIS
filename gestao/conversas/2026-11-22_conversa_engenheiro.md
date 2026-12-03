@@ -478,3 +478,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "tá muito estranho isso, não faz sentido pratico"
 
 → REQ-ATV-012; diagnóstico das premissas e proposta de 12 módulos.
+
+### 03/12/2026 17:33
+> "preciso de um email detalhado para eu enviar para a fraport, explicando pq naão vou cotar a solução que eles pediram no TR e com as medições enviadas, e como deveria ser feito, desde novas medições, um estudo de ET real para os filtros, definições mais profundas, tudo que se fala na boa pratica para este tipo de serviço, não tenho seguranca de enviar uma proposta conforme a fraport pediu no tr com esses dados, vc conscorda? poderia me passar um texto para enviar para eles pode amil"
+
+→ REQ-ATV-013; e-mail de posicionamento.
