@@ -441,3 +441,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "me faz um relatorio em portugues de engenahria para eu etender. outra coisa precisa de uma ET para cotar a instalação dos filtros, e uma ET dos filtros tudo precisa de ET em portugues e ingles, emauls em portugues e ingles e relatorio consolidado em portugues e ingles, salva tudo na pasta G:\\...\\FRAPORT"
 
 → REQ-ATV-005.
+
+### 03/12/2026 16:46
+> "resaltando preciso que os filtros trabalhem com 50% de folga no pior caso dos piores casos de carga e disotrção harmonica"
+
+→ REQ-ATV-006.
