@@ -1,0 +1,60 @@
+{
+ "X_mohm": 4.332,
+ "isc_ka": 50.64476045523034,
+ "casos": [
+  {
+   "caso": "M2 – 2 chillers (medido)",
+   "k": 1.0,
+   "i1": 1218,
+   "isc_il": 41.6,
+   "lim_tdd": 8.0,
+   "ih_a": 580,
+   "tdd_antes": 47.6,
+   "thdv_antes": 7.1,
+   "v5_antes": 5.3,
+   "icomp_a": 500,
+   "tdd_depois": 8.0,
+   "thdv_depois": 1.8,
+   "v5_depois": 0.6,
+   "icomp_5pct": 519,
+   "mod_50": "10 (2×5) 50%",
+   "mod_80": "8 (2×4) 62%"
+  },
+  {
+   "caso": "M3 – 3 chillers",
+   "k": 1.0,
+   "i1": 1876,
+   "isc_il": 27.0,
+   "lim_tdd": 8.0,
+   "ih_a": 893,
+   "tdd_antes": 47.6,
+   "thdv_antes": 11.0,
+   "v5_antes": 8.2,
+   "icomp_a": 770,
+   "tdd_depois": 8.0,
+   "thdv_depois": 2.8,
+   "v5_depois": 0.9,
+   "icomp_5pct": 799,
+   "mod_50": "18 (3×6) 43%",
+   "mod_80": "10 (2×5) 77%"
+  },
+  {
+   "caso": "M4 – 4 chillers",
+   "k": 1.0,
+   "i1": 2535,
+   "isc_il": 20.0,
+   "lim_tdd": 5.0,
+   "ih_a": 1206,
+   "tdd_antes": 47.6,
+   "thdv_antes": 14.8,
+   "v5_antes": 11.0,
+   "icomp_a": 1101,
+   "tdd_depois": 5.0,
+   "thdv_depois": 2.4,
+   "v5_depois": 0.7,
+   "icomp_5pct": 1080,
+   "mod_50": "24 (4×6) 46%",
+   "mod_80": "15 (3×5) 73%"
+  }
+ ]
+}
