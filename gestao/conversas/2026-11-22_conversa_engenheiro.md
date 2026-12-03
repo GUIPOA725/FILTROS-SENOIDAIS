@@ -453,3 +453,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 → REQ-ATV-007.
 
 → 03/12 ~17:10: pacote PT/EN (relatório, ET filtro, ET instalação, e-mails, consolidado) salvo em FRAPORT\\ESTUDO_FILTRO_ATIVO_ELECTRIC. Conclusão: medição Dicel incoerente (P/S/Irms indicam THDi ≤ 20–30 %; PM5300 03/12 ≈ 30–37 %); pior dos piores = 42 módulos; pela medição coerente ≈ 20 módulos; pedir medição complementar.
+
+### 03/12/2026 17:04
+> "pelo relatório da dicel do tr5 de 2000mva quantos filtros deveria ativos para compensação da ditorção de corrente trablhando folgado? eu usei 50% mas talvez as recomendações para filtro ativos sejam de 80%, qual a folga tenho que ter?"
+
+→ REQ-ATV-008; tabela 50/70/80 %.
