@@ -151,3 +151,17 @@ referencias:
     - "01/12 16:21 (engenheiro: teria mais alguma no Brasil ... que tenha condições técnicas): Pólux (Jaraguá do Sul/SC, vendas@polux.ind.br, (47) 3275-3541 – reatores trifásicos, reator refrigerado a água para entrada/saída de inversor até 2000 A, filtros senoidais e dV/dt); Dicel Engenharia (Porto Alegre/RS, (51) 3332-3218 – filtros senoidais LC e indutores de dessintonia); Cosmo (página de filtro senoidal, site fora do ar em 01/12). Os três vendem filtro senoidal próprio = concorrentes: só ET + formulário, NDA antes do projeto de referência."
   requisitos: [REQ-SEN-032, REQ-SEN-031]
   usada_em: "Revisão da cotação do indutor A&W em 01/12/2026"
+- id: REF-FRAPORT-POA-AHF-TR05
+  nome: "Fraport POA – filtro ativo no TR05 SE KF-1 (CAG, 4 chillers Carrier 410 kW com 2 × Vacon NXP) – TR/RFQ set/2026, medições Dicel dez/2025, visita 03/12/2026"
+  caminho: "G:/Drives compartilhados/Engenharia/1 - SERVIÇOS/9 - QUALIDADE DE ENERGIA ELÉTRICA/3 - INDUSTRIAL/FRAPORT (TR, RFQ, zip medições, fotos; estudo em ESTUDO_FILTRO_ATIVO_ELECTRIC)"
+  licoes:
+    - "TR exige filtro ATIVO (híbrido só com componente ativo), IEEE 519 + PRODIST, medidor classe A IEC 61000-4-30, relatório antes × depois, estimativa de redução de consumo, garantia 24 meses, 120 dias."
+    - "TR05 2000 kVA 380 V, Masterpact NW40; Dicel com 2 chillers: Imax 1180/1350/1160 A, THDi 76–91 % – incoerente com 758 kW e FP 0,963 (I1 ≈ 1218 A → THDi coerente ≈ 48 %); chillers individuais THDi ≈ 44–52 % – usar o espectro do chiller."
+    - "Fase B +110–190 A em todas as medições (carga monofásica ou TC) – conferir na medição complementar."
+    - "Dimensionamento (módulos Coepower 100 A a ≤ 50 %): 3 chillers → Icomp 933 A → 20 módulos em 4 painéis de 6 posições (46,7 %); pior leitura do TR05 → 24 módulos; 4 chillers → 25."
+    - "Economia de energia é pequena: perdas harmônicas evitadas no trafo ≈ 11 kW contra ≈ 15 kW de perdas do AHF – não prometer a economia de R$ 13,7 mil/mês do relatório Dicel."
+    - "Coepower: módulo rack 100 A 0,4 kV 540×524×190 mm, cabo 35 mm²; site: 3ª–51ª, > 97 %, < 10 ms, perdas < 2,5 %, 20 kHz, Modbus; garantia padrão 1 ano (TR pede 24 meses). Datasheet Electric Nov24Rev2: até 25ª e 6 módulos em paralelo – confirmar."
+    - "Dicel (que fez as medições) também vende filtros – concorrente na concorrência."
+  requisitos: [REQ-ATV-001, REQ-ATV-002, REQ-ATV-003, REQ-ATV-004]
+  usada_em: "Estudo e RFQ Coepower 03/12/2026 (gestao/analises/fraport_ahf)"
+
