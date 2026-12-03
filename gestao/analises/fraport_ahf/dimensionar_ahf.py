@@ -65,11 +65,32 @@ def dimensiona(ih, i1, nome):
                 disjuntor_por_sistema_a=int(math.ceil(n_por * P["i_modulo"] * 1.25 / 100) * 100))
 
 
+# medidor PM5300 do disjuntor geral da CAG – foto 03/12/2026 10:32 (2 chillers a 62–67 %)
+med = dict(v_fn=231.26, i=737.4, p_kw=470.186)
+s_med = 3 * med["v_fn"] * med["i"] / 1e3
+fp_med = med["p_kw"] / s_med
+thd_hoje = {d: math.sqrt(max((d / fp_med) ** 2 - 1, 0)) for d in (0.96, 0.97, 0.98)}
+
+# pior dos piores (REQ-ATV-006): 4 chillers em plena carga com a maior distorção medida
+thd_ch_max = 0.675                                          # Chiller 02: 67,50 % no momento de maior distorção (Dicel 4.1.9)
+ih_W1 = P["n_inst"] * i1_ch * thd_ch_max
+thd_tr_max = 1.0744                                         # TR05 fase B: 107,44 % (09/12 10:51)
+ih_tr_max = 1350 * thd_tr_max / math.sqrt(1 + thd_tr_max ** 2)  # aplicado à corrente máxima medida (1350 A)
+ih_ch_tr = ih_tr_max / 2 * (P["p_chiller_kw"] / (758.304 / 2))  # por chiller, levado a plena carga
+ih_W2 = P["n_inst"] * ih_ch_tr
+i1_4 = P["n_inst"] * i1_ch
+
 casos = [
-    dimensiona(ih_A, i1_A, f"A – {P['n_simult']} chillers (espectro do chiller, pior fase)"),
-    dimensiona(ih_B, i1_B, "B – medição TR05 fase B (2 chillers) + 3º chiller"),
-    dimensiona(P["n_inst"] * ih_ch, P["n_inst"] * i1_ch, "C – 4 chillers simultâneos (sem reserva)"),
+    dimensiona(ih_A, i1_A, f"A – operação típica: {P['n_simult']} chillers, espectro do chiller (informativo)"),
+    dimensiona(ih_W1, i1_4, "W1 – 4 chillers a plena carga × THDi máx. do chiller 67,5 %"),
+    dimensiona(ih_W2, i1_4, "W2 – 4 chillers a plena carga × THDi máx. do TR05 107,4 % (PIOR DOS PIORES – PROJETO)"),
 ]
+projeto = casos[2]
+# ocupação dos módulos do projeto em cada condição
+ocup = {c["caso"]: round(c["icomp_a"] / projeto["i_instalada_a"] * 100, 1) for c in casos}
+ih_hoje = 0.35 * med["i"] / math.sqrt(1 + 0.35 ** 2)
+ocup["Hoje 03/12 (2 chillers ~65 %, THDi ≈ 35 %)"] = round(ih_hoje / projeto["i_instalada_a"] * 100, 1)
+i_tr_pior_sem = math.sqrt(i1_4 ** 2 + ih_W2 ** 2)
 
 # perdas evitadas (estimativa): trafo I²R + correntes parasitas (P_EC-R ≈ 10 % das perdas em carga), seco 2 MVA ~ 18 kW
 p_cu = 18.0
@@ -88,7 +109,7 @@ perda_evitada = perdas_harm(ih_esp_A)
 res = dict(premissas=P, thd_chiller_pct=round(thd_ch * 100, 1), i1_chiller_a=round(i1_ch), ih_chiller_a=round(ih_ch),
            thd_tr05_B_pct=round(thd_trB * 100, 1), thd_tr05_A_pct=round(thd(ESP["TR05 fase A (09/12 11:00, 1180 A)"]) * 100, 1),
            i1_pela_potencia_a=round(i1_pot), thd_coerente_com_potencia_pct=round(thd_coerente * 100, 1),
-           casos=casos, perdas_evitadas_trafo_kw=round(perda_evitada, 1),
+           casos=casos, projeto=projeto, ocupacao_pct=ocup, medidor=dict(med, s_kva=round(s_med,1), fp=round(fp_med,3), v_ll=round(med['v_fn']*math.sqrt(3),1), thd_hoje_pct={str(k): round(v*100,1) for k,v in thd_hoje.items()}), i_tr_pior_sem_filtro_a=round(i_tr_pior_sem), i1_4ch_a=round(i1_4), perdas_evitadas_trafo_kw=round(perda_evitada, 1),
            espectros={k: dict(ordens=ORD, pct=v, thd_pct=round(thd(v) * 100, 1)) for k, v in ESP.items()})
 json.dump(res, open(sys.argv[1], "w"), ensure_ascii=False, indent=1)
 for k in ("thd_chiller_pct", "i1_chiller_a", "ih_chiller_a", "thd_tr05_B_pct", "thd_tr05_A_pct", "i1_pela_potencia_a",
@@ -96,3 +117,4 @@ for k in ("thd_chiller_pct", "i1_chiller_a", "ih_chiller_a", "thd_tr05_B_pct", "
     print(k, res[k])
 for c in casos:
     print(c)
+print(ocup); print(res["medidor"]); print("Itr pior sem filtro", res["i_tr_pior_sem_filtro_a"])

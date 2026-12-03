@@ -451,3 +451,5 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "o ideal é fazer o dimensionamento pela medição" / "como a medição mostra os dados x a foto de hoje do medidor x a carga instalada dos chilleres" / "vc acha que a medição não reflete a carga dos chillres, tenho que pegar mais dados?"
 
 → REQ-ATV-007.
+
+→ 03/12 ~17:10: pacote PT/EN (relatório, ET filtro, ET instalação, e-mails, consolidado) salvo em FRAPORT\\ESTUDO_FILTRO_ATIVO_ELECTRIC. Conclusão: medição Dicel incoerente (P/S/Irms indicam THDi ≤ 20–30 %; PM5300 03/12 ≈ 30–37 %); pior dos piores = 42 módulos; pela medição coerente ≈ 20 módulos; pedir medição complementar.
