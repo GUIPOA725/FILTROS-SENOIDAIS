@@ -493,3 +493,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "Tem um problema que estava pensando e peguei uma vez, inversores sem reator de entrada , podem apresentar problema quando instalo na rede um filtro ativo, ou até mês o o filtro ativo não funcionar, acredito ser problema de notches ? Isso?"
 
 → REQ-ATV-015.
+
+### 03/12/2026 21:16
+> "É que da saída do trafo até a entrada dos inversores do chillers tem uma distância de cabos, isso pode funcionar como um indutor?"
+
+→ Sim, mas pequeno: ~0,3–1 % para 30–100 m com 3 cabos/fase; o trafo soma ~1,3 % no base do chiller; para 3 % seriam ~350 m.
