@@ -498,3 +498,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "É que da saída do trafo até a entrada dos inversores do chillers tem uma distância de cabos, isso pode funcionar como um indutor?"
 
 → Sim, mas pequeno: ~0,3–1 % para 30–100 m com 3 cabos/fase; o trafo soma ~1,3 % no base do chiller; para 3 % seriam ~350 m.
+
+### 03/12/2026 21:18
+> "Lá é perto tipo 50 metros"
+
+→ 50 m = 0,3–0,6 % (2–4 cabos/fase); com o trafo ≈ 1,7–1,9 %; não substitui reator de 3 %; confirmar indutor do Vacon NXP na placa.
