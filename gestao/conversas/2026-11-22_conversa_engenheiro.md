@@ -488,3 +488,8 @@ Mensagens de antes das 15h estão no resumo da conversa (as literais anteriores 
 > "faz a ultima tentativa regenara a proposta final real" / "de acordo com este tipo de inversor dos chillres"
 
 → REQ-ATV-014; rev. 03 final: 12 módulos (2 painéis), salvo na pasta FRAPORT. E-mail de posicionamento à Fraport salvo também.
+
+### 03/12/2026 21:12
+> "Tem um problema que estava pensando e peguei uma vez, inversores sem reator de entrada , podem apresentar problema quando instalo na rede um filtro ativo, ou até mês o o filtro ativo não funcionar, acredito ser problema de notches ? Isso?"
+
+→ REQ-ATV-015.
