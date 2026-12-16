@@ -25,7 +25,12 @@ def pasta_cliente(nome: str) -> str:
     n = re.sub(r"\b(LTDA|LTDA\.|S/?A|S\.A\.|EIRELI|ME|EPP|REVENDA)\b\.?", " ", n, flags=re.I)
     n = re.sub(r'[<>:"/\\|?*]', " ", n)
     n = re.sub(r"\s+", " ", n).strip(" .-_–—")
-    return n[:60] or "Cliente sem nome"
+    # v1.37.1: nome curto (≤ 40, corta numa palavra) e o corte nunca termina em ponto/espaço – o Windows não aceita
+    # pasta intermediária terminada em ". " (erro WinError 3 ao gerar o projeto)
+    if len(n) > 40:
+        n = n[:40].rsplit(" ", 1)[0] if " " in n[:40] else n[:40]
+    n = n.strip(" .-_–—,;")
+    return n or "Cliente sem nome"
 
 
 def _norm(t):
@@ -39,6 +44,10 @@ def _achar_pasta_cliente(pasta_base, cliente):
     alvo = pasta_cliente(cliente)
     try:
         n = _norm(alvo)
+        # v1.37.1: a pasta de saída já é a pasta deste cliente → não cria outra pasta do cliente dentro dela
+        nb = _norm(os.path.basename(os.path.normpath(pasta_base)))
+        if len(n) > 5 and len(nb) > 5 and (nb.startswith(n) or n.startswith(nb)):
+            return ""
         for d in os.listdir(pasta_base):
             if os.path.isdir(os.path.join(pasta_base, d)) and (_norm(d) == n or (len(n) > 5 and (_norm(d).startswith(n) or n.startswith(_norm(d))) and len(_norm(d)) > 5)):
                 return d

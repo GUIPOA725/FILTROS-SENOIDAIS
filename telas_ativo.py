@@ -1,0 +1,110 @@
+"""Tela de SVG / AHF (filtros ativos) – v1.38.0."""
+import pandas as pd
+import streamlit as st
+
+from fsen import ativo as A
+from fsen import ativo_catalogo as AC
+
+TIPOS_CARGA = {k: v["nome"] for k, v in A.ESPECTROS.items()}
+H_PADRAO = [3, 5, 7, 11, 13, 17, 19, 23, 25]
+
+
+def _catalogo():
+    cat = AC.carregar()
+    with st.expander(f"Catálogo de módulos ({len(cat)} fabricante(s)) – atualizável sem nova versão", expanded=False):
+        st.caption(f"Arquivos lidos de: Drive `{AC.PASTA_DRIVE}` (revisão mais nova vale) e reserva do programa `{AC.PASTA_LOCAL}`. "
+                   "Para incluir ou atualizar módulos, edite o YAML do fabricante no Drive (modelo: MODELO_novo_fabricante.yaml).")
+        for fab, d in cat.items():
+            (st.error if d.get("_erros") else st.success)(
+                f"{fab} – revisão {d.get('revisao', '?')} ({d.get('_origem', '?')}) – {len(d.get('modulos') or [])} módulo(s) ativo(s)"
+                + (" – PROBLEMAS: " + "; ".join(d["_erros"]) if d.get("_erros") else ""))
+            if d.get("modulos"):
+                st.dataframe(pd.DataFrame([dict(familia=m.get("familia"), modelo=m.get("modelo"), tensao_v=m.get("tensao_v"),
+                                                 fios=m.get("fios"), corrente_a=m.get("corrente_a"), kvar=m.get("kvar"),
+                                                 fonte=m.get("fonte")) for m in d["modulos"]]), hide_index=True)
+    return cat
+
+
+def tela_ativo(tipo, pasta_saida):
+    st.title("SVG – compensador estático de reativos" if tipo == "svg" else "AHF – filtro ativo de harmônicas")
+    st.caption("Fase 1: escolha dos módulos do fabricante, conferência pelas normas (IEEE 519, IEC 61000-3-6, PRODIST M8) e memorial. "
+               "O painel 3D e a proposta entram na fase 2.")
+    cat = _catalogo()
+    if not cat:
+        st.error("Nenhum catálogo de fabricante encontrado.")
+        return
+    p = st.session_state.get(f"at_ped_{tipo}") or A.PedidoAtivo(tipo=tipo)
+    p.tipo = tipo
+
+    st.subheader("1. Cliente e rede")
+    c1, c2, c3, c4 = st.columns(4)
+    p.cliente = c1.text_input("Cliente", p.cliente, key=f"at_cli_{tipo}", help="Nome do cliente (a pasta do projeto usa no máximo 40 caracteres).")
+    p.projeto = c2.text_input("Projeto / local", p.projeto, key=f"at_proj_{tipo}", help="Local ou barra de instalação (ex.: QGBT T1 – laminador).")
+    p.fabricante = c3.selectbox("Fabricante dos módulos", list(cat), index=list(cat).index(p.fabricante) if p.fabricante in cat else 0, key=f"at_fab_{tipo}", help="Fabricantes do catálogo atualizável (pasta CATALOGO_ATIVOS no Drive).")
+    p.montagem = c4.selectbox("Montagem", ["rack", "parede"], index=0 if p.montagem == "rack" else 1, key=f"at_mont_{tipo}", help="rack = módulos em painel (padrão Electric); parede = módulos avulsos na parede.")
+    c1, c2, c3, c4 = st.columns(4)
+    p.tensao_v = c1.number_input("Tensão de linha (V)", 200.0, 1000.0, float(p.tensao_v), key=f"at_v_{tipo}", help="Tensão nominal da barra onde o equipamento será ligado.")
+    p.freq_hz = c2.selectbox("Frequência (Hz)", [60.0, 50.0], index=0 if p.freq_hz == 60 else 1, key=f"at_f_{tipo}", help="Frequência da rede.")
+    p.fios = c3.selectbox("Ligação", ["3P3W", "3P4W"], index=0 if p.fios == "3P3W" else 1, key=f"at_fios_{tipo}", help="3P3W = 3 fios sem neutro; 3P4W = com neutro (o AHF compensa a corrente de neutro, até 3× a de fase).")
+    p.amb_c = c4.number_input("Ambiente (°C)", 0.0, 60.0, float(p.amb_c), key=f"at_amb_{tipo}", help="Temperatura máxima do local; acima da faixa do fabricante aplica o derating do catálogo.")
+    c1, c2, c3, c4 = st.columns(4)
+    p.trafo_kva = c1.number_input("Transformador (kVA)", 10.0, 50000.0, float(p.trafo_kva), key=f"at_tkva_{tipo}", help="Potência do transformador que alimenta a barra – define o curto-circuito e a relação Isc/IL da IEEE 519.")
+    p.trafo_z_pct = c2.number_input("Impedância do trafo (%)", 1.0, 20.0, float(p.trafo_z_pct), key=f"at_tz_{tipo}", help="Z% de placa do transformador.")
+    p.scc_rede_mva = c3.number_input("Scc da rede a montante (MVA, 0 = infinita)", 0.0, 10000.0, float(p.scc_rede_mva), key=f"at_scc_{tipo}", help="Potência de curto-circuito da concessionária no primário do trafo.")
+    p.altitude_m = c4.number_input("Altitude (m)", 0.0, 5000.0, float(p.altitude_m), key=f"at_alt_{tipo}", help="Acima do limite do fabricante (ex.: 2000 m) aplica o derating do catálogo.")
+
+    st.subheader("2. Carga")
+    p.modo_carga = st.radio("Dados da carga", ["medicao", "estimativa"], index=0 if p.modo_carga == "medicao" else 1, horizontal=True, key=f"at_modo_{tipo}", format_func=lambda m: "Medição (recomendado)" if m == "medicao" else "Estimativa pela lista de cargas", help="Medição: P, FP e espectro de corrente no ponto de instalação (pior caso P95). Estimativa: lista de cargas com espectros típicos – só para orçamento.")
+    if p.modo_carga == "medicao":
+        c1, c2, c3, c4 = st.columns(4)
+        p.p_kw = c1.number_input("Potência ativa (kW)", 0.0, 100000.0, float(p.p_kw), key=f"at_p_{tipo}", help="Demanda ativa máxima medida (P95 de 10 min ou máximo de 15 min).")
+        p.fp_atual = c2.number_input("FP de deslocamento atual", 0.10, 1.0, float(p.fp_atual), key=f"at_fp_{tipo}", help="cos φ da fundamental na mesma condição da potência.")
+        p.i_neutro_a = c3.number_input("Corrente de neutro (A)", 0.0, 10000.0, float(p.i_neutro_a), key=f"at_in_{tipo}", help="Só para ligação 3P4W.")
+        p.deseq_a = c4.number_input("Seq. negativa a compensar (A)", 0.0, 10000.0, float(p.deseq_a), key=f"at_deseq_{tipo}", help="Corrente de sequência negativa medida, se o objetivo incluir equilibrar as fases.")
+        st.caption("Corrente harmônica medida por ordem (A, RMS por fase). Deixe 0 nas ordens não medidas.")
+        df = pd.DataFrame({"ordem": sorted(set(H_PADRAO) | set(p.harm_a)), "A": [float(p.harm_a.get(h, 0)) for h in sorted(set(H_PADRAO) | set(p.harm_a))]})
+        df = st.data_editor(df, num_rows="dynamic", hide_index=True, key=f"at_harm_{tipo}")
+        p.harm_a = {int(r.ordem): float(r.A) for r in df.itertuples() if r.ordem and r.A}
+    else:
+        st.caption("Cargas da barra (kW de entrada de cada equipamento). fu = fator de utilização simultânea.")
+        cg = p.cargas or [dict(tipo="vfd6_com_reator", kw=100.0, qtd=1, fu=0.8)]
+        df = pd.DataFrame(cg)
+        df = st.data_editor(df, num_rows="dynamic", hide_index=True, key=f"at_cargas_{tipo}",
+                            column_config={"tipo": st.column_config.SelectboxColumn("tipo", options=list(TIPOS_CARGA))})
+        p.cargas = [dict(tipo=r.tipo, kw=float(r.kw or 0), qtd=float(r.qtd or 1), fu=float(r.fu or 1)) for r in df.itertuples() if r.tipo]
+        st.caption(" · ".join(f"{k} = {v}" for k, v in TIPOS_CARGA.items()))
+
+    st.subheader("3. Objetivo")
+    c1, c2, c3, c4 = st.columns(4)
+    p.corrigir_fp = c1.checkbox("Corrigir o fator de potência", p.corrigir_fp if tipo == "ahf" else True, disabled=tipo == "svg", key=f"at_cfp_{tipo}", help="AHF: usa parte da corrente dos módulos para o reativo. SVG: sempre corrige.")
+    p.fp_alvo = c2.number_input("FP alvo", 0.80, 1.0, float(p.fp_alvo), key=f"at_fpa_{tipo}", help="Ex.: 0,98 (alvo comum) – a ANEEL exige no mínimo 0,92.")
+    p.thdi_alvo_pct = c3.number_input("TDD alvo (%, 0 = IEEE 519)", 0.0, 50.0, float(p.thdi_alvo_pct), key=f"at_thd_{tipo}", help="0 = limite da IEEE 519-2014 pela relação Isc/IL; ou o valor pedido pelo cliente (ex.: 5 %).", disabled=tipo == "svg")
+    p.margem = c4.number_input("Margem sobre a corrente", 1.0, 2.0, float(p.margem), 0.05, key=f"at_marg_{tipo}", help="Folga para picos, crescimento de carga e envelhecimento (padrão 1,20).")
+    p.compensar_deseq = st.checkbox("Compensar desequilíbrio", p.compensar_deseq, key=f"at_cdeseq_{tipo}", help="Soma a corrente de sequência negativa na necessidade do equipamento.")
+    st.caption("Bancos de capacitores que continuam ligados na mesma barra (kvar e se têm reator). Banco SEM reator reprova.")
+    dfb = st.data_editor(pd.DataFrame(p.bancos_existentes or [], columns=["kvar", "reator", "fd_pct"]), num_rows="dynamic", hide_index=True, key=f"at_bancos_{tipo}")
+    p.bancos_existentes = [dict(kvar=float(r.kvar or 0), reator=bool(r.reator), fd_pct=r.fd_pct) for r in dfb.itertuples() if r.kvar]
+    st.session_state[f"at_ped_{tipo}"] = p
+
+    if st.button("Dimensionar", type="primary", key=f"at_go_{tipo}", help="Calcula a corrente de compensação, escolhe os módulos e confere as normas."):
+        st.session_state[f"at_res_{tipo}"] = A.dimensionar(p, cat)
+    res = st.session_state.get(f"at_res_{tipo}")
+    if not res:
+        return
+    esc, nec, cg = res["escolha"], res["necessidade"], res["carga"]
+    st.subheader("Resultado")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Necessário (com margem)", f"{nec['I_proj']:.0f} A")
+    c2.metric("Instalado", f"{esc['I_total']:.0f} A" if esc else "—", f"{esc['n']} × {esc['modulo']['modelo']}" if esc else None)
+    c3.metric("TDD", f"{nec['tdd_depois']:.1f} %", f"antes {nec['tdd_antes']:.1f} %", delta_color="off")
+    c4.metric("Reativo compensado", f"{nec['Q_comp']:.0f} kvar")
+    st.dataframe(pd.DataFrame(res["conferencias"]), hide_index=True, use_container_width=True)
+    if res["catalogo"]["erros"]:
+        st.warning("Catálogo com problemas: " + "; ".join(res["catalogo"]["erros"]))
+    for t in res["passivo"]:
+        st.info(t)
+    if st.button("Gerar memorial e pasta do projeto", key=f"at_doc_{tipo}", help="Grava memorial (Word), gráfico e JSON na pasta do cliente em PROJETOS."):
+        from fsen import doc_ativo as DA
+        from fsen.dimensionamento import carregar_catalogo
+        r = DA.gerar(p, res, pasta_saida, carregar_catalogo(), log=st.write)
+        st.success(f"Memorial: {r['memorial']}")

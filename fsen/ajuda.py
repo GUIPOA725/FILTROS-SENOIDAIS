@@ -237,6 +237,16 @@ GUIAS = {
                     "**🔎 Ler solicitação e medições** → confira as ordens dos ramos (5ª/7ª/11ª) e o Nr.",
                     "Escolha o montante (medido ou com folga) e confira o trafo e o Scc (ressonância).",
                     "Gere o pacote e confira as especificações dos reatores e o painel."],
+    "ahf": ["Escolha **AHF – Filtro ativo de harmônicas** em Tipo de filtro (v1.38.0).",
+            "Confira o **catálogo do fabricante** (revisão e data) – os módulos mudam sempre; atualize o YAML no Drive (CATALOGO_ATIVOS).",
+            "Informe a rede (trafo kVA e Z %) e a carga: **medição** (P, FP, A por ordem) ou **estimativa** pela lista de cargas.",
+            "Defina o objetivo: TDD (0 = IEEE 519 pela Isc/IL), FP alvo e margem → **Dimensionar**.",
+            "Confira as conferências (banco sem reator na barra reprova) e gere o memorial."],
+    "svg": ["Escolha **SVG – Compensador estático de reativos** em Tipo de filtro (v1.38.0).",
+            "Confira o catálogo do fabricante (revisão e data).",
+            "Informe a rede e a carga (P e FP medidos no pior caso) e o FP alvo → **Dimensionar**.",
+            "Bancos de capacitores que continuam na barra entram na tabela (sem reator reprova).",
+            "Gere o memorial; o painel e a proposta entram na fase 2."],
 }
 
 

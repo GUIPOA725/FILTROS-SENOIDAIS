@@ -3,7 +3,7 @@ pedido → cálculo elétrico dos estágios → varredura de ressonância → re
 filtro senoidal) → verificação independente + análise avançada → desenhos/CAD → memorial → ET reator/capacitores → e-mails.
 
 Estrutura de pastas igual à do filtro senoidal:
-  01_Engenharia/ (memorial, JSON, figuras; 3_Reator_<n>_Elementos_Finitos/)  03_Fornecedores/1_Reator_<n>/, 2_Capacitores/
+  01_Engenharia/ (memorial, JSON, figuras; 3_Reator_<n>_MEF/)  03_Fornecedores/1_Reator_<n>/, 2_Capacitores/
   05_Desenhos/2_Reator_<n>/
 """
 import datetime as _dt
@@ -52,7 +52,7 @@ def processar_banco(ped: B.PedidoBanco, pasta_base, cat=None, log=print, verific
     for gi, grp in enumerate(grupos):
         e = res["estagios"][grp[0]]
         nome = f"Reator_{gi+1}_{e['L_uH']:.0f}uH_{e['requisitos']['In']:.0f}A"
-        eng = os.path.join(sub["01_Engenharia"], f"3_{nome}_Elementos_Finitos")
+        eng = os.path.join(sub["01_Engenharia"], f"3_{nome}_MEF")   # v1.37.1: nomes curtos (MEF = elementos finitos)
         forn = os.path.join(sub["03_Fornecedores"], f"1_{nome}")
         des = os.path.join(sub["05_Desenhos"], f"2_{nome}")
         for p in (eng, forn, des):
@@ -167,7 +167,7 @@ def processar_banco(ped: B.PedidoBanco, pasta_base, cat=None, log=print, verific
         e = res["estagios"][grp[0]]
         nome = f"Reator_{gi+1}_{e['L_uH']:.0f}uH_{e['requisitos']['In']:.0f}A"
         forn = os.path.join(sub["03_Fornecedores"], f"1_{nome}")
-        eng = os.path.join(sub["01_Engenharia"], f"3_{nome}_Elementos_Finitos")
+        eng = os.path.join(sub["01_Engenharia"], f"3_{nome}_MEF")   # v1.37.1: nomes curtos (MEF = elementos finitos)
         arqs[f"estagio_{gi+1}"] = DB.planilha_estagio(ped, e, os.path.join(sub["01_Engenharia"], f"ESTAGIO {e['Q_alvo']:g}KVAR {ped.tensao_v:g}V "
                                                       + (f"H{e['ordem']:g} Nr{e['nr']:.2f}" if ped.tipo == "sintonizado" else f"FD{e['p_pct']:.2f}%".replace(".", ","))
                                                       + f" - {e['codigo']}.xlsx"))
@@ -405,14 +405,14 @@ def _docs_reator(d, e, ped, nome, cod, eng, forn, des, versao, verificar, log):
     ccod = f"{cod}_{nome.split('_')[0]}{nome.split('_')[1]}"
     # v1.26.2 (REQ-REL-009): banco/sintonizado – ao fabricante vai só a especificação de desempenho (03_Fornecedores); o projeto
     # detalhado (memorial, projeto de referência, CAD) fica INTERNO, para conferir a proposta
-    forn = os.path.join(eng, "Projeto_interno_conferencia_NAO_ENVIAR")
+    forn = os.path.join(eng, "Interno_NAO_ENVIAR")   # v1.37.1: nome curto
     os.makedirs(forn, exist_ok=True)
     _inf = dict(titulo=f"Reator trifásico – {r['aplicacao']} – {r['L']*1e6:.0f} µH / {r['In']:.0f} A – {cod}",
                 linha2=f"Classe {r['classe']} | {d['chapa_dados']['nome'][:48]} | {IP.descr_condutor(d, curto=True)}",
                 cod=cod, data=f"{_dt.date.today():%d/%m/%Y}", versao=versao)
     try:
         IDS.imagens_campo(d, os.path.join(eng, "Indutor_campo_FEM.png"))
-        arqs[f"{nome}_desenhos"] = IDS.gerar_pdf(d, os.path.join(forn, f"Projeto_Referencia_{nome}.pdf"), _inf, png_dir=eng)
+        arqs[f"{nome}_desenhos"] = IDS.gerar_pdf(d, os.path.join(forn, f"Ref_{nome}.pdf"), _inf, png_dir=eng)
         shutil.copy(arqs[f"{nome}_desenhos"], des)
     except Exception as ex:
         log(f"   (desenhos do reator não gerados: {type(ex).__name__}: {ex})")

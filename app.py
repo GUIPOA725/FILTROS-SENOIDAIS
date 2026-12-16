@@ -41,7 +41,8 @@ st.sidebar.title(f"⚡ FSEN v{_vinfo().get('versao')}")
 st.sidebar.caption(f"{NOME} – versão {_vinfo().get('versao')} de {_vinfo().get('data', '')}")
 st.sidebar.caption("Dimensionamento, simulação e documentação de filtros senoidais LC/LCL, bancos dessintonizados e filtros sintonizados")
 TIPOS_FILTRO = {"senoidal": "Filtro senoidal (saída de inversor)", "dessintonizado": "Banco de capacitores dessintonizado",
-                "sintonizado": "Filtro harmônico sintonizado (5ª / 7ª / 11ª)"}
+                "sintonizado": "Filtro harmônico sintonizado (5ª / 7ª / 11ª)",
+                "ahf": "AHF – Filtro ativo de harmônicas", "svg": "SVG – Compensador estático de reativos"}   # v1.38.0
 tipo_filtro = st.sidebar.selectbox("Tipo de filtro", list(TIPOS_FILTRO), format_func=TIPOS_FILTRO.get, key="tipo_filtro",
                                    help="v1.13.0: o mesmo motor de projeto do reator (elementos finitos, 3D, térmico, desenhos, CAD) "
                                         "serve aos três tipos. O filtro senoidal continua exatamente como antes.")
@@ -188,7 +189,10 @@ def form_pedido(p: Pedido) -> Pedido:
     return p
 
 
-if pagina == "Nova solicitação" and tipo_filtro != "senoidal":
+if pagina == "Nova solicitação" and tipo_filtro in ("ahf", "svg"):    # v1.38.0: filtros ativos (módulos de fabricante)
+    from telas_ativo import tela_ativo
+    tela_ativo(tipo_filtro, pasta_saida)
+elif pagina == "Nova solicitação" and tipo_filtro != "senoidal":
     from telas_banco import tela_banco
     tela_banco(tipo_filtro, pasta_saida, provedor=_prov, nome_ia=_st_ia[_prov]["nome"])
 elif pagina == "Nova solicitação":

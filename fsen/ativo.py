@@ -1,0 +1,315 @@
+"""SVG (compensador estático de reativos) e AHF (filtro ativo de harmônicas) – dimensionamento – v1.38.0.
+
+Diferente do banco/filtro passivo: aqui não se projeta reator nem capacitor – escolhem-se MÓDULOS de fabricante
+(catálogo atualizável em fsen/ativo_catalogo.py) e verifica-se o resultado contra as normas:
+
+  • carga: por MEDIÇÃO (P, FP, espectro de corrente por ordem) ou por ESTIMATIVA (lista de cargas com espectro típico,
+    somadas pela IEC 61000-3-6 – expoente α = 1 / 1,4 / 2);
+  • corrente de compensação: I = √(I_harm² + I_q² + I_deseq²)  (o módulo é limitado pela corrente RMS total de saída);
+  • escolha dos módulos: menor combinação do catálogo (≤ máx. em paralelo) com N·I_mód·derating ≥ I·margem;
+  • conferências: IEEE 519-2014 (TDD e limites por ordem pela relação Isc/IL; THDv), PRODIST Módulo 8 (DTT ≤ 10 %
+    até 2,3 kV), banco de capacitores SEM reator na mesma barra (proibido com AHF/SVG), TC, proteção, perdas e ventilação.
+"""
+import math
+from dataclasses import dataclass, field, asdict
+from typing import Dict, List
+
+from . import ativo_catalogo as AC
+
+RAIZ3 = math.sqrt(3)
+
+# Espectros típicos (fração da fundamental) – usados só na ESTIMATIVA, quando não há medição.
+# Fontes: valores típicos de fabricantes de inversores (ABB Technical Guide 6, Schneider CT 152) e IEEE 519 anexo.
+ESPECTROS = {
+    "vfd6_sem_reator": dict(nome="Inversor 6 pulsos sem reator (THDi ≈ 80 %)", fp_desl=0.97,
+                            h={5: .64, 7: .45, 11: .085, 13: .075, 17: .05, 19: .04, 23: .03, 25: .025}),
+    "vfd6_com_reator": dict(nome="Inversor 6 pulsos com reator 3 % CA/CC (THDi ≈ 38 %)", fp_desl=0.97,
+                            h={5: .33, 7: .13, 11: .08, 13: .05, 17: .04, 19: .03, 23: .02, 25: .02}),
+    "vfd12": dict(nome="Conversor 12 pulsos (THDi ≈ 11 %)", fp_desl=0.96,
+                  h={5: .02, 7: .015, 11: .08, 13: .06, 23: .025, 25: .02}),
+    "afe": dict(nome="Inversor regenerativo / AFE (THDi ≈ 4 %)", fp_desl=1.0,
+                h={5: .02, 7: .015, 11: .01, 13: .01, 17: .005, 19: .005}),
+    "cc_tiristor": dict(nome="Acionamento CC a tiristor 6 pulsos (laminador, THDi ≈ 30 %)", fp_desl=0.75,
+                        h={5: .20, 7: .14, 11: .09, 13: .07, 17: .05, 19: .04, 23: .03, 25: .03}),
+    "motor_direto": dict(nome="Motor em partida direta / soft-starter (linear)", fp_desl=0.85, h={}),
+    "linear": dict(nome="Carga linear (resistiva, iluminação LED de boa qualidade)", fp_desl=0.98, h={}),
+}
+
+# IEEE 519-2014 tabela 2 (120 V – 69 kV): limites de corrente em % de IL por faixa de ordem e TDD, por Isc/IL
+IEEE519_I = [  # (Isc/IL até, [h<11, 11–17, 17–23, 23–35, 35–50], TDD)
+    (20, [4.0, 2.0, 1.5, 0.6, 0.3], 5.0), (50, [7.0, 3.5, 2.5, 1.0, 0.5], 8.0), (100, [10.0, 4.5, 4.0, 1.5, 0.7], 12.0),
+    (1000, [12.0, 5.5, 5.0, 2.0, 1.0], 15.0), (math.inf, [15.0, 7.0, 6.0, 2.5, 1.4], 20.0)]
+
+
+@dataclass
+class PedidoAtivo:
+    cliente: str = ""
+    projeto: str = ""
+    tipo: str = "ahf"                     # "ahf" (harmônicas + reativo) | "svg" (reativo + desequilíbrio)
+    tensao_v: float = 380.0
+    freq_hz: float = 60.0
+    fios: str = "3P3W"                    # "3P3W" (sem neutro) | "3P4W" (com neutro – AHF compensa o neutro)
+    trafo_kva: float = 1000.0
+    trafo_z_pct: float = 6.0
+    scc_rede_mva: float = 250.0           # curto-circuito da concessionária no primário (0 = barramento infinito)
+    modo_carga: str = "medicao"           # "medicao" | "estimativa"
+    # medição (no ponto de instalação, pior caso de 15 min / P95)
+    p_kw: float = 0.0
+    fp_atual: float = 0.85                # FP de deslocamento (cos φ da fundamental)
+    harm_a: Dict[int, float] = field(default_factory=dict)   # corrente harmônica por ordem (A)
+    deseq_a: float = 0.0                  # corrente de sequência negativa a compensar (A) – só se o objetivo pedir
+    i_neutro_a: float = 0.0               # corrente de neutro medida (3P4W)
+    # estimativa: [{tipo, kw, qtd, fu}]  (fu = fator de utilização simultânea)
+    cargas: List[dict] = field(default_factory=list)
+    # objetivos
+    fp_alvo: float = 0.98
+    corrigir_fp: bool = True
+    thdi_alvo_pct: float = 0.0            # 0 = usar o TDD da IEEE 519 pela relação Isc/IL
+    compensar_deseq: bool = False
+    margem: float = 1.20                  # margem sobre a corrente calculada (crescimento, picos, envelhecimento)
+    # fabricante e ambiente
+    fabricante: str = "COEPOWER"
+    montagem: str = "rack"                # "rack" (em painel) | "parede"
+    amb_c: float = 40.0
+    altitude_m: float = 1000.0
+    # rede
+    bancos_existentes: List[dict] = field(default_factory=list)   # [{kvar, reator: bool, fd_pct}]
+    origem_dados: Dict[str, str] = field(default_factory=dict)
+
+    def to_dict(self):
+        return asdict(self)
+
+    @staticmethod
+    def from_dict(d):
+        p = PedidoAtivo()
+        for k, v in (d or {}).items():
+            if hasattr(p, k):
+                setattr(p, k, v)
+        p.harm_a = {int(k): float(v) for k, v in (p.harm_a or {}).items()}
+        return p
+
+
+def _alpha(h):
+    """Expoente de soma da IEC 61000-3-6 (fontes harmônicas de fases independentes)."""
+    return 1.0 if h < 5 else (1.4 if h <= 10 else 2.0)
+
+
+def carga(ped: PedidoAtivo):
+    """P, Q, I1 e espectro de corrente (A por ordem) na barra, pela medição ou pela estimativa."""
+    V = ped.tensao_v
+    if ped.modo_carga == "estimativa" and ped.cargas:
+        P = Q = 0.0
+        soma = {}
+        linhas = []
+        for c in ped.cargas:
+            esp = ESPECTROS.get(c.get("tipo"), ESPECTROS["linear"])
+            kw = float(c.get("kw", 0)) * float(c.get("qtd", 1)) * float(c.get("fu", 1.0))
+            fp = float(c.get("fp") or esp["fp_desl"])
+            q = kw * math.tan(math.acos(min(fp, 1.0)))
+            i1 = math.hypot(kw, q) * 1000 / (RAIZ3 * V)
+            P, Q = P + kw, Q + q
+            for h, frac in esp["h"].items():
+                soma[h] = soma.get(h, 0.0) + (frac * i1) ** _alpha(h)
+            linhas.append(dict(tipo=esp["nome"], kw=kw, fp=fp, i1=i1))
+        harm = {h: s ** (1 / _alpha(h)) for h, s in soma.items()}
+        origem = "estimativa por lista de cargas (espectros típicos, soma IEC 61000-3-6)"
+    else:
+        P = float(ped.p_kw)
+        fp = min(max(float(ped.fp_atual), 0.1), 1.0)
+        Q = P * math.tan(math.acos(fp))
+        harm = {int(h): float(a) for h, a in (ped.harm_a or {}).items() if float(a) > 0 and int(h) > 1}
+        linhas = []
+        origem = "medição informada"
+    I1 = math.hypot(P, Q) * 1000 / (RAIZ3 * V) if V else 0.0
+    Ih = math.sqrt(sum(a * a for a in harm.values()))
+    return dict(P_kw=P, Q_kvar=Q, I1=I1, harm=dict(sorted(harm.items())), Ih=Ih, thdi=Ih / I1 * 100 if I1 else 0.0,
+                fp_desl=P / math.hypot(P, Q) if (P or Q) else 1.0, linhas=linhas, origem=origem)
+
+
+def rede(ped: PedidoAtivo):
+    """Impedância de curto-circuito na barra (trafo + concessionária) e Isc."""
+    V = ped.tensao_v
+    Zb = V * V / (ped.trafo_kva * 1000)
+    Xt = ped.trafo_z_pct / 100 * Zb
+    Xr = V * V / (ped.scc_rede_mva * 1e6) if ped.scc_rede_mva else 0.0
+    X = Xt + Xr
+    Isc = V / (RAIZ3 * X)
+    return dict(X_ohm=X, Isc_a=Isc, Scc_mva=RAIZ3 * V * Isc / 1e6, I_trafo=ped.trafo_kva * 1000 / (RAIZ3 * V))
+
+
+def limites_ieee519(isc_il):
+    for lim, faixas, tdd in IEEE519_I:
+        if isc_il < lim:
+            return faixas, tdd
+    return IEEE519_I[-1][1], IEEE519_I[-1][2]
+
+
+def _faixa(h):
+    return 0 if h < 11 else 1 if h < 17 else 2 if h < 23 else 3 if h < 35 else 4
+
+
+def thdv(harm, X50, freq=60.0, V=380.0):
+    """THDv (%) causado pelas correntes harmônicas na reatância da rede (X ∝ h)."""
+    vf = V / RAIZ3
+    return math.sqrt(sum((a * X50 * h) ** 2 for h, a in harm.items())) / vf * 100 if vf else 0.0
+
+
+def necessidade(ped: PedidoAtivo, cg, rd):
+    """Correntes que o equipamento precisa injetar para cumprir os objetivos."""
+    V = ped.tensao_v
+    IL = max(cg["I1"], 1e-6)                      # IEEE 519: IL = corrente de demanda máxima (fundamental)
+    isc_il = rd["Isc_a"] / IL
+    faixas, tdd_lim = limites_ieee519(isc_il)
+    alvo_thd = ped.thdi_alvo_pct or tdd_lim
+    # alvo por ordem: o menor entre o limite individual da IEEE 519 e a parcela proporcional ao alvo de THD
+    harm_res, comp = {}, {}
+    if ped.tipo == "ahf":
+        Ih = cg["Ih"]
+        esc = min(1.0, alvo_thd / 100 * IL / Ih) if Ih else 1.0
+        for h, a in cg["harm"].items():
+            lim_h = faixas[_faixa(h)] / 100 * IL * (0.25 if h % 2 == 0 else 1.0)   # pares: 25 % do limite ímpar
+            r = min(a * esc, lim_h, a)
+            harm_res[h], comp[h] = r, a - r
+    else:
+        harm_res = dict(cg["harm"])                # SVG: não é dimensionado para harmônicas (só não piora)
+    I_harm = math.sqrt(sum(c * c for c in comp.values()))
+    Q_comp = 0.0
+    if ped.corrigir_fp or ped.tipo == "svg":
+        P = cg["P_kw"]
+        Q_comp = max(0.0, cg["Q_kvar"] - P * math.tan(math.acos(min(ped.fp_alvo, 0.9999))))
+        for b in ped.bancos_existentes or []:     # bancos que ficam ligados já fornecem parte do reativo
+            Q_comp = max(0.0, Q_comp - float(b.get("kvar", 0)))
+    I_q = Q_comp * 1000 / (RAIZ3 * V)
+    I_d = ped.deseq_a if ped.compensar_deseq else 0.0
+    I_req = math.sqrt(I_harm ** 2 + I_q ** 2 + I_d ** 2)
+    return dict(isc_il=isc_il, tdd_lim=tdd_lim, faixas=faixas, alvo_thd=alvo_thd, comp=comp, harm_res=harm_res,
+                I_harm=I_harm, Q_comp=Q_comp, I_q=I_q, I_d=I_d, I_req=I_req, I_proj=I_req * ped.margem,
+                tdd_antes=cg["Ih"] / IL * 100, tdd_depois=math.sqrt(sum(r * r for r in harm_res.values())) / IL * 100)
+
+
+def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
+    """Menor combinação de módulos do catálogo (mesmo modelo em paralelo, até o máximo do fabricante) que atende I_proj."""
+    familia = "SVG" if ped.tipo == "svg" else "AHF"
+    mods = AC.modulos_para(cat_fab, familia, ped.tensao_v, ped.fios)
+    if ped.tipo == "svg" and not mods:            # SVG pode ser feito com AHF em modo reativo (mesmo hardware na CoePower)
+        mods = [dict(m, _via="AHF em modo reativo") for m in AC.modulos_para(cat_fab, "AHF", ped.tensao_v, ped.fios)]
+    opcoes = []
+    for m in mods:
+        der, notas = AC.derating(cat_fab, m, ped.amb_c, ped.altitude_m)
+        I_ef = float(m["corrente_a"]) * der
+        nmax = int(m.get("max_paralelo") or cat_fab.get("max_paralelo") or 6)
+        n = max(1, math.ceil(I_proj / I_ef)) if I_ef else 0
+        mont = (m.get("montagens") or {}).get(ped.montagem) or {}
+        n_sis = math.ceil(n / nmax) if nmax else 1   # acima do máx. em paralelo: sistemas independentes, cada um com seus TCs
+        opcoes.append(dict(modulo=m, n=n, cabe=n > 0, nmax=nmax, n_sistemas=n_sis, derating=der, notas_derating=notas,
+                           I_total=n * I_ef, kvar_total=n * AC.kvar_de(m, ped.tensao_v) * der,
+                           sobra_pct=(n * I_ef / I_proj - 1) * 100 if I_proj else 0.0,
+                           perdas_kw=n * float(m.get("perdas_pct") or cat_fab.get("perdas_pct") or 3.0) / 100 * RAIZ3 * ped.tensao_v * float(m["corrente_a"]) / 1000,
+                           dim=mont.get("dim_mm"), peso_kg=mont.get("peso_kg")))
+    # critério: menos sistemas → menos módulos (menos disjuntores, painel menor, menor custo) → menor corrente instalada
+    opcoes.sort(key=lambda o: (not o["cabe"], o["n_sistemas"], o["n"], o["I_total"]))
+    return opcoes
+
+
+def conferencias(ped, cg, rd, nec, esc):
+    out = []
+
+    def c(item, valor, limite, ok, ref, nivel=None):
+        out.append(dict(item=item, valor=valor, limite=limite, resultado=nivel or ("OK" if ok else "REPROVADO"), ref=ref))
+
+    V = ped.tensao_v
+    if esc:
+        c("Corrente instalada (módulos × derating)", f"{esc['I_total']:.0f} A ({esc['n']} × {esc['modulo']['modelo']})",
+          f"≥ {nec['I_proj']:.0f} A (necessário {nec['I_req']:.0f} A × margem {ped.margem:g})", esc["I_total"] >= nec["I_proj"] - 1e-6,
+          "Dimensionamento")
+        if esc["n_sistemas"] > 1:
+            c("Módulos em paralelo", f"{esc['n']} → {esc['n_sistemas']} sistemas independentes",
+              f"≤ {esc['nmax']} por sistema (fabricante)", True, "Catálogo do fabricante – cada sistema com seu jogo de TCs; "
+              "dividir as cargas/barras ou confirmar com o fabricante a operação em paralelo", "ATENÇÃO")
+        else:
+            c("Módulos em paralelo", f"{esc['n']}", f"≤ {esc['nmax']} (fabricante)", True, "Catálogo do fabricante")
+    else:
+        c("Módulo disponível", "nenhum", "módulo do fabricante para esta tensão/ligação", False, "Catálogo do fabricante")
+    if ped.tipo == "ahf":
+        c("TDD na barra (depois)", f"{nec['tdd_depois']:.1f} % (antes {nec['tdd_antes']:.1f} %)",
+          f"≤ {nec['alvo_thd']:g} % (Isc/IL = {nec['isc_il']:.0f})", nec["tdd_depois"] <= nec["alvo_thd"] + 0.05,
+          "IEEE 519-2014 tab. 2" if not ped.thdi_alvo_pct else "Alvo do cliente")
+        IL = max(cg["I1"], 1e-6)
+        piores = [(h, r / IL * 100, nec["faixas"][_faixa(h)] * (0.25 if h % 2 == 0 else 1)) for h, r in nec["harm_res"].items()]
+        ruim = [p for p in piores if p[1] > p[2] + 0.05]
+        c("Harmônicas individuais (depois)", "todas dentro" if not ruim else ", ".join(f"h{h} {v:.1f} %" for h, v, _ in ruim),
+          "limites por ordem pela Isc/IL", not ruim, "IEEE 519-2014 tab. 2")
+    tv_a = thdv(cg["harm"], rd["X_ohm"], ped.freq_hz, V)
+    tv_d = thdv(nec["harm_res"], rd["X_ohm"], ped.freq_hz, V)
+    c("THDv na barra (só pela carga)", f"{tv_d:.1f} % (antes {tv_a:.1f} %)", "≤ 8 % (IEEE 519, ≤ 1 kV) e DTT95 % ≤ 10 % (PRODIST M8)",
+      tv_d <= 8.0, "IEEE 519-2014 tab. 1 / PRODIST Módulo 8")
+    if ped.corrigir_fp or ped.tipo == "svg":
+        P = cg["P_kw"]
+        Q_res = cg["Q_kvar"] - nec["Q_comp"] - sum(float(b.get("kvar", 0)) for b in ped.bancos_existentes or [])
+        fp_d = P / math.hypot(P, Q_res) if P else 1.0
+        c("Fator de potência (depois)", f"{fp_d:.3f} (antes {cg['fp_desl']:.3f})", f"≥ {ped.fp_alvo:g}", fp_d >= ped.fp_alvo - 0.002,
+          "Alvo do cliente / REN ANEEL 1000 (≥ 0,92)")
+    for b in ped.bancos_existentes or []:
+        sem = not b.get("reator")
+        c(f"Banco de capacitores existente {b.get('kvar', 0):g} kvar", "SEM reator" if sem else f"com reator (FD {b.get('fd_pct', '?')} %)",
+          "na mesma barra do AHF/SVG só banco dessintonizado (com reator)", not sem,
+          "Manual do fabricante / boa prática: capacitor sem reator absorve o ripple de chaveamento e cria ressonância",
+          None if sem is False else "REPROVADO")
+    # TC: no lado da fonte (malha fechada), corrente total da barra
+    I_tc = max(rd["I_trafo"], cg["I1"] * 1.1)
+    prim = next((x for x in (100, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1500, 1600, 2000, 2500, 3000, 4000, 5000, 6000)
+                 if x >= I_tc), math.ceil(I_tc / 1000) * 1000)
+    c("TC do AHF/SVG", f"{prim}/5 A, classe 1 (0,5 recomendado), no lado da FONTE (antes do ponto de ligação)",
+      f"primário ≥ corrente do trafo/barra ({I_tc:.0f} A)", True, "Manual do fabricante (malha fechada)", "INFO")
+    if ped.fios == "3P4W" and ped.i_neutro_a and esc:
+        cap_n = 3 * esc["I_total"]
+        c("Corrente de neutro", f"{ped.i_neutro_a:.0f} A", f"≤ {cap_n:.0f} A (3 × fase)", ped.i_neutro_a <= cap_n, "Catálogo (3P4W)")
+    return out
+
+
+def dimensionar(ped: PedidoAtivo, catalogo=None):
+    catalogo = catalogo if catalogo is not None else AC.carregar()
+    cat_fab = catalogo.get(ped.fabricante) or {}
+    cg = carga(ped)
+    rd = rede(ped)
+    nec = necessidade(ped, cg, rd)
+    opcoes = escolher_modulos(ped, cat_fab, nec["I_proj"]) if cat_fab else []
+    esc = next((o for o in opcoes if o["cabe"]), None)
+    conf = conferencias(ped, cg, rd, nec, esc)
+    if esc:
+        pe = esc["perdas_kw"] * 1000
+        esc["vazao_m3h"] = 3.1 * pe / 10          # ar do painel: ΔT 10 K (mesmo critério do banco)
+        esc["disjuntor_a"] = esc["modulo"].get("disjuntor_a") or _disjuntor(float(esc["modulo"]["corrente_a"]) * 1.25)
+        esc["disjuntor_fonte"] = "catálogo do fabricante" if esc["modulo"].get("disjuntor_a") else "1,25 × In (sem dado no catálogo)"
+        if esc["modulo"].get("conferir"):
+            conf.append(dict(item=f"Dados do módulo {esc['modulo']['modelo']}", valor=esc["modulo"].get("obs", "marcado 'conferir'"),
+                             limite="confirmar com o fabricante", resultado="ATENÇÃO", ref=esc["modulo"].get("fonte", "catálogo")))
+    return dict(pedido=ped.to_dict(), carga=cg, rede=rd, necessidade=nec, opcoes=opcoes[:6], escolha=esc, conferencias=conf,
+                catalogo=dict(fabricante=ped.fabricante, revisao=cat_fab.get("revisao"), origem=cat_fab.get("_origem"),
+                              arquivo=cat_fab.get("_arquivo"), erros=cat_fab.get("_erros", [])),
+                passivo=equivalente_passivo(ped, cg, nec))
+
+
+def _disjuntor(i):
+    return next((x for x in (32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 320, 400, 500, 630, 800, 1000, 1250, 1600) if x >= i), 1600)
+
+
+def equivalente_passivo(ped, cg, nec):
+    """Ordem de grandeza da alternativa passiva, para a proposta comparar (projeto completo: tipo Banco/Sintonizado)."""
+    Q = nec["Q_comp"] if nec["Q_comp"] else 0.0
+    txt = []
+    if Q:
+        txt.append(f"Banco dessintonizado ≈ {math.ceil(Q / 25) * 25:g} kvar efetivos (FD 7 % ou 8,16 %) corrige o FP, mas NÃO reduz "
+                   f"as harmônicas da carga – use o tipo 'Banco de capacitores dessintonizado' para o projeto completo.")
+    if ped.tipo == "ahf" and nec["I_harm"]:
+        h5 = cg["harm"].get(5, 0)
+        if h5:
+            txt.append(f"Filtro sintonizado na 5ª absorveria parte de {h5:.0f} A de 5ª; o resultado depende da impedância da rede "
+                       f"(risco de ressonância) – o AHF não depende.")
+    return txt
+
+
+def codigo(ped, res):
+    esc = res.get("escolha")
+    tam = f"{esc['I_total']:.0f}A" if esc and ped.tipo == "ahf" else (f"{esc['kvar_total']:.0f}kvar" if esc else "sem-modulo")
+    return f"{ped.tipo.upper()}-{tam}-{ped.tensao_v:g}V"

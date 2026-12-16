@@ -1,5 +1,15 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.38.0 – 16/12/2026 – SVG e AHF (filtros ativos) + nomes de pasta curtos
+- **Dois tipos novos em 'Tipo de filtro': AHF (filtro ativo de harmônicas) e SVG (compensador estático de reativos).** Entradas: rede (trafo kVA/Z %, Scc), carga por medição (P, FP, A por ordem) ou por estimativa (lista de cargas com espectros típicos, soma IEC 61000-3-6), objetivo (TDD pela IEEE 519 ou alvo do cliente, FP alvo, desequilíbrio, margem). Calcula I = √(I_harm² + I_q² + I_deseq²), escolhe os módulos do fabricante (menos módulos; acima do máximo em paralelo divide em sistemas independentes) e confere IEEE 519 (TDD e por ordem), THDv/PRODIST M8, FP, banco sem reator na barra (reprova), TC, proteção, perdas e ventilação. Gera memorial (Word), gráfico antes/depois e JSON.
+- **Catálogo de módulos atualizável sem nova versão:** um YAML por fabricante em PlataformaFILTROS\CATALOGO_ATIVOS no Drive (a revisão mais nova vale; reserva em dados/ativos). Validado ao abrir; módulo fora de linha = status descontinuado. CoePower cadastrada a partir dos manuais AHF V1.2 e SVG V1.3 (dados conflitantes marcados 'conferir').
+- Calibração: teste Electric/Ecoplan (trafo 1000 kVA 380 V) – sem margem a plataforma escolhe 1 × AHF 150 A a 97 % (em campo saturou em ~95 kvar); com margem 1,2 pede 200 A, como o teste concluiu.
+- **Nomes de pasta mais curtos no banco/sintonizado:** 3_Reator_n_MEF, Interno_NAO_ENVIAR, Ref_Reator_n.pdf (antes …_Elementos_Finitos, Projeto_interno_conferencia_NAO_ENVIAR, Projeto_Referencia_…) – ~75 caracteres a menos.
+
+## v1.37.1 – 16/12/2026 – correção: erro ao gerar projeto com nome de cliente longo
+- **Nome da pasta do cliente mais curto** (até 40 caracteres, cortado numa palavra) e nunca terminado em ponto ou espaço. Antes o corte em 60 caracteres podia terminar em ". " e o Windows recusava o caminho ("FileNotFoundError: WinError 3" ao gerar o projeto).
+- **Pasta de saída já é a do cliente**: o projeto vai direto nela, sem criar outra pasta do cliente dentro.
+
 ## v1.37.0 – 16/12/2026 – banco dessintonizado compacto (padrão AGCO)
 - **Novo bloco "Painel – projeto compacto"** na tela do banco: largura/altura/profundidade máximas, corpo único 1000/1200 mm (2 portas), exaustores no teto ou na porta, fileiras de latas e código da lata padrão. O motor testa só gabinetes dentro dos limites, do menor para o maior, e entrega o 1º sem reprovação – numa rodada só.
 - **Reatores de banco/sintonizado ≤ 500 V calibrados pelos Cootrans de campo** (AGCO 2022): distâncias de isolação da IEC 60664-1 para rede BT sem PWM, quadro e terminal no padrão Cootrans e teto de perdas 10 W/kvar – a temperatura (classe F) passa a governar. Ex.: 50 kvar 380 V 58 kg (Cootrans 52 kg), 25 kvar 30 kg (Cootrans 27 kg). Filtro senoidal não muda.

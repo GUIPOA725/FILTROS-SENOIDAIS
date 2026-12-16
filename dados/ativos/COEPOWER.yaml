@@ -1,0 +1,67 @@
+# CoePower – AHF e SVG (v1.38.0). Atualize esta revisão no Drive: PlataformaFILTROS\CATALOGO_ATIVOS\COEPOWER.yaml
+# Fontes: AHF User Manual 2504 V1.2 e SVG User Manual 2504 V1.3 (pasta 8 - FILTRO ATIVO\COEPOWER\manuais),
+#         Installation Guide V4.0 (2023-08). "pág" = página do PDF. conferir: true = dado conflitante/ausente no manual.
+fabricante: COEPOWER
+revisao: "2026-12-16"
+responsavel: "extraído dos manuais pela plataforma – conferir com a CoePower antes da proposta"
+fonte: "AHF User Manual2504-V1.2; SVG User Manual2504-V1.3"
+max_paralelo: 6                 # NÃO declarado: exemplos do manual com 6 módulos em 400 V e 8 em 690/800 V (AHF pág 130-131)
+faixa_tensao_pct: [-20, 15]     # AC400 (-20 %~+15 %) na maioria dos modelos
+faixa_temperatura_c: [-10, 40]  # AHF pág 7 / SVG pág 8 – sem regra de derating por temperatura no manual
+derating_altitude: {acima_de_m: 2000, pct_por_100m: 1.0, fonte: "AHF pág 7 / SVG pág 8"}
+perdas_pct: 3.0                 # ≤ 3 % da capacidade nominal a plena carga (todos os modelos)
+tc: {secundario_a: 5, classe: "0,5 split core", primario: "1,2 × corrente da barra", carga_va_por_modulo: 5,
+     relacao: "150:5 a 6000:5 (AHF até 8000:5)", posicao: "lado carga (recomendado com vários módulos) ou lado rede", fonte: "AHF pág 50-52, 128"}
+notas:
+  - "Modos de prioridade quando satura: 1 reativo, 2 harmônico, 3 desequilíbrio (AHF pág 66)."
+  - "Com banco de capacitores na barra: informar o fabricante; o cabo do AHF/SVG não passa pelo TC do controlador do banco (AHF pág 127)."
+  - "Teste Electric/Ecoplan (abr/2025, trafo 1000 kVA 380 V): 1 módulo AHF 150 A em modo reativo saturou em ~95 kvar – precisava de mais um."
+modulos:
+  # ---------------- AHF 380/400 V
+  - {familia: AHF, modelo: AHF/30-0.4, tamanho: D, tensao_v: [400], fios: [3P3W], corrente_a: 30, disjuntor_a: 40, cabo_mm2: 16,
+     montagens: {rack: {dim_mm: [420, 483, 129]}, parede: {dim_mm: [424, 130, 541]}}, status: ativo, fonte: "AHF pág 20-24, 52"}
+  - {familia: AHF, modelo: AHF/50-0.4, tamanho: D, tensao_v: [400], fios: [3P3W], corrente_a: 50, disjuntor_a: 63, cabo_mm2: 16,
+     montagens: {rack: {dim_mm: [420, 483, 129]}, parede: {dim_mm: [424, 130, 541]}}, status: ativo, fonte: "AHF pág 20-24, 52"}
+  - {familia: AHF, modelo: AHF/75-0.4, tamanho: E, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 75, disjuntor_a: 100, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [601, 655, 228]}, parede: {dim_mm: [504, 192, 584]}}, status: ativo, fonte: "AHF pág 25-28, 52"}
+  - {familia: AHF, modelo: AHF/100-0.4, tamanho: E, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, disjuntor_a: 150, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [601, 655, 228]}, parede: {dim_mm: [504, 192, 584]}}, status: ativo, fonte: "AHF pág 25-28, 52",
+     obs: "manual traz tolerância -15 %/+25 % só para este modelo – conferir"}
+  - {familia: AHF, modelo: AHF/150-0.4, tamanho: F, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
+     montagens: {rack: {dim_mm: [497, 507, 201]}, parede: {dim_mm: [463, 203, 609]}}, status: ativo,
+     fonte: "AHF pág 29-32, 52 (também tamanhos J e K/IP65)", obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I)"}
+  - {familia: AHF, modelo: AHF/200-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 200, disjuntor_a: 250, cabo_mm2: 90,
+     montagens: {rack: {dim_mm: [662, 688, 239]}, parede: {dim_mm: [692, 239, 678]}}, status: ativo, fonte: "AHF pág 33-37, 52"}
+  # ---------------- AHF 440/480 V
+  - {familia: AHF, modelo: AHF/35-0.48, tamanho: D, tensao_v: [440, 480], fios: [3P3W], corrente_a: 35, disjuntor_a: 63, cabo_mm2: 16,
+     montagens: {rack: {dim_mm: [420, 483, 129]}}, status: ativo, fonte: "AHF pág 20-24, 52"}
+  - {familia: AHF, modelo: AHF/75-0.48, tamanho: E, tensao_v: [440, 480], fios: [3P3W], corrente_a: 75, disjuntor_a: 100, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [601, 655, 228]}}, status: ativo, fonte: "AHF pág 25-28, 52"}
+  - {familia: AHF, modelo: AHF/120-0.48, tamanho: F, tensao_v: [440, 480], fios: [3P3W], corrente_a: 120, disjuntor_a: 150, cabo_mm2: 50,
+     montagens: {rack: {dim_mm: [497, 507, 201]}}, status: ativo, fonte: "AHF pág 29-32, 52"}
+  # ---------------- AHF 690 V
+  - {familia: AHF, modelo: AHF/100-0.69, tamanho: H, tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 100, disjuntor_a: 125, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [494, 680, 229]}, parede: {dim_mm: [502, 253, 676]}}, max_paralelo: 8, status: ativo, conferir: true,
+     fonte: "AHF pág 38-41", obs: "tabela de cabos (pág 52) cita AHF/120-0.69 – adotado 100 A até confirmar"}
+  # ---------------- SVG 380/400 V (manual dá kvar; corrente = kvar/(√3·400), calculada)
+  - {familia: SVG, modelo: SVG/30-0.4, tamanho: C, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 30, corrente_a: 43.3, disjuntor_a: 63, cabo_mm2: 16,
+     montagens: {rack: {dim_mm: [420, 483, 86]}}, status: ativo, fonte: "SVG pág 16-19, 55"}
+  - {familia: SVG, modelo: SVG/50-0.4, tamanho: E, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 50, corrente_a: 72.2, disjuntor_a: 100, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [540, 545, 190]}, parede: {dim_mm: [504, 192, 584]}}, status: ativo, fonte: "SVG pág 25-28, 55"}
+  - {familia: SVG, modelo: SVG/75-0.4, tamanho: F, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 75, corrente_a: 108.3, disjuntor_a: 125, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [540, 545, 190]}, parede: {dim_mm: [504, 192, 584]}}, status: ativo, conferir: true,
+     fonte: "SVG pág 29-32, 55", obs: "dimensões iguais às do tamanho E no manual – conferir"}
+  - {familia: SVG, modelo: SVG/100-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 144.3, disjuntor_a: 200, cabo_mm2: 50,
+     montagens: {rack: {dim_mm: [540, 551, 219]}, parede: {dim_mm: [504, 221, 609]}}, status: ativo, fonte: "SVG pág 33-36, 55"}
+  - {familia: SVG, modelo: SVG/150-0.4, tamanho: H, tensao_v: [400], fios: [3P4W], kvar: 150, corrente_a: 216.5, disjuntor_a: 250, cabo_mm2: 90,
+     montagens: {rack: {dim_mm: [662, 688, 239]}, parede: {dim_mm: [682, 239, 610]}}, status: ativo, fonte: "SVG pág 37-40, 55",
+     obs: "só 3P4W no manual"}
+  # ---------------- SVG 480 V
+  - {familia: SVG, modelo: SVG/60-0.48, tamanho: F, tensao_v: [480], fios: [3P3W], kvar: 60, corrente_a: 72.2, montagens: {rack: {dim_mm: [540, 545, 190]}},
+     status: ativo, fonte: "SVG pág 29-32"}
+  - {familia: SVG, modelo: SVG/100-0.48, tamanho: J, tensao_v: [480], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 120.3, montagens: {rack: {dim_mm: [672, 551, 219]}},
+     status: ativo, fonte: "SVG pág 41-44"}
+  # ---------------- SVG 690 V
+  - {familia: SVG, modelo: SVG/100-0.69, tamanho: K, tensao_v: [690], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 83.7, disjuntor_a: 125, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [540, 743, 250]}, parede: {dim_mm: [504, 252, 769]}}, max_paralelo: 8, status: ativo, conferir: true,
+     fonte: "SVG pág 45-48, 55", obs: "tabela de capacidade diz 120 kvar, elétrica diz SVG/100-0.69 – adotado 100 kvar até confirmar"}

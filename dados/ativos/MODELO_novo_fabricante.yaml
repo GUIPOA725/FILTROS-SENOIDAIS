@@ -1,0 +1,30 @@
+# MODELO para cadastrar um fabricante de SVG / AHF (v1.38.0).
+# Copie para PlataformaFILTROS\CATALOGO_ATIVOS\<FABRICANTE>.yaml no Drive, preencha e salve – a plataforma lê na hora,
+# sem nova versão. A revisão mais nova (campo `revisao`) vence entre o Drive e a cópia do programa.
+# Módulo que saiu de linha: NÃO apague – mude `status: descontinuado` (projetos antigos continuam rastreáveis).
+
+fabricante: NOME_DO_FABRICANTE
+revisao: "2026-12-16"          # data da última conferência com o fabricante (AAAA-MM-DD)
+responsavel: ""                # quem conferiu
+fonte: "manual X rev Y"        # documento de origem
+max_paralelo: 6                # módulos em paralelo num mesmo sistema
+faixa_tensao_pct: [-20, 15]    # tolerância de tensão de entrada sobre a nominal do módulo
+faixa_temperatura_c: [-10, 40]
+derating_temperatura: {acima_de_c: 40, pct_por_c: 2.0, fonte: "manual pág N"}   # omita se o fabricante não declara
+derating_altitude: {acima_de_m: 2000, pct_por_100m: 1.0, fonte: "manual pág N"}
+modulos:
+  - familia: AHF                # AHF (harmônicas + reativo) | SVG (reativo + desequilíbrio)
+    modelo: "AHF/150-0.4"
+    tamanho: "Size X"
+    tensao_v: [400]             # tensões nominais atendidas (a faixa acima é aplicada sobre cada uma)
+    fios: [3P3W, 3P4W]
+    corrente_a: 150             # corrente RMS nominal de saída por fase
+    kvar: 100                   # capacidade de reativo declarada (opcional; sem ela usa √3·U·I)
+    corrente_neutro_a: 450      # 3P4W (opcional)
+    perdas_pct: 3.0             # perdas a plena carga em % da potência nominal
+    faixa_harmonicas: [2, 50]
+    montagens:
+      rack: {dim_mm: [0, 0, 0], peso_kg: 0}      # L × P × A
+      parede: {dim_mm: [0, 0, 0], peso_kg: 0}
+    status: ativo               # ativo | descontinuado
+    fonte: "manual pág N"
