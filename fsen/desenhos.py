@@ -14,6 +14,7 @@ from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 A3 = (16.54, 11.69)
 TINTA = "#1a1a1a"
 COTA = "#2a78d6"
+LOGO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dados", "marca", "logo_electric.png")
 
 
 def _carimbo(fig, titulo, folha, total, proj, cat, rev="00"):
@@ -27,7 +28,14 @@ def _carimbo(fig, titulo, folha, total, proj, cat, rev="00"):
     ax.plot([x0 + 110, x0 + 110], [y0, y0 + 19], color=TINTA, lw=0.6)
     emp = cat["empresa"]
     ped = proj.pedido
-    ax.text(x0 + 3, y0 + 31, emp["nome"].upper() + " – Engenharia", fontsize=10, weight="bold", va="bottom")
+    if os.path.exists(LOGO):
+        import matplotlib.image as mpimg
+        ax.imshow(mpimg.imread(LOGO), extent=(x0 + 2, x0 + 2 + 8 * 909 / 209, y0 + 29, y0 + 37), zorder=5)
+        ax.set_xlim(0, 420); ax.set_ylim(0, 297)
+        from .marca import marcas
+        ax.text(x0 + 40, y0 + 31, marcas(cat) + " – Engenharia", fontsize=8, weight="bold", va="bottom")
+    else:
+        ax.text(x0 + 3, y0 + 31, emp["nome"].upper() + " – Engenharia", fontsize=10, weight="bold", va="bottom")
     ax.text(x0 + 3, y0 + 21, titulo, fontsize=9, va="bottom")
     ax.text(x0 + 3, y0 + 12, f"Filtro senoidal {proj.topologia} {ped['corrente_a']:g} A {ped['tensao_v']:g} V – {ped['cliente'][:40]}",
             fontsize=7, va="bottom")

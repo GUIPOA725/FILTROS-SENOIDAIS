@@ -4,7 +4,7 @@
 #         Mode2&Mode3 introduction, Proposta Bree CIA 7.042.2023. "pág" = página do PDF. conferir: true = dado conflitante/ausente.
 # Os documentos NÃO dão código de modelo: nomes abaixo montados como "P5 AHF <A>-<V>". Sem modelos 690 V detalhados.
 fabricante: SINEXCEL
-revisao: "2026-12-16"
+revisao: "2026-12-16b"
 responsavel: "extraído dos catálogos/manual pela plataforma – conferir com a Sinexcel antes da proposta"
 fonte: "Ultra AHF Specification 230330; Ultra AHF User Manual V01; AHF Brochure v7 (Fuseco); Ultra series presentation 20230224"
 max_paralelo: 16                # inferido: fabricante declara paralelo "Unlimited" (Spec pág 1, Manual pág 52, Brochure pág 9/19);
@@ -15,6 +15,15 @@ faixa_temperatura_c: [-20, 45]  # Spec pág 1 / Manual pág 12 (-20~45 °C). Bro
 # derating_temperatura: não quantificado – "may derate capacity if ambient exceeds 45 °C"; derating automático se IGBT > 85 °C (Manual pág 12)
 derating_altitude: {acima_de_m: 1500, pct_por_100m: 1.0, fonte: "Spec pág 1; Manual pág 12, 53; Brochure pág 19 (válido até 4000 m)"}
 perdas_pct: 1.0                 # eficiência 99 % / "Power Loss 1% (P5)" (Spec pág 1, Brochure pág 19); 200 A e 300 A ≈ 1,6 % pelo calor declarado
+freq_chaveamento_khz: 40         # média 40 kHz, até 90–95 kHz (Spec pág 1; Brochure pág 6, 8, 19; Presentation pág 7) – menos perdas e ~70 % menos ar
+grau_poluicao: 2                # Manual pág 4, 12: sem gás corrosivo nem pó condutivo; ambiente limpo e bem ventilado
+umidade_max_pct: 95             # 5–95 % sem condensação (Spec pág 1; Manual pág 12 – condensação pode danificar permanentemente)
+derating_automatico: "reduz a corrente sozinho com IGBT > 85 °C (Manual pág 12)"
+supressao_ressonancia: "Mode3 – supressão de ressonância com banco de capacitores existente (Mode2&Mode3 introduction pág 3-7; Manual pág 19, 24 – TC com banco existente)"
+pcb_protegida: "placas totalmente coladas/envernizadas – indicado para pó condutivo e ambiente marinho (Presentation pág 13); em ambiente severo, pedir solução específica à Sinexcel (Manual pág 50)"
+thdv_max_rede_pct: 15           # Manual pág 4: rede com THDv > 15 % → informar a Sinexcel para solução especial
+compensa_thdu_sem_tc: true      # Spec pág 1 / Mode3: controle de THDu sem TC (sensorless)
+armazenamento: "módulo parado > 3 meses: manter no saco lacrado a ≤ 40 °C; após 1–3 anos, energizar com o procedimento do fabricante (capacitores); umidade sem lacre: risco de queima sem remédio (Manual pág 4-5)"
 tc: {secundario_a: 5, classe: "0,2 (núcleo fechado) / 0,5 (split core)", primario: "1,2 a 1,5 × corrente máx. da carga (Manual); 1,5× (Brochure)",
      relacao: "50:5 a 30000:5", quantidade: "3P3W: 2 TCs (L1 e L3); 3P4W: 3 TCs",
      posicao: "lado carga ou lado rede; 'CT close loop' = 1 jogo de TCs no lado rede para vários módulos (software ≥ M321)",

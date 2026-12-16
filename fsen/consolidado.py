@@ -618,17 +618,14 @@ def gerar(pasta, cod, titulo, versao, cliente="", projeto="", tipo="", leitura=N
             h.append(Paragraph("Nenhum PDF encontrado na pasta do projeto.", E["base"]))
         return h
 
+    from . import marca as MARCA
+
     def rodape(c, doc):
-        c.saveState()
-        c.setFont(f, 7)
-        c.setFillColor(colors.HexColor("#666666"))
-        c.drawString(15 * mm, 8 * mm, f"{cod} – Relatório consolidado – {versao}")
-        c.drawRightString(195 * mm, 8 * mm, f"pág. {doc.page}")
-        c.restoreState()
+        MARCA.desenhar_pdf(c, doc, f"Relatório consolidado – {titulo}", f"{cod} · {versao}")
 
     def montar(pag_anexos):
-        doc = SimpleDocTemplate(frente, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm,
-                                bottomMargin=15 * mm, title=f"Relatório consolidado {cod}", author=f"Electric Service – {versao}")
+        doc = SimpleDocTemplate(frente, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=MARCA.MARGEM_TOPO_MM * mm,
+                                bottomMargin=MARCA.MARGEM_BASE_MM * mm, title=f"Relatório consolidado {cod}", author=f"Electric Service – {versao}")
         M["cur"] = {}
         doc.build(corpo(pag_anexos), onFirstPage=rodape, onLaterPages=rodape)
         M["ant"] = M["cur"]

@@ -380,6 +380,7 @@ def _xlsx(arq, lin, ef, ec, cabos, cod, versao, titulo):
               "Norma: identificação IEC 81346-2 / NBR IEC 61439-1 (cl. 6 – marcação), cores de condutor NBR 5410 / IEC 60445."):
         wi.append([t])
     wi.column_dimensions["A"].width = 120
+    from .. import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
 
 

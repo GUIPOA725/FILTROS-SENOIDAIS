@@ -266,5 +266,6 @@ def planilha(L, arq, ped, cod, versao=""):
         st = str(row[7].value or "")
         row[7].fill = PatternFill("solid", fgColor=("FFF2CC" if "CONFERIR" in st or "verificar" in st else "E2EFDA"))
     ws.freeze_panes = "C3"
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
     return arq

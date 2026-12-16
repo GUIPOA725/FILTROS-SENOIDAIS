@@ -169,5 +169,8 @@ def relatorio_pdf(arq, ped, cod, res_arco, versao=""):
     t2 = Table([[P("Medida"), P("Efeito"), P("Norma")]] + [[P(a), P(b), P(c)] for a, b, c in MEDIDAS], colWidths=[110 * mm, 100 * mm, 52 * mm])
     t2.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.3, colors.grey), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eeeeee"))]))
     el += [t2, Spacer(1, 3 * mm), P(f"Electric Service – Plataforma FSEN {versao}")]
-    doc.build(el)
+    from . import marca as MARCA
+    MARCA.ajustar_margens_pdf(doc)
+    _pg = MARCA.pagina_pdf("Estudo de energia incidente do painel", cod)
+    doc.build(el, onFirstPage=_pg, onLaterPages=_pg)
     return arq

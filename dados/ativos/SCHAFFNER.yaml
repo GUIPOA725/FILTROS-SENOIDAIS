@@ -3,12 +3,17 @@
 #         "pág" = página do PDF (no manual, pág do PDF = nº impresso + 1). conferir: true = dado conflitante/ausente/derivado.
 # Faixa de tensão é CONTÍNUA: 3 fios 200–480 VAC, 4 fios 200–415 VAC (MAN pág 26). tensao_v lista as nominais usuais dentro da faixa.
 fabricante: SCHAFFNER
-revisao: "2026-12-16"
+revisao: "2026-12-16b"
 responsavel: "extraído do datasheet e do manual pela plataforma – conferir com a Schaffner antes da proposta"
 fonte: "Datasheet Ecosine Active Sync (30 Oct 2023); User and Installation Manual Ecosine Active Sync rev 3.0 (Nov 2023)"
 max_paralelo: 20                # 1 sync module SYNC300A coordena até 5 módulos de 60 A; até 4 sync modules interligados = 1200 A total (MAN pág 30; DS pág 7)
 faixa_tensao_pct: [-10, 10]     # módulo/DPP: ±10 % (MAN pág 26; DS pág 2). Armário FN3545: -5 %/+10 % (MAN pág 27; DS pág 3)
 faixa_temperatura_c: [0, 50]    # módulo de potência: 0–50 °C plena carga (MAN pág 15, 29). Armário: 0–40 °C (ver módulos FN3545)
+freq_chaveamento_khz: 16        # 16 kHz por módulo, intercalado (2 módulos = 32 kHz efetivo; até 5×16) – MAN pág 16, 18, 20, 22
+grau_poluicao: 2                # MAN pág 14-15, 26: PD2, pó condutivo danifica; umidade < 95 % sem condensação (3K3)
+umidade_max_pct: 95
+notch_prof_max_pct: 50          # MAN pág 115 e anexo 19.1 (pág 185): notches aceitos pela IEEE 519 ≤ 50 %
+notch_area_vus_por_v: 76        # área do notch ≤ 76 µs × U nominal (400 V → 30 400 V·µs) – medir U fase-fase com amostragem > 10 kHz
 derating_temperatura: {acima_de_c: 50, pct_por_c: 3.0, fonte: "MAN pág 29 (6.7); DS pág 2 – módulo; máx. 55 °C. Armário: acima de 40 °C, 3 %/K, máx. 50 °C (MAN pág 29, 6.8)"}
 derating_altitude: {acima_de_m: 1000, pct_por_100m: 1.0, fonte: "MAN pág 26-27; DS pág 2-3 – até 4000 m (MAN pág 12-13: acima de 2000 m consultar a Schaffner)"}
 perdas_pct: 2.6                 # módulo: <1100 W em plena compensação (<2,6 %); <970 W típico (<2,3 %) (MAN pág 26; DS pág 2)

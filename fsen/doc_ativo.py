@@ -42,9 +42,9 @@ def figura_espectro(res, arq):
 def memorial(ped, res, arq, fig=None, cat=None, pn=None):
     from .doc_banco import _novo
     from docx.shared import Cm
-    cod = os.path.splitext(os.path.basename(arq))[0]
+    cod = os.path.splitext(os.path.basename(arq))[0].replace("Memorial_", "", 1)
     cg, rd, nec, esc = res["carga"], res["rede"], res["necessidade"], res["escolha"]
-    d = _novo(f"Memorial de cálculo – {titulo(ped)}", f"{ped.cliente} – {ped.projeto}".strip(" –"), cod, cat)
+    d = _novo(f"Memorial de cálculo – {titulo(ped)}", f"{ped.cliente} – {ped.projeto}".strip(" –"), cod, cat, cliente=getattr(ped, "cliente", "") or "")
 
     def tab(linhas, cab):
         t = d.add_table(rows=1, cols=len(cab))
@@ -114,19 +114,21 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
     tab([(c["item"], c["valor"], c["limite"], c["resultado"], c["ref"]) for c in res["conferencias"]],
         ["Item", "Valor", "Limite", "Resultado", "Referência"])
 
-    d.add_heading("6. Alternativa passiva (comparação)", 1)
+    from . import ativo_operacao as OP
+    OP.secao_docx(d, ped, res, 6, tab)
+    d.add_heading("7. Alternativa passiva (comparação)", 1)
     for t in res["passivo"] or ["—"]:
         d.add_paragraph(t, style="List Bullet")
-    d.add_heading("7. Premissas e pendências", 1)
+    d.add_heading("8. Premissas e pendências", 1)
     for t in ["TC no lado da FONTE (malha fechada), abraçando toda a corrente da barra (carga + AHF/SVG).",
               "Banco de capacitores na mesma barra só dessintonizado (com reator); banco sem reator deve ser retirado ou trocado.",
               "Medição recomendada antes da compra: 7 dias, intervalos de 10 min, espectro até a 50ª (PRODIST Módulo 8 / IEC 61000-4-30).",
               "Dados dos módulos conforme o catálogo do fabricante na revisão indicada – conferir com o fabricante antes da proposta."]:
         d.add_paragraph(t, style="List Bullet")
     if pn:
-        secao_painel(d, ped, res, pn, num=8)
+        secao_painel(d, ped, res, pn, num=9)
     if len(res.get("comparacao") or []) > 1:
-        secao_comparacao(d, ped, res["comparacao"], num=9)
+        secao_comparacao(d, ped, res["comparacao"], num=10)
     d.save(arq)
     return arq
 
@@ -174,7 +176,7 @@ def secao_comparacao(d, ped, linhas, num=9):
     d.add_paragraph("Mesmo pedido (carga, objetivo, margem, painel) dimensionado com cada fabricante do catálogo. Custo só dos "
                     "módulos e só quando o catálogo tem preço (moedas diferentes não são comparadas).")
     _tab(d, ["Fabricante (rev.)", "Solução", "I / kvar", "Painel L×A×P (mm)", "Perdas", "Custo módulos", "Status"],
-         [(f"{l['fabricante']}{' – padrão' if l.get('padrao') else ''} ({l['revisao']})", l["solucao"] + (f" – {l['montagem']}" if l.get("montagem") else ""),
+         [(f"{l['fabricante']}{' – padrão' if l.get('padrao') else ' – principal' if l.get('principal') else ''} ({l['revisao']})", l["solucao"] + (f" – {l['montagem']}" if l.get("montagem") else ""),
            f"{l['I_total']} A / {l['kvar']} kvar", l["painel"], f"{l['perdas_kw']} kW" if l["perdas_kw"] is not None else "–",
            _custo_txt(l["custo"]), l["status"] + (": " + "; ".join(l["reprovados"][:2]) if l["reprovados"] else ""))
           for l in linhas], [3, 4, 2.5, 3, 1.6, 2.6, 3])
@@ -206,6 +208,7 @@ def planilha_comparacao(ped, linhas, arq):
                    "; ".join(l["atencao"])])
     for i, w in enumerate((14, 12, 9, 28, 10, 10, 8, 9, 9, 18, 10, 10, 10, 13, 7, 10, 30, 11, 50, 50)):
         ws.column_dimensions[chr(65 + i)].width = w
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
     return arq
 
@@ -217,7 +220,7 @@ def et_painel(ped, res, pn, pasta, cod, cat):
     from . import painel_ativo as PA
     esc = res["escolha"]
     d = _novo(f"ESPECIFICAÇÃO PARA FORNECIMENTO – PAINEL {ped.tipo.upper()}",
-              f"{esc['n']} × {esc['modulo']['modelo']} ({esc['I_total']:.0f} A / {esc['kvar_total']:.0f} kvar) – {ped.tensao_v:g} V", cod, cat)
+              f"{esc['n']} × {esc['modulo']['modelo']} ({esc['I_total']:.0f} A / {esc['kvar_total']:.0f} kvar) – {ped.tensao_v:g} V", cod, cat, cliente=getattr(ped, "cliente", "") or "")
     d.add_heading("1. Escopo", 1)
     _bullets(d, [f"Montadora: estrutura, proteção, barramento, fiação de força e de sinal, TC, ventilação, ensaios de rotina IEC 61439-1/-2 "
                  f"(cap. 11) e documentação (as built).",
@@ -237,6 +240,9 @@ def et_painel(ped, res, pn, pasta, cod, cat):
                  "Identificação por plaquetas conforme o diagrama; etiqueta de risco de arco na porta.",
                  "Cabos de sinal dos TC separados dos cabos de força (≥ 200 mm ou canaleta metálica).",
                  "Valores de disjuntor, barra e cabo são de referência: confirmar no catálogo da marca adotada e enviar para aprovação."])
+    if (res.get("operacao") or {}).get("requisitos"):
+        d.add_heading("5. Instalação e operação (informar ao cliente)", 1)
+        _bullets(d, res["operacao"]["requisitos"])
     arq = os.path.join(pasta, f"ET_Painel_{cod}.docx")
     d.save(arq)
     from openpyxl import Workbook
@@ -253,6 +259,7 @@ def et_painel(ped, res, pn, pasta, cod, cat):
     for col, w in zip("ABCDEF", (6, 100, 8, 6, 12, 12)):
         ws.column_dimensions[col].width = w
     arq2 = os.path.join(pasta, f"Lista_Material_Painel_{cod}.xlsx")
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq2)
     return arq, arq2
 
@@ -302,7 +309,7 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
     from docx.shared import Cm
     esc, nec, cg = res["escolha"], res["necessidade"], res["carga"]
     nome = "FILTRO ATIVO DE HARMÔNICAS (AHF)" if ped.tipo == "ahf" else "COMPENSADOR ESTÁTICO DE REATIVOS (SVG)"
-    d = _novo(f"PROPOSTA TÉCNICA E COMERCIAL – {nome}", f"{ped.cliente or 'Cliente'} – {esc['I_total']:.0f} A / {ped.tensao_v:g} V", cod, cat)
+    d = _novo(f"PROPOSTA TÉCNICA E COMERCIAL – {nome}", f"{ped.cliente or 'Cliente'} – {esc['I_total']:.0f} A / {ped.tensao_v:g} V", cod, cat, cliente=getattr(ped, "cliente", "") or "")
     d.add_paragraph(f"Porto Alegre, {_data_ext()}.")
     d.add_paragraph(f"À\n{ped.cliente or '________'}")
     d.add_heading("APRESENTAÇÃO", 1)
@@ -344,6 +351,17 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
                  "Parametrização, comissionamento e treinamento da operação;",
                  "Medição de qualidade de energia antes/depois com relatório (PRODIST Módulo 8 / IEEE 519);",
                  "Não incluso: cabos de alimentação até o painel, obras civis, climatização da sala."])
+    op = res.get("operacao") or {}
+    if op.get("requisitos"):                        # v1.41.0: condições do local que o cliente precisa garantir
+        a, v = op.get("ar_condicionado"), op.get("ventilacao_sala")
+        sala = (f"sala climatizada a {ped.amb_c:g} °C com ar-condicionado de {a['kw']:.1f} kW ({a['tr']:.1f} TR), {a['unidades']}" if a
+                else f"sala ventilada com {v['m3h']:.0f} m³/h de ar filtrado" if v else "sala dentro da faixa de temperatura do fabricante")
+        d.add_paragraph("Condições do local (por conta do cliente) para a garantia de desempenho:")
+        _bullets(d, [f"{sala.capitalize()} – o equipamento entrega a corrente nominal até a temperatura do fabricante; acima disso "
+                     "limita a corrente ou desarma;",
+                     "Ar sem pó condutivo (metálico, carvão) e sem condensação; plano de limpeza dos filtros de ar;",
+                     "Banco de capacitores na mesma barra somente dessintonizado (com reator);",
+                     "Conversores a tiristor (motores CC, fornos de indução) com reator de comutação – notches da rede informados."])
     d.add_heading("5. CONDIÇÕES COMERCIAIS", 1)
     _tab(d, ["Item", "Descrição", "Qtd", "Unitário", "Total"], [
         (1, f"Painel {ped.tipo.upper()} {esc['I_total']:.0f} A – {esc['n']} × {esc['modulo']['modelo']}", "1 cj", "R$ ______", "R$ ______"),
@@ -392,6 +410,9 @@ def gerar(ped, res, pasta_base, cat=None, log=print):
     arqs = {}
     pn = PA.projetar(ped, res) if res.get("escolha") else None
     res["painel"] = pn
+    if pn:                                          # v1.41.0: ar-condicionado/ventilação com as perdas reais do painel
+        from . import ativo_operacao as OP
+        OP.atualizar(ped, res, pn)
     try:                                            # v1.40.0: comparação com todos os fabricantes do catálogo
         comp = A.comparar(ped)
         arqs["comparacao"] = planilha_comparacao(ped, comp, os.path.join(sub["01_Engenharia"], f"Comparacao_Fabricantes_{cod}.xlsx"))
@@ -501,7 +522,7 @@ def _extras_consolidado(ped, res, pn):
     comp = res.get("comparacao") or []
     if comp:
         out.append(("Comparação entre fabricantes", [
-            f"{l['fabricante']}{' (padrão)' if l.get('padrao') else ''}: {l['solucao']}"
+            f"{l['fabricante']}{' (padrão)' if l.get('padrao') else ' (principal)' if l.get('principal') else ''}: {l['solucao']}"
             + (f" – {l['montagem']}, {l['I_total']:.0f} A, painel {l['painel']}, perdas {l['perdas_kw']} kW" if l.get("montagem") else "")
             + f" – {l['status']}" for l in comp]))
     return out

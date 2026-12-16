@@ -2,7 +2,7 @@
 # Fontes: AHF User Manual 2504 V1.2 e SVG User Manual 2504 V1.3 (pasta 8 - FILTRO ATIVO\COEPOWER\manuais),
 #         Installation Guide V4.0 (2023-08). "pág" = página do PDF. conferir: true = dado conflitante/ausente no manual.
 fabricante: COEPOWER
-revisao: "2026-12-16"
+revisao: "2026-12-16b"
 responsavel: "extraído dos manuais pela plataforma – conferir com a CoePower antes da proposta"
 fonte: "AHF User Manual2504-V1.2; SVG User Manual2504-V1.3"
 max_paralelo: 6                 # NÃO declarado: exemplos do manual com 6 módulos em 400 V e 8 em 690/800 V (AHF pág 130-131)
@@ -10,6 +10,10 @@ faixa_tensao_pct: [-20, 15]     # AC400 (-20 %~+15 %) na maioria dos modelos
 faixa_temperatura_c: [-10, 40]  # AHF pág 7 / SVG pág 8 – sem regra de derating por temperatura no manual
 derating_altitude: {acima_de_m: 2000, pct_por_100m: 1.0, fonte: "AHF pág 7 / SVG pág 8"}
 perdas_pct: 3.0                 # ≤ 3 % da capacidade nominal a plena carga (todos os modelos)
+grau_poluicao: 2                # AHF pág 7-8: grau de poluição 2 (GB 14048.1) – só pó NÃO condutivo; umidade < 95 % sem condensação
+umidade_max_pct: 95
+freq_chaveamento_khz: null      # ajustável no parâmetro de fábrica P5 (AHF pág 79, 118) – valor não declarado: pedir à CoePower
+manutencao: "inspeção diária (ventiladores, temperatura, CT, tensão) e periódica; encurtar o intervalo com calor, pó/pó metálico e corrosivos (AHF pág 190-198)"
 tc: {secundario_a: 5, classe: "0,5 split core", primario: "1,2 × corrente da barra", carga_va_por_modulo: 5,
      relacao: "150:5 a 6000:5 (AHF até 8000:5)", posicao: "lado carga (recomendado com vários módulos) ou lado rede", fonte: "AHF pág 50-52, 128"}
 notas:

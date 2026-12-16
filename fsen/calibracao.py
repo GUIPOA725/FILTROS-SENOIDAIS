@@ -87,6 +87,7 @@ def planilha(ind, arq, cod):
     ws["A20"] = "Fatores medidos/previstos alimentam o histórico de calibração da plataforma (não são aplicados automaticamente)."
     for col, w in zip("ABCDEFGH", (11, 44, 8, 11, 11, 11, 15, 12)):
         ws.column_dimensions[col].width = w
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
     return arq
 

@@ -159,6 +159,7 @@ def exportar_clientes_xlsx(caminho: str, db: str = DB_PADRAO):
     for r in con.execute("SELECT * FROM arquivos_legado ORDER BY pasta_cliente"):
         wa.append([r["pasta_cliente"], r["cliente"], r["topologia"], r["arquivo"], r["corrente_a"], r["tensao_v"], r["modificado"], r["caminho"]])
     con.close()
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(caminho)
     return caminho
 

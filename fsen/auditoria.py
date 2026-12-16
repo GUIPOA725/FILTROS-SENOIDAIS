@@ -41,20 +41,14 @@ def _esc(s):
 class _Doc(BaseDocTemplate):
     def __init__(self, arq, cab, rotulo="USO INTERNO – VERIFICAÇÃO DO SISTEMA (não é auditoria independente)", **kw):
         self.rotulo = rotulo
-        super().__init__(arq, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=18 * mm, bottomMargin=16 * mm, **kw)
+        super().__init__(arq, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=24 * mm, bottomMargin=16 * mm, **kw)
         self.cab = cab
         fr = Frame(self.leftMargin, self.bottomMargin, self.width, self.height, id="n")
         self.addPageTemplates([PageTemplate(id="p", frames=fr, onPage=self._pagina)])
 
     def _pagina(self, c, doc):
-        c.saveState()
-        c.setFont("Helvetica", 7)
-        c.setFillColor(colors.grey)
-        c.drawString(16 * mm, A4[1] - 11 * mm, self.cab)
-        c.drawRightString(A4[0] - 16 * mm, A4[1] - 11 * mm, self.rotulo)
-        c.drawString(16 * mm, 9 * mm, "Electric Service – Plataforma FSEN")
-        c.drawRightString(A4[0] - 16 * mm, 9 * mm, f"pág. {doc.page}")
-        c.restoreState()
+        from . import marca as MARCA
+        MARCA.desenhar_pdf(c, doc, self.cab, self.rotulo)
 
     def afterFlowable(self, f):
         if isinstance(f, Paragraph) and f.style.name in ("H1", "H2"):

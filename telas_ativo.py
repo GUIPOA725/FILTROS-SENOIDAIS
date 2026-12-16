@@ -40,17 +40,17 @@ def tela_ativo(tipo, pasta_saida):
     c1, c2, c3, c4 = st.columns(4)
     p.cliente = c1.text_input("Cliente", p.cliente, key=f"at_cli_{tipo}", help="Nome do cliente (a pasta do projeto usa no máximo 40 caracteres).")
     p.projeto = c2.text_input("Projeto / local", p.projeto, key=f"at_proj_{tipo}", help="Local ou barra de instalação (ex.: QGBT T1 – laminador).")
-    fabs = sorted(cat, key=lambda f: (f != A.FABRICANTE_PADRAO, f))
+    fabs = sorted(cat, key=lambda f: (f != A.FABRICANTE_PADRAO, f not in A.FABRICANTES_PRINCIPAIS, f))
     if p.fabricante not in cat:
         p.fabricante = fabs[0]
-    p.fabricante = c3.selectbox("Fabricante dos módulos", fabs, index=fabs.index(p.fabricante), key=f"at_fab_{tipo}", format_func=lambda f: f + (" (padrão)" if f == A.FABRICANTE_PADRAO else ""), help="CoePower é o padrão da Electric; os demais fabricantes do catálogo (pasta CATALOGO_ATIVOS no Drive) aparecem na comparação.")
+    p.fabricante = c3.selectbox("Fabricante dos módulos", fabs, index=fabs.index(p.fabricante), key=f"at_fab_{tipo}", format_func=lambda f: f + (" (padrão)" if f == A.FABRICANTE_PADRAO else " (principal)" if f in A.FABRICANTES_PRINCIPAIS else ""), help="CoePower (padrão) e Sinexcel são as duas opções principais da Electric em baixa tensão; os demais fabricantes do catálogo (pasta CATALOGO_ATIVOS no Drive) aparecem na comparação.")
     _mts = ["rack", "armario", "parede"]
     p.montagem = c4.selectbox("Montagem", _mts, index=_mts.index(p.montagem) if p.montagem in _mts else 0, key=f"at_mont_{tipo}", format_func=lambda v: {"rack": "rack (módulos em painel Electric)", "armario": "armário completo do fabricante", "parede": "módulos de parede"}[v], help="rack = módulos em painel montado pela Electric; armário = gabinete pronto do fabricante; parede = módulos avulsos na parede. Se o módulo não tiver a montagem pedida, usa a próxima que o fabricante oferece.")
     c1, c2, c3, c4 = st.columns(4)
     p.tensao_v = c1.number_input("Tensão de linha (V)", 200.0, 1000.0, float(p.tensao_v), key=f"at_v_{tipo}", help="Tensão nominal da barra onde o equipamento será ligado.")
     p.freq_hz = c2.selectbox("Frequência (Hz)", [60.0, 50.0], index=0 if p.freq_hz == 60 else 1, key=f"at_f_{tipo}", help="Frequência da rede.")
     p.fios = c3.selectbox("Ligação", ["3P3W", "3P4W"], index=0 if p.fios == "3P3W" else 1, key=f"at_fios_{tipo}", help="3P3W = 3 fios sem neutro; 3P4W = com neutro (o AHF compensa a corrente de neutro, até 3× a de fase).")
-    p.amb_c = c4.number_input("Ambiente (°C)", 0.0, 60.0, float(p.amb_c), key=f"at_amb_{tipo}", help="Temperatura máxima do local; acima da faixa do fabricante aplica o derating do catálogo.")
+    p.amb_c = c4.number_input("Ar na entrada dos módulos (°C)", 0.0, 60.0, float(p.amb_c), key=f"at_amb_{tipo}", help="Temperatura de PROJETO do ar que entra nos módulos: sala climatizada = setpoint (ex.: 25–30 °C); sala ventilada = ar externo máximo + 3 K ou mais. Acima da faixa do fabricante aplica o derating do catálogo (CoePower: 100 % só até 40 °C, sem regra acima).")
     c1, c2, c3, c4 = st.columns(4)
     p.trafo_kva = c1.number_input("Transformador (kVA)", 10.0, 50000.0, float(p.trafo_kva), key=f"at_tkva_{tipo}", help="Potência do transformador que alimenta a barra – define o curto-circuito e a relação Isc/IL da IEEE 519.")
     p.trafo_z_pct = c2.number_input("Impedância do trafo (%)", 1.0, 20.0, float(p.trafo_z_pct), key=f"at_tz_{tipo}", help="Z% de placa do transformador.")
@@ -95,6 +95,28 @@ def tela_ativo(tipo, pasta_saida):
     p.painel_prof_max_mm = float(c2.selectbox("Profundidade máxima (mm)", [800, 600, 1000], index=[800, 600, 1000].index(int(p.painel_prof_max_mm)) if int(p.painel_prof_max_mm) in (800, 600, 1000) else 0, key=f"at_pprof_{tipo}", help="Limite da sala. A escolha dos módulos prefere os que cabem nessa profundidade (módulo + 150 mm)."))
     p.exaustao = c3.selectbox("Ventilação", ["frente_tras", "teto"], index=0 if p.exaustao != "teto" else 1, key=f"at_pexa_{tipo}", format_func=lambda v: "Ar frente → trás (portas perfuradas)" if v == "frente_tras" else "Exaustores no teto", help="Frente → trás usa os ventiladores dos próprios módulos (padrão dos fabricantes, exige 600 mm livres atrás). Teto: exaustores com filtro – cabem menos módulos por coluna.")
     p.entrada_cabos = c4.selectbox("Entrada dos cabos", ["baixo", "cima"], index=0 if p.entrada_cabos != "cima" else 1, key=f"at_pent_{tipo}", help="Por onde chegam os cabos de alimentação até o disjuntor geral.")
+
+    st.subheader("5. Instalação e operação")
+    st.caption("O que derruba um filtro ativo em campo: temperatura, poeira, ar, rede com notches e banco sem reator na barra.")
+    c1, c2, c3, c4 = st.columns(4)
+    _salas = ["climatizada", "ventilada"]
+    p.sala = c1.selectbox("Sala", _salas, index=_salas.index(p.sala) if p.sala in _salas else 0, key=f"at_sala_{tipo}", format_func=lambda v: "Climatizada (ar-condicionado)" if v == "climatizada" else "Ventilada (ar externo filtrado)", help="Climatizada: dimensiona o ar-condicionado (kW/TR) e testa a FALHA do ar. Ventilada: calcula a vazão de ar da sala; com ar externo perto do limite do fabricante a vazão fica impraticável e a plataforma pede para climatizar.")
+    p.temp_externa_max_c = c2.number_input("Ar externo máximo (°C)", 10.0, 55.0, float(p.temp_externa_max_c), key=f"at_text_{tipo}", help="Temperatura máxima do ar externo no local (verão). Base da sala ventilada e do cenário de falha do ar-condicionado.")
+    p.temp_falha_ac_c = c3.number_input("Sala sem o ar-condicionado (°C, 0 = automático)", 0.0, 70.0, float(p.temp_falha_ac_c), key=f"at_tfalha_{tipo}", help="Temperatura que a sala atinge com o ar-condicionado parado. 0 = ar externo + 7 K. A plataforma mostra a corrente que sobra nessa condição.")
+    p.outras_perdas_sala_kw = c4.number_input("Outros equipamentos na sala (kW de calor)", 0.0, 500.0, float(p.outras_perdas_sala_kw), key=f"at_outras_{tipo}", help="Calor de inversores, transformadores secos e outros painéis na mesma sala – entra no ar-condicionado/ventilação.")
+    c1, c2, c3, c4 = st.columns(4)
+    _po = ["limpa", "industrial", "pesada", "condutiva"]
+    p.poeira = c1.selectbox("Poeira", _po, index=_po.index(p.poeira) if p.poeira in _po else 1, key=f"at_po_{tipo}", format_func=lambda v: {"limpa": "limpa (sala elétrica)", "industrial": "industrial (pó comum)", "pesada": "pesada (fundição, cimento, madeira)", "condutiva": "CONDUTIVA (pó metálico, alumínio, carvão)"}[v], help="Os módulos aspiram o ar da sala. Pó condutivo (laminação de alumínio, carvão, grafite) exige sala fechada climatizada ou painel IP54 com ar-condicionado de painel – a CoePower é grau de poluição 2 (só pó não condutivo).")
+    p.ac_redundante = c2.checkbox("Ar-condicionado N+1", bool(p.ac_redundante), key=f"at_acn1_{tipo}", help="Duas unidades de 100 % (uma reserva). Recomendado: sem o ar a sala passa da temperatura do fabricante.")
+    p.umidade_condensacao = c3.checkbox("Risco de condensação", bool(p.umidade_condensacao), key=f"at_umid_{tipo}", help="Área úmida, sala fria ou longas paradas: pede resistência de aquecimento + higrostato no painel.")
+    p.carga_rapida = c4.checkbox("Carga com variação rápida", bool(p.carga_rapida), key=f"at_rap_{tipo}", help="Laminador, solda, prensa, forno: confere o tempo de resposta do fabricante (≤ 1 ciclo).")
+    c1, c2, c3, c4 = st.columns(4)
+    _nt = ["auto", "sim", "nao"]
+    p.notches = c1.selectbox("Notches de comutação (tiristores)", _nt, index=_nt.index(p.notches) if p.notches in _nt else 0, key=f"at_notch_{tipo}", format_func=lambda v: {"auto": "automático (pelas cargas)", "sim": "sim – há conversores a tiristor", "nao": "não há"}[v], help="Motores CC, fornos de indução e retificadores a tiristor cortam a tensão (notches). O LCL do filtro ativo vê dv/dt alto: sobrecorrente, desarme e aquecimento. Automático = detecta pelos tipos de carga da estimativa.")
+    p.reator_scr_pct = c2.number_input("Reator de comutação dos conversores (%)", 0.0, 20.0, float(p.reator_scr_pct), key=f"at_rscr_{tipo}", help="Reator (ou trafo dedicado) de cada conversor a tiristor, em % na base dele. 0 = não informado (notch profundo). Com ele a plataforma estima a profundidade do notch na barra: d = Xs/(Xs+Xc).")
+    p.kva_scr = c3.number_input("Conversores a tiristor (kVA, se por medição)", 0.0, 100000.0, float(p.kva_scr), key=f"at_kvascr_{tipo}", help="Potência dos conversores a tiristor quando a carga vem por medição (na estimativa sai da lista de cargas).")
+    _sis = ["especial", "geral", "dedicado"]
+    p.sistema_notch = c4.selectbox("Tipo de sistema (notch)", _sis, index=_sis.index(p.sistema_notch) if p.sistema_notch in _sis else 1, key=f"at_sisn_{tipo}", format_func=lambda v: {"especial": "especial (hospital, aeroporto) – 10 %", "geral": "geral – 20 %", "dedicado": "dedicado ao conversor – 50 %"}[v], help="Limite de profundidade do notch e de THDv da IEEE 519-1992 tab. 10.2.")
     st.session_state[f"at_ped_{tipo}"] = p
 
     if st.button("Dimensionar", type="primary", key=f"at_go_{tipo}", help="Calcula a corrente de compensação, escolhe os módulos e confere as normas."):
@@ -110,6 +132,16 @@ def tela_ativo(tipo, pasta_saida):
     c3.metric("TDD", f"{nec['tdd_depois']:.1f} %", f"antes {nec['tdd_antes']:.1f} %", delta_color="off")
     c4.metric("Reativo compensado", f"{nec['Q_comp']:.0f} kvar")
     st.dataframe(pd.DataFrame(res["conferencias"]), hide_index=True, use_container_width=True)
+    _op = res.get("operacao") or {}
+    if _op.get("requisitos"):
+        with st.expander("Instalação e operação – requisitos para o cliente", expanded=False):
+            if _op.get("ar_condicionado"):
+                a = _op["ar_condicionado"]
+                st.write(f"**Ar-condicionado:** {a['kw']:.1f} kW = {a['tr']:.1f} TR – {a['unidades']}")
+            if _op.get("cenarios"):
+                st.dataframe(pd.DataFrame([dict(cenario=x["cenario"], ar_c=x["T_c"], corrente_disponivel_a=None if x["I_disp"] is None else round(x["I_disp"]), vida_relativa=round(x["vida"], 1)) for x in _op["cenarios"]]), hide_index=True)
+            for r_ in _op["requisitos"]:
+                st.markdown("- " + r_)
     if res["catalogo"]["erros"]:
         st.warning("Catálogo com problemas: " + "; ".join(res["catalogo"]["erros"]))
     for t in res["passivo"]:
@@ -139,17 +171,18 @@ def _comparar(p, cat, tipo):
     linhas = A.comparar(p, cat)
     pad = next((l for l in linhas if l["padrao"]), None)
     if p.fabricante == A.FABRICANTE_PADRAO and pad and pad["status"] == "REPROVADO":
-        alt = next((l for l in linhas if l["status"] != "REPROVADO"), None)
+        alt = next((l for l in linhas if l["status"] != "REPROVADO" and l.get("principal")), None) or \
+            next((l for l in linhas if l["status"] != "REPROVADO"), None)
         st.warning(f"A {A.FABRICANTE_PADRAO} (padrão) não atende este caso ({'; '.join(pad['reprovados'])[:120]})."
                    + (f" Melhor alternativa do catálogo: **{alt['fabricante']}** – {alt['solucao']}. Troque o fabricante em "
                       "'1. Cliente e rede' para gerar o projeto com ela." if alt else " Nenhum fabricante do catálogo atende."))
-    st.dataframe(pd.DataFrame([dict(fabricante=l["fabricante"] + (" (padrão)" if l["padrao"] else ""), revisao=l["revisao"], solucao=l["solucao"], montagem=l["montagem"],
+    st.dataframe(pd.DataFrame([dict(fabricante=l["fabricante"] + (" (padrão)" if l["padrao"] else " (principal)" if l.get("principal") else ""), revisao=l["revisao"], solucao=l["solucao"], montagem=l["montagem"],
                                     I_A=l["I_total"], kvar=l["kvar"], painel_mm=l["painel"], perdas_kW=l["perdas_kw"],
                                     peso_kg=(f"≈ {l['peso_kg']}" + (" (est.)" if l["peso_estimado"] else "")) if l["peso_kg"] else "–",
                                     custo_modulos=DA._custo_txt(l["custo"]), status=l["status"],
                                     pendencias="; ".join(l["reprovados"] + l["atencao"])[:160]) for l in linhas]),
                  hide_index=True, use_container_width=True)
-    st.caption("Ordem: CoePower (padrão) primeiro, se atender; depois sem reprovação → menor custo (só se todos os preços estiverem na mesma moeda) → painel mais estreito → "
+    st.caption("Ordem: CoePower (padrão) e Sinexcel (principal) primeiro, se atenderem; depois sem reprovação → menor custo (só se todos os preços estiverem na mesma moeda) → painel mais estreito → "
                "menos corrente instalada. Para adotar outro fabricante, troque em '1. Cliente e rede' e clique Dimensionar.")
 
 

@@ -425,6 +425,7 @@ def planilha(P, arq, conexoes=None):
     if conexoes:
         ws = wb.create_sheet("Lista de conexão")
         aba(ws, "Lista de conexão", ["De (tag:borne)", "Para (tag:borne)", "Fio", "Cor", "Seção (mm²)", "Folha"], conexoes, (22, 22, 8, 8, 12, 8))
+    from .. import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
     return arq
 

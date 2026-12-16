@@ -11,6 +11,15 @@ empresa:
   telefone: "+51 3095.8210"
   cidade: "Porto Alegre / RS"
   uf_origem: "RS"
+  # cabeçalho/rodapé de TODOS os documentos gerados (Word, PDF, Excel) – fsen/marca.py
+  marcas: ["Electric Consultoria", "Electric Service"]
+  site: "electricservice.com.br"
+  email_geral: "contato@electricservice.com.br"
+  telefone_geral: "(51) 3095-8200"
+  cnpj: ""                      # preencher se quiser no cabeçalho
+  enderecos:
+    - "Porto Alegre/RS – Av. Palmeira, 18, 2º andar, Petrópolis"
+    - "São Paulo/SP – Av. Eng. Luís Carlos Berrini, 1140, 7º andar, Brooklin"
 
 projeto_padrao:
   thd_v_max_pct: 5.0          # THD tensão de saída (prática Schaffner/ABB/WEG para filtro senoidal)

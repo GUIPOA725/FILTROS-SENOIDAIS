@@ -303,6 +303,9 @@ def questionario_docx(analise: Dict[str, Any], proj, cat, arquivo: str):
     st = d.styles["Normal"]
     st.font.name = "Calibri"
     st.font.size = Pt(10)
+    from . import marca as MARCA
+    from .desenhos import proj_codigo
+    MARCA.cabecalho_docx(d, "Questionário técnico – filtro senoidal", proj_codigo(proj), cliente=ped.get("cliente") or "", cat=cat)
     d.add_heading("Questionário técnico – filtro senoidal", 1)
     d.add_paragraph(f"Cliente: {ped.get('cliente')}   |   Referência: {ped.get('referencia') or '-'}   |   "
                     f"Filtro {ped['corrente_a']:g} A / {ped['tensao_v']:g} V")

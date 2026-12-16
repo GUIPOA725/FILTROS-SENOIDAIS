@@ -260,7 +260,10 @@ def pdf_padrao(arq, cod, cliente, FD, L, versao=""):
                       larg=[22 * mm, 58 * mm, 26 * mm, 28 * mm, 22 * mm, 24 * mm])]
     doc = SimpleDocTemplate(arq, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm, bottomMargin=15 * mm,
                             title=f"Folha de dados e verificação {cod}", author=f"Electric Service – {versao}")
-    doc.build(h)
+    from . import marca as MARCA
+    MARCA.ajustar_margens_pdf(doc)
+    _pg = MARCA.pagina_pdf("Folha de dados e verificação de projeto", cod)
+    doc.build(h, onFirstPage=_pg, onLaterPages=_pg)
     return arq
 
 

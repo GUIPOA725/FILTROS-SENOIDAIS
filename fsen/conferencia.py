@@ -452,6 +452,7 @@ def formulario_xlsx(componente, arq, cod, titulo):
             dv.add(cel)
     for col, w in zip("ABCDE", (16, 52, 9, 22, 40)):
         ws.column_dimensions[col].width = w
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
     return arq
 

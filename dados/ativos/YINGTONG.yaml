@@ -4,12 +4,14 @@
 # Rack: tabela 1-1 (pág 11, W×D×H). Parede: medidas lidas dos desenhos (pág 35-36), envelope com abas de fixação; peso da
 # versão de parede NÃO informado (deixado em branco).
 fabricante: YINGTONG
-revisao: "2026-12-16"
+revisao: "2026-12-16b"
 responsavel: "extraído do manual pela plataforma – conferir com a Yingtong antes da proposta"
 fonte: "YTPQC-APF-H100 400V Series User Manual V3.0"
 max_paralelo: 12                # pág 6: "Up to 12 sets can be connected in parallel"
 faixa_tensao_pct: [-15, 15]     # 400 V ± 15 % (pág 1, 6, 11)
 faixa_temperatura_c: [-20, 55]  # pág 7 e 11: −20 ~ 55 °C COM potência nominal → sem derating de temperatura até 55 °C
+grau_poluicao: 2                # YTPQC pág 3, 7, 14: sem pó condutivo nem corrosivos; umidade ≤ 95 % sem condensação
+umidade_max_pct: 95
 # derating_altitude: NÃO declarado – manual só diz "abaixo de 1500 m" (pág 7). Acima disso consultar o fabricante.
 perdas_pct: 2.5                 # pág 11: ≤ 2,5 % da capacidade nominal (pág 7: eficiência ≥ 98 %)
 tc: {secundario_a: 5, classe: "0,5 ou melhor", primario: "1,5–2 × corrente nominal do transformador",

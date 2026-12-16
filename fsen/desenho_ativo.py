@@ -173,6 +173,7 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
     axt.text(0.80, 0.30, f"{ped.cliente or ''}\n{ped.projeto or ''}\nDesenho: Painel {cod}\nFSEN {versao} – Electric Service\n"
                          "Medidas em mm – orientativo para cotação", fontsize=8, transform=axt.transAxes,
              bbox=dict(fc="#f4f4f4", ec="k"))
+    from . import marca as _MARCA; _MARCA.logo_fig(fig, [0.835, 0.935, 0.14, 0.045])
     fig.savefig(arq_pdf)
     if arq_png:
         fig.savefig(arq_png, dpi=110)
@@ -344,6 +345,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
     # quadro
     ax.text(100, 12, f"{ped.cliente or ''} – {ped.projeto or ''}\nDiagrama unifilar {cod}\n{n} × {esc['modulo']['modelo']} = {esc['I_total']:.0f} A / "
                      f"{esc['kvar_total']:.0f} kvar\nFSEN {versao} – Electric Service", fontsize=8, bbox=dict(fc="#f4f4f4", ec="k"))
+    from . import marca as _MARCA; _MARCA.logo_fig(fig, [0.835, 0.935, 0.14, 0.045])
     fig.savefig(arq_pdf)
     if arq_png:
         fig.savefig(arq_png, dpi=110)

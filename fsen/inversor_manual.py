@@ -160,6 +160,7 @@ def gerar(ped, fs_hz, pasta, cod, i_necessaria=None, log=print):
                 ws.append(["Fonte", f["retirado"], f"{f['titulo']} {f['codigo']} rev. {f['revisao']} – {f['paginas']}", f["link"], ""])
         for col, w in zip("ABCDE", (34, 60, 60, 60, 12)):
             ws.column_dimensions[col].width = w
+        from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
         wb.save(os.path.join(pasta, f"Inversor_Manual_{cod}.xlsx"))
     except Exception as e:
         log(f"   Inversor: planilha não gerada ({e})")

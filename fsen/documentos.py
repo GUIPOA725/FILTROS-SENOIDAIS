@@ -33,15 +33,9 @@ def _novo(titulo, subtitulo, proj, cat):
         h.font.size = Pt(tam)
         h.font.color.rgb = AZUL
         h.font.bold = True
-    emp = cat["empresa"]
-    hp = sec.header.paragraphs[0]
-    hp.text = f"{emp['nome']} – Engenharia  |  {proj_codigo(proj)}"
-    hp.runs[0].font.size = Pt(8)
-    hp.runs[0].font.color.rgb = RGBColor(0x55, 0x55, 0x55)
-    fp = sec.footer.paragraphs[0]
-    fp.text = f"{emp['nome']} • {emp['email']} • {emp['telefone']} • {emp['cidade']}"
-    fp.runs[0].font.size = Pt(8)
-    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    from . import marca as MARCA
+    _ped = proj.pedido if isinstance(proj.pedido, dict) else proj.pedido.to_dict()
+    MARCA.cabecalho_docx(d, titulo, proj_codigo(proj), cliente=_ped.get("cliente", ""), cat=cat)
     p = d.add_paragraph()
     r = p.add_run(titulo)
     r.bold = True
@@ -1251,6 +1245,7 @@ def planilha_custos(proj, arr, orc, cat, pasta):
     for k, w in enumerate([55, 26, 22, 12, 14, 55], 1):
         wv.column_dimensions[get_column_letter(k)].width = w
     p = os.path.join(pasta, f"{proj_codigo(proj)}_BOM_Custos_Preco.xlsx")
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(p)
     return p
 

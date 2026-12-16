@@ -757,6 +757,7 @@ def planilha(est, chk, arq):
                     f"Rdesc {s_['Rdesc'] / 1e3:.0f} kΩ", f"fusível {s_['fus']} A", s_["cont"]])
     for w_ in (ws, ws2):
         CK.colorir_planilha(w_)
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
     return arq
 

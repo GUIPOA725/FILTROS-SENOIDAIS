@@ -18,6 +18,8 @@ from . import ativo_catalogo as AC
 
 RAIZ3 = math.sqrt(3)
 FABRICANTE_PADRAO = "COEPOWER"   # v1.40.1 (engenheiro, 16/12/2026): fabricante de referência da Electric – os outros entram na comparação
+# v1.41.0 (engenheiro, 16/12/2026): as duas opções PRINCIPAIS em baixa tensão – CoePower (padrão) e Sinexcel; as demais só na comparação
+FABRICANTES_PRINCIPAIS = ["COEPOWER", "SINEXCEL"]
 
 # Espectros típicos (fração da fundamental) – usados só na ESTIMATIVA, quando não há medição.
 # Fontes: valores típicos de fabricantes de inversores (ABB Technical Guide 6, Schneider CT 152) e IEEE 519 anexo.
@@ -32,6 +34,10 @@ ESPECTROS = {
                 h={5: .02, 7: .015, 11: .01, 13: .01, 17: .005, 19: .005}),
     "cc_tiristor": dict(nome="Acionamento CC a tiristor 6 pulsos (laminador, THDi ≈ 30 %)", fp_desl=0.75,
                         h={5: .20, 7: .14, 11: .09, 13: .07, 17: .05, 19: .04, 23: .03, 25: .03}),
+    "forno_inducao": dict(nome="Forno de indução – retificador a tiristor 6 pulsos (THDi ≈ 30 %, interharmônicas)", fp_desl=0.92,
+                          h={5: .25, 7: .12, 11: .08, 13: .05, 17: .04, 19: .03, 23: .02, 25: .02}),
+    "forno_inducao_12p": dict(nome="Forno de indução – retificador 12 pulsos (THDi ≈ 12 %, interharmônicas)", fp_desl=0.92,
+                              h={5: .03, 7: .02, 11: .08, 13: .05, 23: .02, 25: .02}),
     "motor_direto": dict(nome="Motor em partida direta / soft-starter (linear)", fp_desl=0.85, h={}),
     "linear": dict(nome="Carga linear (resistiva, iluminação LED de boa qualidade)", fp_desl=0.98, h={}),
 }
@@ -71,8 +77,21 @@ class PedidoAtivo:
     # fabricante e ambiente
     fabricante: str = FABRICANTE_PADRAO
     montagem: str = "rack"                # "rack" (em painel) | "parede"
-    amb_c: float = 40.0
+    amb_c: float = 40.0                   # temperatura de PROJETO do ar na entrada dos módulos (sala climatizada: setpoint)
     altitude_m: float = 1000.0
+    # v1.41.0 – instalação e operação (fsen/ativo_operacao.py)
+    sala: str = "climatizada"             # "climatizada" | "ventilada" (ar externo filtrado)
+    temp_externa_max_c: float = 38.0      # máxima do ar externo no local (verão)
+    temp_falha_ac_c: float = 0.0          # sala climatizada SEM o ar-condicionado (0 = ar externo + 7 K)
+    ac_redundante: bool = True            # ar-condicionado N+1
+    outras_perdas_sala_kw: float = 0.0    # outros equipamentos que aquecem a mesma sala
+    poeira: str = "industrial"            # "limpa" | "industrial" | "pesada" | "condutiva"
+    umidade_condensacao: bool = False
+    notches: str = "auto"                 # "auto" (pelas cargas a tiristor) | "sim" | "nao"
+    reator_scr_pct: float = 0.0           # reator/trafo de comutação dos conversores a tiristor (% na base deles; 0 = não informado)
+    kva_scr: float = 0.0                  # potência dos conversores a tiristor quando a carga é por medição
+    sistema_notch: str = "geral"          # IEEE 519-1992 tab. 10.2: "especial" | "geral" | "dedicado"
+    carga_rapida: bool = False            # laminador, solda, forno, prensa: variação rápida da carga
     # painel (fase 2 – v1.39.0)
     painel_alt_mm: float = 2000.0         # altura do painel sem a base de 100 mm
     painel_prof_max_mm: float = 800.0     # profundidade máxima admitida na sala
@@ -299,11 +318,22 @@ def dimensionar(ped: PedidoAtivo, catalogo=None):
         if esc["modulo"].get("conferir"):
             conf.append(dict(item=f"Dados do módulo {esc['modulo']['modelo']}", valor=esc["modulo"].get("obs", "marcado 'conferir'"),
                              limite="confirmar com o fabricante", resultado="ATENÇÃO", ref=esc["modulo"].get("fonte", "catálogo")))
-    return dict(pedido=ped.to_dict(), carga=cg, rede=rd, necessidade=nec, opcoes=opcoes[:6], escolha=esc, conferencias=conf,
+    res = dict(pedido=ped.to_dict(), carga=cg, rede=rd, necessidade=nec, opcoes=opcoes[:6], escolha=esc, conferencias=conf,
                 catalogo=dict(fabricante=ped.fabricante, revisao=cat_fab.get("revisao"), origem=cat_fab.get("_origem"),
                               arquivo=cat_fab.get("_arquivo"), erros=cat_fab.get("_erros", []),
-                              faixa_temperatura_c=cat_fab.get("faixa_temperatura_c"), tc=cat_fab.get("tc"), notas=cat_fab.get("notas") or []),
+                              faixa_temperatura_c=cat_fab.get("faixa_temperatura_c"), tc=cat_fab.get("tc"), notas=cat_fab.get("notas") or [],
+                              derating_temperatura=cat_fab.get("derating_temperatura"), derating_altitude=cat_fab.get("derating_altitude"),
+                              freq_chaveamento_khz=cat_fab.get("freq_chaveamento_khz"), tempo_resposta_ms=cat_fab.get("tempo_resposta_ms"),
+                              grau_poluicao=cat_fab.get("grau_poluicao"), manutencao=cat_fab.get("manutencao"),
+                              **{k: cat_fab.get(k) for k in ("umidade_max_pct", "derating_automatico", "supressao_ressonancia",
+                                                             "pcb_protegida", "thdv_max_rede_pct", "compensa_thdu_sem_tc",
+                                                             "armazenamento", "notch_prof_max_pct", "notch_area_vus_por_v")}),
                 passivo=equivalente_passivo(ped, cg, nec))
+    # v1.41.0: temperatura/sala, poeira, grau de carga, chaveamento e notches → conferências + requisitos de operação
+    from . import ativo_operacao as OP
+    res["operacao"] = OP.operacao(ped, res)
+    conf.extend(res["operacao"]["conferencias"])
+    return res
 
 
 def comparar(ped: PedidoAtivo, catalogo=None):
@@ -339,8 +369,9 @@ def comparar(ped: PedidoAtivo, catalogo=None):
     usa_custo = len(moedas) == 1
     for l in linhas:
         l["padrao"] = l["fabricante"] == FABRICANTE_PADRAO
+        l["principal"] = l["fabricante"] in FABRICANTES_PRINCIPAIS
     # o fabricante padrão fica sempre na 1ª linha (se atender); os demais pela ordem técnica
-    linhas.sort(key=lambda l: (l["status"] == "REPROVADO", not l["padrao"],
+    linhas.sort(key=lambda l: (l["status"] == "REPROVADO", not l["padrao"], not l["principal"],
                                (usa_custo and not l["custo"]), (l["custo"] or {}).get("valor", 0) if usa_custo else 0,
                                l["largura_mm"], l["I_total"] or 1e9))
     return linhas

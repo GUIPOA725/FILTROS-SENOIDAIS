@@ -207,5 +207,6 @@ def planilha(L, arq):
             c.alignment = Alignment(wrap_text=True, vertical="top")
     CK.colorir_planilha(ws)
     os.makedirs(os.path.dirname(arq), exist_ok=True)
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
     return arq

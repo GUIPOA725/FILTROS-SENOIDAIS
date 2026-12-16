@@ -243,6 +243,8 @@ GUIAS = {
             "Defina o objetivo: TDD (0 = IEEE 519 pela Isc/IL), FP alvo e margem → **Dimensionar**.",
             "Confira as conferências (banco sem reator na barra reprova).",
             "Em **4. Painel** escolha altura, profundidade máxima e ventilação; confira a prévia do painel e as verificações.",
+            "Em **5. Instalação e operação** informe a sala (climatizada ou ventilada), o ar externo, a poeira e se há conversores a "
+            "tiristor (notches): a plataforma dimensiona o ar-condicionado, testa a falha do ar e lista os requisitos para o cliente.",
             "Veja a **Comparação entre fabricantes** (mesmo pedido em todos os catálogos) e troque o fabricante se outro for melhor.",
             "Informe o cliente e clique **Gerar projeto completo**: memorial, painel PDF/DXF, unifilar, ET da montadora, e-mail ao "
             "fabricante e proposta."],

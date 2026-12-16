@@ -1,5 +1,13 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.41.0 – 16/12/2026 – SVG/AHF: temperatura, sala e requisitos de operação; logo Electric nos documentos
+- SVG/AHF – nova seção '5. Instalação e operação': sala climatizada (setpoint + cenário de FALHA do ar-condicionado, com a corrente que sobra) ou ventilada (vazão de ar; com ar externo perto do limite do fabricante pede para climatizar); ar-condicionado em kW/TR/BTU/h com N+1; vida relativa de capacitores/ventiladores (½ a cada +10 K); poeira (limpa, industrial, pesada, CONDUTIVA) contra o grau de poluição do fabricante; umidade/condensação; grau de carga previsto (50–90 %); frequência de chaveamento; THDv da rede × limite do fabricante; notches de conversores a tiristor (motores CC, fornos de indução) com profundidade estimada d = Xs/(Xs+Xc), limite da IEEE 519-1992 e limite do fabricante; interharmônicas de forno de indução; tempo de resposta para carga rápida.
+- Novos tipos de carga: forno de indução 6 e 12 pulsos.
+- Memorial (seção 6), ET do painel e proposta (condições do local) trazem os requisitos; conferências entram no consolidado.
+- Catálogos: CoePower (grau de poluição 2, umidade, manutenção, chaveamento ajustável), Sinexcel (40 kHz, supressão de ressonância Mode3 – banco sem reator vira ATENÇÃO, placas coladas p/ pó condutivo, THDv ≤ 15 %, armazenamento), Schaffner (16 kHz, notch ≤ 50 % e área ≤ 76 µs·U), Yingtong (grau de poluição 2).
+- CoePower (padrão) e Sinexcel são as duas opções PRINCIPAIS em baixa tensão: aparecem primeiro na lista e na comparação; se a CoePower não atende, a sugestão é a Sinexcel.
+- Todos os documentos (filtro senoidal, banco dessintonizado, sintonizado, AHF e SVG): cabeçalho no padrão RTM com o logo Electric (tipo, título, cliente, documento, revisão, data) e rodapé com Electric Consultoria · Electric Service, site, e-mail, telefone, endereços e folha x/y (Word); logo e dados da empresa nos PDFs (consolidado, auditoria, normas, arco) e nos carimbos dos desenhos; cabeçalho de impressão nas planilhas. Dados em catalogo.yaml → empresa.
+
 ## v1.40.3 – 16/12/2026 – SVG/AHF: relatório consolidado, como nos outros tipos
 - Todo projeto SVG/AHF agora tem o 00_RELATORIO_CONSOLIDADO_<código>.pdf na raiz da pasta: capa, sumário, resumo, como foi decidido (carga, rede, I = √(I_harm² + I_q² + I_deseq²), escolha do módulo), premissas e dados a confirmar, painel, comparação entre fabricantes, figuras, conteúdo completo do memorial, proposta, ET, lista de material, e-mails e JSON, índice de todos os arquivos e, em anexo, desenho do painel e unifilar (com marcadores para navegar).
 

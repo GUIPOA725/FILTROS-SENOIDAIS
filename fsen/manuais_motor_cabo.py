@@ -196,6 +196,7 @@ def gerar(ped, proj, cat, pasta, cod, garantias=None, log=print):
             ws.append([a, b, c, d, fm if a.startswith("Motor") else fc])
         for col, w in zip("ABCDE", (48, 28, 40, 12, 90)):
             ws.column_dimensions[col].width = w
+        from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
         wb.save(os.path.join(pasta, f"Motor_Cabo_Manual_{cod}.xlsx"))
     except Exception as e:
         log(f"   Motor/cabo: planilha não gerada ({e})")

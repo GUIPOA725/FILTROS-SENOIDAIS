@@ -100,7 +100,7 @@ def figuras(ped, res, pasta, cod):
     return out
 
 
-def _novo(titulo, subtitulo, cod, cat):
+def _novo(titulo, subtitulo, cod, cat, cliente=""):
     from docx import Document
     from docx.shared import Pt, Cm, RGBColor
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -117,12 +117,8 @@ def _novo(titulo, subtitulo, cod, cat):
     for nome, tam in (("Heading 1", 14), ("Heading 2", 12)):
         h = d.styles[nome]
         h.font.name, h.font.size, h.font.color.rgb, h.font.bold = "Calibri", Pt(tam), AZUL, True
-    emp = (cat or {}).get("empresa") or dict(nome="Electric Service", email="", telefone="", cidade="")
-    hp = sec.header.paragraphs[0]
-    hp.text = f"{emp['nome']} – Engenharia  |  {cod}"
-    fp = sec.footer.paragraphs[0]
-    fp.text = f"{emp['nome']} • {emp.get('email','')} • {emp.get('telefone','')} • {emp.get('cidade','')}"
-    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    from . import marca as MARCA
+    MARCA.cabecalho_docx(d, titulo, cod, cliente=cliente, cat=cat)
     p = d.add_paragraph()
     r = p.add_run(titulo)
     r.bold, r.font.size, r.font.color.rgb = True, Pt(17), AZUL
@@ -376,6 +372,7 @@ def planilha_estagio(ped, e, arq):
                  f"(maior entre k·I60 = {e['requisitos']['I_electric']:.1f} A e o espectro = {e['requisitos']['I_fisica']:.1f} A).")
     for col, w in zip("BCDEFGHIJKLMN", (10, 26, 10, 22, 10, 9, 9, 9, 12, 8, 24, 10, 10)):
         ws.column_dimensions[col].width = w
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
     return arq
 
@@ -405,7 +402,7 @@ def esp_reator(ped, res, grp, d, pasta, cod, cat, fornecedor="COOTRANS", local="
         titulo = "INDUTOR TRIFÁSICO PARA BANCO DE CAPACITORES DESSINTONIZADO"
     sub_t = (f"{_f(e['Q_alvo'], 0)} kVAr / {ped.tensao_v:g} V / " + (f"{e['ordem']:g}ª harmônica (Nr {_f(e['nr'], 2)})" if sint else
                                                                    f"FD {_f(e['p_pct'], 2)} %") + f" – {cod}")
-    doc = _novo("Especificação Técnica – " + titulo.capitalize(), sub_t, cod, cat)
+    doc = _novo("Especificação Técnica – " + titulo.capitalize(), sub_t, cod, cat, cliente=getattr(ped, "cliente", "") or "")
     doc.add_paragraph(f"Destinatário: {fornecedor} – {local}  •  Porto Alegre, {_data_ext()}")
     vsai = e["Uc1"]
     itens = [f"Corrente RMS de Projeto [A]: {r['In']:.0f}A.",
@@ -527,7 +524,7 @@ def et_painel(ped, res, pasta, cod, cat, n_banco=1):
     tit = ("ESPECIFICAÇÃO PARA FORNECIMENTO – FILTRO HARMÔNICA SINTONIZADO" if sint else
            "ESPECIFICAÇÃO PARA FORNECIMENTO – BANCO DE CAP DESSINTONIZADO")
     comp = " + ".join(f"{len(g)}X{_f(E[g[0]]['Q_alvo'], 0)}KVAR" for g in B.reatores_distintos(res))
-    doc = _novo(tit, f"{_f(sum(ped.estagios_kvar), 0)}KVAR ({comp}) {ped.tensao_v:g}V – {len(E)} estágios", cod, cat)
+    doc = _novo(tit, f"{_f(sum(ped.estagios_kvar), 0)}KVAR ({comp}) {ped.tensao_v:g}V – {len(E)} estágios", cod, cat, cliente=getattr(ped, "cliente", "") or "")
     pn = B.painel(ped, res)
     for g in B.reatores_distintos(res):
         e = E[g[0]]
@@ -590,6 +587,7 @@ def et_painel(ped, res, pasta, cod, cat, n_banco=1):
     for col, w in zip("ABCDE", (6, 90, 8, 6, 22)):
         ws.column_dimensions[col].width = w
     arq2 = os.path.join(pasta, f"ET_Painel_{cod}.xlsx")
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq2)
     return arq, arq2
 
@@ -602,7 +600,7 @@ def proposta(ped, res, pasta, cod, cat, inds=None, n_banco=1):
     E = res["estagios"]
     tit = ("PROPOSTA TÉCNICA E COMERCIAL – FILTRO DE HARMÔNICAS SINTONIZADO" if sint else
            "PROPOSTA TÉCNICA E COMERCIAL – FILTRO DE HARMÔNICA DESSINTONIZADO")
-    doc = _novo(tit, f"{ped.cliente or 'Cliente'} – {_f(res['Q_total_kvar'], 0)} kVAr / {ped.tensao_v:g} V", cod, cat)
+    doc = _novo(tit, f"{ped.cliente or 'Cliente'} – {_f(res['Q_total_kvar'], 0)} kVAr / {ped.tensao_v:g} V", cod, cat, cliente=getattr(ped, "cliente", "") or "")
     doc.add_paragraph(f"Porto Alegre, {_data_ext()}.")
     doc.add_paragraph(f"À\n{ped.cliente or '________'}")
     doc.add_heading("APRESENTAÇÃO", 1)
@@ -700,7 +698,7 @@ def et_capacitor_sintonizado(ped, res, pasta, cod, cat, n_banco=1):
     grupos = B.reatores_distintos(res)
     tot = sum(len(g) * E[g[0]]["cap"][0] for g in grupos) * n_banco
     doc = _novo("Especificação Técnica – Capacitores para filtro de harmônica sintonizado",
-                f"{_f(sum(ped.estagios_kvar), 0)} kVAr / {ped.tensao_v:g} V / {ped.freq_hz:g} Hz – {cod}", cod, cat)
+                f"{_f(sum(ped.estagios_kvar), 0)} kVAr / {ped.tensao_v:g} V / {ped.freq_hz:g} Hz – {cod}", cod, cat, cliente=getattr(ped, "cliente", "") or "")
     ETC.quadro_resumo(doc, f"O QUE ESTAMOS COTANDO – {tot} capacitores", [
         ("Item", "Capacitor de potência trifásico para FILTRO DE HARMÔNICA SINTONIZADO (em série com reator) – IEC 60831-1/-2"),
         ("Quantidade", f"{tot} unidades no total (tabela por estágio abaixo)"),

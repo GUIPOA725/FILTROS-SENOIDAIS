@@ -219,5 +219,6 @@ def salvar_xlsx(comp, arq, cod=""):
         wc.append([t])
     wc.column_dimensions["A"].width = 140
     os.makedirs(os.path.dirname(arq) or ".", exist_ok=True)
+    from . import marca as _MARCA; _MARCA.xlsx(wb, codigo=str(locals().get('cod') or ''))
     wb.save(arq)
     return arq
