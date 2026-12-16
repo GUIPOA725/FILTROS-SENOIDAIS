@@ -93,7 +93,7 @@ def projetar(ped, res):
                                n_por_fase=n_cabo))
 
     # ---------- arranjo
-    mont = ped.montagem
+    mont = esc.get("montagem") or ped.montagem
     dim = esc.get("dim") or (m.get("montagens") or {}).get(mont, {}).get("dim_mm")
     if not dim:
         dim = next((v.get("dim_mm") for v in (m.get("montagens") or {}).values() if v.get("dim_mm")), [500, 500, 250])
@@ -105,6 +105,8 @@ def projetar(ped, res):
 
     if mont == "parede":
         return _parede(ped, res, esc, pr, w, d, h, n, peso_mod, peso_est, ver, chk, Icc_ka)
+    if mont == "armario":
+        return _armario(ped, res, esc, pr, w, d, h, n, peso_mod, peso_est, ver, chk, Icc_ka, alt, prof_max)
 
     larg = _std(w + FOLGA_LARG, LARG_COLS) or LARG_COLS[-1]
     prof = _std(d + FOLGA_PROF, PROF_COLS) or PROF_COLS[-1]
@@ -182,7 +184,7 @@ def projetar(ped, res):
         chk("Área livre das portas perfuradas (por coluna)", f"precisa {A_livre:.2f} m² ({Q_col:.0f} m³/h a {V_GRELHA:g} m/s)",
             f"porta {larg:.0f} × {alt:.0f} com {ABERTURA_PERF * 100:.0f} % livre = {A_porta:.2f} m²", A_livre <= A_porta,
             "IEC/TR 60890 – ar frente → trás pelos ventiladores dos módulos (manual do fabricante)")
-    tmax = ((res.get("catalogo") or {}).get("faixa_temperatura_c") or [None, 40])[1] or 40
+    tmax = (m.get("faixa_temperatura_c") or (res.get("catalogo") or {}).get("faixa_temperatura_c") or [None, 40])[1] or 40
     chk("Temperatura do ar na frente dos módulos", f"{ped.amb_c:g} °C (ar da sala)", f"≤ {tmax:g} °C (fabricante)", ped.amb_c <= tmax,
         "Manual do fabricante – acima disso, climatizar a sala")
     chk("Calor entregue à sala", f"{P / 1000:.1f} kW a plena carga", "prever exaustão/ar-condicionado da sala", True,
@@ -239,6 +241,33 @@ def _parede(ped, res, esc, pr, w, d, h, n, peso_mod, peso_est, ver, chk, Icc_ka)
                 peso_kg=round(n * peso_mod), peso_estimado=peso_est, verificacoes=ver, tc=_tc(ped, res), ip="IP20 (módulo)")
 
 
+def _armario(ped, res, esc, pr, w, d, h, n, peso_mod, peso_est, ver, chk, Icc_ka, alt, prof_max):
+    """Armário completo do fabricante (já com módulos, ventilação e, em geral, disjuntor próprio): N armários lado a lado
+    + coluna/quadro de entrada com o disjuntor geral quando há mais de um armário."""
+    entrada = n > 1
+    larg_ent = (800 if pr["geral"]["In"] >= 2000 else 600) if entrada else 0
+    L = n * w + larg_ent
+    P = float(esc["perdas_kw"]) * 1000
+    colunas = ([dict(tipo="entrada", largura=larg_ent, modulos=[], fileiras=0,
+                     conteudo=[f"Disjuntor geral -Q0 {pr['geral']['In']} A ({pr['geral']['tipo']}) Icu {pr['geral']['Icu_ka']} kA",
+                               f"{n} saídas {pr['modulo']['In']} A para os armários"])] if entrada else [])
+    colunas += [dict(tipo="armario", largura=w, modulos=[i], fileiras=0, conteudo=[f"Armário {esc['modulo']['modelo']}"]) for i in range(n)]
+    chk("Profundidade do armário", f"{d:.0f} mm", f"≤ {prof_max:.0f} mm (pedido)", d <= prof_max, esc["modulo"].get("fonte", "catálogo"))
+    chk("Altura do armário", f"{h:.0f} mm", f"≈ {alt:.0f} mm (linha de painéis)", True, "Catálogo do fabricante", "INFO")
+    chk("Calor entregue à sala", f"{P / 1000:.1f} kW a plena carga", "prever exaustão/ar-condicionado da sala", True,
+        "Projeto da sala elétrica", "INFO")
+    chk("Capacidade de interrupção (Icu)", f"{pr['geral']['Icu_ka']} kA", f"≥ Icc na barra {Icc_ka:.1f} kA",
+        pr["geral"]["Icu_ka"] >= Icc_ka, "IEC 60947-2 / IEC 61439-1 10.11 – confirmar o Icw do armário com o fabricante")
+    if L > 2400:
+        chk("Largura total", f"{L:.0f} mm", "transporte em seções de até 2400 mm", True, "Logística", "ATENÇÃO")
+    peso = n * peso_mod + (150 if entrada else 0)
+    return dict(tipo="armario", colunas=colunas, dim_mm=dict(largura=L, altura=h, profundidade=d, base=0),
+                modulo=dict(modelo=esc["modulo"]["modelo"], dim=[w, d, h], peso_kg=peso_mod, peso_estimado=peso_est, n=n),
+                protecao=pr, termica=dict(perdas_w=dict(total=round(P)), carga_termica_sala_kw=round(P / 1000, 1), exaustao="fabricante"),
+                peso_kg=round(peso), peso_estimado=peso_est, verificacoes=ver, tc=_tc(ped, res),
+                ip=str(((esc["modulo"].get("montagens") or {}).get("armario") or {}).get("ip") or esc["modulo"].get("ip") or "conforme fabricante"))
+
+
 def _tc(ped, res):
     rd, cg = res["rede"], res["carga"]
     I_tc = max(rd["I_trafo"], cg["I1"] * 1.1)
@@ -256,7 +285,10 @@ def lista_material(ped, res, pn):
     pr, esc = pn["protecao"], res["escolha"]
     m = esc["modulo"]
     L = []
-    if pn["tipo"] == "rack":
+    if pn["tipo"] == "armario":
+        if any(c["tipo"] == "entrada" for c in pn["colunas"]):
+            L.append((f"Coluna de entrada {pn['colunas'][0]['largura']} mm (mesma altura dos armários) com barramento e saídas", 1, "pç"))
+    elif pn["tipo"] == "rack":
         for c in pn["colunas"]:
             L.append((f"Coluna {c['largura']} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm, base 100 mm, "
                       + ("portas frontal e traseira perfuradas (área livre ≥ 45 %)" if pn["termica"].get("exaustao") != "teto"

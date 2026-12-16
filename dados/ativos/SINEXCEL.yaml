@@ -1,0 +1,116 @@
+# Sinexcel – AHF e SVG (série P5 / "Ultra", SiC-MOSFET). Atualize esta revisão no Drive: PlataformaFILTROS\CATALOGO_ATIVOS\SINEXCEL.yaml
+# Fontes (pasta 8 - FILTRO ATIVO\SINEEXCEL): Ultra AHF Specification 230330 ("Spec"), Ultra AHF User Manual V01 ("Manual"),
+#         AHF Brochure v7 (distribuidor Fuseco/AU, "Brochure"), Ultra series presentation 2023-02-24 ("Apres."),
+#         Mode2&Mode3 introduction, Proposta Bree CIA 7.042.2023. "pág" = página do PDF. conferir: true = dado conflitante/ausente.
+# Os documentos NÃO dão código de modelo: nomes abaixo montados como "P5 AHF <A>-<V>". Sem modelos 690 V detalhados.
+fabricante: SINEXCEL
+revisao: "2026-12-16"
+responsavel: "extraído dos catálogos/manual pela plataforma – conferir com a Sinexcel antes da proposta"
+fonte: "Ultra AHF Specification 230330; Ultra AHF User Manual V01; AHF Brochure v7 (Fuseco); Ultra series presentation 20230224"
+max_paralelo: 16                # inferido: fabricante declara paralelo "Unlimited" (Spec pág 1, Manual pág 52, Brochure pág 9/19);
+                                # 16 = máx. de módulos controlados por uma IHM 7" (Apres. pág 12). Armário: até 9 módulos P5 (Apres. pág 11)
+faixa_tensao_pct: [-40, 14]     # Spec pág 1: 380/400/415 V (228–456 V); Brochure pág 19: "380 VAC -40% a +20%".
+                                # Sobre 400 V nominal: 228 V = -43 %, 456 V = +14 % → adotado [-40, +14]. Manual pág 52 traz "132V~264V" (erro de digitação provável)
+faixa_temperatura_c: [-20, 45]  # Spec pág 1 / Manual pág 12 (-20~45 °C). Brochure pág 19: -10~40 °C; Manual pág 4: -20~40 °C – conferir
+# derating_temperatura: não quantificado – "may derate capacity if ambient exceeds 45 °C"; derating automático se IGBT > 85 °C (Manual pág 12)
+derating_altitude: {acima_de_m: 1500, pct_por_100m: 1.0, fonte: "Spec pág 1; Manual pág 12, 53; Brochure pág 19 (válido até 4000 m)"}
+perdas_pct: 1.0                 # eficiência 99 % / "Power Loss 1% (P5)" (Spec pág 1, Brochure pág 19); 200 A e 300 A ≈ 1,6 % pelo calor declarado
+tc: {secundario_a: 5, classe: "0,2 (núcleo fechado) / 0,5 (split core)", primario: "1,2 a 1,5 × corrente máx. da carga (Manual); 1,5× (Brochure)",
+     relacao: "50:5 a 30000:5", quantidade: "3P3W: 2 TCs (L1 e L3); 3P4W: 3 TCs",
+     posicao: "lado carga ou lado rede; 'CT close loop' = 1 jogo de TCs no lado rede para vários módulos (software ≥ M321)",
+     cabo: "RVVSP 2×2,5 mm² até 15 m; 2×4 mm² de 15 a 30 m", fonte: "Manual pág 13-14, 25; Brochure pág 18"}
+notas:
+  - "Paralelo 'ilimitado' declarado; Brochure: até 1200 A por armário (8×150 A, Flexi-Cabinet 800×800×2200 mm) (Brochure pág 5, 19)."
+  - "Armários Brochure pág 5/19: Flexi 800×800×2200 até 1200 A (≤466 kg); Top Vent 800×600×2200 até 600 A, 1000×600×2200 até 750 A, 1200×600(ou 800)×2200 até 900 A; IP54 800×600×2000 até 600 A (ou 700×900×1800)."
+  - "690 V: Brochure pág 8/12 diz 'also available in 690V' – nenhum modelo, corrente ou dimensão nos documentos."
+  - "Neutro (3P4W): compensa até 3× a corrente nominal de fase (Spec pág 1, Brochure pág 19). Cabo N = 3× a fase se a 3ª harmônica predominar (Manual pág 13)."
+  - "Disjuntor ≥ 1,2 × corrente nominal do AHF; cabos/disjuntores da tabela 2 (Manual pág 13). Afastamentos: rack 200 mm atrás/800 mm à frente; parede 200 mm ao teto/800 mm ao piso (Manual pág 12)."
+  - "Mode2 (ajuste automático de ângulo, TC no lado rede, Comp.Mode 'Sequential') e Mode3 (supressão de ressonância por ordem e controle de THDu sem TC) exigem software ≥ D021 (Mode2&Mode3 pág 3, 7)."
+  - "Rack com LED (IHM 7\" no armário); parede com LCD 4,3\" (Manual pág 9; Brochure pág 19). Prioridade programável: desequilíbrio ou reativo (Brochure pág 8)."
+  - "Peso: Spec/Manual dão 18 kg (100 A) e 25 kg (150 A); Brochure dá 27 kg e 32 kg (mesmo valor para parede e rack) – conferir."
+  - "Proposta Bree CIA 7.042.2023 (16/06/2023, BRL): sistemas FABREE200A380V (100A+100A) R$ 119.560,00 e FABREE300A380V (150A+150A) R$ 172.334,00 por unidade, parede, 3 fios, com disjuntor geral e 3 TCs; a proposta não cita a marca dos módulos. Ver bloco 'cotacoes' – NÃO usado como preço de módulo (marca não citada)."
+cotacoes:
+  - {fornecedor: "Bree Eficiência Energética S.A.", ref: "CIA 7.042.2023", data: "2023-06", moeda: BRL, fonte: "Proposta Bree pág 5-6, 11-16",
+     itens: [{item: "1.01", modelo: FABREE200A380V, descricao: "Filtro ativo 200 A (100A+100A), 380 V ±10 %, 3 fios, 60 Hz, parede, disjuntor geral, 3 TCs XXXX-5A",
+              qtd: 2, preco_unit: 119560.00, total: 239120.00},
+             {item: "1.02", modelo: FABREE300A380V, descricao: "Filtro ativo 300 A (150A+150A), 380 V ±10 %, 3 fios, 60 Hz, parede, disjuntor geral, 3 TCs XXXX-5A",
+              qtd: 2, preco_unit: 172334.00, total: 344668.00},
+             {item: "1.03", descricao: "Supervisão de montagem, medição de harmônicos, parametrização, start-up, medição comprobatória e relatório",
+              qtd: 1, preco_unit: 49517.00, total: 49517.00}],
+     conferir: true,
+     obs: "pág 6 diz 'Quantidade: 01' em cada item, mas a tabela de preços (pág 11) traz QTD 02 para 1.01 e 1.02 (totais = 2× unitário); rótulos de total repetidos ('TOTAL ITEM 1.01' 2×, 'TOTAL ITEM 1.02' no serviço)",
+     impostos: "equipamento: ICMS 4 % incluso, PIS 1,65 % e COFINS 7,6 % inclusos, IPI 9,75 % (não diz incluso), DIFAL/FCP não incluso, NCM 8537.10.19; serviço: ISSQN 5 %, PIS/COFINS inclusos",
+     prazo: "equipamentos 150 dias corridos após OC (contados do pagamento do 1º evento); relatório até 30 dias após medições",
+     pagamento: "equip.: 10 % pedido, 20 % envio do desenho, 40 % pronto p/ embarque, 30 % a 30 DDL (juros 3 % a.m.); serviço: 100 % na entrega do relatório",
+     validade: "30 dias", frete: "não informado (garantia prevê equipamento entregue e retirado na fábrica, Quatro Barras-PR)",
+     garantia: "12 meses da entrada em serviço ou 18 meses da liberação na fábrica"}
+modulos:
+  # ---------------- AHF 380/400/415 V – P5 "blade" (só citados; sem dimensões)
+  - {familia: AHF, modelo: "P5 AHF 5A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 5,
+     montagens: {rack: {}, parede: {}}, status: ativo, conferir: true, fonte: "Manual pág 6; Apres. pág 19",
+     obs: "listado como 5/10/15A 400 V CE (parede LCD / rack LED); sem dimensões, peso ou dados elétricos nos documentos"}
+  - {familia: AHF, modelo: "P5 AHF 10A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 10,
+     montagens: {rack: {}, parede: {}}, status: ativo, conferir: true, fonte: "Manual pág 6; Apres. pág 19", obs: "sem dimensões nos documentos"}
+  - {familia: AHF, modelo: "P5 AHF 15A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 15,
+     montagens: {rack: {}, parede: {}}, status: ativo, conferir: true, fonte: "Manual pág 6; Apres. pág 19", obs: "sem dimensões nos documentos"}
+  # ---------------- AHF 380/400/415 V – 25 a 75 A (Brochure; Apres. pág 19: 25/35/50/75 A lançamento out/2023)
+  - {familia: AHF, modelo: "P5 AHF 25A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 25, corrente_neutro_a: 75,
+     perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 50, cabo_mm2: 16,
+     montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
+     fonte: "Brochure pág 4, 19; Manual pág 13", obs: "180 W de perdas e 180 CFM (Brochure pág 19); não consta da tabela de modelos do Manual (pág 6)"}
+  - {familia: AHF, modelo: "P5 AHF 35A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 35, corrente_neutro_a: 105,
+     perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 50, cabo_mm2: 16,
+     montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
+     fonte: "Brochure pág 4, 19; Manual pág 13", obs: "252 W de perdas (Brochure pág 19); não consta da tabela do Manual (pág 6)"}
+  - {familia: AHF, modelo: "P5 AHF 50A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 50, corrente_neutro_a: 150,
+     perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 80, cabo_mm2: 25,
+     montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
+     fonte: "Brochure pág 4, 19; Manual pág 13", obs: "360 W de perdas (Brochure pág 19); não consta da tabela do Manual (pág 6)"}
+  - {familia: AHF, modelo: "P5 AHF 60A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 60, corrente_neutro_a: 180,
+     perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 80, cabo_mm2: 25,
+     montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
+     fonte: "Brochure pág 4, 19; Manual pág 13", obs: "432 W de perdas; 60 A só aparece na Brochure (não na Apres. pág 19 nem no Manual)"}
+  - {familia: AHF, modelo: "P5 AHF 75A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 75, corrente_neutro_a: 225,
+     perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 160, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
+     fonte: "Brochure pág 4, 19; Manual pág 13", obs: "540 W de perdas (Brochure pág 19); não consta da tabela do Manual (pág 6)"}
+  # ---------------- AHF 380/400/415 V – 100 e 150 A (modelos padrão P5, desde mar/2023)
+  - {familia: AHF, modelo: "P5 AHF 100A-400", tamanho: "P5 100A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 280, ip: IP20, disjuntor_a: 160, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [500, 520, 88], peso_kg: 18}, parede: {dim_mm: [500, 88, 520], peso_kg: 27}}, status: ativo, conferir: true,
+     fonte: "Spec pág 1; Manual pág 6, 13, 52; Brochure pág 4, 19; Apres. pág 8",
+     obs: "55 CFM×3 = 165 CFM; 719 W de perdas (Brochure). Peso: 18 kg (Spec/Manual) × 27 kg (Brochure, parede e rack) – conferir"}
+  - {familia: AHF, modelo: "P5 AHF 150A-400", tamanho: "P5 150A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 408, ip: IP20, disjuntor_a: 200, cabo_mm2: 50,
+     montagens: {rack: {dim_mm: [500, 520, 100], peso_kg: 25}, parede: {dim_mm: [500, 100, 520], peso_kg: 32}}, status: ativo, conferir: true,
+     fonte: "Spec pág 1; Manual pág 6, 13, 52; Brochure pág 4, 19; Apres. pág 9",
+     obs: "ar: 80 CFM×3 = 240 CFM (Spec, Brochure) × '80CFM*6' (Manual pág 52); 1079 W de perdas. Peso 25 kg (Spec) × 32 kg (Brochure) – conferir. Usado pela Bree (150A+150A)"}
+  # ---------------- AHF 380/400/415 V – 200 e 300 A (só Brochure; não constam do Manual P5)
+  - {familia: AHF, modelo: "AHF 200A-400", tamanho: "200-300A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 200, corrente_neutro_a: 600,
+     perdas_pct: 1.6, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 816, ip: IP20, disjuntor_a: 350, cabo_mm2: 70,
+     montagens: {rack: {dim_mm: [500, 646, 220], peso_kg: 63}, parede: {dim_mm: [500, 220, 646], peso_kg: 63}}, status: ativo, conferir: true,
+     fonte: "Brochure pág 4, 19; Manual pág 13",
+     obs: "2157 W de perdas e 480 CFM (Brochure pág 19) → ≈1,6 % a 400 V (perdas_pct calculado); provavelmente não é P5 SiC – conferir série"}
+  - {familia: AHF, modelo: "AHF 300A-400", tamanho: "200-300A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 300, corrente_neutro_a: 900,
+     perdas_pct: 1.6, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 816, ip: IP20, disjuntor_a: 400,
+     montagens: {rack: {dim_mm: [500, 646, 220], peso_kg: 63}, parede: {dim_mm: [500, 220, 646], peso_kg: 63}}, status: ativo, conferir: true,
+     fonte: "Brochure pág 4, 7, 19; Manual pág 13",
+     obs: "cabo de fase 2×50 mm², N 2×70 mm² (Manual pág 13); 3235 W de perdas e 480 CFM → ≈1,6 %; mesma caixa e peso do 200 A – conferir"}
+  # ---------------- AHF 380–480 V (ETL, só 3P3W)
+  - {familia: AHF, modelo: "P5 AHF 150A-480", tamanho: "P5 150A", tensao_v: [400, 480], fios: [3P3W], corrente_a: 150,
+     perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 408, ip: IP20, disjuntor_a: 200, cabo_mm2: 50,
+     montagens: {rack: {dim_mm: [500, 520, 100], peso_kg: 25}, parede: {dim_mm: [500, 100, 520], peso_kg: 32}}, status: ativo, conferir: true,
+     fonte: "Manual pág 6; Spec pág 1; Apres. pág 19",
+     obs: "Manual pág 6: 150A 480V 3P3W ETL; Apres.: 'compatible 380~480V 3P3W (ETL)' também para 100 A – não confirmado no Manual. Dimensões/peso assumidos iguais ao 150A-400 e faixa de tensão 480 V não declarada – conferir"}
+  # ---------------- SVG 380/400/415 V (Apres. pág 20; corrente = kvar/(√3·400), calculada; sem dimensões nos documentos)
+  - {familia: SVG, modelo: "P5 SVG 10kvar-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 10, corrente_a: 14.4,
+     montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 20", obs: "só citado (lançado em 2017); sem dimensões/dados elétricos"}
+  - {familia: SVG, modelo: "P5 SVG 15kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 15, corrente_a: 21.7,
+     montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 20", obs: "lançamento previsto out/2023; sem dimensões"}
+  - {familia: SVG, modelo: "P5 SVG 30kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 30, corrente_a: 43.3,
+     montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 20", obs: "lançamento previsto out/2023; sem dimensões"}
+  - {familia: SVG, modelo: "P5 SVG 50kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 50, corrente_a: 72.2,
+     montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 20", obs: "lançamento previsto out/2023; sem dimensões"}
+  - {familia: SVG, modelo: "P5 SVG 100kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 144.3,
+     perdas_pct: 1.0, vazao_m3h: 408, montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 5, 6, 20",
+     obs: "produção desde mar/2023; eficiência 99 %, 240 CFM (Apres. pág 6); versão 380~480 V 3P3W (ETL) citada sem detalhes; sem dimensões/peso"}

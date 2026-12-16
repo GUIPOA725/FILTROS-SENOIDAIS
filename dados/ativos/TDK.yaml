@@ -1,0 +1,399 @@
+# TDK (EPCOS) – filtro ativo PQSine S Series (AHF). Fonte: catálogo TDK/EPCOS "Power Factor Correction – Product Profile 2022"
+# (pfc-katalog-pp.pdf, pasta 8 - FILTRO ATIVO\TDK). "pág" = página do PDF. Só a família PQSine S – a TDK também tem o SVG
+# PQvar (pág 11 e 85-98), NÃO extraído aqui. conferir: true = dado conflitante/ausente no catálogo.
+# Cada módulo: rack = módulo horizontal de rack, parede = variante wall-mounted, armario = gabinete de piso completo.
+# Os códigos de pedido (B44066F...) diferem para 3P3W (dígito 3) e 3P4W (dígito 4) com as MESMAS medidas – juntei os dois.
+fabricante: TDK
+revisao: "2026-12-16"
+responsavel: "extraído do catálogo pela plataforma – conferir com a TDK antes da proposta"
+fonte: "TDK/EPCOS PFC Product Profile 2022 (pfc-katalog-pp.pdf), PQSine S Series pág 10, 73-84"
+# max_paralelo: NÃO declarado para o PQSine ("modular system extendable", pág 73). Gabinetes de catálogo vão até 600 A
+#   (400 V = 4 × 150 A) e 400 A (480 V UL / 600 V / 690 V). A plataforma usa 6 por padrão – conferir com a TDK.
+faixa_tensao_pct: [-43, 14]     # 400 V: 228 … 456 V (pág 75, 78). Outras tensões: ver nota – faixa larga, conferir
+faixa_temperatura_c: [-10, 40]  # pág 75: "higher temperatures with derating" – regra de derating NÃO informada
+derating_altitude: {acima_de_m: 1500, pct_por_100m: 1.0, fonte: "pág 75 (1500 a 4000 m: −1 % a cada 100 m, GB/T3859.2)"}
+perdas_pct: 3.0                 # < 3 % (depende da carga), pág 10 e 75
+# tc: especificação do TC NÃO consta no catálogo; TCs externos não inclusos nos gabinetes (pág 76-84) – pedir à TDK.
+notas:
+  - "Capacidade por módulo, pág 75: 25, 35, 50, 60, 75, 100, 150 A (pág 10 omite 75 A) e 50, 75, 90, 100 A (UL/690 V). As tabelas de pedido NÃO têm 75 A nos módulos padrão 200/400/480 V nem 90 A nos UL/690 V – só cadastrei o que está nas tabelas."
+  - "Faixas de tensão (pág 75): 200 V 173…263 V (tabelas pág 76-77 dizem 176…263 V); 400 V 228…456 V; 480 V 384…552 V (tabela pág 81, módulo padrão 400 V: 372…526 V); 600 V 420…690 V; 690 V 483…793 V."
+  - "Neutro: 3 × corrente nominal do filtro nos equipamentos 4 fios (pág 75). Harmônicas 2ª a 50ª; redução > 97 %; resposta total < 5 ms, reação ≈ 50 µs; chaveamento 20 kHz."
+  - "Ar de refrigeração (pág 75): '75, 115, 222, 336, 360 L/s' e '359 L/s' para '(25-35, 50-60, 75-100, 150 A)' – 5 valores para 4 grupos, tabela achatada/ambígua; vazao_m3h NÃO cadastrada."
+  - "Ruído < 56 dB até 100 A, < 65 dB em 150 A. IP20 (outros sob consulta). IHM 7\" nos gabinetes; 4,3\" nos de parede. Modbus RTU / TCP."
+  - "200 V e 480 V 'padrão' usam módulos de 400 V; 480 V padrão só 3 fios (pág 81). 480 V e 600 V 'UL Design' com aprovação UL pendente (pág 82-83)."
+  - "Rede 220 V: a série 200 V aceita 176…263 V – a plataforma casa tensão a ±10 % da nominal (200 V) – conferir 220 V com a TDK."
+modulos:
+  # ---------------- 200 V (módulos padrão 400 V, faixa 176…263 V) – pág 76-77
+  - {familia: AHF, modelo: "PQSMx025S200-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 25, corrente_neutro_a: 75,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [484, 470, 150], peso_kg: 18, codigo: "B44066F3025S200 (3P3W) / B44066F4025S200 (3P4W)"}, parede: {dim_mm: [440, 150, 490], peso_kg: 18, codigo: "B44066F3025S244 (3P3W) / B44066F4025S244 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "tipos PQSMx025S200 (rack) / PQSWx025S244 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx035S200-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 35, corrente_neutro_a: 105,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [484, 470, 150], peso_kg: 18, codigo: "B44066F3035S200 (3P3W) / B44066F4035S200 (3P4W)"}, parede: {dim_mm: [440, 150, 490], peso_kg: 18, codigo: "B44066F3035S244 (3P3W) / B44066F4035S244 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "tipos PQSMx035S200 (rack) / PQSWx035S244 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx050S200-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 50, corrente_neutro_a: 150,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 515, 180], peso_kg: 23, codigo: "B44066F3050S200 (3P3W) / B44066F4050S200 (3P4W)"}, parede: {dim_mm: [500, 180, 540], peso_kg: 23, codigo: "B44066F3050S244 (3P3W) / B44066F4050S244 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "tipos PQSMx050S200 (rack) / PQSWx050S244 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx060S200-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 60, corrente_neutro_a: 180,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 515, 180], peso_kg: 23, codigo: "B44066F3060S200 (3P3W) / B44066F4060S200 (3P4W)"}, parede: {dim_mm: [500, 180, 540], peso_kg: 23, codigo: "B44066F3060S244 (3P3W) / B44066F4060S244 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "tipos PQSMx060S200 (rack) / PQSWx060S244 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx100S200-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 575, 200], peso_kg: 35, codigo: "B44066F3100S200 (3P3W) / B44066F4100S200 (3P4W)"}, parede: {dim_mm: [500, 200, 599], peso_kg: 35, codigo: "B44066F3100S244 (3P3W) / B44066F4100S244 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "tipos PQSMx100S200 (rack) / PQSWx100S244 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx150S200-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 605, 269], peso_kg: 44, codigo: "B44066F3150S200 (3P3W) / B44066F4150S200 (3P4W)"}, parede: {dim_mm: [500, 273, 638], peso_kg: 44, codigo: "B44066F3150S244 (3P3W) / B44066F4150S244 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "tipos PQSMx150S200 (rack) / PQSWx150S244 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSFx100S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 283, codigo: "B44066F3100S215 (3P3W) / B44066F4100S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx150S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 297, codigo: "B44066F3150S215 (3P3W) / B44066F4150S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx200S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 200, corrente_neutro_a: 600,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 331, codigo: "B44066F3200S215 (3P3W) / B44066F4200S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx250S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 250, corrente_neutro_a: 750,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 345, codigo: "B44066F3250S215 (3P3W) / B44066F4250S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx300S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 300, corrente_neutro_a: 900,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 359, codigo: "B44066F3300S215 (3P3W) / B44066F4300S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx350S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 350, corrente_neutro_a: 1050,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 394, codigo: "B44066F3350S215 (3P3W) / B44066F4350S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx400S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 400, corrente_neutro_a: 1200,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 407, codigo: "B44066F3400S215 (3P3W) / B44066F4400S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx450S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 450, corrente_neutro_a: 1350,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 421, codigo: "B44066F3450S215 (3P3W) / B44066F4450S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx500S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 500, corrente_neutro_a: 1500,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 456, codigo: "B44066F3500S215 (3P3W) / B44066F4500S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx550S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 550, corrente_neutro_a: 1650,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 469, codigo: "B44066F3550S215 (3P3W) / B44066F4550S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx600S215-200V", tensao_v: [200], fios: [3P3W, 3P4W], corrente_a: 600, corrente_neutro_a: 1800,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 483, codigo: "B44066F3600S215 (3P3W) / B44066F4600S215 (3P4W)"}}, status: ativo, fonte: "pág 76-77",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  # ---------------- 400 V (228…456 V) – pág 78-80
+  - {familia: AHF, modelo: "PQSMx025S300-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 25, corrente_neutro_a: 75,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [484, 470, 150], peso_kg: 18, codigo: "B44066F3025S300 (3P3W) / B44066F4025S300 (3P4W)"}, parede: {dim_mm: [440, 150, 490], peso_kg: 18, codigo: "B44066F3025S344 (3P3W) / B44066F4025S344 (3P4W)"}}, status: ativo, fonte: "pág 78-80",
+     obs: "tipos PQSMx025S300 (rack horizontal) / PQSWx025S344 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx035S300-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 35, corrente_neutro_a: 105,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [484, 470, 150], peso_kg: 18, codigo: "B44066F3035S300 (3P3W) / B44066F4035S300 (3P4W)"}, parede: {dim_mm: [440, 150, 490], peso_kg: 18, codigo: "B44066F3035S344 (3P3W) / B44066F4035S344 (3P4W)"}}, status: ativo, fonte: "pág 78-80",
+     obs: "tipos PQSMx035S300 (rack horizontal) / PQSWx035S344 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx050S300-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 50, corrente_neutro_a: 150,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 515, 180], peso_kg: 23, codigo: "B44066F3050S300 (3P3W) / B44066F4050S300 (3P4W)"}, parede: {dim_mm: [500, 180, 540], peso_kg: 23, codigo: "B44066F3050S344 (3P3W) / B44066F4050S344 (3P4W)"}}, status: ativo, fonte: "pág 78-80",
+     obs: "tipos PQSMx050S300 (rack horizontal) / PQSWx050S344 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx060S300-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 60, corrente_neutro_a: 180,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 515, 180], peso_kg: 23, codigo: "B44066F3060S300 (3P3W) / B44066F4060S300 (3P4W)"}, parede: {dim_mm: [500, 180, 540], peso_kg: 23, codigo: "B44066F3060S344 (3P3W) / B44066F4060S344 (3P4W)"}}, status: ativo, fonte: "pág 78-80",
+     obs: "tipos PQSMx060S300 (rack horizontal) / PQSWx060S344 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx100S300-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 575, 200], peso_kg: 35, codigo: "B44066F3100S300 (3P3W) / B44066F4100S300 (3P4W)"}, parede: {dim_mm: [500, 200, 599], peso_kg: 35, codigo: "B44066F3100S344 (3P3W) / B44066F4100S344 (3P4W)"}}, status: ativo, fonte: "pág 78-80",
+     obs: "tipos PQSMx100S300 (rack horizontal) / PQSWx100S344 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx150S300-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 605, 269], peso_kg: 44, codigo: "B44066F3150S300 (3P3W) / B44066F4150S300 (3P4W)"}, parede: {dim_mm: [505, 273, 638], peso_kg: 44, codigo: "B44066F3150S344 (3P3W) / B44066F4150S344 (3P4W)"}}, status: ativo, fonte: "pág 78-80",
+     obs: "tipos PQSMx150S300 (rack horizontal) / PQSWx150S344 (parede); x = 3 (3P3W) ou 4 (3P4W); parede 150 A: 505 mm de largura em 400 V (500 mm nas outras tensões)"}
+  - {familia: AHF, modelo: "PQSMx025S303-400V-vertical", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 25, corrente_neutro_a: 75,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [190, 490, 543], peso_kg: 18, codigo: "B44066F3025S303 (3P3W) / B44066F4025S303 (3P4W)"}}, status: ativo, fonte: "pág 78",
+     obs: "módulo de rack VERTICAL (alternativa ao horizontal do mesmo valor)"}
+  - {familia: AHF, modelo: "PQSMx035S303-400V-vertical", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 35, corrente_neutro_a: 105,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [190, 490, 543], peso_kg: 18, codigo: "B44066F3035S303 (3P3W) / B44066F4035S303 (3P4W)"}}, status: ativo, fonte: "pág 78",
+     obs: "módulo de rack VERTICAL (alternativa ao horizontal do mesmo valor)"}
+  - {familia: AHF, modelo: "PQSMx050S303-400V-vertical", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 50, corrente_neutro_a: 150,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [190, 490, 543], peso_kg: 35, codigo: "B44066F3050S303 (3P3W) / B44066F4050S303 (3P4W)"}}, status: ativo, fonte: "pág 78",
+     obs: "módulo de rack VERTICAL (alternativa ao horizontal do mesmo valor)"}
+  - {familia: AHF, modelo: "PQSMx060S303-400V-vertical", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 60, corrente_neutro_a: 180,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [190, 490, 543], peso_kg: 35, codigo: "B44066F3060S303 (3P3W) / B44066F4060S303 (3P4W)"}}, status: ativo, fonte: "pág 78",
+     obs: "módulo de rack VERTICAL (alternativa ao horizontal do mesmo valor)"}
+  - {familia: AHF, modelo: "PQSMx100S303-400V-vertical", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [255, 508, 588], peso_kg: 48, codigo: "B44066F3100S303 (3P3W) / B44066F4100S303 (3P4W)"}}, status: ativo, fonte: "pág 78",
+     obs: "módulo de rack VERTICAL (alternativa ao horizontal do mesmo valor)"}
+  - {familia: AHF, modelo: "PQSMx150S303-400V-vertical", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [302, 579, 575], peso_kg: 62, codigo: "B44066F3150S303 (3P3W) / B44066F4150S303 (3P4W)"}}, status: ativo, fonte: "pág 78",
+     obs: "módulo de rack VERTICAL (alternativa ao horizontal do mesmo valor)"}
+  - {familia: AHF, modelo: "PQSFx100S310-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [1000, 600, 2200], peso_kg: 308, codigo: "B44066F3100S310 (3P3W) / B44066F4100S310 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack VERTICAIS; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx150S310-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [1000, 600, 2200], peso_kg: 322, codigo: "B44066F3150S310 (3P3W) / B44066F4150S310 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack VERTICAIS; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx200S310-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 200, corrente_neutro_a: 600,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [1000, 600, 2200], peso_kg: 356, codigo: "B44066F3200S310 (3P3W) / B44066F4200S310 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack VERTICAIS; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx250S310-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 250, corrente_neutro_a: 750,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [1000, 600, 2200], peso_kg: 370, codigo: "B44066F3250S310 (3P3W) / B44066F4250S310 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack VERTICAIS; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx300S310-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 300, corrente_neutro_a: 900,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [1000, 600, 2200], peso_kg: 384, codigo: "B44066F3300S310 (3P3W) / B44066F4300S310 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack VERTICAIS; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx100S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 283, codigo: "B44066F3100S315 (3P3W) / B44066F4100S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx150S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 297, codigo: "B44066F3150S315 (3P3W) / B44066F4150S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx200S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 200, corrente_neutro_a: 600,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 331, codigo: "B44066F3200S315 (3P3W) / B44066F4200S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx250S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 250, corrente_neutro_a: 750,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 345, codigo: "B44066F3250S315 (3P3W) / B44066F4250S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx300S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 300, corrente_neutro_a: 900,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 359, codigo: "B44066F3300S315 (3P3W) / B44066F4300S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx350S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 350, corrente_neutro_a: 1050,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 394, codigo: "B44066F3350S315 (3P3W) / B44066F4350S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx400S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 400, corrente_neutro_a: 1200,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 407, codigo: "B44066F3400S315 (3P3W) / B44066F4400S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx450S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 450, corrente_neutro_a: 1350,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 421, codigo: "B44066F3450S315 (3P3W) / B44066F4450S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx500S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 500, corrente_neutro_a: 1500,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 456, codigo: "B44066F3500S315 (3P3W) / B44066F4500S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx550S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 550, corrente_neutro_a: 1650,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 469, codigo: "B44066F3550S315 (3P3W) / B44066F4550S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx600S315-400V", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 600, corrente_neutro_a: 1800,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 483, codigo: "B44066F3600S315 (3P3W) / B44066F4600S315 (3P4W)"}}, status: ativo, fonte: "pág 79-80",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  # ---------------- 480 V padrão (módulos de 400 V, 372…526 V, só 3P3W) – pág 81
+  - {familia: AHF, modelo: "PQSM9025S400-480V", tensao_v: [480], fios: [3P3W], corrente_a: 25,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [484, 470, 150], peso_kg: 18, codigo: "B44066F9025S400"}, parede: {dim_mm: [440, 150, 490], peso_kg: 18, codigo: "B44066F9025S444"}}, status: ativo, fonte: "pág 81",
+     obs: "tipos PQSM9025S400 (rack) / PQSW9025S444 (parede); 4 fios em 480 V: ver série UL"}
+  - {familia: AHF, modelo: "PQSM9035S400-480V", tensao_v: [480], fios: [3P3W], corrente_a: 35,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [484, 470, 150], peso_kg: 18, codigo: "B44066F9035S400"}, parede: {dim_mm: [440, 150, 490], peso_kg: 18, codigo: "B44066F9035S444"}}, status: ativo, fonte: "pág 81",
+     obs: "tipos PQSM9035S400 (rack) / PQSW9035S444 (parede); 4 fios em 480 V: ver série UL"}
+  - {familia: AHF, modelo: "PQSM9050S400-480V", tensao_v: [480], fios: [3P3W], corrente_a: 50,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 515, 180], peso_kg: 23, codigo: "B44066F9050S400"}, parede: {dim_mm: [500, 180, 540], peso_kg: 23, codigo: "B44066F9050S444"}}, status: ativo, fonte: "pág 81",
+     obs: "tipos PQSM9050S400 (rack) / PQSW9050S444 (parede); 4 fios em 480 V: ver série UL"}
+  - {familia: AHF, modelo: "PQSM9060S400-480V", tensao_v: [480], fios: [3P3W], corrente_a: 60,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 515, 180], peso_kg: 23, codigo: "B44066F9060S400"}, parede: {dim_mm: [500, 180, 540], peso_kg: 23, codigo: "B44066F9060S444"}}, status: ativo, fonte: "pág 81",
+     obs: "tipos PQSM9060S400 (rack) / PQSW9060S444 (parede); 4 fios em 480 V: ver série UL"}
+  - {familia: AHF, modelo: "PQSM9100S400-480V", tensao_v: [480], fios: [3P3W], corrente_a: 100,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 575, 200], peso_kg: 35, codigo: "B44066F9100S400"}, parede: {dim_mm: [500, 200, 599], peso_kg: 35, codigo: "B44066F9100S444"}}, status: ativo, fonte: "pág 81",
+     obs: "tipos PQSM9100S400 (rack) / PQSW9100S444 (parede); 4 fios em 480 V: ver série UL"}
+  - {familia: AHF, modelo: "PQSM9150S400-480V", tensao_v: [480], fios: [3P3W], corrente_a: 150,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 605, 269], peso_kg: 44, codigo: "B44066F9150S400"}, parede: {dim_mm: [500, 273, 638], peso_kg: 44, codigo: "B44066F9150S444"}}, status: ativo, fonte: "pág 81",
+     obs: "tipos PQSM9150S400 (rack) / PQSW9150S444 (parede); 4 fios em 480 V: ver série UL"}
+  - {familia: AHF, modelo: "PQSF9100S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 100,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 283, codigo: "B44066F9100S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9150S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 150,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 297, codigo: "B44066F9150S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9200S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 200,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 331, codigo: "B44066F9200S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9250S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 250,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 345, codigo: "B44066F9250S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9300S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 359, codigo: "B44066F9300S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9350S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 350,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 394, codigo: "B44066F9350S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9400S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 400,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 407, codigo: "B44066F9400S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9450S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 421, codigo: "B44066F9450S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9500S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 500,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 456, codigo: "B44066F9500S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9550S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 550,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 469, codigo: "B44066F9550S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSF9600S415-480V", tensao_v: [480], fios: [3P3W], corrente_a: 600,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [600, 1000, 2200], peso_kg: 483, codigo: "B44066F9600S415"}}, status: ativo, fonte: "pág 81",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  # ---------------- 480 V UL Design (aprovação UL pendente) (384…552 V) – pág 82
+  - {familia: AHF, modelo: "PQSMx050S400-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 50, corrente_neutro_a: 150,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 540, 180], peso_kg: 40, codigo: "B44066F3050S400 (3P3W) / B44066F4050S400 (3P4W)"}, parede: {dim_mm: [500, 184, 627], peso_kg: 40, codigo: "B44066F3050S444 (3P3W) / B44066F4050S444 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "tipos PQSMx050S400 (rack) / PQSWx050S444 (parede); x = 3 (3P3W) ou 4 (3P4W); UL Design – aprovação pendente no catálogo"}
+  - {familia: AHF, modelo: "PQSMx075S400-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 75, corrente_neutro_a: 225,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 675, 250], peso_kg: 70, codigo: "B44066F3075S400 (3P3W) / B44066F4075S400 (3P4W)"}, parede: {dim_mm: [500, 250, 723], peso_kg: 70, codigo: "B44066F3075S444 (3P3W) / B44066F4075S444 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "tipos PQSMx075S400 (rack) / PQSWx075S444 (parede); x = 3 (3P3W) ou 4 (3P4W); UL Design – aprovação pendente no catálogo"}
+  - {familia: AHF, modelo: "PQSMx100S400-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 675, 250], peso_kg: 70, codigo: "B44066F3100S400 (3P3W) / B44066F4100S400 (3P4W)"}, parede: {dim_mm: [500, 250, 723], peso_kg: 70, codigo: "B44066F3100S444 (3P3W) / B44066F4100S444 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "tipos PQSMx100S400 (rack) / PQSWx100S444 (parede); x = 3 (3P3W) ou 4 (3P4W); UL Design – aprovação pendente no catálogo"}
+  - {familia: AHF, modelo: "PQSFx100S405-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 305, codigo: "B44066F3100S405 (3P3W) / B44066F4100S405 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx150S405-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 345, codigo: "B44066F3150S405 (3P3W) / B44066F4150S405 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx200S405-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 200, corrente_neutro_a: 600,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 375, codigo: "B44066F3200S405 (3P3W) / B44066F4200S405 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx250S405-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 250, corrente_neutro_a: 750,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 415, codigo: "B44066F3250S405 (3P3W) / B44066F4250S405 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx300S405-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 300, corrente_neutro_a: 900,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 445, codigo: "B44066F3300S405 (3P3W) / B44066F4300S405 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx350S405-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 350, corrente_neutro_a: 1050,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 485, codigo: "B44066F3350S405 (3P3W) / B44066F4350S405 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx400S405-480V", tensao_v: [480], fios: [3P3W, 3P4W], corrente_a: 400, corrente_neutro_a: 1200,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 515, codigo: "B44066F3400S405 (3P3W) / B44066F4400S405 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 82",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  # ---------------- 600 V UL Design (aprovação UL pendente) (420…690 V) – pág 83
+  - {familia: AHF, modelo: "PQSMx050S600-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 50, corrente_neutro_a: 150,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 540, 180], peso_kg: 40, codigo: "B44066F3050S600 (3P3W) / B44066F4050S600 (3P4W)"}, parede: {dim_mm: [500, 184, 627], peso_kg: 40, codigo: "B44066F3050S644 (3P3W) / B44066F4050S644 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "tipos PQSMx050S600 (rack) / PQSWx050S644 (parede); x = 3 (3P3W) ou 4 (3P4W); UL Design – aprovação pendente no catálogo"}
+  - {familia: AHF, modelo: "PQSMx075S600-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 75, corrente_neutro_a: 225,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 675, 250], peso_kg: 70, codigo: "B44066F3075S600 (3P3W) / B44066F4075S600 (3P4W)"}, parede: {dim_mm: [500, 250, 723], peso_kg: 70, codigo: "B44066F3075S644 (3P3W) / B44066F4075S644 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "tipos PQSMx075S600 (rack) / PQSWx075S644 (parede); x = 3 (3P3W) ou 4 (3P4W); UL Design – aprovação pendente no catálogo"}
+  - {familia: AHF, modelo: "PQSMx100S600-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 675, 250], peso_kg: 70, codigo: "B44066F3100S600 (3P3W) / B44066F4100S600 (3P4W)"}, parede: {dim_mm: [500, 250, 723], peso_kg: 70, codigo: "B44066F3100S644 (3P3W) / B44066F4100S644 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "tipos PQSMx100S600 (rack) / PQSWx100S644 (parede); x = 3 (3P3W) ou 4 (3P4W); UL Design – aprovação pendente no catálogo"}
+  - {familia: AHF, modelo: "PQSFx100S605-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 305, codigo: "B44066F3100S605 (3P3W) / B44066F4100S605 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx150S605-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 345, codigo: "B44066F3150S605 (3P3W) / B44066F4150S605 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx200S605-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 200, corrente_neutro_a: 600,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 375, codigo: "B44066F3200S605 (3P3W) / B44066F4200S605 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx250S605-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 250, corrente_neutro_a: 750,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 415, codigo: "B44066F3250S605 (3P3W) / B44066F4250S605 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx300S605-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 300, corrente_neutro_a: 900,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 445, codigo: "B44066F3300S605 (3P3W) / B44066F4300S605 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx350S605-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 350, corrente_neutro_a: 1050,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 485, codigo: "B44066F3350S605 (3P3W) / B44066F4350S605 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  - {familia: AHF, modelo: "PQSFx400S605-600V", tensao_v: [600], fios: [3P3W, 3P4W], corrente_a: 400, corrente_neutro_a: 1200,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 515, codigo: "B44066F3400S605 (3P3W) / B44066F4400S605 (3P4W)"}}, status: ativo, conferir: true, fonte: "pág 83",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos; UL Design – aprovação pendente"}
+  # ---------------- 690 V (483…793 V) – pág 84
+  - {familia: AHF, modelo: "PQSMx050S700-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 50, corrente_neutro_a: 150,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 540, 180], peso_kg: 40, codigo: "B44066F3050S700 (3P3W) / B44066F4050S700 (3P4W)"}, parede: {dim_mm: [500, 184, 627], peso_kg: 40, codigo: "B44066F3050S744 (3P3W) / B44066F4050S744 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "tipos PQSMx050S700 (rack) / PQSWx050S744 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx075S700-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 75, corrente_neutro_a: 225,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 675, 250], peso_kg: 70, codigo: "B44066F3075S700 (3P3W) / B44066F4075S700 (3P4W)"}, parede: {dim_mm: [500, 250, 723], peso_kg: 70, codigo: "B44066F3075S744 (3P3W) / B44066F4075S744 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "tipos PQSMx075S700 (rack) / PQSWx075S744 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSMx100S700-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {rack: {dim_mm: [500, 675, 250], peso_kg: 70, codigo: "B44066F3100S700 (3P3W) / B44066F4100S700 (3P4W)"}, parede: {dim_mm: [500, 250, 723], peso_kg: 70, codigo: "B44066F3100S744 (3P3W) / B44066F4100S744 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "tipos PQSMx100S700 (rack) / PQSWx100S744 (parede); x = 3 (3P3W) ou 4 (3P4W)"}
+  - {familia: AHF, modelo: "PQSFx100S705-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 305, codigo: "B44066F3100S705 (3P3W) / B44066F4100S705 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx150S705-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 345, codigo: "B44066F3150S705 (3P3W) / B44066F4150S705 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx200S705-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 200, corrente_neutro_a: 600,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 375, codigo: "B44066F3200S705 (3P3W) / B44066F4200S705 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx250S705-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 250, corrente_neutro_a: 750,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 415, codigo: "B44066F3250S705 (3P3W) / B44066F4250S705 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx300S705-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 300, corrente_neutro_a: 900,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 445, codigo: "B44066F3300S705 (3P3W) / B44066F4300S705 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx350S705-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 350, corrente_neutro_a: 1050,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 485, codigo: "B44066F3350S705 (3P3W) / B44066F4350S705 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+  - {familia: AHF, modelo: "PQSFx400S705-690V", tensao_v: [690], fios: [3P3W, 3P4W], corrente_a: 400, corrente_neutro_a: 1200,
+     perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 515, codigo: "B44066F3400S705 (3P3W) / B44066F4400S705 (3P4W)"}}, status: ativo, fonte: "pág 84",
+     obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}

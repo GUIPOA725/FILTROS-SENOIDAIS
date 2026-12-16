@@ -41,7 +41,8 @@ def tela_ativo(tipo, pasta_saida):
     p.cliente = c1.text_input("Cliente", p.cliente, key=f"at_cli_{tipo}", help="Nome do cliente (a pasta do projeto usa no máximo 40 caracteres).")
     p.projeto = c2.text_input("Projeto / local", p.projeto, key=f"at_proj_{tipo}", help="Local ou barra de instalação (ex.: QGBT T1 – laminador).")
     p.fabricante = c3.selectbox("Fabricante dos módulos", list(cat), index=list(cat).index(p.fabricante) if p.fabricante in cat else 0, key=f"at_fab_{tipo}", help="Fabricantes do catálogo atualizável (pasta CATALOGO_ATIVOS no Drive).")
-    p.montagem = c4.selectbox("Montagem", ["rack", "parede"], index=0 if p.montagem == "rack" else 1, key=f"at_mont_{tipo}", help="rack = módulos em painel (padrão Electric); parede = módulos avulsos na parede.")
+    _mts = ["rack", "armario", "parede"]
+    p.montagem = c4.selectbox("Montagem", _mts, index=_mts.index(p.montagem) if p.montagem in _mts else 0, key=f"at_mont_{tipo}", format_func=lambda v: {"rack": "rack (módulos em painel Electric)", "armario": "armário completo do fabricante", "parede": "módulos de parede"}[v], help="rack = módulos em painel montado pela Electric; armário = gabinete pronto do fabricante; parede = módulos avulsos na parede. Se o módulo não tiver a montagem pedida, usa a próxima que o fabricante oferece.")
     c1, c2, c3, c4 = st.columns(4)
     p.tensao_v = c1.number_input("Tensão de linha (V)", 200.0, 1000.0, float(p.tensao_v), key=f"at_v_{tipo}", help="Tensão nominal da barra onde o equipamento será ligado.")
     p.freq_hz = c2.selectbox("Frequência (Hz)", [60.0, 50.0], index=0 if p.freq_hz == 60 else 1, key=f"at_f_{tipo}", help="Frequência da rede.")
@@ -110,6 +111,8 @@ def tela_ativo(tipo, pasta_saida):
         st.warning("Catálogo com problemas: " + "; ".join(res["catalogo"]["erros"]))
     for t in res["passivo"]:
         st.info(t)
+    if len(cat) > 1:
+        _comparar(p, cat, tipo)
     if esc:
         _painel(p, res, tipo)
     sem_cli = not (p.cliente or "").strip()
@@ -124,6 +127,21 @@ def tela_ativo(tipo, pasta_saida):
             stt.update(label="Projeto gerado", state="complete")
         st.success(f"Pasta: {r['pasta']}")
         st.session_state[f"at_ult_{tipo}"] = r["pasta"]
+
+
+def _comparar(p, cat, tipo):
+    """Mesmo pedido em todos os fabricantes do catálogo (v1.40.0)."""
+    from fsen import doc_ativo as DA
+    st.subheader("Comparação entre fabricantes")
+    linhas = A.comparar(p, cat)
+    st.dataframe(pd.DataFrame([dict(fabricante=l["fabricante"], revisao=l["revisao"], solucao=l["solucao"], montagem=l["montagem"],
+                                    I_A=l["I_total"], kvar=l["kvar"], painel_mm=l["painel"], perdas_kW=l["perdas_kw"],
+                                    peso_kg=(f"≈ {l['peso_kg']}" + (" (est.)" if l["peso_estimado"] else "")) if l["peso_kg"] else "–",
+                                    custo_modulos=DA._custo_txt(l["custo"]), status=l["status"],
+                                    pendencias="; ".join(l["reprovados"] + l["atencao"])[:160]) for l in linhas]),
+                 hide_index=True, use_container_width=True)
+    st.caption("Ordem: sem reprovação → menor custo (só se todos os preços estiverem na mesma moeda) → painel mais estreito → "
+               "menos corrente instalada. Para adotar outro fabricante, troque em '1. Cliente e rede' e clique Dimensionar.")
 
 
 def _painel(p, res, tipo):

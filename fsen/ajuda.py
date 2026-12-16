@@ -243,6 +243,7 @@ GUIAS = {
             "Defina o objetivo: TDD (0 = IEEE 519 pela Isc/IL), FP alvo e margem → **Dimensionar**.",
             "Confira as conferências (banco sem reator na barra reprova).",
             "Em **4. Painel** escolha altura, profundidade máxima e ventilação; confira a prévia do painel e as verificações.",
+            "Veja a **Comparação entre fabricantes** (mesmo pedido em todos os catálogos) e troque o fabricante se outro for melhor.",
             "Informe o cliente e clique **Gerar projeto completo**: memorial, painel PDF/DXF, unifilar, ET da montadora, e-mail ao "
             "fabricante e proposta."],
     "svg": ["Escolha **SVG – Compensador estático de reativos** em Tipo de filtro (v1.38.0).",

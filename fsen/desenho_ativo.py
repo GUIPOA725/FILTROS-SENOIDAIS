@@ -87,6 +87,18 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
         _cota(ax, -90, -100, -90, A, f"{A:.0f} + 100", off=0)
         ax.set_xlim(-250, L + 150)
         ax.set_ylim(-250, A + 200)
+    elif pn["tipo"] == "armario":
+        x0 = 0
+        for c in pn["colunas"]:
+            hh = h if c["tipo"] == "armario" else h
+            _rect(ax, x0, 0, c["largura"], hh, fc="#d6e6f2" if c["tipo"] == "armario" else "#eeeeee",
+                  ec=COR_MOD if c["tipo"] == "armario" else "k", lw=1.2,
+                  txt=(f"-U{c['modulos'][0] + 1}\n{pn['modulo']['modelo']}" if c["tipo"] == "armario" else "Entrada\n-Q0"), fs=6.5)
+            x0 += c["largura"]
+        _cota(ax, 0, h + 90, L, h + 90, f"{L:.0f}")
+        _cota(ax, -90, 0, -90, h, f"{h:.0f}")
+        ax.set_xlim(-250, L + 150)
+        ax.set_ylim(-150, h + 200)
     else:
         n = pn["modulo"]["n"]
         for k in range(n):
@@ -240,6 +252,18 @@ def dxf_painel(pn, ped, cod, arq):
                            dxfattribs={"layer": "COTAS"}).render()
         msp.add_text(f"VISTA FRONTAL (sem portas) / VISTA LATERAL – {cod} – {ped.cliente or ''}", height=60,
                      dxfattribs={"layer": "TEXTO"}).set_placement((0, -400))
+    else:                                           # armário do fabricante ou módulos de parede: vista frontal simples
+        w, d, h = pn["modulo"]["dim"]
+        if pn["tipo"] == "armario":
+            x0 = 0
+            for c in pn["colunas"]:
+                ret(x0, 0, c["largura"], h, "MODULOS" if c["tipo"] == "armario" else "ESTRUTURA",
+                    f"-U{c['modulos'][0] + 1}" if c["tipo"] == "armario" else "-Q0", 40)
+                x0 += c["largura"]
+        else:
+            for k in range(pn["modulo"]["n"]):
+                ret(k * (w + 200), 0, w, h, "MODULOS", f"-U{k + 1}", 30)
+        msp.add_text(f"VISTA FRONTAL – {cod} – {ped.cliente or ''}", height=60, dxfattribs={"layer": "TEXTO"}).set_placement((0, -300))
     doc.saveas(arq)
     return arq
 

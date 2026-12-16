@@ -125,6 +125,8 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
         d.add_paragraph(t, style="List Bullet")
     if pn:
         secao_painel(d, ped, res, pn, num=8)
+    if len(res.get("comparacao") or []) > 1:
+        secao_comparacao(d, ped, res["comparacao"], num=9)
     d.save(arq)
     return arq
 
@@ -159,6 +161,53 @@ def secao_painel(d, ped, res, pn, num=8):
     d.add_paragraph("Verificações do painel:")
     _tab(d, ["Item", "Valor", "Limite", "Resultado", "Referência"],
          [(c["item"], c["valor"], c["limite"], c["resultado"], c["ref"]) for c in pn["verificacoes"]])
+
+
+def _custo_txt(c):
+    if not c:
+        return "sem preço no catálogo"
+    return f"{c['moeda']} {_f(c['valor'], 0)} ({c.get('data') or 's/ data'})"
+
+
+def secao_comparacao(d, ped, linhas, num=9):
+    d.add_heading(f"{num}. Comparação entre fabricantes", 1)
+    d.add_paragraph("Mesmo pedido (carga, objetivo, margem, painel) dimensionado com cada fabricante do catálogo. Custo só dos "
+                    "módulos e só quando o catálogo tem preço (moedas diferentes não são comparadas).")
+    _tab(d, ["Fabricante (rev.)", "Solução", "I / kvar", "Painel L×A×P (mm)", "Perdas", "Custo módulos", "Status"],
+         [(f"{l['fabricante']} ({l['revisao']})", l["solucao"] + (f" – {l['montagem']}" if l.get("montagem") else ""),
+           f"{l['I_total']} A / {l['kvar']} kvar", l["painel"], f"{l['perdas_kw']} kW" if l["perdas_kw"] is not None else "–",
+           _custo_txt(l["custo"]), l["status"] + (": " + "; ".join(l["reprovados"][:2]) if l["reprovados"] else ""))
+          for l in linhas], [3, 4, 2.5, 3, 1.6, 2.6, 3])
+    esc = next((l for l in linhas if l["fabricante"] == ped.fabricante), None)
+    if esc:
+        d.add_paragraph(f"Fabricante adotado neste projeto: {ped.fabricante} ({esc['solucao']}).")
+
+
+def planilha_comparacao(ped, linhas, arq):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Comparação"
+    ws.append([f"Comparação entre fabricantes – {ped.tipo.upper()} {ped.tensao_v:g} V – {ped.cliente or ''}"])
+    ws["A1"].font = Font(bold=True, size=12)
+    cab = ["Fabricante", "Revisão catálogo", "Origem", "Solução", "Montagem", "I total (A)", "kvar", "Sistemas", "Folga (%)",
+           "Painel L×A×P (mm)", "Perdas (kW)", "Peso (kg)", "Peso estimado", "Custo módulos", "Moeda", "Data preço", "Fonte preço",
+           "Status", "Reprovados", "Atenção"]
+    ws.append(cab)
+    for c in ws[2]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F3A5F")
+    for l in linhas:
+        cu = l["custo"] or {}
+        ws.append([l["fabricante"], l["revisao"], l["origem"], l["solucao"], l["montagem"], l["I_total"], l["kvar"], l["sistemas"],
+                   l["sobra_pct"], l["painel"], l["perdas_kw"], l["peso_kg"], "sim" if l["peso_estimado"] else "não",
+                   cu.get("valor"), cu.get("moeda"), cu.get("data"), cu.get("fonte"), l["status"], "; ".join(l["reprovados"]),
+                   "; ".join(l["atencao"])])
+    for i, w in enumerate((14, 12, 9, 28, 10, 10, 8, 9, 9, 18, 10, 10, 10, 13, 7, 10, 30, 11, 50, 50)):
+        ws.column_dimensions[chr(65 + i)].width = w
+    wb.save(arq)
+    return arq
 
 
 def et_painel(ped, res, pn, pasta, cod, cat):
@@ -339,6 +388,13 @@ def gerar(ped, res, pasta_base, cat=None, log=print):
     arqs = {}
     pn = PA.projetar(ped, res) if res.get("escolha") else None
     res["painel"] = pn
+    try:                                            # v1.40.0: comparação com todos os fabricantes do catálogo
+        comp = A.comparar(ped)
+        arqs["comparacao"] = planilha_comparacao(ped, comp, os.path.join(sub["01_Engenharia"], f"Comparacao_Fabricantes_{cod}.xlsx"))
+    except Exception as ex:
+        comp = []
+        log(f"   (comparação entre fabricantes não gerada: {type(ex).__name__}: {ex})")
+    res["comparacao"] = comp
     fig = figura_espectro(res, os.path.join(sub["01_Engenharia"], "Espectro_antes_depois.png"))
     arqs["memorial"] = memorial(ped, res, os.path.join(sub["01_Engenharia"], f"Memorial_{cod}.docx"), fig, cat, pn)
     log("1/4 Memorial de cálculo")

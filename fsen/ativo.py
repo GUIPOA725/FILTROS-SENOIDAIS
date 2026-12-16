@@ -204,11 +204,18 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
         I_ef = float(m["corrente_a"]) * der
         nmax = int(m.get("max_paralelo") or cat_fab.get("max_paralelo") or 6)
         n = max(1, math.ceil(I_proj / I_ef)) if I_ef else 0
-        mont = (m.get("montagens") or {}).get(ped.montagem) or {}
+        # v1.40.0: se o módulo não tem a montagem pedida, usa a próxima que o fabricante oferece (rack → armário → parede)
+        mts = m.get("montagens") or {}
+        mont_usada = next((k for k in (ped.montagem, "rack", "armario", "parede") if mts.get(k)), ped.montagem)
+        mont = mts.get(mont_usada) or {}
         n_sis = math.ceil(n / nmax) if nmax else 1   # acima do máx. em paralelo: sistemas independentes, cada um com seus TCs
         dmm = mont.get("dim_mm")                       # v1.39.0: em rack, prefere módulo que cabe na profundidade pedida
-        cabe_painel = ped.montagem != "rack" or not dmm or float(dmm[1]) + 150 <= float(ped.painel_prof_max_mm or 9999)
-        opcoes.append(dict(modulo=m, n=n, cabe=n > 0, cabe_painel=cabe_painel, nmax=nmax, n_sistemas=n_sis, derating=der, notas_derating=notas,
+        prof_extra = 150 if mont_usada == "rack" else 0
+        cabe_painel = mont_usada == "parede" or not dmm or float(dmm[1]) + prof_extra <= float(ped.painel_prof_max_mm or 9999)
+        pc = m.get("preco") or {}
+        opcoes.append(dict(modulo=m, montagem=mont_usada, n=n, cabe=n > 0, cabe_painel=cabe_painel, nmax=nmax,
+                           custo=dict(valor=n * float(pc["valor"]), moeda=pc.get("moeda"), data=pc.get("data"), fonte=pc.get("fonte"))
+                           if pc.get("valor") else None, n_sistemas=n_sis, derating=der, notas_derating=notas,
                            I_total=n * I_ef, kvar_total=n * AC.kvar_de(m, ped.tensao_v) * der,
                            sobra_pct=(n * I_ef / I_proj - 1) * 100 if I_proj else 0.0,
                            perdas_kw=n * float(m.get("perdas_pct") or cat_fab.get("perdas_pct") or 3.0) / 100 * RAIZ3 * ped.tensao_v * float(m["corrente_a"]) / 1000,
@@ -296,6 +303,43 @@ def dimensionar(ped: PedidoAtivo, catalogo=None):
                               arquivo=cat_fab.get("_arquivo"), erros=cat_fab.get("_erros", []),
                               faixa_temperatura_c=cat_fab.get("faixa_temperatura_c"), tc=cat_fab.get("tc"), notas=cat_fab.get("notas") or []),
                 passivo=equivalente_passivo(ped, cg, nec))
+
+
+def comparar(ped: PedidoAtivo, catalogo=None):
+    """v1.40.0: mesmo pedido em TODOS os fabricantes do catálogo – escolha, painel, perdas, peso, custo (se houver preço) e
+    status das conferências. Ordem: sem reprovação → menor custo conhecido → menor painel → menos módulos."""
+    import copy
+    from . import painel_ativo as PA
+    catalogo = catalogo if catalogo is not None else AC.carregar()
+    linhas = []
+    for fab, cf in catalogo.items():
+        if cf.get("_erros") and not cf.get("modulos"):
+            continue
+        p = copy.copy(ped)
+        p.fabricante = fab
+        r = dimensionar(p, catalogo)
+        e = r["escolha"]
+        pn = PA.projetar(p, r) if e else None
+        todas = r["conferencias"] + (pn["verificacoes"] if pn else [])
+        rep = [c["item"] for c in todas if c["resultado"] == "REPROVADO"]
+        at = [c["item"] for c in todas if c["resultado"] == "ATENÇÃO"]
+        linhas.append(dict(
+            fabricante=fab, revisao=cf.get("revisao"), origem=cf.get("_origem"),
+            solucao=f"{e['n']} × {e['modulo']['modelo']}" if e else "sem módulo para esta tensão/ligação",
+            montagem=(e or {}).get("montagem"), I_total=round(e["I_total"]) if e else 0, kvar=round(e["kvar_total"]) if e else 0,
+            sistemas=(e or {}).get("n_sistemas", 0), sobra_pct=round(e["sobra_pct"]) if e else None,
+            painel=(f"{pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f}" if pn else "–"),
+            largura_mm=pn["dim_mm"]["largura"] if pn else 1e9, perdas_kw=round(e["perdas_kw"], 1) if e else None,
+            peso_kg=pn["peso_kg"] if pn else None, peso_estimado=pn["peso_estimado"] if pn else None,
+            custo=(e or {}).get("custo"), reprovados=rep, atencao=at,
+            status="REPROVADO" if rep or not e else ("ATENÇÃO" if at else "OK")))
+    # custo só entra na ordem se estiver na MESMA moeda (sem câmbio na plataforma)
+    moedas = {(l["custo"] or {}).get("moeda") for l in linhas if l["custo"]}
+    usa_custo = len(moedas) == 1
+    linhas.sort(key=lambda l: (l["status"] == "REPROVADO",
+                               (usa_custo and not l["custo"]), (l["custo"] or {}).get("valor", 0) if usa_custo else 0,
+                               l["largura_mm"], l["I_total"] or 1e9))
+    return linhas
 
 
 def _disjuntor(i):

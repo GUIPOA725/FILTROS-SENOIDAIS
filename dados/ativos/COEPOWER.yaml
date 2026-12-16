@@ -32,6 +32,15 @@ modulos:
      fonte: "AHF pág 29-32, 52 (também tamanhos J e K/IP65)", obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I)"}
   - {familia: AHF, modelo: AHF/200-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 200, disjuntor_a: 250, cabo_mm2: 90,
      montagens: {rack: {dim_mm: [662, 688, 239]}, parede: {dim_mm: [692, 239, 678]}}, status: ativo, fonte: "AHF pág 33-37, 52"}
+  # ---------------- AHF 220 V (v1.40.0 – mesmas caixas dos modelos de 400 V)
+  - {familia: AHF, modelo: AHF/75-0.22, tamanho: E, tensao_v: [220], fios: [3P3W, 3P4W], corrente_a: 75, disjuntor_a: 100, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [601, 655, 228]}, parede: {dim_mm: [504, 192, 584]}}, status: ativo, fonte: "AHF pág 25-28, 52"}
+  - {familia: AHF, modelo: AHF/100-0.22, tamanho: E, tensao_v: [220], fios: [3P3W, 3P4W], corrente_a: 100, disjuntor_a: 150, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [601, 655, 228]}, parede: {dim_mm: [504, 192, 584]}}, status: ativo, fonte: "AHF pág 25-28, 52"}
+  - {familia: AHF, modelo: AHF/150-0.22, tamanho: F, tensao_v: [220], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
+     montagens: {rack: {dim_mm: [497, 507, 201]}, parede: {dim_mm: [463, 203, 609]}}, status: ativo, fonte: "AHF pág 29-32, 52"}
+  - {familia: AHF, modelo: AHF/200-0.22, tamanho: G, tensao_v: [220], fios: [3P3W, 3P4W], corrente_a: 200, disjuntor_a: 250, cabo_mm2: 90,
+     montagens: {rack: {dim_mm: [662, 688, 239]}, parede: {dim_mm: [692, 239, 678]}}, status: ativo, fonte: "AHF pág 33-37, 52"}
   # ---------------- AHF 440/480 V
   - {familia: AHF, modelo: AHF/35-0.48, tamanho: D, tensao_v: [440, 480], fios: [3P3W], corrente_a: 35, disjuntor_a: 63, cabo_mm2: 16,
      montagens: {rack: {dim_mm: [420, 483, 129]}}, status: ativo, fonte: "AHF pág 20-24, 52"}

@@ -23,8 +23,17 @@ modulos:
     corrente_neutro_a: 450      # 3P4W (opcional)
     perdas_pct: 3.0             # perdas a plena carga em % da potência nominal
     faixa_harmonicas: [2, 50]
-    montagens:
+    tempo_resposta_ms: 10       # opcional
+    vazao_m3h: 0                # ar de refrigeração do módulo (opcional; sem ele a plataforma estima e marca ATENÇÃO)
+    disjuntor_a: 200            # disjuntor recomendado pelo fabricante (opcional)
+    cabo_mm2: 50                # cabo recomendado (opcional)
+    ip: IP20
+    montagens:                  # rack (em painel Electric) | parede | armario (gabinete completo do fabricante)
       rack: {dim_mm: [0, 0, 0], peso_kg: 0}      # L × P × A
       parede: {dim_mm: [0, 0, 0], peso_kg: 0}
+      armario: {dim_mm: [0, 0, 0], peso_kg: 0, ip: IP42}
+    preco: {valor: 0, moeda: USD, data: "2026-12", fonte: "proposta nº / e-mail", condicao: "FOB"}   # opcional – custo na comparação
     status: ativo               # ativo | descontinuado
     fonte: "manual pág N"
+    # conferir: true            # marque quando o dado for conflitante ou não confirmado – sai como ATENÇÃO
+    # obs: "o que conferir"

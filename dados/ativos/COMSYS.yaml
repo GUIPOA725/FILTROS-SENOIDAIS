@@ -1,0 +1,119 @@
+# COMSYS (Suécia) – filtro ativo ADF (AHF). Fontes (pasta 8 - FILTRO ATIVO):
+#   [HW]  ADF P300 Hardware Manual 1 199 171 – D12, jul/2014 (arquivo COMSYS\adf-p100-pt-3.pdf – apesar do nome, é o manual do P300)
+#   [BR]  COMSYS ADF Brochure EN (COEPOWER\FOLDER_ELECTRIC\COMSYS-ADF-Brochure-EN.pdf) – folheto, quase sem números
+# "pág" = página do PDF. conferir: true = dado conflitante/ausente.
+# O P300 é um GABINETE de piso completo (1 a 3 "power processors" de 90–150 A cada, pág HW 27) → montagem `armario`.
+# Dimensões do HW: "800 x 2155 x 610 mm (W x D x H)" – o rótulo está trocado (2155 é a ALTURA); cadastrado [800, 610, 2155].
+# tensao_v: o manual dá FAIXA (ex.: 208–480 V) e não nominais; listei as nominais usuais dentro da faixa declarada.
+# perdas_pct: CALCULADO = dissipação máx. declarada (W) / kVA nominal na tensão menor da tabela (ex.: 2725 W / 83 kVA).
+fabricante: COMSYS
+revisao: "2026-12-16"
+responsavel: "extraído dos manuais pela plataforma – conferir com a Comsys antes da proposta"
+fonte: "ADF P300 Hardware Manual 1 199 171-D12 (2014); COMSYS ADF Brochure EN"
+max_paralelo: 15                # [BR] pág 14: "up to 15 units can be used in parallel" (ADF P300). HW só diz "can be used in parallel"
+# faixa_tensao_pct: NÃO declarada em %; cada modelo tem faixa em V (ver tensao_v/obs). Frequência 50/60 Hz ± 2 %.
+faixa_temperatura_c: [0, 40]    # HW pág 24 / 43-46 (< 25 °C recomendado); P300W: 0–50 °C (por módulo)
+# derating_temperatura: não há regra numérica – "the unit automatically derates the output" acima da máxima (HW pág 51)
+derating_altitude: {acima_de_m: 1000, pct_por_100m: 1.0, fonte: "HW pág 53: derating % = (h − 1000)/100 (P300 e P300N; P300W refrigerado a água não sofre)"}
+tc: {secundario_a: 5, classe: "1.0 ou melhor", primario: "acima da corrente máx. da carga incl. harmônicas, reativo e transitórios",
+     carga_va_por_modulo: 0.193, relacao: "não limitada no manual (TC muito grande piora a resolução)",
+     posicao: "3 TCs idênticos; banco de capacitores a montante dos TCs do ADF (TC entre banco e carga)", fonte: "HW pág 32, 50"}
+notas:
+  - "DERATING POR ORDEM HARMÔNICA (HW pág 51-52): I_max(h) % = 0,025·h² − 2,8·h + 102,775 (50 Hz) ou 0,036·h² − 3,36·h + 102,775 (60 Hz); ex.: 100 A → 89,4 A na 5ª (50 Hz). Capacidade necessária = √Σ(100·I_h / I_max(h)%)² incluindo o reativo."
+  - "Harmônicas: compensação individual até a 49ª; redução > 98 %; resposta < 1 ms; cos φ até 1,0 (HW pág 43-49)."
+  - "Banco de capacitores: não usar com banco sem reator; banco dessintonizado OK, a montante dos TCs do ADF, e configurar o ADF em malha fechada (HW pág 50)."
+  - "Fusíveis internos NH000 250 A 690 V aR (ex. Bussmann 170M1571D); Icc máx. 80 kA/1 s com os fusíveis fornecidos; UL: 50 kAIC (HW pág 28)."
+  - "Cabos: fator de derating por efeito pelicular ×1,5 (1 PP, 90–150 A), ×1,4 (2 PP), ×1,3 (3 PP); máx. 300 mm² por borne X10, só cobre; P300N 70 mm²/fase (HW pág 27)."
+  - "Folgas: 50 mm atrás, 500 mm acima, 800 mm na frente (HW pág 24). Ruído < 70 dB (ar) / < 65 dB (água)."
+  - "Folheto [BR] pág 11-16, 21 cita outros produtos SEM dados de módulo nos arquivos: ADF P100 (parede, 3 fios 50–150 A – degraus não informados), P100N (100 A, neutro 300 A), PPM300 (módulo de integração 50–150 A, até 90 unidades / 15 controles), P700 STATCOM (MT). Não cadastrados – pedir datasheet. Faixas do quadro comparativo (pág 21, tabela achatada): P25 208–415 V, P100 208–690 V, P200 208–440 V, P300 208–690 V, PPM300 208–690 V."
+  - "Manual HW é de 2014 (G3 UL citado no folheto é mais novo) – modelos/medidas podem ter mudado; pedir datasheet atual."
+modulos:
+  # ---------------- P300 ar, 3 fios, CE, faixa 208–480 V (HW pág 43)
+  - {familia: AHF, modelo: "ADF P300-120/480", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P3W], corrente_a: 120,
+     perdas_pct: 3.3, perdas_w: 2725, tempo_resposta_ms: 1, vazao_m3h: 600, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 335}}, status: ativo, fonte: "HW pág 24, 42-43",
+     obs: "art. 400 089; 83 kVA @400 V / 100 kVA @480 V; 1 power processor"}
+  - {familia: AHF, modelo: "ADF P300-240/480", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P3W], corrente_a: 240,
+     perdas_pct: 3.2, perdas_w: 5325, tempo_resposta_ms: 1, vazao_m3h: 1200, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 472}}, status: ativo, fonte: "HW pág 24, 42-43",
+     obs: "art. 400 090; 166 kVA @400 V / 200 kVA @480 V; 2 power processors"}
+  - {familia: AHF, modelo: "ADF P300-360/480", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P3W], corrente_a: 360,
+     perdas_pct: 3.2, perdas_w: 7925, tempo_resposta_ms: 1, vazao_m3h: 1800, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 609}}, status: ativo, fonte: "HW pág 24, 42-43",
+     obs: "art. 400 091; 249 kVA @400 V / 299 kVA @480 V; 3 power processors"}
+  # ---------------- P300 ar, 3 fios, UL/cUL, faixa 208–480 V (HW pág 44)
+  - {familia: AHF, modelo: "ADF P300-110/480-UL", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P3W], corrente_a: 110,
+     perdas_pct: 3.3, perdas_w: 2480, tempo_resposta_ms: 1, vazao_m3h: 600, ip: "IP20 / NEMA 1",
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 335}}, status: ativo, conferir: true, fonte: "HW pág 24, 42, 44",
+     obs: "art. 400 083; 76/91 kVA; tabela pág 44 nomeia 'P300-100/480-UL' mas dá 110 A; 50 kAIC"}
+  - {familia: AHF, modelo: "ADF P300-220/480-UL", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P3W], corrente_a: 220,
+     perdas_pct: 3.2, perdas_w: 4835, tempo_resposta_ms: 1, vazao_m3h: 1200, ip: "IP20 / NEMA 1",
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 472}}, status: ativo, conferir: true, fonte: "HW pág 24, 42, 44",
+     obs: "art. 400 084; 152/183 kVA; pág 44 nomeia 'P300-200/480-UL' e pág 24 'P300-240/480-UL' – corrente 220 A da pág 42/44"}
+  - {familia: AHF, modelo: "ADF P300-330/480-UL", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P3W], corrente_a: 330,
+     perdas_pct: 3.1, perdas_w: 7190, tempo_resposta_ms: 1, vazao_m3h: 1800, ip: "IP20 / NEMA 1",
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 609}}, status: ativo, conferir: true, fonte: "HW pág 24, 42, 44",
+     obs: "art. 400 085; 229/274 kVA; pág 44 nomeia 'P300-300/480-UL' mas dá 330 A"}
+  # ---------------- P300 ar, 3 fios, CE, faixa 480–690 V (HW pág 45)
+  - {familia: AHF, modelo: "ADF P300-90/690", tensao_v: [480, 600, 690], fios: [3P3W], corrente_a: 90,
+     perdas_pct: 3.2, perdas_w: 2969, tempo_resposta_ms: 1, vazao_m3h: 600, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 351}}, status: ativo, fonte: "HW pág 24, 42, 45",
+     obs: "art. 400 092; 94 kVA @600 V / 108 kVA @690 V"}
+  - {familia: AHF, modelo: "ADF P300-180/690", tensao_v: [480, 600, 690], fios: [3P3W], corrente_a: 180,
+     perdas_pct: 3.1, perdas_w: 5813, tempo_resposta_ms: 1, vazao_m3h: 1200, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 495}}, status: ativo, fonte: "HW pág 24, 42, 45",
+     obs: "art. 400 093; 187/215 kVA"}
+  - {familia: AHF, modelo: "ADF P300-270/690", tensao_v: [480, 600, 690], fios: [3P3W], corrente_a: 270,
+     perdas_pct: 3.1, perdas_w: 8657, tempo_resposta_ms: 1, vazao_m3h: 1800, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 639}}, status: ativo, fonte: "HW pág 24, 42, 45",
+     obs: "art. 400 094; 281/323 kVA"}
+  # ---------------- P300 ar, 3 fios, UL/cUL, faixa 480–600 V (HW pág 46)
+  - {familia: AHF, modelo: "ADF P300-90/600-UL", tensao_v: [480, 600], fios: [3P3W], corrente_a: 90,
+     perdas_pct: 3.0, perdas_w: 2836, tempo_resposta_ms: 1, vazao_m3h: 600, ip: "IP20 / NEMA 1",
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 351}}, status: ativo, fonte: "HW pág 24, 42, 46",
+     obs: "art. 400 086; 94 kVA @600 V; 50 kAIC"}
+  - {familia: AHF, modelo: "ADF P300-180/600-UL", tensao_v: [480, 600], fios: [3P3W], corrente_a: 180,
+     perdas_pct: 3.0, perdas_w: 5547, tempo_resposta_ms: 1, vazao_m3h: 1200, ip: "IP20 / NEMA 1",
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 495}}, status: ativo, fonte: "HW pág 24, 42, 46",
+     obs: "art. 400 087; 187 kVA @600 V"}
+  - {familia: AHF, modelo: "ADF P300-270/600-UL", tensao_v: [480, 600], fios: [3P3W], corrente_a: 270,
+     perdas_pct: 2.9, perdas_w: 8258, tempo_resposta_ms: 1, vazao_m3h: 1800, ip: "IP20 / NEMA 1",
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 639}}, status: ativo, fonte: "HW pág 24, 42, 46",
+     obs: "art. 400 088; 281 kVA @600 V"}
+  # ---------------- P300N ar, 4 fios, faixa 208–480 V (HW pág 49)
+  - {familia: AHF, modelo: "ADF P300N-100/480", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P4W], corrente_a: 100, corrente_neutro_a: 300,
+     perdas_pct: 5.4, perdas_w: 3800, tempo_resposta_ms: 1, vazao_m3h: 1200, ip: IP20,
+     montagens: {armario: {dim_mm: [800, 610, 2155], peso_kg: 430}}, status: ativo, fonte: "HW pág 24, 42, 49",
+     obs: "art. 400 051; 70 kVA @400 V / 84 kVA @480 V; cabo máx. 70 mm²/fase; neutro p/ 300 A"}
+  # ---------------- P300W refrigerado a água, 3 fios (HW pág 47-48) – ambiente 0–50 °C, água 38 °C, IP54, sem derating de altitude
+  - {familia: AHF, modelo: "ADF P300W-150/480", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P3W], corrente_a: 150,
+     perdas_pct: 2.5, perdas_w: 2550, tempo_resposta_ms: 1, ip: IP54, faixa_temperatura_c: [0, 50],
+     montagens: {armario: {dim_mm: [800, 610, 2105], peso_kg: 367}}, status: ativo, conferir: true, fonte: "HW pág 42, 47, 53",
+     obs: "art. 400 072; 104/125 kVA; água ΔP 66 kPa a 21 l/min; NÃO sofre derating de altitude (a plataforma aplica o do fabricante – desconsiderar)"}
+  - {familia: AHF, modelo: "ADF P300W-300/480", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P3W], corrente_a: 300,
+     perdas_pct: 2.5, perdas_w: 5100, tempo_resposta_ms: 1, ip: IP54, faixa_temperatura_c: [0, 50],
+     montagens: {armario: {dim_mm: [800, 610, 2105], peso_kg: 500}}, status: ativo, conferir: true, fonte: "HW pág 42, 47, 53",
+     obs: "art. 400 073; 208/250 kVA; refrigerado a água; sem derating de altitude"}
+  - {familia: AHF, modelo: "ADF P300W-450/480", tensao_v: [208, 220, 380, 400, 440, 480], fios: [3P3W], corrente_a: 450,
+     perdas_pct: 2.5, perdas_w: 7650, tempo_resposta_ms: 1, ip: IP54, faixa_temperatura_c: [0, 50],
+     montagens: {armario: {dim_mm: [800, 610, 2105], peso_kg: 633}}, status: ativo, conferir: true, fonte: "HW pág 42, 47, 53",
+     obs: "art. 400 074; 312/375 kVA; refrigerado a água; sem derating de altitude"}
+  - {familia: AHF, modelo: "ADF P300W-140/690", tensao_v: [480, 600, 690], fios: [3P3W], corrente_a: 140,
+     perdas_pct: 2.5, perdas_w: 3600, tempo_resposta_ms: 1, ip: IP54, faixa_temperatura_c: [0, 50],
+     montagens: {armario: {dim_mm: [800, 610, 2105], peso_kg: 372}}, status: ativo, conferir: true, fonte: "HW pág 42, 48, 53",
+     obs: "art. 400 056; 146 kVA @600 V / 168 kVA @690 V; refrigerado a água; sem derating de altitude"}
+  - {familia: AHF, modelo: "ADF P300W-280/690", tensao_v: [480, 600, 690], fios: [3P3W], corrente_a: 280,
+     perdas_pct: 2.5, perdas_w: 7200, tempo_resposta_ms: 1, ip: IP54, faixa_temperatura_c: [0, 50],
+     montagens: {armario: {dim_mm: [800, 610, 2105], peso_kg: 510}}, status: ativo, conferir: true, fonte: "HW pág 42, 48, 53",
+     obs: "art. 400 057; 291/335 kVA; refrigerado a água; sem derating de altitude"}
+  - {familia: AHF, modelo: "ADF P300W-420/690", tensao_v: [480, 600, 690], fios: [3P3W], corrente_a: 420,
+     perdas_pct: 2.5, perdas_w: 10800, tempo_resposta_ms: 1, ip: IP54, faixa_temperatura_c: [0, 50],
+     montagens: {armario: {dim_mm: [800, 610, 2105], peso_kg: 648}}, status: ativo, conferir: true, fonte: "HW pág 42, 48, 53",
+     obs: "art. 400 058; 437/502 kVA; refrigerado a água; sem derating de altitude"}
+  # ---------------- Só no folheto (sem medidas/peso/perdas) – conferir
+  - {familia: AHF, modelo: "ADF P25", tensao_v: [208, 220, 380, 400, 415], fios: [3P3W], corrente_a: 30,
+     status: ativo, conferir: true, fonte: "BR pág 11, 21",
+     obs: "30 A nominal (3 fios, 415 V); compacto de parede; faixa 208–415 V do quadro pág 21 (achatado); sem medidas/peso no folheto"}
+  - {familia: AHF, modelo: "ADF P200", tensao_v: [208, 220, 380, 400, 440], fios: [3P3W], corrente_a: 120,
+     status: ativo, conferir: true, fonte: "BR pág 13, 21",
+     obs: "120 A; compacto de parede, também instalável no P300; supra-harmônicas até 5 kHz; faixa 208–440 V do quadro pág 21 (achatado); fios não informados (adotado 3P3W); sem medidas/peso"}

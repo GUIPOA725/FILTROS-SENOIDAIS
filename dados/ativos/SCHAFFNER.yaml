@@ -1,0 +1,115 @@
+# Schaffner – Ecosine Active Sync (AHF). Atualize esta revisão no Drive: PlataformaFILTROS\CATALOGO_ATIVOS\SCHAFFNER.yaml
+# Fontes: "DS" = Datasheet Ecosine Active Sync (30 Oct 2023); "MAN" = User and Installation Manual Ecosine Active Sync rev 3.0 (Nov 2023).
+#         "pág" = página do PDF (no manual, pág do PDF = nº impresso + 1). conferir: true = dado conflitante/ausente/derivado.
+# Faixa de tensão é CONTÍNUA: 3 fios 200–480 VAC, 4 fios 200–415 VAC (MAN pág 26). tensao_v lista as nominais usuais dentro da faixa.
+fabricante: SCHAFFNER
+revisao: "2026-12-16"
+responsavel: "extraído do datasheet e do manual pela plataforma – conferir com a Schaffner antes da proposta"
+fonte: "Datasheet Ecosine Active Sync (30 Oct 2023); User and Installation Manual Ecosine Active Sync rev 3.0 (Nov 2023)"
+max_paralelo: 20                # 1 sync module SYNC300A coordena até 5 módulos de 60 A; até 4 sync modules interligados = 1200 A total (MAN pág 30; DS pág 7)
+faixa_tensao_pct: [-10, 10]     # módulo/DPP: ±10 % (MAN pág 26; DS pág 2). Armário FN3545: -5 %/+10 % (MAN pág 27; DS pág 3)
+faixa_temperatura_c: [0, 50]    # módulo de potência: 0–50 °C plena carga (MAN pág 15, 29). Armário: 0–40 °C (ver módulos FN3545)
+derating_temperatura: {acima_de_c: 50, pct_por_c: 3.0, fonte: "MAN pág 29 (6.7); DS pág 2 – módulo; máx. 55 °C. Armário: acima de 40 °C, 3 %/K, máx. 50 °C (MAN pág 29, 6.8)"}
+derating_altitude: {acima_de_m: 1000, pct_por_100m: 1.0, fonte: "MAN pág 26-27; DS pág 2-3 – até 4000 m (MAN pág 12-13: acima de 2000 m consultar a Schaffner)"}
+perdas_pct: 2.6                 # módulo: <1100 W em plena compensação (<2,6 %); <970 W típico (<2,3 %) (MAN pág 26; DS pág 2)
+tc: {secundario_a: "5 ou 1", classe: "1.0 ou melhor (erro total ≤ 10 % da corrente nominal do AHF)",
+     primario: "corrente nominal do TC > Ipico/√2 da corrente medida", relacao: "50…50000:5 A ou 50…50000:1 A",
+     carga_va_por_modulo: 1.5, posicao: "lado rede ou lado carga; >2 módulos em paralelo SEM sync module: só lado carga",
+     quantidade: "3 TCs sempre (também em 3 fios)", cabo_mm2: "2,5 (1,5 com secundário 1 A)",
+     fonte: "MAN pág 26, 43, 65-66, 82; DS pág 2"}
+notas:
+  - "Potência do TC (sec. 5 A): ≥1,5 VA por módulo em paralelo (1,5/3,0/4,5/6,0/7,5 VA para 1–5 módulos) + perdas da fiação (Tabela 18); sec. 1 A: ~0,25 VA por módulo (MAN pág 66-67)."
+  - "Máx. 5 módulos por conjunto de TCs; acima disso usar sync module ou TCs adicionais. P320 = soma das correntes nominais em paralelo (MAN pág 82)."
+  - "Cada módulo de potência precisa de proteção própria: fusível 100 A gL/gG (MAN pág 26, 48, 55)."
+  - "Com banco de capacitores na barra: banco puramente capacitivo NÃO é permitido – exigir banco dessintonizado (ex.: p = 7 % / 189 Hz ou 14 % / 135 Hz @50 Hz) (MAN pág 48)."
+  - "Corrente máxima por ordem harmônica decresce com a ordem (curva indicativa, MAN pág 28); a corrente RMS total nunca excede a nominal."
+  - "Reativo: cos φ -0,7…1…0,7 (indutivo e capacitivo); sem valor de kvar declarado – a plataforma usa √3·U·I."
+  - "Folgas do módulo (parede): 200 mm frente e trás (ou acima/abaixo), 50 mm lateral; não empilhar módulos na vertical (MAN pág 39-41). Armário: 900 mm na frente para abrir a porta (MAN pág 46)."
+  - "Módulo em armário de terceiros: até 5 módulos; vazão 270 m³/h por módulo, máx. 1400 m³/h por armário; entrada de ar ≥ 450 cm² por módulo (MAN pág 43-44)."
+  - "Sincronização: com SYNC300A os TCs ligam num único ponto (X110) e os PWM ficam sincronizados; recomendado a partir de 3 módulos (180 A) (MAN pág 30, 57, 65)."
+modulos:
+  # ---------------- Módulos de potência 60 A (IP20, parede livro/plano ou rack 19" 5U)
+  - {familia: AHF, modelo: "FN3530 / FN3531", tamanho: "módulo 5U", tensao_v: [220, 380, 400, 415, 440, 480], fios: [3P3W], corrente_a: 60,
+     perdas_pct: 2.6, faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 270, ip: "IP20 (IP21 com KITIP21)", disjuntor_a: 100, cabo_mm2: 25,
+     montagens: {rack: {dim_mm: [440, 420, 222], peso_kg: 44}, parede: {dim_mm: [440, 420, 222], peso_kg: 44}}, status: ativo, conferir: true,
+     fonte: "MAN pág 18, 26, 39, 43, 55; DS pág 2, 4, 8",
+     obs: "FN3531 = com módulo de TC (CTM), FN3530 = sem (usar com sync module). Faixa contínua 200–480 V ±10 %. disjuntor_a = fusível 100 A gL/gG. Sobrecarga 150 A/10 ms. Perdas: MAN pág 26 diz <1100 W, mas MAN pág 44 diz típico 1200 W / máx. 1450 W a 60 A – conferir"}
+  - {familia: AHF, modelo: "FN3540 / FN3541", tamanho: "módulo 5U", tensao_v: [220, 380, 400, 415], fios: [3P4W], corrente_a: 60, corrente_neutro_a: 180,
+     perdas_pct: 2.6, faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 270, ip: "IP20 (IP21 com KITIP21)", disjuntor_a: 100, cabo_mm2: 25,
+     montagens: {rack: {dim_mm: [440, 420, 222], peso_kg: 44}, parede: {dim_mm: [440, 420, 222], peso_kg: 44}}, status: ativo, conferir: true,
+     fonte: "MAN pág 19, 26, 39, 43, 55; DS pág 2, 4, 8",
+     obs: "FN3541 = com módulo de TC, FN3540 = sem. Faixa contínua 200–415 V ±10 %. Neutro 180 A de PICO (MAN) / '180 A' (DS). Cabo: 1×25 mm² fase e PE, 2×25 mm² neutro. Perdas conflitantes (MAN pág 26 × pág 44) – conferir"}
+  # ---------------- DPP Double Power Pack 120 A (2 módulos mestre-escravo, 1 CTM, 1 display)
+  - {familia: AHF, modelo: FN3532, tamanho: "DPP (2 módulos 5U)", tensao_v: [220, 380, 400, 415, 440, 480], fios: [3P3W], corrente_a: 120,
+     perdas_pct: 2.6, faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 540, ip: "IP20 (IP21 com KITIP21)", disjuntor_a: 100, cabo_mm2: 25,
+     montagens: {rack: {dim_mm: [440, 420, 444], peso_kg: 88}, parede: {dim_mm: [880, 420, 222], peso_kg: 88}}, status: ativo, conferir: true,
+     fonte: "MAN pág 20, 41; DS pág 4, 7",
+     obs: "Dimensões/peso/vazão DERIVADOS de 2 × módulo (440×420×222 mm, 44 kg, 270 m³/h) – parede: lado a lado (+50 mm de folga lateral); rack: 2 módulos de 5U. disjuntor_a e cabo são POR MÓDULO (2 × 100 A). MAN pág 20 traz 'rated phase mitigation current 60 Arms' para o FN3532 (erro provável; designação é 120 A) – conferir"}
+  - {familia: AHF, modelo: FN3542, tamanho: "DPP (2 módulos 5U)", tensao_v: [220, 380, 400, 415], fios: [3P4W], corrente_a: 120, corrente_neutro_a: 360,
+     perdas_pct: 2.6, faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 540, ip: "IP20 (IP21 com KITIP21)", disjuntor_a: 100, cabo_mm2: 25,
+     montagens: {rack: {dim_mm: [440, 420, 444], peso_kg: 88}, parede: {dim_mm: [880, 420, 222], peso_kg: 88}}, status: ativo, conferir: true,
+     fonte: "MAN pág 21, 41; DS pág 4, 7",
+     obs: "Dimensões/peso/vazão DERIVADOS de 2 × módulo. disjuntor_a e cabo POR MÓDULO. Neutro: MAN pág 21 diz 180 Apk para o DPP; 360 A é derivado (2 × 180, como no armário de 2 módulos, MAN pág 27) – conferir"}
+  # ---------------- Armário FN3545 IP54 (600×600 mm, piso) – até 5 módulos; S = com sync module SYNC300A
+  # Variantes por código: W H/L/X = IHM 7" / display / sem interface; sufixo -U = UL (380–480 V 3W, 380–415 V 4W).
+  # Versões X (sem sync module, com FN3531/FN3541) existem só para 60 e 120 A (MAN pág 25; DS pág 5).
+  - {familia: AHF, modelo: FN3545-S0603, tamanho: "armário 1 módulo", tensao_v: [220, 380, 400, 415, 440, 480], fios: [3P3W], corrente_a: 60,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 370, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 224}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <1300 W plena / <1170 W típica. Altura conflitante: 2328 mm c/ ventilador de topo (MAN pág 25, 27), 2270 (DS pág 3), 2265 (MAN pág 22). Sem sync: FN3545-X0603. max_paralelo = 4 armários (sync modules) – conferir"}
+  - {familia: AHF, modelo: FN3545-S0604, tamanho: "armário 1 módulo", tensao_v: [220, 380, 400, 415], fios: [3P4W], corrente_a: 60, corrente_neutro_a: 180,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 370, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 224}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <1300 W plena / <1170 W típica. Altura conflitante (2328/2270/2265 mm). Sem sync: FN3545-X0604"}
+  - {familia: AHF, modelo: FN3545-S1203, tamanho: "armário 2 módulos", tensao_v: [220, 380, 400, 415, 440, 480], fios: [3P3W], corrente_a: 120,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 640, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 268}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <2400 W plena / <2100 W típica. Altura conflitante (2328/2270/2265 mm). Sem sync: FN3545-X1203"}
+  - {familia: AHF, modelo: FN3545-S1204, tamanho: "armário 2 módulos", tensao_v: [220, 380, 400, 415], fios: [3P4W], corrente_a: 120, corrente_neutro_a: 360,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 640, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 268}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <2400 W plena / <2100 W típica. Altura conflitante (2328/2270/2265 mm). Sem sync: FN3545-X1204"}
+  - {familia: AHF, modelo: FN3545-S1803, tamanho: "armário 3 módulos", tensao_v: [220, 380, 400, 415, 440, 480], fios: [3P3W], corrente_a: 180,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 910, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 312}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <3500 W plena / <3100 W típica. Altura conflitante (2328/2270/2265 mm)"}
+  - {familia: AHF, modelo: FN3545-S1804, tamanho: "armário 3 módulos", tensao_v: [220, 380, 400, 415], fios: [3P4W], corrente_a: 180, corrente_neutro_a: 540,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 910, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 312}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <3500 W plena / <3100 W típica. Altura conflitante (2328/2270/2265 mm)"}
+  - {familia: AHF, modelo: FN3545-S2403, tamanho: "armário 4 módulos", tensao_v: [220, 380, 400, 415, 440, 480], fios: [3P3W], corrente_a: 240,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 1180, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 356}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <4600 W plena / <4000 W típica. Altura conflitante (2328/2270/2265 mm)"}
+  - {familia: AHF, modelo: FN3545-S2404, tamanho: "armário 4 módulos", tensao_v: [220, 380, 400, 415], fios: [3P4W], corrente_a: 240, corrente_neutro_a: 720,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 1180, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 356}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <4600 W plena / <4000 W típica. Altura conflitante (2328/2270/2265 mm)"}
+  - {familia: AHF, modelo: FN3545-S3003, tamanho: "armário 5 módulos", tensao_v: [220, 380, 400, 415, 440, 480], fios: [3P3W], corrente_a: 300,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 1450, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 400}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <5700 W plena / <5000 W típica. Vazão pela fórmula 270×5+100 = 1450 m³/h excede o máx. 1400 m³/h por armário declarado (MAN pág 44, 47) – conferir. Altura conflitante (2328/2270/2265 mm). 4 armários = 1200 A"}
+  - {familia: AHF, modelo: FN3545-S3004, tamanho: "armário 5 módulos", tensao_v: [220, 380, 400, 415], fios: [3P4W], corrente_a: 300, corrente_neutro_a: 900,
+     faixa_harmonicas: [2, 50], tempo_resposta_ms: 0.1, vazao_m3h: 1450, ip: IP54, cabo_mm2: 185, faixa_tensao_pct: [-5, 10], faixa_temperatura_c: [0, 40],
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, fonte: "MAN pág 29"}, max_paralelo: 4,
+     montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 400}}, status: ativo, conferir: true,
+     fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
+     obs: "Perdas <5700 W plena / <5000 W típica. Vazão 1450 (fórmula) × máx. 1400 m³/h – conferir. Altura conflitante (2328/2270/2265 mm)"}

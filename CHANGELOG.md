@@ -1,5 +1,11 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.40.0 – 16/12/2026 – SVG e AHF fase 3: seis fabricantes e comparação
+- **Catálogo com 6 fabricantes (177 módulos):** CoePower (+ AHF 220 V), Sinexcel, Schaffner (ECOsine Active Sync), TDK (PQSine S), Comsys (ADF P300) e Yingtong (APF H100) – extraídos dos manuais da pasta 8 - FILTRO ATIVO, com página de origem; dados conflitantes marcados 'conferir' (saem como ATENÇÃO). Atualizáveis no Drive (CATALOGO_ATIVOS).
+- **Comparação entre fabricantes:** o mesmo pedido em todos os catálogos – solução, montagem, corrente, painel, perdas, peso, custo (quando o catálogo tem preço na mesma moeda) e status. Na tela, no memorial (seção 9) e em planilha.
+- **Armário completo do fabricante** (montagem 'armario'): linha de armários + coluna de entrada; se o módulo não tem a montagem pedida, usa a próxima oferecida (rack → armário → parede). Faixa de temperatura e derating por módulo.
+- Catálogo: valida montagem, medidas e preço; campos opcionais vazao_m3h, tempo_resposta_ms, ip, preco no modelo. A proposta Bree de 2023 ficou só como registro (não cita a marca dos módulos – não vira preço de fabricante).
+
 ## v1.39.0 – 16/12/2026 – SVG e AHF fase 2: painel, desenhos, ET e proposta
 - **Painel do SVG/AHF:** módulos em rack em colunas de 600/800/1000 mm, disjuntor por módulo e geral (MCCB ≤ 630 A no topo; acima, coluna de entrada com ACB), barramento, Icu/Icw ≥ Icc da barra, cabos, TC no lado da fonte. Térmica: perdas dos módulos + disjuntores; ar frente → trás pelos ventiladores dos módulos (portas perfuradas) ou exaustores no teto – a quantidade de módulos por coluna é limitada pela ventilação. Módulos de parede: fileira + quadro de proteção.
 - A escolha dos módulos agora prefere os que cabem na profundidade máxima do painel (ex.: ALCAST T1: 5 × 150 A em 1800 × 2000 × 800 em vez de 4 × 200 A que pediria 1000 mm).

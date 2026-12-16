@@ -24,6 +24,7 @@ PASTA_DRIVE = os.path.join(DRIVE_BASE, "CATALOGO_ATIVOS")
 PASTA_LOCAL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dados", "ativos")
 FAMILIAS = ("AHF", "SVG")
 OBRIG_MOD = ("familia", "modelo", "tensao_v", "corrente_a")
+MONTAGENS = ("rack", "parede", "armario")        # armario = gabinete completo do fabricante (v1.40.0)
 
 
 def _ler(arq):
@@ -62,6 +63,15 @@ def validar(d):
                 erros.append(f"{ref}: corrente_a deve ser > 0")
         except (TypeError, ValueError):
             erros.append(f"{ref}: corrente_a não é número")
+        for mt, v in (m.get("montagens") or {}).items():          # v1.40.0: medidas e preço conferidos ao abrir
+            if mt not in MONTAGENS:
+                erros.append(f"{ref}: montagem '{mt}' desconhecida (use {', '.join(MONTAGENS)})")
+            dm = (v or {}).get("dim_mm")
+            if dm is not None and (len(dm) != 3 or not all(isinstance(x, (int, float)) and x > 0 for x in dm)):
+                erros.append(f"{ref}: {mt}.dim_mm deve ser [largura, profundidade, altura] em mm")
+        pc = m.get("preco")
+        if pc is not None and (not isinstance(pc, dict) or not isinstance(pc.get("valor"), (int, float)) or not pc.get("moeda")):
+            erros.append(f"{ref}: preco deve ser {{valor: número, moeda: USD|BRL|EUR, data: AAAA-MM, fonte: ...}}")
         chave = (str(m.get("familia")).upper(), ref, tuple(m.get("tensao_v") or []))
         if chave in vistos:
             erros.append(f"{ref}: repetido")
@@ -104,7 +114,7 @@ def modulos_para(cat_fab, familia, tensao_v, fios="3P3W"):
         # a tensão NOMINAL do sistema deve estar a ±10 % da nominal do módulo (a faixa -20/+15 % do fabricante é para a
         # variação da rede, não para escolher módulo de 480 V numa rede de 380 V)
         tol = float(m.get("tol_nominal_pct") or cat_fab.get("tol_nominal_pct") or 10) / 100
-        if not any(abs(tensao_v / v - 1) <= tol for v in tens if v):
+        if not any(abs(tensao_v / v - 1) <= tol + 1e-9 for v in tens if v):
             continue
         if m.get("fios") and fios not in m["fios"]:
             continue
