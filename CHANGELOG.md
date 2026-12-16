@@ -1,5 +1,12 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.39.0 – 16/12/2026 – SVG e AHF fase 2: painel, desenhos, ET e proposta
+- **Painel do SVG/AHF:** módulos em rack em colunas de 600/800/1000 mm, disjuntor por módulo e geral (MCCB ≤ 630 A no topo; acima, coluna de entrada com ACB), barramento, Icu/Icw ≥ Icc da barra, cabos, TC no lado da fonte. Térmica: perdas dos módulos + disjuntores; ar frente → trás pelos ventiladores dos módulos (portas perfuradas) ou exaustores no teto – a quantidade de módulos por coluna é limitada pela ventilação. Módulos de parede: fileira + quadro de proteção.
+- A escolha dos módulos agora prefere os que cabem na profundidade máxima do painel (ex.: ALCAST T1: 5 × 150 A em 1800 × 2000 × 800 em vez de 4 × 200 A que pediria 1000 mm).
+- **Desenhos:** painel (frontal, lateral com fluxo de ar, planta, isométrica, quadro de dados) em PDF/PNG/DXF e diagrama unifilar (trafo, TC, barra, cargas, bancos existentes, painel com os módulos).
+- **Documentos:** ET + lista de material da montadora (Word/Excel) e e-mail, e-mail de consulta ao fabricante (inglês, com os dados a confirmar), proposta técnica e comercial ao cliente (antes/depois, solução, escopo; preços em branco), seção Painel no memorial e RESUMO com status geral.
+- Tela: seção '4. Painel' (altura, profundidade, ventilação, entrada de cabos), prévia do painel com verificações e botão 'Gerar projeto completo' (exige o nome do cliente).
+
 ## v1.38.0 – 16/12/2026 – SVG e AHF (filtros ativos) + nomes de pasta curtos
 - **Dois tipos novos em 'Tipo de filtro': AHF (filtro ativo de harmônicas) e SVG (compensador estático de reativos).** Entradas: rede (trafo kVA/Z %, Scc), carga por medição (P, FP, A por ordem) ou por estimativa (lista de cargas com espectros típicos, soma IEC 61000-3-6), objetivo (TDD pela IEEE 519 ou alvo do cliente, FP alvo, desequilíbrio, margem). Calcula I = √(I_harm² + I_q² + I_deseq²), escolhe os módulos do fabricante (menos módulos; acima do máximo em paralelo divide em sistemas independentes) e confere IEEE 519 (TDD e por ordem), THDv/PRODIST M8, FP, banco sem reator na barra (reprova), TC, proteção, perdas e ventilação. Gera memorial (Word), gráfico antes/depois e JSON.
 - **Catálogo de módulos atualizável sem nova versão:** um YAML por fabricante em PlataformaFILTROS\CATALOGO_ATIVOS no Drive (a revisão mais nova vale; reserva em dados/ativos). Validado ao abrir; módulo fora de linha = status descontinuado. CoePower cadastrada a partir dos manuais AHF V1.2 e SVG V1.3 (dados conflitantes marcados 'conferir').

@@ -27,8 +27,8 @@ def _catalogo():
 
 def tela_ativo(tipo, pasta_saida):
     st.title("SVG – compensador estático de reativos" if tipo == "svg" else "AHF – filtro ativo de harmônicas")
-    st.caption("Fase 1: escolha dos módulos do fabricante, conferência pelas normas (IEEE 519, IEC 61000-3-6, PRODIST M8) e memorial. "
-               "O painel 3D e a proposta entram na fase 2.")
+    st.caption("Escolha dos módulos do fabricante, conferência pelas normas (IEEE 519, IEC 61000-3-6, PRODIST M8), painel (arranjo, "
+               "proteção, térmica), desenhos (painel e unifilar), ET da montadora, consulta ao fabricante e proposta.")
     cat = _catalogo()
     if not cat:
         st.error("Nenhum catálogo de fabricante encontrado.")
@@ -84,6 +84,13 @@ def tela_ativo(tipo, pasta_saida):
     st.caption("Bancos de capacitores que continuam ligados na mesma barra (kvar e se têm reator). Banco SEM reator reprova.")
     dfb = st.data_editor(pd.DataFrame(p.bancos_existentes or [], columns=["kvar", "reator", "fd_pct"]), num_rows="dynamic", hide_index=True, key=f"at_bancos_{tipo}")
     p.bancos_existentes = [dict(kvar=float(r.kvar or 0), reator=bool(r.reator), fd_pct=r.fd_pct) for r in dfb.itertuples() if r.kvar]
+
+    st.subheader("4. Painel")
+    c1, c2, c3, c4 = st.columns(4)
+    p.painel_alt_mm = float(c1.selectbox("Altura do painel (mm)", [2000, 2200, 1800], index=[2000, 2200, 1800].index(int(p.painel_alt_mm)) if int(p.painel_alt_mm) in (2000, 2200, 1800) else 0, key=f"at_palt_{tipo}", help="Altura sem a base de 100 mm. 2000 = padrão AGCO/IFG; 2200 cabe mais um módulo por coluna."))
+    p.painel_prof_max_mm = float(c2.selectbox("Profundidade máxima (mm)", [800, 600, 1000], index=[800, 600, 1000].index(int(p.painel_prof_max_mm)) if int(p.painel_prof_max_mm) in (800, 600, 1000) else 0, key=f"at_pprof_{tipo}", help="Limite da sala. A escolha dos módulos prefere os que cabem nessa profundidade (módulo + 150 mm)."))
+    p.exaustao = c3.selectbox("Ventilação", ["frente_tras", "teto"], index=0 if p.exaustao != "teto" else 1, key=f"at_pexa_{tipo}", format_func=lambda v: "Ar frente → trás (portas perfuradas)" if v == "frente_tras" else "Exaustores no teto", help="Frente → trás usa os ventiladores dos próprios módulos (padrão dos fabricantes, exige 600 mm livres atrás). Teto: exaustores com filtro – cabem menos módulos por coluna.")
+    p.entrada_cabos = c4.selectbox("Entrada dos cabos", ["baixo", "cima"], index=0 if p.entrada_cabos != "cima" else 1, key=f"at_pent_{tipo}", help="Por onde chegam os cabos de alimentação até o disjuntor geral.")
     st.session_state[f"at_ped_{tipo}"] = p
 
     if st.button("Dimensionar", type="primary", key=f"at_go_{tipo}", help="Calcula a corrente de compensação, escolhe os módulos e confere as normas."):
@@ -103,8 +110,47 @@ def tela_ativo(tipo, pasta_saida):
         st.warning("Catálogo com problemas: " + "; ".join(res["catalogo"]["erros"]))
     for t in res["passivo"]:
         st.info(t)
-    if st.button("Gerar memorial e pasta do projeto", key=f"at_doc_{tipo}", help="Grava memorial (Word), gráfico e JSON na pasta do cliente em PROJETOS."):
+    if esc:
+        _painel(p, res, tipo)
+    sem_cli = not (p.cliente or "").strip()
+    if sem_cli:
+        st.warning("Informe o **Cliente** (seção 1) para gerar o projeto – a pasta é criada com o nome dele.")
+    st.caption(f"Pasta de saída: {pasta_saida}")
+    if st.button("Gerar projeto completo", type="primary", disabled=sem_cli, key=f"at_doc_{tipo}", help="Grava na pasta do cliente em PROJETOS: memorial, desenhos do painel (PDF/PNG/DXF) e unifilar, ET e lista da montadora, e-mail ao fabricante e proposta ao cliente."):
         from fsen import doc_ativo as DA
         from fsen.dimensionamento import carregar_catalogo
-        r = DA.gerar(p, res, pasta_saida, carregar_catalogo(), log=st.write)
-        st.success(f"Memorial: {r['memorial']}")
+        with st.status("Gerando o projeto...", expanded=True) as stt:
+            r = DA.gerar(p, res, pasta_saida, carregar_catalogo(), log=st.write)
+            stt.update(label="Projeto gerado", state="complete")
+        st.success(f"Pasta: {r['pasta']}")
+        st.session_state[f"at_ult_{tipo}"] = r["pasta"]
+
+
+def _painel(p, res, tipo):
+    """Prévia do painel (arranjo, térmica, verificações e desenho) antes de gerar os documentos."""
+    import os
+    import tempfile
+    from fsen import painel_ativo as PA, desenho_ativo as DW
+    pn = PA.projetar(p, res)
+    if not pn:
+        return
+    st.subheader("Painel")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Largura", f"{pn['dim_mm']['largura']:.0f} mm", help=f"Altura {pn['dim_mm']['altura']:.0f} mm (+ base {pn['dim_mm']['base']} mm), "
+                                                                    f"profundidade {pn['dim_mm']['profundidade']:.0f} mm")
+    c2.metric("Colunas / profundidade", f"{len(pn['colunas'])} / {pn['dim_mm']['profundidade']:.0f} mm" if pn["tipo"] == "rack" else "parede")
+    c3.metric("Perdas (calor na sala)", f"{pn['termica']['perdas_w']['total'] / 1000:.1f} kW")
+    c4.metric("Peso", f"≈ {pn['peso_kg']} kg", help="Estimado: o catálogo não tem o peso do módulo." if pn["peso_estimado"] else "Catálogo + estrutura.")
+    st.markdown(f"**Painel {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm** (L × A × P)"
+                + (" + base 100 mm" if pn["tipo"] == "rack" else ""))
+    pr = pn["protecao"]
+    st.caption(f"Disjuntor geral {pr['geral']['In']} A {pr['geral']['tipo']} · módulos {pr['modulo']['In']} A · Icu ≥ {pr['geral']['Icu_ka']} kA · "
+               f"barramento Cu {pr['barramento']['barra']} mm · alimentação {pr['alimentacao']['cabos']} · TC {pn['tc']['qtd']} × {pn['tc']['relacao']}")
+    st.dataframe(pd.DataFrame(pn["verificacoes"]), hide_index=True, use_container_width=True)
+    try:
+        tmp = tempfile.mkdtemp(prefix="fsen_ativo_")
+        png = os.path.join(tmp, "painel.png")
+        DW.vistas_painel(pn, p, res, A.codigo(p, res), os.path.join(tmp, "painel.pdf"), png)
+        st.image(png, caption="Prévia do painel (o PDF/DXF sai na pasta do projeto)")
+    except Exception as ex:
+        st.warning(f"Prévia do desenho não gerada: {type(ex).__name__}: {ex}")

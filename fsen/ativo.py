@@ -72,6 +72,11 @@ class PedidoAtivo:
     montagem: str = "rack"                # "rack" (em painel) | "parede"
     amb_c: float = 40.0
     altitude_m: float = 1000.0
+    # painel (fase 2 – v1.39.0)
+    painel_alt_mm: float = 2000.0         # altura do painel sem a base de 100 mm
+    painel_prof_max_mm: float = 800.0     # profundidade máxima admitida na sala
+    exaustao: str = "frente_tras"         # "frente_tras" (portas perfuradas, ventiladores dos módulos) | "teto" (exaustores)
+    entrada_cabos: str = "baixo"          # "baixo" | "cima"
     # rede
     bancos_existentes: List[dict] = field(default_factory=list)   # [{kvar, reator: bool, fd_pct}]
     origem_dados: Dict[str, str] = field(default_factory=dict)
@@ -201,13 +206,15 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
         n = max(1, math.ceil(I_proj / I_ef)) if I_ef else 0
         mont = (m.get("montagens") or {}).get(ped.montagem) or {}
         n_sis = math.ceil(n / nmax) if nmax else 1   # acima do máx. em paralelo: sistemas independentes, cada um com seus TCs
-        opcoes.append(dict(modulo=m, n=n, cabe=n > 0, nmax=nmax, n_sistemas=n_sis, derating=der, notas_derating=notas,
+        dmm = mont.get("dim_mm")                       # v1.39.0: em rack, prefere módulo que cabe na profundidade pedida
+        cabe_painel = ped.montagem != "rack" or not dmm or float(dmm[1]) + 150 <= float(ped.painel_prof_max_mm or 9999)
+        opcoes.append(dict(modulo=m, n=n, cabe=n > 0, cabe_painel=cabe_painel, nmax=nmax, n_sistemas=n_sis, derating=der, notas_derating=notas,
                            I_total=n * I_ef, kvar_total=n * AC.kvar_de(m, ped.tensao_v) * der,
                            sobra_pct=(n * I_ef / I_proj - 1) * 100 if I_proj else 0.0,
                            perdas_kw=n * float(m.get("perdas_pct") or cat_fab.get("perdas_pct") or 3.0) / 100 * RAIZ3 * ped.tensao_v * float(m["corrente_a"]) / 1000,
                            dim=mont.get("dim_mm"), peso_kg=mont.get("peso_kg")))
     # critério: menos sistemas → menos módulos (menos disjuntores, painel menor, menor custo) → menor corrente instalada
-    opcoes.sort(key=lambda o: (not o["cabe"], o["n_sistemas"], o["n"], o["I_total"]))
+    opcoes.sort(key=lambda o: (not o["cabe"], not o["cabe_painel"], o["n_sistemas"], o["n"], o["I_total"]))
     return opcoes
 
 
@@ -286,7 +293,8 @@ def dimensionar(ped: PedidoAtivo, catalogo=None):
                              limite="confirmar com o fabricante", resultado="ATENÇÃO", ref=esc["modulo"].get("fonte", "catálogo")))
     return dict(pedido=ped.to_dict(), carga=cg, rede=rd, necessidade=nec, opcoes=opcoes[:6], escolha=esc, conferencias=conf,
                 catalogo=dict(fabricante=ped.fabricante, revisao=cat_fab.get("revisao"), origem=cat_fab.get("_origem"),
-                              arquivo=cat_fab.get("_arquivo"), erros=cat_fab.get("_erros", [])),
+                              arquivo=cat_fab.get("_arquivo"), erros=cat_fab.get("_erros", []),
+                              faixa_temperatura_c=cat_fab.get("faixa_temperatura_c"), tc=cat_fab.get("tc"), notas=cat_fab.get("notas") or []),
                 passivo=equivalente_passivo(ped, cg, nec))
 
 

@@ -39,7 +39,7 @@ def figura_espectro(res, arq):
     return arq
 
 
-def memorial(ped, res, arq, fig=None, cat=None):
+def memorial(ped, res, arq, fig=None, cat=None, pn=None):
     from .doc_banco import _novo
     from docx.shared import Cm
     cod = os.path.splitext(os.path.basename(arq))[0]
@@ -123,24 +123,282 @@ def memorial(ped, res, arq, fig=None, cat=None):
               "Medição recomendada antes da compra: 7 dias, intervalos de 10 min, espectro até a 50ª (PRODIST Módulo 8 / IEC 61000-4-30).",
               "Dados dos módulos conforme o catálogo do fabricante na revisão indicada – conferir com o fabricante antes da proposta."]:
         d.add_paragraph(t, style="List Bullet")
+    if pn:
+        secao_painel(d, ped, res, pn, num=8)
     d.save(arq)
     return arq
 
 
+def _tab(d, cab, linhas, larg=None):
+    from .documentos import _tabela
+    _tabela(d, cab, [tuple(str(x) for x in ln) for ln in linhas], larg)
+
+
+def secao_painel(d, ped, res, pn, num=8):
+    """Seção do painel no memorial (arranjo, proteção, térmica, verificações)."""
+    pr, tm = pn["protecao"], pn["termica"]
+    d.add_heading(f"{num}. Painel", 1)
+    _tab(d, ["Item", "Valor"], [
+        ("Montagem", "módulos em rack dentro de painel" if pn["tipo"] == "rack" else "módulos de parede + quadro de proteção"),
+        ("Dimensões L × A × P", f"{pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm"
+                                + (" + base 100 mm" if pn["tipo"] == "rack" else "")),
+        ("Colunas", " | ".join(f"+C{i + 1} {c['largura']} mm: " + "; ".join(c["conteudo"]) for i, c in enumerate(pn["colunas"])) or "—"),
+        ("Disjuntor geral -Q0", f"{pr['geral']['In']} A {pr['geral']['tipo']} (1,25 × {pr['geral']['I_calc'] / 1.25:.0f} A), Icu ≥ {pr['geral']['Icu_ka']} kA"),
+        ("Disjuntor por módulo", f"{pr['modulo']['In']} A MCCB, Icu ≥ {pr['modulo']['Icu_ka']} kA"
+                                 + (f", cabo {pr['modulo']['cabo_mm2']} mm²" if pr["modulo"].get("cabo_mm2") else "")),
+        ("Barramento", f"Cu {pr['barramento']['barra']} mm – {pr['barramento']['I_adm']} A, Icw ≥ {pr['barramento']['Icw_ka']} kA 1 s"),
+        ("Alimentação", pr["alimentacao"]["cabos"]),
+        ("TC", f"{pn['tc']['qtd']} × {pn['tc']['relacao']} classe {pn['tc']['classe']} {pn['tc']['tipo']}, carga {pn['tc']['carga_va']} – {pn['tc']['local']}"),
+        ("Perdas", " + ".join(f"{k} {v / 1000:.2f} kW" for k, v in tm["perdas_w"].items() if k != "total")
+                   + f" = {tm['perdas_w']['total'] / 1000:.2f} kW"),
+        ("Ventilação", ("ar frente → trás pelos ventiladores dos módulos, portas perfuradas" if tm.get("exaustao") != "teto"
+                        else f"{tm.get('exaustores_por_coluna')} exaustor(es) {tm.get('exaustor')} por coluna")
+                       + (f"; coluna mais carregada {tm.get('coluna_pior_w', 0) / 1000:.1f} kW → {tm.get('vazao_coluna_m3h')} m³/h" if pn["tipo"] == "rack" else "")),
+        ("Grau de proteção", pn["ip"]),
+        ("Peso", f"≈ {pn['peso_kg']} kg" + (" (módulo sem peso no catálogo – estimado)" if pn["peso_estimado"] else ""))], [5, 12])
+    d.add_paragraph("Verificações do painel:")
+    _tab(d, ["Item", "Valor", "Limite", "Resultado", "Referência"],
+         [(c["item"], c["valor"], c["limite"], c["resultado"], c["ref"]) for c in pn["verificacoes"]])
+
+
+def et_painel(ped, res, pn, pasta, cod, cat):
+    """ET + lista de material para a montadora (o fabricante dos módulos fornece os módulos via Electric)."""
+    from .doc_banco import _novo
+    from .documentos import _bullets
+    from . import painel_ativo as PA
+    esc = res["escolha"]
+    d = _novo(f"ESPECIFICAÇÃO PARA FORNECIMENTO – PAINEL {ped.tipo.upper()}",
+              f"{esc['n']} × {esc['modulo']['modelo']} ({esc['I_total']:.0f} A / {esc['kvar_total']:.0f} kvar) – {ped.tensao_v:g} V", cod, cat)
+    d.add_heading("1. Escopo", 1)
+    _bullets(d, [f"Montadora: estrutura, proteção, barramento, fiação de força e de sinal, TC, ventilação, ensaios de rotina IEC 61439-1/-2 "
+                 f"(cap. 11) e documentação (as built).",
+                 f"Electric: {esc['n']} módulo(s) {esc['modulo']['modelo']} ({ped.fabricante}) entregues na montadora, parametrização e "
+                 f"comissionamento.",
+                 "Módulos montados conforme o manual do fabricante: ar frente → trás, sem obstrução; secundários dos TC em série passando "
+                 "por todos os módulos e retornando ao S2; RS485 em cadeia; 24 Vcc da IHM a partir de um módulo."])
+    secao_painel(d, ped, res, pn, num=2)
+    d.add_heading("3. Lista de material (montadora)", 1)
+    L = PA.lista_material(ped, res, pn)
+    _tab(d, ["Item", "Descrição", "Qtd", "Un."], [(i + 1, a, q, u) for i, (a, q, u) in enumerate(L)], [1, 12, 1.5, 1.5])
+    d.add_heading("4. Requisitos", 1)
+    _bullets(d, ["IEC 61439-1/-2: verificação de projeto da elevação de temperatura por cálculo (10.10, ≤ 1600 A) ou ensaio; "
+                 "curto-circuito (10.11) com Icw/Icu ≥ ao valor do quadro acima.",
+                 "Chapa 2 mm (estrutura) e 1,5 mm (portas), pintura RAL 7035, base 100 mm, olhais de içamento.",
+                 "Portas com fechadura e aterramento por cordoalha; barreiras IP2X nas partes vivas (NR-10).",
+                 "Identificação por plaquetas conforme o diagrama; etiqueta de risco de arco na porta.",
+                 "Cabos de sinal dos TC separados dos cabos de força (≥ 200 mm ou canaleta metálica).",
+                 "Valores de disjuntor, barra e cabo são de referência: confirmar no catálogo da marca adotada e enviar para aprovação."])
+    arq = os.path.join(pasta, f"ET_Painel_{cod}.docx")
+    d.save(arq)
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Lista"
+    ws["A1"] = f"Painel {ped.tipo.upper()} {cod} – {esc['n']} × {esc['modulo']['modelo']} – {ped.tensao_v:g} V"
+    ws["A1"].font = Font(bold=True, size=12)
+    ws.append([])
+    ws.append(["Item", "Descritivo", "Quant.", "Unid.", "Preço unit.", "Total"])
+    for i, (a, q, u) in enumerate(L):
+        ws.append([i + 1, a, q, u, None, f"=C{i + 4}*E{i + 4}"])
+    for col, w in zip("ABCDEF", (6, 100, 8, 6, 12, 12)):
+        ws.column_dimensions[col].width = w
+    arq2 = os.path.join(pasta, f"Lista_Material_Painel_{cod}.xlsx")
+    wb.save(arq2)
+    return arq, arq2
+
+
+def consulta_fabricante(ped, res, pn, pasta, cod, cat):
+    """Pedido de cotação/confirmação ao fabricante dos módulos (texto em inglês – fabricantes asiáticos)."""
+    esc, nec, cg = res["escolha"], res["necessidade"], res["carga"]
+    m = esc["modulo"]
+    duv = [f"- {m['modelo']}: {m['obs']}" for m in [m] if m.get("obs")]
+    txt = [f"Dear {ped.fabricante} team,", "",
+           f"Please quote and confirm the selection below (our ref. {cod}):", "",
+           f"- Application: {'active harmonic filter (AHF)' if ped.tipo == 'ahf' else 'static var generator (SVG)'}, "
+           f"{ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}, transformer {ped.trafo_kva:g} kVA Z {ped.trafo_z_pct:g} %",
+           f"- Load: {cg['P_kw']:.0f} kW, DPF {cg['fp_desl']:.2f}, THDi {cg['thdi']:.0f} %, harmonic current {cg['Ih']:.0f} A "
+           f"({', '.join(f'h{h} {a:.0f} A' for h, a in list(cg['harm'].items())[:8])})",
+           f"- Target: {'TDD ≤ ' + format(nec['alvo_thd'], 'g') + ' % (IEEE 519-2014)' if ped.tipo == 'ahf' else ''}"
+           f"{' and ' if ped.tipo == 'ahf' and nec['Q_comp'] else ''}{'PF ' + format(ped.fp_alvo, 'g') if nec['Q_comp'] else ''}",
+           f"- Required current {nec['I_req']:.0f} A x margin {ped.margem:g} = {nec['I_proj']:.0f} A",
+           f"- Proposed: {esc['n']} x {m['modelo']} ({ped.montagem} mount) = {esc['I_total']:.0f} A"
+           + (f" in {esc['n_sistemas']} independent systems" if esc.get("n_sistemas", 1) > 1 else ""),
+           f"- Ambient {ped.amb_c:g} °C, altitude {ped.altitude_m:g} m, installed in a cabinet {pn['dim_mm']['largura']:.0f} x "
+           f"{pn['dim_mm']['altura']:.0f} x {pn['dim_mm']['profundidade']:.0f} mm, air front-to-back", "",
+           "Please confirm / inform:",
+           "1. Module selection and quantity for the target above (or your recommendation);",
+           "2. Weight, cooling air flow (m³/h) and heat losses at full load of each module;",
+           "3. Maximum number of modules in parallel on one CT set; response time; harmonic order range;",
+           "4. Neutral current capability (3P4W) and reactive power capability of the AHF module;",
+           "5. Recommended breaker and cable per module, CT ratio/class and burden;",
+           "6. Price (FOB/CIF), lead time, warranty and certificates (CE / IEC 62477-1 / IEC 61000-6-2/-4)."]
+    if duv:
+        txt += ["", "Items in your manual we need to confirm:"] + duv
+    if ped.bancos_existentes:
+        txt += ["", "There are capacitor banks on the same bus: " + ", ".join(f"{b.get('kvar', 0):g} kvar " + ("with detuning reactor" if b.get("reator") else "WITHOUT reactor")
+                                                                       for b in ped.bancos_existentes) + "."]
+    txt += ["", "Attached: single-line diagram and cabinet layout.", "", "Best regards,", "Electric Service – Engineering"]
+    os.makedirs(pasta, exist_ok=True)
+    arq = os.path.join(pasta, f"Email_{ped.fabricante.title()}_{cod}.txt")
+    with open(arq, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(txt))
+    return arq
+
+
+def proposta(ped, res, pn, pasta, cod, cat, fig=None):
+    """Proposta técnica e comercial ao cliente (preços em branco)."""
+    from .doc_banco import _novo, _data_ext
+    from .documentos import _bullets
+    from docx.shared import Cm
+    esc, nec, cg = res["escolha"], res["necessidade"], res["carga"]
+    nome = "FILTRO ATIVO DE HARMÔNICAS (AHF)" if ped.tipo == "ahf" else "COMPENSADOR ESTÁTICO DE REATIVOS (SVG)"
+    d = _novo(f"PROPOSTA TÉCNICA E COMERCIAL – {nome}", f"{ped.cliente or 'Cliente'} – {esc['I_total']:.0f} A / {ped.tensao_v:g} V", cod, cat)
+    d.add_paragraph(f"Porto Alegre, {_data_ext()}.")
+    d.add_paragraph(f"À\n{ped.cliente or '________'}")
+    d.add_heading("APRESENTAÇÃO", 1)
+    d.add_paragraph("Presente no mercado desde 1985, a Electric presta consultoria para diferentes áreas do setor elétrico: medições e "
+                    "diagnóstico de qualidade de energia, estudos e soluções de correção de fator de potência e de harmônicas.")
+    d.add_heading("1. FUNCIONAMENTO", 1)
+    if ped.tipo == "ahf":
+        d.add_paragraph("O filtro ativo mede a corrente da carga pelos TC e injeta, por conversor IGBT, a mesma corrente harmônica em "
+                        "oposição de fase, cancelando-a na rede em tempo real. Não entra em ressonância com a rede, não sobrecarrega "
+                        "com o crescimento das harmônicas (limita na corrente nominal) e pode também corrigir o fator de potência e o "
+                        "desequilíbrio com a capacidade que sobrar.")
+    else:
+        d.add_paragraph("O SVG gera reativo capacitivo ou indutivo de forma contínua (sem degraus) por conversor IGBT, com resposta em "
+                        "milissegundos, corrigindo o fator de potência de cargas variáveis sem risco de ressonância e sem sobrecompensar.")
+    d.add_heading("2. DIAGNÓSTICO E RESULTADO ESPERADO", 1)
+    lin = [("Potência ativa da carga", f"{cg['P_kw']:.0f} kW", "–"), ("Fator de potência", f"{cg['fp_desl']:.2f}",
+            next((c["valor"].split(" ")[0] for c in res["conferencias"] if c["item"].startswith("Fator")), "–"))]
+    if ped.tipo == "ahf":
+        lin.append(("Distorção de corrente (TDD)", f"{nec['tdd_antes']:.1f} %", f"{nec['tdd_depois']:.1f} % (limite {nec['alvo_thd']:g} %)"))
+    thv = next((c for c in res["conferencias"] if c["item"].startswith("THDv")), None)
+    if thv:
+        lin.append(("Distorção de tensão (THDv)", thv["valor"].split("(antes ")[-1].rstrip(")"), thv["valor"].split(" (")[0]))
+    _tab(d, ["Grandeza", "Antes", "Depois"], lin, [7, 4, 6])
+    d.add_paragraph("Base: " + cg["origem"] + ("." if cg["origem"].startswith("medição") else
+                    " – valores de orçamento; recomenda-se medição de 7 dias antes da compra."))
+    if fig and os.path.isfile(fig):
+        d.add_picture(fig, width=Cm(15))
+    d.add_heading("3. SOLUÇÃO", 1)
+    _tab(d, ["Item", "Valor"], [
+        ("Equipamento", f"{nome.title()} – {ped.fabricante}"), ("Módulos", f"{esc['n']} × {esc['modulo']['modelo']}"),
+        ("Corrente / potência", f"{esc['I_total']:.0f} A / {esc['kvar_total']:.0f} kvar"),
+        ("Tensão / frequência / ligação", f"{ped.tensao_v:g} V / {ped.freq_hz:g} Hz / {ped.fios}"),
+        ("Painel L × A × P (orientativo)", f"{pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm, {pn['ip']}"),
+        ("Proteção geral", f"disjuntor {pn['protecao']['geral']['In']} A, Icu ≥ {pn['protecao']['geral']['Icu_ka']} kA"),
+        ("TC (fornecidos)", f"{pn['tc']['qtd']} × {pn['tc']['relacao']} cl. {pn['tc']['classe']}, núcleo partido – instalação no QGBT"),
+        ("Perdas a plena carga", f"{pn['termica']['perdas_w']['total'] / 1000:.1f} kW (calor na sala)")], [6, 11])
+    d.add_heading("4. ESCOPO", 1)
+    _bullets(d, ["Painel montado e ensaiado (IEC 61439), com módulos, proteção, TC e documentação;",
+                 "Parametrização, comissionamento e treinamento da operação;",
+                 "Medição de qualidade de energia antes/depois com relatório (PRODIST Módulo 8 / IEEE 519);",
+                 "Não incluso: cabos de alimentação até o painel, obras civis, climatização da sala."])
+    d.add_heading("5. CONDIÇÕES COMERCIAIS", 1)
+    _tab(d, ["Item", "Descrição", "Qtd", "Unitário", "Total"], [
+        (1, f"Painel {ped.tipo.upper()} {esc['I_total']:.0f} A – {esc['n']} × {esc['modulo']['modelo']}", "1 cj", "R$ ______", "R$ ______"),
+        (2, "Comissionamento e medição antes/depois", "1 sv", "R$ ______", "R$ ______")], [1, 9, 1.5, 2.5, 2.5])
+    _bullets(d, ["Prazo de entrega: a definir (referência 90–120 dias, conforme importação dos módulos);",
+                 "Pagamento, frete e instalação: a definir;", "Garantia: 12 meses (módulos conforme fabricante);",
+                 "Validade da proposta: 15 dias."])
+    d.add_paragraph("\nEngº Guilherme Schallenberger – Engenheiro de Aplicação\nEngº Jeremias Wolff – Diretor de Engenharia")
+    arq = os.path.join(pasta, f"Proposta_Tecnica_Comercial_{cod}.docx")
+    d.save(arq)
+    return arq
+
+
+def _email_montadora(ped, res, pn, cod, anexos):
+    esc = res["escolha"]
+    return "\n".join([
+        "Prezados,", "",
+        f"Solicitamos cotação de montagem do painel {ped.tipo.upper()} {cod} ({ped.cliente or 'cliente'}):",
+        f"- {esc['n']} × {esc['modulo']['modelo']} ({ped.fabricante}) – módulos fornecidos pela Electric;",
+        f"- painel {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm, {len(pn['colunas'])} coluna(s), "
+        f"disjuntor geral {pn['protecao']['geral']['In']} A, {esc['n']} disjuntores de {pn['protecao']['modulo']['In']} A, Icu ≥ {pn['protecao']['geral']['Icu_ka']} kA;",
+        f"- {pn['tc']['qtd']} TC {pn['tc']['relacao']} classe {pn['tc']['classe']} núcleo partido.", "",
+        "Anexos: " + ", ".join(os.path.basename(a) for a in anexos), "",
+        "Favor informar preço, prazo e eventuais alterações de marca/modelo para aprovação.", "", "Atenciosamente,", "Electric Service – Engenharia"])
+
+
 def gerar(ped, res, pasta_base, cat=None, log=print):
-    """Cria a pasta do projeto (nome curto) com memorial, figura e JSON."""
+    """Pasta do projeto completa: memorial, desenhos (painel PDF/PNG/DXF e unifilar), ET da montadora, consulta ao fabricante,
+    proposta, JSON e RESUMO. Nomes curtos (v1.37.1)."""
+    import shutil
     from .pipeline import _achar_pasta_cliente, pasta_cliente
-    from . import ativo as A
+    from . import ativo as A, painel_ativo as PA, desenho_ativo as DW
+    from .versao import info as _vi
     t0 = _dt.datetime.now()
+    versao = _vi().get("versao", "")
     cod = A.codigo(ped, res)
     pasta_cli = os.path.join(pasta_base, _achar_pasta_cliente(pasta_base, ped.cliente) if ped.cliente else pasta_cliente(""))
     pasta = os.path.join(pasta_cli, f"{cod}_{t0:%Y%m%d_%H%M}")
-    os.makedirs(pasta, exist_ok=True)
-    fig = figura_espectro(res, os.path.join(pasta, "Espectro_antes_depois.png"))
-    arq = memorial(ped, res, os.path.join(pasta, f"Memorial_{cod}.docx"), fig, cat)
+    sub = {k: os.path.join(pasta, k) for k in ("01_Engenharia", "02_Cliente", "03_Fabricante", "04_Montadora", "05_Desenhos")}
+    for p in sub.values():
+        os.makedirs(p, exist_ok=True)
+    arqs = {}
+    pn = PA.projetar(ped, res) if res.get("escolha") else None
+    res["painel"] = pn
+    fig = figura_espectro(res, os.path.join(sub["01_Engenharia"], "Espectro_antes_depois.png"))
+    arqs["memorial"] = memorial(ped, res, os.path.join(sub["01_Engenharia"], f"Memorial_{cod}.docx"), fig, cat, pn)
+    log("1/4 Memorial de cálculo")
+    if pn:
+        try:
+            arqs["painel_pdf"] = DW.vistas_painel(pn, ped, res, cod, os.path.join(sub["05_Desenhos"], f"Painel_{cod}.pdf"),
+                                                  os.path.join(sub["05_Desenhos"], f"Painel_{cod}.png"), versao)
+            arqs["painel_png"] = os.path.join(sub["05_Desenhos"], f"Painel_{cod}.png")
+            try:
+                arqs["painel_dxf"] = DW.dxf_painel(pn, ped, cod, os.path.join(sub["05_Desenhos"], f"Painel_{cod}.dxf"))
+            except Exception as ex:
+                log(f"   (DXF do painel não gerado: {type(ex).__name__}: {ex})")
+            arqs["unifilar_pdf"] = DW.unifilar(ped, res, pn, cod, os.path.join(sub["05_Desenhos"], f"Unifilar_{cod}.pdf"),
+                                               os.path.join(sub["05_Desenhos"], f"Unifilar_{cod}.png"), versao)
+            arqs["unifilar_png"] = os.path.join(sub["05_Desenhos"], f"Unifilar_{cod}.png")
+            log(f"2/4 Desenhos: painel {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm e unifilar")
+        except Exception as ex:
+            import traceback
+            log(f"   (desenhos não gerados: {type(ex).__name__}: {ex})\n{traceback.format_exc().strip().splitlines()[-3]}")
+        arqs["et_painel"], arqs["lista_painel"] = et_painel(ped, res, pn, sub["04_Montadora"], cod, cat)
+        anx = [arqs["et_painel"], arqs["lista_painel"]]
+        for k in ("painel_pdf", "painel_dxf", "unifilar_pdf"):
+            if arqs.get(k):
+                shutil.copy(arqs[k], sub["04_Montadora"])
+                anx.append(arqs[k])
+        with open(os.path.join(sub["04_Montadora"], "Email_Montadora.txt"), "w", encoding="utf-8") as fh:
+            fh.write(_email_montadora(ped, res, pn, cod, anx))
+        arqs["email_fabricante"] = consulta_fabricante(ped, res, pn, sub["03_Fabricante"], cod, cat)
+        for k in ("painel_pdf", "unifilar_pdf"):
+            if arqs.get(k):
+                shutil.copy(arqs[k], sub["03_Fabricante"])
+        log("3/4 ET e lista da montadora, consulta ao fabricante")
+        arqs["proposta"] = proposta(ped, res, pn, sub["02_Cliente"], cod, cat, fig)
+        for k in ("unifilar_pdf", "painel_pdf"):
+            if arqs.get(k):
+                shutil.copy(arqs[k], sub["02_Cliente"])
+        log("4/4 Proposta ao cliente")
     with open(os.path.join(pasta, "pedido_ativo.json"), "w", encoding="utf-8") as fh:
-        json.dump(ped.to_dict(), fh, ensure_ascii=False, indent=1)
-    with open(os.path.join(pasta, "resultado_ativo.json"), "w", encoding="utf-8") as fh:
+        json.dump(dict(tipo_filtro=ped.tipo, **ped.to_dict()), fh, ensure_ascii=False, indent=1)
+    with open(os.path.join(sub["01_Engenharia"], "resultado_ativo.json"), "w", encoding="utf-8") as fh:
         json.dump(res, fh, ensure_ascii=False, indent=1, default=str)
-    log(f"Projeto gravado em {pasta}")
-    return dict(pasta=pasta, memorial=arq, figura=fig)
+    with open(os.path.join(pasta, "RESUMO.md"), "w", encoding="utf-8") as fh:
+        fh.write(resumo_md(ped, res, pn, cod))
+    log(f"Projeto gravado em {pasta} ({(_dt.datetime.now() - t0).total_seconds():.0f} s)")
+    return dict(pasta=pasta, memorial=arqs["memorial"], figura=fig, arquivos=arqs, painel=pn, codigo=cod)
+
+
+def resumo_md(ped, res, pn, cod):
+    esc, nec = res["escolha"], res["necessidade"]
+    L = [f"# {titulo(ped)} – {cod}", "", f"Cliente: {ped.cliente or '–'} – {ped.projeto or ''}", ""]
+    rep = [c for c in res["conferencias"] + (pn["verificacoes"] if pn else []) if c["resultado"] == "REPROVADO"]
+    at = [c for c in res["conferencias"] + (pn["verificacoes"] if pn else []) if c["resultado"] == "ATENÇÃO"]
+    L.append(f"**Status geral: {'REPROVADO' if rep else 'ATENÇÃO' if at else 'OK'}** – {len(rep)} reprovado(s), {len(at)} atenção")
+    L += ["", f"- Necessário {nec['I_req']:.0f} A × margem {ped.margem:g} = {nec['I_proj']:.0f} A"]
+    if esc:
+        L.append(f"- Escolhido {esc['n']} × {esc['modulo']['modelo']} = {esc['I_total']:.0f} A / {esc['kvar_total']:.0f} kvar")
+    if pn:
+        L.append(f"- Painel {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm, "
+                 f"perdas {pn['termica']['perdas_w']['total'] / 1000:.1f} kW, ≈ {pn['peso_kg']} kg")
+    L += ["", "| Item | Valor | Limite | Resultado |", "|---|---|---|---|"]
+    for c in res["conferencias"] + (pn["verificacoes"] if pn else []):
+        L.append(f"| {c['item']} | {c['valor']} | {c['limite']} | {c['resultado']} |".replace("\n", " "))
+    return "\n".join(L) + "\n"

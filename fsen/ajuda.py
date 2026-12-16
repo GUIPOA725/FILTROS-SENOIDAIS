@@ -241,12 +241,16 @@ GUIAS = {
             "Confira o **catálogo do fabricante** (revisão e data) – os módulos mudam sempre; atualize o YAML no Drive (CATALOGO_ATIVOS).",
             "Informe a rede (trafo kVA e Z %) e a carga: **medição** (P, FP, A por ordem) ou **estimativa** pela lista de cargas.",
             "Defina o objetivo: TDD (0 = IEEE 519 pela Isc/IL), FP alvo e margem → **Dimensionar**.",
-            "Confira as conferências (banco sem reator na barra reprova) e gere o memorial."],
+            "Confira as conferências (banco sem reator na barra reprova).",
+            "Em **4. Painel** escolha altura, profundidade máxima e ventilação; confira a prévia do painel e as verificações.",
+            "Informe o cliente e clique **Gerar projeto completo**: memorial, painel PDF/DXF, unifilar, ET da montadora, e-mail ao "
+            "fabricante e proposta."],
     "svg": ["Escolha **SVG – Compensador estático de reativos** em Tipo de filtro (v1.38.0).",
             "Confira o catálogo do fabricante (revisão e data).",
             "Informe a rede e a carga (P e FP medidos no pior caso) e o FP alvo → **Dimensionar**.",
             "Bancos de capacitores que continuam na barra entram na tabela (sem reator reprova).",
-            "Gere o memorial; o painel e a proposta entram na fase 2."],
+            "Escolha montagem (rack em painel ou parede) e os limites do painel; confira a prévia.",
+            "Informe o cliente e clique **Gerar projeto completo** (memorial, desenhos, ET, e-mail ao fabricante e proposta)."],
 }
 
 
