@@ -1,7 +1,7 @@
 """Relatório CONSOLIDADO do projeto – v1.19.0.
 
 Um único PDF na raiz da pasta do projeto (00_RELATORIO_CONSOLIDADO_<código>.pdf) para o engenheiro ler tudo de uma vez,
-nos 3 tipos (filtro senoidal, banco dessintonizado, filtro sintonizado):
+nos tipos (filtro senoidal, banco dessintonizado, filtro sintonizado e, desde a v1.40.3, SVG e AHF):
   1. capa e sumário (com a página de cada parte);
   2. resumo do projeto (o mesmo conteúdo do RESUMO.md: solução, verificações, avisos);
   3. como o projeto foi decidido – leitura da IA, critério aplicado, premissas/lacunas e origem de cada número;
@@ -45,6 +45,8 @@ ORDEM_ANEXOS = [
     (r"Projeto_Referencia", "Projeto de referência do reator/indutor (desenhos)"),
     (r"_desenhos", "Desenhos do painel"),
     (r"Layout_Painel", "Layout do painel"),
+    (r"^Painel_(AHF|SVG)", "Desenho do painel SVG/AHF"),
+    (r"^Unifilar_(AHF|SVG)", "Diagrama unifilar SVG/AHF"),
     (r"Esquema_Eletrico", "Esquema elétrico"),
     (r"Etiquetas", "Etiquetas e plaquetas"),
 ]
@@ -59,6 +61,11 @@ FIGURAS = [
 ]
 DESCR = [
     (r"Proposta", "Proposta técnica e comercial ao cliente"),
+    (r"^Memorial_(AHF|SVG)", "Memorial de cálculo do SVG/AHF"),
+    (r"Comparacao_Fabricantes", "Comparação entre fabricantes (mesmo pedido em todos os catálogos)"),
+    (r"^Painel_(AHF|SVG).*\.pdf$", "Desenho do painel – PDF"),
+    (r"^Unifilar_(AHF|SVG).*\.pdf$", "Diagrama unifilar – PDF"),
+    (r"^Espectro", "Espectro harmônico antes × depois"),
     (r"Memorial_de_Calculo", "Memorial de cálculo do banco/filtro"),
     (r"Relatorio_Tecnico_Final", "Relatório técnico final (padrão RTM)"),
     (r"ESTAGIO", "Planilha ESTAGIO (padrão Electric)"),
@@ -282,6 +289,8 @@ def _img(caminho, larg_max=170 * mm, alt_max=110 * mm):
 # ------------------------------------------------------------------ v1.21.0: conteúdo de Word/Excel/e-mails/JSON
 # ordem de leitura dos documentos que não são PDF – entram INTEIROS no corpo do consolidado
 ORDEM_CONTEUDO = [
+    (r"^Memorial_(AHF|SVG).*\.docx$", "Memorial de cálculo do SVG/AHF"),
+    (r"Comparacao_Fabricantes.*\.xlsx$", "Comparação entre fabricantes"),
     (r"Players_Mercado.*\.xlsx$", "Comparação com os players mundiais (Schaffner, TDK, Block, Danfoss, MTE) – REQ-SEN-024"),
     (r"Inversor_Manual.*\.(xlsx|md)$", "Inversor – dados do manual completo do fabricante (fonte, página, link) – REQ-INV-010"),
     (r"Base_Montagem.*\.pdf$", "Forma (A) – filtro aberto em base de montagem: desenho para o montador – REQ-SEN-030"),

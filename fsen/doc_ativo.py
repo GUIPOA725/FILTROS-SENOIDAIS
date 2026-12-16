@@ -442,8 +442,69 @@ def gerar(ped, res, pasta_base, cat=None, log=print):
         json.dump(res, fh, ensure_ascii=False, indent=1, default=str)
     with open(os.path.join(pasta, "RESUMO.md"), "w", encoding="utf-8") as fh:
         fh.write(resumo_md(ped, res, pn, cod))
+    try:                                            # v1.40.3: relatório consolidado (tudo num PDF só), como nos outros tipos
+        from . import consolidado as CONS
+        arqs["consolidado"] = CONS.gerar(pasta, cod, f"{titulo(ped)} – {ped.tensao_v:g} V {ped.freq_hz:g} Hz",
+                                         f"FSEN v{versao}", cliente=ped.cliente, projeto=ped.projeto or "",
+                                         tipo=titulo(ped), leitura=_leitura_consolidado(ped, res, pn),
+                                         extras=_extras_consolidado(ped, res, pn), log=log)
+    except Exception as ex:
+        log(f"   (relatório consolidado não gerado: {type(ex).__name__}: {ex})")
     log(f"Projeto gravado em {pasta} ({(_dt.datetime.now() - t0).total_seconds():.0f} s)")
     return dict(pasta=pasta, memorial=arqs["memorial"], figura=fig, arquivos=arqs, painel=pn, codigo=cod)
+
+
+def _leitura_consolidado(ped, res, pn):
+    """Seção 'Como o projeto foi decidido' do consolidado: critério, premissas/lacunas e origem dos números."""
+    from . import ativo as A
+    cg, rd, nec, esc = res["carga"], res["rede"], res["necessidade"], res.get("escolha") or {}
+    od = ped.origem_dados or {}
+    just = [f"Carga: P {cg['P_kw']:.0f} kW, Q {cg['Q_kvar']:.0f} kvar, I1 {cg['I1']:.0f} A, harmônicas {cg['Ih']:.0f} A "
+            f"(THDi {cg['thdi']:.0f} %).",
+            f"Rede: trafo {ped.trafo_kva:g} kVA / Z {ped.trafo_z_pct:g} % → Isc {rd['Isc_a'] / 1000:.1f} kA; Isc/IL {nec['isc_il']:.0f} → "
+            f"limite TDD {nec['tdd_lim']:g} % (IEEE 519)." + (f" Alvo THDi adotado {ped.thdi_alvo_pct:g} %." if ped.thdi_alvo_pct else ""),
+            f"Corrente de compensação I = √(I_harm² + I_q² + I_deseq²) = √({nec['I_harm']:.0f}² + {nec['I_q']:.0f}² + {nec['I_d']:.0f}²) "
+            f"= {nec['I_req']:.0f} A (I_q para FP {ped.fp_alvo:g}: {nec['Q_comp']:.0f} kvar) × margem {ped.margem:g} = {nec['I_proj']:.0f} A.",
+            f"Fabricante {ped.fabricante} (padrão Electric = {A.FABRICANTE_PADRAO}); "
+            + (f"escolhido {esc['n']} × {esc['modulo']['modelo']} = {esc['I_total']:.0f} A, montagem {esc.get('montagem', ped.montagem)} – "
+               "menor combinação do catálogo que atende, preferindo o que cabe na profundidade do painel." if esc.get("n") else
+               "nenhum módulo do catálogo atende.")]
+    lac = []
+    if ped.modo_carga == "estimativa":
+        lac.append("Cargas por ESTIMATIVA (tipo de carga e fator de uso → espectro típico) – confirmar com medição de QEE no ponto.")
+    for k, v in od.items():
+        lac.append(f"{k}: {v}")
+    lac += [f"{c['item']}: {c['valor']} – {c['limite']}" for c in res["conferencias"] + ((pn or {}).get("verificacoes") or [])
+            if c["resultado"] in ("ATENÇÃO", "REPROVADO")]
+    evid = [f"Catálogo {res['catalogo'].get('fabricante')} revisão {res['catalogo'].get('revisao')} ({res['catalogo'].get('origem')})"
+            + (f" – módulo: {esc['modulo'].get('fonte')}" if esc.get("modulo", {}).get("fonte") else ""),
+            "Normas: IEEE 519-2022 (TDD por Isc/IL), IEC 61000-3-6, PRODIST Módulo 8 (THDv ≤ 8 % até 1 kV).",
+            "Cargas: " + "; ".join(f"{c.get('qtd', 1)} × {c.get('kw')} kW {c.get('tipo')} (fu {c.get('fu', 1)})" for c in ped.cargas)
+            if ped.cargas else f"Medição: P {ped.p_kw:g} kW, FP {ped.fp_atual:g}, harmônicas {ped.harm_a}"]
+    return dict(fonte=od.get("fonte", "dados digitados na tela SVG/AHF"), justificativa=just, lacunas=lac, evidencias=evid)
+
+
+def _extras_consolidado(ped, res, pn):
+    out = []
+    if pn:
+        d, t = pn["dim_mm"], pn["termica"]
+        g, b = pn["protecao"].get("geral") or {}, pn["protecao"].get("barramento") or {}
+        g, b = (g if isinstance(g, dict) else {"tipo": str(g)}), (b if isinstance(b, dict) else {"barra": str(b)})
+        out.append(("Painel do SVG/AHF", [
+            f"Dimensões {d['largura']:.0f} × {d['altura']:.0f} × {d['profundidade']:.0f} mm (L × A × P), ≈ {pn['peso_kg']} kg, "
+            f"{len(pn.get('colunas') or [])} coluna(s).",
+            f"Proteção geral: {g.get('tipo', '')} {g.get('In', '–')} A, Icu {g.get('Icu_ka', '–')} kA (corrente de cálculo "
+            f"{g.get('I_calc', 0):.0f} A); barramento {b.get('barra', '–')} mm, {b.get('I_adm', '–')} A, Icw {b.get('Icw_ka', '–')} kA.",
+            f"Perdas {t['perdas_w']['total'] / 1000:.1f} kW; ventilação "
+            f"{'exaustores no teto' if ped.exaustao == 'teto' else 'ar frente → trás (portas perfuradas)'}.",
+        ] + [f"[{c['resultado']}] {c['item']}: {c['valor']} ({c['limite']})" for c in pn.get("verificacoes") or []]))
+    comp = res.get("comparacao") or []
+    if comp:
+        out.append(("Comparação entre fabricantes", [
+            f"{l['fabricante']}{' (padrão)' if l.get('padrao') else ''}: {l['solucao']}"
+            + (f" – {l['montagem']}, {l['I_total']:.0f} A, painel {l['painel']}, perdas {l['perdas_kw']} kW" if l.get("montagem") else "")
+            + f" – {l['status']}" for l in comp]))
+    return out
 
 
 def resumo_md(ped, res, pn, cod):

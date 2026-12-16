@@ -1,5 +1,8 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.40.3 – 16/12/2026 – SVG/AHF: relatório consolidado, como nos outros tipos
+- Todo projeto SVG/AHF agora tem o 00_RELATORIO_CONSOLIDADO_<código>.pdf na raiz da pasta: capa, sumário, resumo, como foi decidido (carga, rede, I = √(I_harm² + I_q² + I_deseq²), escolha do módulo), premissas e dados a confirmar, painel, comparação entre fabricantes, figuras, conteúdo completo do memorial, proposta, ET, lista de material, e-mails e JSON, índice de todos os arquivos e, em anexo, desenho do painel e unifilar (com marcadores para navegar).
+
 ## v1.40.2 – 16/12/2026 – SVG/AHF: projetos do mesmo minuto não se sobrescrevem
 - Dois projetos SVG/AHF com o mesmo código gerados no mesmo minuto (ex.: duas barras de 450 A do mesmo cliente) caíam na mesma pasta e o segundo sobrescrevia o primeiro. Agora o segundo ganha o sufixo _2, _3…
 

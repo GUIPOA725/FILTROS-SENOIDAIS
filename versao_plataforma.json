@@ -1,5 +1,5 @@
 {
- "versao": "1.40.2",
+ "versao": "1.40.3",
  "data": "2026-12-16",
- "resumo": "SVG/AHF: projetos gerados no mesmo minuto não se sobrescrevem"
+ "resumo": "SVG/AHF: relatório consolidado em PDF, como nos outros tipos"
 }
