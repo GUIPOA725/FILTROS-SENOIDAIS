@@ -17,7 +17,7 @@ import json
 import os
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DRIVE_BASE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS"
+DRIVE_BASE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS"
 PASTA_DRIVE = os.path.join(DRIVE_BASE, "MEMORIA_IA")
 PASTA_LOCAL = os.path.join(os.path.expanduser("~"), ".fsen", "uso")
 ARQ_MEMORIA = os.path.join(RAIZ, "gestao", "MEMORIA_PROJETO.md")

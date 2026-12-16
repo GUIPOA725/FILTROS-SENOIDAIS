@@ -7,7 +7,7 @@ ET + e-mail para cada fornecedor e pacote completo para a montadora terceirizada
 
 ## Onde fica no Drive
 Drive da Electric Service (guilherme@electricservice.com.br):
-`G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS`
+`G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS`
 - PROGRAMAS – zip da versão oficial
 - PROJETOS – um pasta por pedido (gerada automaticamente pela plataforma)
 - BIBLIOTECA – catálogo (capacitores, caixas, preços, critérios, fornecedores)

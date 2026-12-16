@@ -108,7 +108,7 @@ def abrir_janela(url, titulo):
 
 
 CANONICA = [  # v1.31.2 (REQ-GER-018): a versão OFICIAL mais nova fica sempre nesta pasta do Drive
-    r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS\PROGRAMAS\FSEN_v1.7.1",
+    r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS\PROGRAMAS\FSEN_v1.7.1",
 ]
 _PULAR_DIR = {"__pycache__", "saidas", ".git"}
 _PULAR_ARQ = {"historico.db"}

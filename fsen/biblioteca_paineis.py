@@ -2,7 +2,7 @@
 
 Cada projeto grava o arranjo do painel (parâmetros + resumo) em 05_Desenhos/4_Painel_3D/layout_painel.json.
 Quando o engenheiro APROVA (botão na tela ou `python -m fsen.biblioteca_paineis aprovar <pasta_projeto> "observação"`),
-o layout vai para a biblioteca (Drive: PLATAFORMA FILTROS SENOIDAIS\\BIBLIOTECA_PAINEIS; sem Drive: dados/paineis_aprovados).
+o layout vai para a biblioteca (Drive: PlataformaFILTROS\\BIBLIOTECA_PAINEIS; sem Drive: dados/paineis_aprovados).
 O próximo projeto PARTE do último aprovado compatível (mesmo tipo, nº de estágios próximo) – não do zero – e o que o
 engenheiro corrigir vira a nova versão aprovada. Assim cada projeto melhora o seguinte e a experiência fica com a equipe.
 """
@@ -15,7 +15,7 @@ import sys
 from datetime import datetime
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DRIVE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS\BIBLIOTECA_PAINEIS"
+DRIVE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS\BIBLIOTECA_PAINEIS"
 LOCAL = os.path.join(RAIZ, "dados", "paineis_aprovados")
 
 # Regras de partida (antes do 1º aprovado) – vindas dos layouts AGCO/Panatlântica e das regras de montagem:

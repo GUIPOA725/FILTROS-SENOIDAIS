@@ -1,5 +1,8 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.36.3 – 16/12/2026 – pasta do Drive renomeada para PlataformaFILTROS
+- A pasta no Drive agora se chama PlataformaFILTROS. Feche a plataforma e abra uma vez pelo ABRIR_FSEN.bat de PlataformaFILTROS\PROGRAMAS\FSEN_v1.7.1; o atalho "FSEN Filtros" é refeito sozinho.
+
 ## v1.36.2 – 26/11/2026 – primeira abertura rápida em computador novo
 - A cópia local é feita a partir do pacote .zip da versão (um arquivo só, baixa rápido do Google Drive); a cópia arquivo por arquivo fica só como reserva.
 

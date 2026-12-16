@@ -19,7 +19,7 @@ material até o parafuso, verificação por normas, especificações para fornec
   ("faça um <filtro> com os dados da pasta <caminho> e salve em <caminho>").
 - Resultados em PROJETOS\<cliente>\<código>_<marca>_<data>: 00_RELATORIO_CONSOLIDADO, RESUMO.md, 01_Engenharia, 02_Cliente,
   03_Fornecedores (reator e montadora do painel), 05_Desenhos.
-- Drive (PLATAFORMA FILTROS SENOIDAIS): PROGRAMAS (código oficial), PROJETOS, BIBLIOTECA_PAINEIS (painéis aprovados),
+- Drive (PlataformaFILTROS): PROGRAMAS (código oficial), PROJETOS, BIBLIOTECA_PAINEIS (painéis aprovados),
   BIBLIOTECA_COMPONENTES (componentes da equipe), MEMORIA_IA (esta memória + registro de uso), ATUALIZACOES-MELHORIAS (CHANGELOG e gestão).
 
 ## Regras de segurança da operação

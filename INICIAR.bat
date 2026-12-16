@@ -2,7 +2,7 @@
 REM Abre a plataforma no navegador (http://localhost:8501)
 cd /d %~dp0
 REM Ajuste a pasta do Google Drive para desktop abaixo:
-set FSEN_PASTA_SAIDA=G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS\PROJETOS
+set FSEN_PASTA_SAIDA=G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS\PROJETOS
 REM Chaves de IA (preencha so as que for usar; Claude e o padrao):
 REM set ANTHROPIC_API_KEY=sk-ant-...
 REM set OPENAI_API_KEY=sk-...

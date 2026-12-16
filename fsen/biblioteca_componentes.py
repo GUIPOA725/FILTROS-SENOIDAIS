@@ -1,7 +1,7 @@
 """Biblioteca COMPARTILHADA de componentes no Drive (REQ-CMP-006, v1.26.0).
 
 Um único lugar para tudo que o engenheiro e os colegas cadastrarem – antes de criar algo novo, PESQUISAR aqui.
-  Drive: PLATAFORMA FILTROS SENOIDAIS\\BIBLIOTECA_COMPONENTES
+  Drive: PlataformaFILTROS\\BIBLIOTECA_COMPONENTES
       propostas\\AAAAMMDD_HHMM_<usuário>_<nome>.yaml   → status A_CONFERIR (qualquer colega grava; 1 arquivo por proposta = sem conflito)
       aprovados\\<mesmo arquivo>.yaml                   → status APROVADO (só quem está em autorizados_edicao.txt aprova)
       recusados\\...                                    → com o motivo
@@ -21,7 +21,7 @@ import shutil
 import yaml
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DRIVE_BASE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS"
+DRIVE_BASE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS"
 PASTA = os.path.join(DRIVE_BASE, "BIBLIOTECA_COMPONENTES")
 PASTA_LOCAL = os.path.join(os.path.expanduser("~"), ".fsen", "biblioteca_componentes")
 GRUPOS = ("capacitores", "contatoras", "seccionadoras_fusivel", "disjuntores", "disjuntores_modulares", "reles", "controladores",

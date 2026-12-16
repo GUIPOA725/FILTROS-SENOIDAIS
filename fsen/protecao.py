@@ -21,7 +21,7 @@ import threading
 import time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DRIVE_BASE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS"
+DRIVE_BASE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS"
 ARQ_MANIFESTO = "manifesto_codigo.json"
 EXT_CODIGO = (".py", ".bat")
 IGNORAR_DIRS = {"__pycache__", "saidas", "saida", ".git", "exemplos", "terceiros"}

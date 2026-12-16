@@ -12,7 +12,7 @@ REM v1.18.5: sempre abre a versao MAIS NOVA do Drive (pasta PROGRAMAS\FSEN_v1.7.
 REM ou o duplo-clique tenha sido numa pasta de versao antiga (FSEN_plataforma_v1.xx.x)
 for %%I in ("%~dp0..\FSEN_v1.7.1") do set "CANON=%%~fI\"
 REM v1.31.2 (REQ-GER-018): se a pasta irma nao existir (versao extraida em outro lugar), usa o caminho oficial do Drive
-if not exist "%CANON%ABRIR_FSEN.bat" set "CANON=G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS\PROGRAMAS\FSEN_v1.7.1\"
+if not exist "%CANON%ABRIR_FSEN.bat" set "CANON=G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS\PROGRAMAS\FSEN_v1.7.1\"
 if exist "%CANON%ABRIR_FSEN.bat" if /i not "%ORIGEM%"=="%CANON%" (
   echo Abrindo a versao mais nova: %CANON%
   call "%CANON%ABRIR_FSEN.bat"
@@ -109,7 +109,7 @@ if not exist "%LOCALAPPDATA%\FSEN\webview_ok.txt" (
 
 REM --- 5) atalho na area de trabalho (uma vez) e abertura como PROGRAMA (sem navegador, sem janela preta)
 set "FSEN_ORIGEM=%ORIGEM%"
-set "FSEN_PASTA_SAIDA=G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS\PROJETOS"
+set "FSEN_PASTA_SAIDA=G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS\PROJETOS"
 REM Chave da IA (opcional). Tire o REM e cole a chave para usar o Claude na leitura dos e-mails:
 REM set ANTHROPIC_API_KEY=sk-ant-...
 REM v1.18.5: o atalho e sempre refeito apontando para esta pasta (a mais nova), corrigindo atalhos antigos

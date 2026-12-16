@@ -4,7 +4,7 @@ Pedido do engenheiro (22/11/2026): não projetar um reator novo a cada projeto. 
 100 kvar; só muda a tensão) ficam MODELADOS, SALVOS e CONFIRMADOS; em cada projeto a plataforma só confere se o reator padrão
 atende as correntes daquele caso. Casos diferentes também ficam salvos – a biblioteca cresce e os projetos saem mais rápido.
 
-  Drive: PLATAFORMA FILTROS SENOIDAIS\\BIBLIOTECA_REATORES
+  Drive: PlataformaFILTROS\\BIBLIOTECA_REATORES
       propostas\\<chave>_<data>_<usuário>.json   → A_CONFERIR (gravado automaticamente a cada reator projetado)
       aprovados\\<mesmo arquivo>.json             → APROVADO (só o engenheiro / autorizados_edicao.txt)
       recusados\\…
@@ -23,7 +23,7 @@ import os
 import re
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DRIVE_BASE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PLATAFORMA FILTROS SENOIDAIS"
+DRIVE_BASE = r"G:\Drives compartilhados\Engenharia\15 - TEMPLATES-PLANILHA ESTUDOS\PlataformaFILTROS"
 PASTA_LOCAL = os.path.join(os.path.expanduser("~"), ".fsen", "biblioteca_reatores")
 TOL_L_PCT = 1.0
 CAMPOS_REQ = ("In", "Ipk", "Isat", "Ilin", "Iovl", "I1")          # o reator da biblioteca tem que ter sido projetado para ≥ estes
