@@ -19,6 +19,24 @@ FOLGA_JUNTA = 20.0      # v1.12.0: alma do quadro termina 20 mm antes da junta c
 FURO_NEMA = 44.5
 
 
+TERM_FRENTE = 80.0      # terminal: barra estanhada 2 furos NEMA à frente da aba do quadro
+
+
+def params_mec(d=None, req=None):
+    """v1.37.0: pontas do quadro e terminais. Reator de banco/sintonizado em rede ≤ 500 V e até 250 A: padrão dos reatores
+    nacionais de banco (Cootrans): quadro 30 mm além do núcleo (içamento Ø20) e terminal de 1 furo Ø11 em barra 25 × 5
+    (desenho Cootrans 191160: barra 25,4 mm, furo Ø11 a 12,5 mm da ponta). Demais casos: padrão anterior."""
+    r = req if req is not None else ((d or {}).get("requisitos") or {})
+    try:
+        from .ind_projeto import reator_banco_bt
+        banco = reator_banco_bt(r) and float(r.get("In") or 0) <= 250.0
+    except Exception:
+        banco = False
+    if banco:
+        return dict(ext=30.0, term=45.0, um_furo=True, barra=(25.0, 5.0))
+    return dict(ext=EXT_X, term=TERM_FRENTE, um_furo=False, barra=None)
+
+
 def perfil_quadro(a):
     """Chapa dobrada em U: espessura e diâmetro do tirante por tamanho de culatra."""
     if a <= 100:
@@ -46,12 +64,13 @@ def _base(a, b, c, build):
     return pq, Ec, y_w, y_tip, y_r
 
 
-def envelope_mm(a, b, c, build, W, H):
+def envelope_mm(a, b, c, build, W, H, req=None):
     """Dimensões externas (C × P × A) – usado no arranjo do painel sem precisar da geometria completa."""
+    pm = params_mec(req=req or {})
     pq, Ec, y_w, y_tip, y_r = _base(a, b, c, build)
-    y_front = y_tip + 80.0                           # terminais
+    y_front = y_tip + pm["term"]                     # terminais
     y_back = y_r + pq["r_bucha"] + 1.0
-    return dict(largura=W + 2 * EXT_X, profundidade=y_front + y_back, altura=H + 2 * DESCE_PE + 28.0)
+    return dict(largura=W + 2 * pm["ext"], profundidade=y_front + y_back, altura=H + 2 * DESCE_PE + 28.0)
 
 
 def estrutura(g, d=None):
@@ -59,7 +78,9 @@ def estrutura(g, d=None):
     a, b, W, H = g["a"], g["b"], g["W"], g["H"]
     pq, Ec, y_w, y_tip, y_r = _base(a, b, g["c"], g["build"])
     t = pq["t"]
-    x0, x1 = -EXT_X, W + EXT_X
+    pm = params_mec(d)
+    ext = pm["ext"]
+    x0, x1 = -ext, W + ext
     cx, cil, furos, notas = [], [], [], []
     fj = min(FOLGA_JUNTA, a * 0.4)
     quadros = dict(inf=(-DESCE_PE, a - fj), sup=(H - a + fj, H + DESCE_PE))
@@ -71,10 +92,11 @@ def estrutura(g, d=None):
             for (za, zb) in ((z0, z0 + t), (z1 - t, z1)):
                 cx.append((f"Quadro {nome} {lado} – aba", "estrutura", (x0, x1, min(ya, yt), max(ya, yt), za, zb)))
             if nome == "sup":                                       # furo de içamento na ponta do quadro de cima
-                for xf in (x0 + EXT_X / 2, x1 - EXT_X / 2):
-                    furos.append(((xf, s * (y_w + t / 2), (z0 + z1) / 2), "y", 11.0, "içamento Ø22"))
+                r_ic = min(11.0, ext / 2 - 5.0)
+                for xf in (x0 + ext / 2, x1 - ext / 2):
+                    furos.append(((xf, s * (y_w + t / 2), (z0 + z1) / 2), "y", r_ic, f"içamento Ø{2 * r_ic:.0f}"))
             else:                                                   # pés: furo oblongo na aba inferior
-                for xf in (x0 + EXT_X / 2, x1 - EXT_X / 2):
+                for xf in (x0 + ext / 2, x1 - ext / 2):
                     furos.append(((xf, s * (y_w + y_tip) / 2, z0 + t / 2), "z", 7.0, "oblongo 14×25"))
     # tirantes nos vãos entre fases (fora das bobinas), buchas soldadas na ponta das abas
     rb = pq["r_bucha"]
@@ -103,10 +125,10 @@ def estrutura(g, d=None):
         cx.append((f"Terminal {tr['nome']}", "estanho", tr["chapa"]))
         for (hx, hy, hz) in tr["furos"]:
             furos.append(((hx, hy, hz), "z", 6.5, "Ø13"))
-    y_front = y_tip + 80.0
+    y_front = y_tip + pm["term"]
     env = (x0, x1, -y_front, y_r + rb + 1.0, -DESCE_PE, H + DESCE_PE + 28.0)
     return dict(caixas=cx, cilindros=cil, furos=furos, terminais=term, env=env, perfil=pq, y_w=y_w, y_tip=y_tip, y_r=y_r,
-                xw=xw, tirantes=tirantes, quadros=quadros, ext=EXT_X, t=t)
+                xw=xw, tirantes=tirantes, quadros=quadros, ext=ext, t=t)
 
 
 def terminais(g, d, y_tip):
@@ -115,7 +137,8 @@ def terminais(g, d, y_tip):
     PAR (ou folha): as duas saídas em cima – a interna sai pela cabeceira, deitada, por cima das camadas."""
     fio = g.get("fio")
     i_n = float(((d or {}).get("requisitos") or {}).get("In", 300))
-    wt, tt = barra_terminal(i_n)
+    pm = params_mec(d)
+    wt, tt = pm["barra"] or barra_terminal(i_n)
     if fio:
         tb, hb = fio["t"], fio["h"]
         impar = fio["n_cam"] % 2 == 1
@@ -128,7 +151,7 @@ def terminais(g, d, y_tip):
     y_coil = -(g["Ec"] / 2 - g["wrap"])           # superfície externa da bobina
     y_in = -(g["b"] / 2 + g["c"] + g["tube"] + 1)  # face interna do enrolamento
     y_lead_end = -(y_tip - 5)                      # fim da barra da bobina (sob a chapa estanhada)
-    y_c0, y_c1 = -(y_tip - 30), -(y_tip + 80)      # chapa estanhada
+    y_c0, y_c1 = -(y_tip - 30), -(y_tip + pm["term"])   # chapa estanhada
     xoff = max(g["a"] * 0.375, 14 + wt / 2 + 6)
     out = []
     for i, xc in enumerate(g["xc"]):
@@ -144,7 +167,8 @@ def terminais(g, d, y_tip):
             barra = (x - larg / 2, x + larg / 2, y_lead_end, y_ini, z - alt / 2, z + alt / 2)
             zc_ = z + alt / 2 + tt / 2 - 0.01 if pos == "sup" else z - alt / 2 - tt / 2 + 0.01
             chapa = (x - wt / 2, x + wt / 2, y_c1, y_c0, zc_ - tt / 2, zc_ + tt / 2)
-            fz = (x, -(y_tip + 15), zc_), (x, -(y_tip + 15 + FURO_NEMA), zc_)
+            fz = (((x, -(y_tip + pm["term"] - 12.5), zc_),) if pm["um_furo"] else
+                  ((x, -(y_tip + 15), zc_), (x, -(y_tip + 15 + FURO_NEMA), zc_)))
             out.append(dict(nome=nome, x=x, z=z, pos=pos, barra=barra, chapa=chapa, furos=list(fz), wt=wt, tt=tt))
     return out
 

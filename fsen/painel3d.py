@@ -70,6 +70,9 @@ def achar_dim(codigo, grupo):
 def capacitor_codigo(ped, e0):
     """Código de catálogo do capacitor = o MESMO da lista/esquema (fabricantes.yaml) – a medida vem do catálogo de dimensões."""
     n, q, u = e0["cap"]
+    _cc = str(getattr(ped, "capacitor_codigo", "") or "").strip()      # v1.37.0: lata padrão informada pelo engenheiro
+    if _cc and achar_dim(_cc, "capacitores"):
+        return _cc
     try:
         from . import fabricantes as FB
         mc = getattr(ped, "marca", "") or ""
@@ -84,6 +87,10 @@ def capacitor_codigo(ped, e0):
         return "Schneider BLRCH250A300B52"
     if abs(q - 40) < 1 and u >= 690:
         return "Epcos B32344E4401F080"
+    if abs(q - 18) < 0.6 and u == 480:      # v1.37.0: lata usada na AGCO Ibirubá (datasheet na pasta do projeto)
+        return "Epcos B32344E4152A080"
+    if u <= 525 and q <= 33:                 # v1.37.0: envelope de catálogo da lata de BT (antes caía na lata de 690 V, 291 mm)
+        return "Epcos PhaseCap Premium (envelope ≤ 525 V)"
     return None
 
 
@@ -422,6 +429,9 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
     `base` = parâmetros do último painel APROVADO compatível (biblioteca de painéis) – parte dele em vez do zero."""
     from . import biblioteca_paineis as BP
     prm = BP.parametros(base)
+    if int(getattr(ped, "capacitores_fileiras_prof", 0) or 0) > 0:     # v1.37.0: entrada do engenheiro (AGCO: 2 fileiras)
+        prm["capacitores_fileiras_prof_max"] = int(ped.capacitores_fileiras_prof)
+    teto = str(getattr(ped, "exaustao", "porta") or "porta").lower().startswith("t")
     dim = gab["dimensoes_mm"]
     H, W, D = dim["altura"], dim["largura"], dim["profundidade"]
     p, faltam, ver = [], [], []
@@ -487,7 +497,13 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
         x0, Lc = xs[i], c["largura"]
         n_ex_c = max(1, int((gab.get("ventilacao") or {}).get("n_exaustores", 2 * len(cols))) // len(cols))
         from .painel_gabinete import EXAUSTOR_REAL as _EX
-        for k in range(n_ex_c):                                      # ventilador c/ filtro REAL na porta traseira, no alto (sobre os reatores)
+        for k in range(n_ex_c if teto else 0):                       # v1.37.0 (AGCO): exaustor no TETO, sobre os reatores
+            xf = x0 + Lc * (k + 0.5) / n_ex_c - _EX["L"] / 2
+            yf_ = yp + (D - yp - _EX["A"]) / 2
+            _cx(p, "teto", xf, yf_, H + 3, _EX["L"], _EX["A"], 90, "#c9ccce")                     # chapéu do exaustor
+            _cx(p, "teto", xf + 20, yf_ + 20, H + 93, _EX["L"] - 40, _EX["A"] - 40, 6, "#9a9a9a")
+            p.append(dict(t="rotulo", g="teto", x=xf + _EX["L"] / 2, y=yf_ - 30, z=H + 120, txt=f"-M{i * n_ex_c + k + 1}"))
+        for k in range(0 if teto else n_ex_c):                       # ventilador c/ filtro REAL na porta traseira, no alto (sobre os reatores)
             xf = x0 + Lc * (k + 0.5) / n_ex_c - _EX["L"] / 2
             zf = H - 160 - _EX["A"]
             _cx(p, "porta_t", xf, D + 18, zf, _EX["L"], 22, _EX["A"], "#c9ccce")                 # grelha externa (RAL 7035)
@@ -549,10 +565,14 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
             dcap, acap, tcap = cd.get("D", 116), cd.get("A", 291), cd.get("terminal", 45)
             dx_u = dy_u = dcap
             gx_, gy_ = max(prm["folga_capacitores_mm"], cd.get("dist_min_mm", 0)), 15
-        n_tot = n_cap * n_est
+        lote_caps = [ncaps_est[g_] for g_ in c["estagios"]]             # latas REAIS de cada estágio desta coluna
+        ini_caps = [sum(lote_caps[:j_]) for j_ in range(n_est)]         # sem reservar lugar vazio p/ estágio menor
+        n_tot = sum(lote_caps)
         passo_c = dx_u + gx_
         por_linha = max(1, int((xk1 - xk0 + gx_) // passo_c))
-        G_CAB = 45                                                     # vão p/ cabos entre capacitores e placa (sobem por trás das latas)
+        # v1.37.0 (padrão AGCO, fotos 2022): os cabos saem do borne no topo da lata e sobem direto ao passa-cabo do estágio na
+        # placa (acima dos capacitores) – não correm atrás das latas; fica só a folga de montagem lata–placa
+        G_CAB = 20
         nprof_max = max(1, int((yf - PERFIL - 30 - G_CAB) // (dy_u + gy_)))
         nprof = min(prm["capacitores_fileiras_prof_max"], nprof_max)
         por_nivel = por_linha * nprof
@@ -563,8 +583,12 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
         dut = prm["canaleta_horizontal_mm"]
         # níveis de capacitores empilhados (só a prateleira entre eles); canaleta acima dos capacitores, entre contatoras e
         # chaves e abaixo do barramento; folgas iguais distribuídas no que sobra (sem vazio concentrado)
-        H_TOPO = 340                                                   # zona superior: disjuntor geral / comando / bornes
-        blocos_c = [niveis_c * h_cap + (niveis_c - 1) * 40, dut, kd["A"], dut, sd["A"], dut, H_TOPO]   # barramento: ATRÁS (REQ-PNL-023)
+        H_TOPO = 340 if i == 0 else 130                                # col. 1: disjuntor geral + comando; demais: só a régua de bornes
+        # v1.37.0 (engenheiro 16/12/2026 "não usamos canaletas para os cabos de força"; padrão AGCO): canaleta SÓ a de comando,
+        # entre contatoras e chaves NH; acima dos capacitores fica a faixa dos passa-cabos dos estágios (força atravessa a placa
+        # para o reator) e acima das chaves a faixa do passa-barra (barramento atrás → chave) – nenhuma das duas é canaleta
+        F_PASSA_CAP, F_PASSA_BARRA = 45, 60
+        blocos_c = [niveis_c * h_cap + (niveis_c - 1) * 40, F_PASSA_CAP, kd["A"], dut, sd["A"], F_PASSA_BARRA, H_TOPO]   # barramento: ATRÁS (REQ-PNL-023)
         zs, gap, livre = _dist_vertical(zp0 + 40, zp1 - 30, blocos_c, prm["folga_vertical_min_mm"])
         z_caps = [zs[0] + k * (h_cap + 40) for k in range(niveis_c)]
         z_dut = [zs[1], zs[3], zs[5]]
@@ -574,12 +598,13 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
         zv0 = z_dut[0]
         _canaleta(p, "frente", xa_e + 10, yf, zv0, cv, zp1 - 20 - zv0, vertical=True)   # canaletas verticais laterais (acima dos capacitores)
         _canaleta(p, "frente", xb - 10 - cv, yf, zv0, cv, zp1 - 20 - zv0, vertical=True)
-        for zd in z_dut:
-            _canaleta(p, "frente", xu0 - folga, yf, zd, xu1 - xu0 + 2 * folga, dut)
+        _canaleta(p, "frente", xu0 - folga, yf, z_dut[1], xu1 - xu0 + 2 * folga, dut)   # só a de comando (contatoras ↔ chaves)
         x_lado = {0: xa_e + 10 + cv / 2, 1: xb - 10 - cv / 2}             # centro das canaletas verticais (esq./dir.)
         lado_est = [0 if (j + 0.5) < n_est / 2 else 1 for j in range(n_est)]
         rank_est = [sum(1 for jj in range(j) if lado_est[jj] == lado_est[j]) for j in range(n_est)]
-        z_ps = [z_dut[0] + dut / 2 + 45 + rank_est[j] * 75 for j in range(n_est)]   # passa-cabo (prensa) do estágio na placa
+        # v1.37.0 (padrão AGCO): passa-cabo de CADA estágio na faixa acima dos capacitores, alinhado ao estágio (não na lateral)
+        z_ps = [z_dut[0] + F_PASSA_CAP / 2 for j in range(n_est)]
+        x_ps = [xu0 + passo * (j + 0.5) for j in range(n_est)]
         cab_d = _d_cabo(prot.get("cabo_mm2", 70) or 70)
         cap_d = _d_cabo(prot.get("cabo_ind_cap_mm2", 25) or 25)
         # capacitores
@@ -597,10 +622,6 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
             for _ in range(por_nivel):
                 if k >= n_tot:
                     break
-                if (k % n_cap) >= ncaps_est[min(_n_est_acum + k // n_cap, len(ncaps_est) - 1)]:   # este estágio tem menos latas
-                    caps_pos.append(None)
-                    k += 1
-                    continue
                 lin, ck = divmod(k - nv * por_nivel, por_linha)
                 lin, ck = divmod(k - nv * por_nivel, n_l)
                 _xc_, _yc_ = xc0 + ck * passo_r, yf - G_CAB - dy_u / 2 - 15 - lin * (dy_u + gy_)
@@ -628,12 +649,12 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
                                     (xm + dx, yf - 60, z_sc + sd["A"] + 8)], 14, "#1e1e1e")
                 _tubo(p, "frente", [(xm + dx, ycab, z_sc), (xm + dx, ycab, z_dut[1] + dut / 2),
                                     (xm + dx * 0.8, ycab, z_km + kd["A"])], 12, "#1e1e1e")
-                xl_ = x_lado[lado_est[j]] + (f - 1) * cab_d * 1.1
-                ycn = yf - 60 - 8 - cab_d / 2 - f * 2 * cab_d               # v1.29.0: fora da canaleta, espaçados ≥ 1 diâmetro
-                _tubo(p, "frente", [(xm + dx * 0.8, ycab, z_km), (xm + dx * 0.8, ycab, z_dut[0] + dut * 0.65),
-                                    (xm + dx * 0.8, ycn, z_dut[0] + dut * 0.65), (xl_, ycn, z_dut[0] + dut * 0.65),
+                xl_ = x_ps[j] - 40 + (f - 1) * cab_d * 1.1                  # entrada do reator: metade esquerda do passa-cabo
+                ycn = yf - 20 - cab_d / 2 - f * 2 * cab_d                   # desce da contatora direto ao passa-cabo, espaçados ≥ 1 diâmetro
+                _tubo(p, "frente", [(xm + dx * 0.8, ycab, z_km), (xm + dx * 0.8, ycn, z_km - 15),
                                     (xl_, ycn, z_ps[j] + 12), (xl_, yp, z_ps[j] + 12)], cab_d, "#1e1e1e")
-            _cl(p, "placa", x_lado[lado_est[j]], yp + 4, z_ps[j], 70, 10, "#e8e8e8", eixo="y")   # passa-cabo (prensa-cabos) na placa
+            _cl(p, "placa", x_ps[j], yp + 4, z_ps[j], 150, 10, "#e8e8e8", eixo="y")   # passa-cabo (borracha) do estágio na placa
+            p.append(dict(t="rotulo", g="frente", x=x_ps[j], y=yf - 30, z=z_ps[j] + 34, txt=f"ESTÁGIO {_n_est_acum + j + 1:02d}"))
             _cx(p, "placa", xm - 45, yp - 5, z_sc + sd["A"] + 45, 90, 10, 30, "#f2f2f2")   # passa-cabo (cabo barramento → chave NH)
         # zona superior: col. 1 = disjuntor geral -Q0 + comando; demais = régua de bornes X1/X2
         if i == 0:
@@ -687,7 +708,7 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
         # da lata, sobe para a canaleta acima dos capacitores, corre na canaleta até a lateral do estágio e atravessa a placa
         for j in range(n_est):
             xm = xu0 + passo * (j + 0.5)
-            caps_j = [c_ for c_ in caps_pos[j * n_cap:(j + 1) * n_cap] if c_]
+            caps_j = caps_pos[ini_caps[j]:ini_caps[j] + lote_caps[j]]
             if caps_j:
                 q0 = caps_j[0]
                 p.append(dict(t="rotulo", g="frente", x=q0[0], y=q0[1] - 70, z=q0[2] - 120, txt=f"-C{_n_est_acum + j + 1}"))
@@ -695,12 +716,10 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
                 for f, (tx, ty, tz) in enumerate(q[3]):
                     _cl(p, "frente", tx, ty, tz, cap_d * 1.15, 14, "#1565c0" if f == 0 else "#202020" if f == 1 else "#8d8d8d")  # anilha de fase
                     ycn = yf - 60 - 8 - cap_d / 2 - ((kc * 3 + f) % 5) * 2 * cap_d      # v1.29.0: fora da canaleta, espaçados
-                    zcn = z_dut[0] + 10 + ((kc * 3 + f) // 5) * 2 * cap_d
-                    xl_ = x_lado[lado_est[j]] + ((kc * 3 + f) % 4 - 1.5) * cap_d
-                    yg_ = yf - 12 - ((kc * 3 + f) % 3) * 10            # sobe pelo vão atrás das latas (não atravessa prateleira)
-                    zs_ = tz + 14 + min(28, max(10, (z_dut[0] - tz) * 0.3))
-                    _tubo(p, "frente", [(tx, ty, tz + 14), (tx, ty, zs_), (tx, yg_, zs_), (tx, yg_, z_dut[0] - 6),
-                                        (tx, ycn, zcn), (xl_, ycn, zcn),
+                    xl_ = x_ps[j] + 20 + ((kc * 3 + f) % 4) * cap_d * 0.9   # saída p/ o reator: metade direita do passa-cabo
+                    zs_ = tz + 14 + min(28, max(10, (z_ps[j] - tz) * 0.3))
+                    ycn = min(ty, yf - 15 - ((kc * 3 + f) % 3) * cap_d)      # sobe do borne e vai em feixe até o passa-cabo (padrão AGCO)
+                    _tubo(p, "frente", [(tx, ty, tz + 14), (tx, ty, zs_), (tx, ycn, zs_ + 6),
                                         (xl_, ycn, z_ps[j] - 14), (xl_, yp, z_ps[j] - 14)], cap_d, "#1e1e1e")
             _rotulo(p, xm, yf - kd["P"] - 3, z_km - 22, f"-K{_n_est_acum + j + 1}")
             _rotulo(p, xm, yf - sd["P"] - 3, z_sc - 22, f"-Q{_n_est_acum + j + 1}")
@@ -757,11 +776,17 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
         ver.append(["Placa – frente", f"Distribuição vertical sem vazio concentrado ({c['funcao']}): folga igual entre fileiras",
                     f"{gap:.0f} mm", f"≥ {prm['folga_vertical_min_mm']} mm (cabos e ar)",
                     CK.texto(CK.check(gap >= prm["folga_vertical_min_mm"], CK.utilizacao(prm["folga_vertical_min_mm"], max(gap, 1))))])
+        # v1.37.0 (engenheiro 16/12/2026 "segue a norma"): IEC 61439-1 8.5.3 – cada componente montado conforme o FABRICANTE.
+        # Com afastamento lateral de catálogo (dist_lateral_mm) vale ele; sem o dado, o padrão Electric (ar e ferramenta)
         esp_lat = passo - max(kd["L"], sd["L"])
-        ver.append(["Placa – frente", f"Afastamento lateral entre chaves/contatoras ({n_est} por coluna, passo {passo:.0f} mm) – {c['funcao']}",
-                    f"{esp_lat:.0f} mm", f"≥ {prm['afastamento_lateral_min_mm']} mm (ar e ferramenta)",
-                    CK.texto(CK.check(esp_lat >= prm["afastamento_lateral_min_mm"],
-                                      CK.utilizacao(prm["afastamento_lateral_min_mm"], max(esp_lat, 1))))])
+        for _nm, _dd in (("chaves NH", sd), ("contatoras", kd)):
+            _min = _dd.get("dist_lateral_mm")
+            _cat = _min is not None
+            _min = float(_min) if _cat else float(prm["afastamento_lateral_min_mm"])
+            _esp = passo - _dd["L"]
+            ver.append(["Placa – frente", f"Afastamento lateral entre {_nm} ({n_est} por coluna, passo {passo:.0f} mm) – {c['funcao']}",
+                        f"{_esp:.0f} mm", (f"≥ {_min:.0f} mm (fabricante – IEC 61439-1 8.5.3)" if _cat else f"≥ {_min:.0f} mm (padrão Electric: ar e ferramenta)"),
+                        CK.texto(CK.check(_esp >= _min, CK.utilizacao(_min, max(_esp, 1)) if _min > 0 else 10))])
         # v1.29.0 (REQ-PNL-032): cabos de força fora da canaleta, espaçados ≥ 1 diâmetro (NBR IEC 61439-1 Anexo H)
         _prof_cab = 60 + 8 + cab_d * 6                                   # canaleta + folga + 3 fases com espaço de 1 diâmetro
         ver.append(["Placa – frente", f"Cabos de força FORA da canaleta (canaleta só comando), espaçados ≥ 1 diâmetro "
@@ -799,7 +824,8 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
         niveis = math.ceil(n_est / por_niv)
         # prateleiras distribuídas por igual na altura (mais ar entre os reatores; nada de vazio concentrado em cima)
         h_niv = PERFIL + rA + 40
-        zs_r, gap_r, _ = _dist_vertical(BASE + 40, zp1 - 250, [h_niv] * niveis, prm["folga_vertical_reatores_mm"])
+        # topo livre p/ o ar chegar ao exaustor: na porta traseira ele ocupa ~250 mm; no teto basta a folga de ar (v1.37.0)
+        zs_r, gap_r, _ = _dist_vertical(BASE + 40, zp1 - (120 if teto else 250), [h_niv] * niveis, prm["folga_vertical_reatores_mm"])
         gap_r = min(gap_r, 2.5 * prm["folga_vertical_reatores_mm"])          # não espalhar demais: ar sobe para o exaustor
         zs_r = [BASE + 40 + k * (h_niv + gap_r) for k in range(niveis)]
         passo_niv = h_niv + gap_r
@@ -866,7 +892,7 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
             # cabos de força no reator (REQ-PNL-027/030): terminal de compressão 2 furos aparafusado no borne real do reator;
             # entrada (contatora) 1 cabo/fase; saída (capacitores) n cabos/fase num ÚNICO terminal; cada cabo sai do borne direto
             # para a canaleta (acima p/ bornes de cima, sobre a prateleira p/ bornes de baixo) – afastado dos outros bornes
-            xl_ = x_lado[lado_est[j]]
+            xl_ = x_ps[j]
             ent = sorted((k_, v_) for k_, v_ in term.items() if k_.endswith("1"))
             sai = sorted((k_, v_) for k_, v_ in term.items() if k_.endswith("2"))
             for grupo, D_, ncab, zpz in ((ent, cab_d, 1, z_ps[j] + 12), (sai, cap_d, ncaps_est[min(_est_base + j, len(ncaps_est) - 1)], z_ps[j] - 14)):
@@ -1183,6 +1209,31 @@ def _reprova_placa(m):
     return [v[1] for v in m["verificacoes"] if v[0] in ("Placa – frente", "Capacitores", "Reatores") and "REPROVADO" in str(v[-1])]
 
 
+PROF_MAX = 800        # profundidade máxima do gabinete com reatores atrás e capacitores na frente (engenheiro, 16/12/2026)
+
+
+def _gab_colunas(gab, larguras, lotes, alt, prof):
+    """Gabinete com colunas de larguras e estágios dados (mesma ventilação e regras do gabinete base)."""
+    import copy
+    from .painel_gabinete import EXAUSTOR_REAL
+    g = copy.deepcopy(gab)
+    nc = len(larguras)
+    g["colunas"] = [dict(funcao=f"coluna {i + 1}", largura=w, estagios=lote,
+                         frente=(["COMANDO (porta)", "PROTEÇÃO GERAL / BARRAMENTO"] if i == 0 else ["BARRAMENTO"]) +
+                                [f"ESTÁGIO {k + 1}" for k in lote],
+                         tras=[f"REATOR {k + 1}" for k in lote] + ["EXAUSTOR (teto)"], zonas=["EXAUSTOR"])
+                    for i, (w, lote) in enumerate(zip(larguras, lotes))]
+    g["dimensoes_mm"].update(largura=sum(larguras), altura=alt, profundidade=prof)
+    v = g["ventilacao"]
+    v["n_exaustores"] = -(-max(v["n_exaustores"], nc) // nc) * nc        # ≥ 1 por coluna, igual em todas
+    v["vazao_instalada_m3h"] = round(v["n_exaustores"] * EXAUSTOR_REAL["q60"] * 0.85)
+    P_w = g["perdas_w"]["total"]
+    v["dt_k"] = round(3.1 * P_w / v["vazao_instalada_m3h"], 1)
+    amb = gab["ventilacao"]["t_interna_c"] - gab["ventilacao"]["dt_k"]
+    v["t_interna_c"] = round(amb + v["dt_k"], 1)
+    return g
+
+
 def gabinete_final(ped, res, gab, prot, inds, base=None):
     """Gabinete que CABE o arranjo real (medidas de catálogo dos componentes da marca): tenta 2000 mm, depois 2200 mm (padrão
     Electric TECHNIP 2016) e, se ainda não couber, mais colunas (menos estágios por coluna). Devolve (gab, modelo)."""
@@ -1191,9 +1242,14 @@ def gabinete_final(ped, res, gab, prot, inds, base=None):
     cands = []
     H0, D0 = gab["dimensoes_mm"]["altura"], gab["dimensoes_mm"]["profundidade"]
     r_ = {kk: vv for kk, vv in res.items() if kk != "_gab_final"}
+    L_max = float(getattr(ped, "painel_larg_max_mm", 0) or 0) or 3200.0          # v1.37.0: entradas do projeto compacto
+    A_max = float(getattr(ped, "painel_alt_max_mm", 0) or 0) or 2200.0
+    P_max = min(float(getattr(ped, "painel_prof_max_mm", 0) or 0) or PROF_MAX, PROF_MAX if D0 >= 600 else 10 ** 4)
+    corpo_unico = bool(getattr(ped, "painel_corpo_unico", True))
+    PROF_MAX_ = P_max
     for epc in (None, 4, 3, 2):                                  # menos estágios por coluna, colunas mais largas, mais fundo, mais alto
         for wc in (None, 1000, 1200):
-            for Dp in sorted({D0, 1000, 1200}):
+            for Dp in sorted({min(D0, PROF_MAX_)}):           # frente/trás: profundidade máx. 800 (padrão de mercado – engenheiro 16/12/2026)
                 for alt in sorted({H0, 2200}):
                     g = copy.deepcopy(gab) if epc is None else PG.gabinete(ped, r_, altura=alt, estagios_por_coluna=epc)
                     g["dimensoes_mm"]["altura"], g["dimensoes_mm"]["profundidade"] = alt, Dp
@@ -1202,7 +1258,29 @@ def gabinete_final(ped, res, gab, prot, inds, base=None):
                             c_["largura"] = max(c_["largura"], wc)
                     g["dimensoes_mm"]["largura"] = sum(c_["largura"] for c_ in g["colunas"])
                     cands.append(((g["dimensoes_mm"]["largura"] * Dp, alt, len(g["colunas"])), g))
-    cands.sort(key=lambda x: x[0])
+    # v1.37.0 (compacto): também colunas de larguras DIFERENTES e outra divisão dos estágios entre colunas
+    # (ex.: coluna do comando com menos estágios). Ordem = VOLUME do gabinete; vale o 1º sem nenhuma reprovação.
+    import itertools
+    n_e = len(res["estagios"])
+    prof_ops = sorted({min(D0, PROF_MAX_), PROF_MAX_}) if D0 >= 600 else [D0]
+    for nc in (1, 2, 3):
+        if nc > n_e:
+            break
+        for larg in itertools.product((600, 800, 1000, 1200) if corpo_unico else (600, 800), repeat=nc):
+            if sum(larg) > 3200:
+                continue
+            for cortes in itertools.combinations(range(1, n_e), nc - 1):
+                lim = (0,) + cortes + (n_e,)
+                for Dp in prof_ops:
+                    for alt in sorted({H0, 2000, 2200}):
+                        g = _gab_colunas(gab, larg, [list(range(lim[i], lim[i + 1])) for i in range(nc)], alt, Dp)
+                        cands.append(((g["dimensoes_mm"]["largura"] * Dp, alt, nc), g))
+    # v1.37.0: só gabinetes dentro dos limites do engenheiro (largura / altura / profundidade máximas)
+    _dentro = [cg for cg in cands if cg[1]["dimensoes_mm"]["largura"] <= L_max and cg[1]["dimensoes_mm"]["altura"] <= A_max
+               and cg[1]["dimensoes_mm"]["profundidade"] <= P_max]
+    fora_limites = not _dentro
+    cands = _dentro or cands
+    cands.sort(key=lambda x: (x[0][0] * x[0][1], x[0][1], x[0][2]))
     vistos, ult = set(), None
     for k, (chave, g) in enumerate(cands):
         sig = (tuple(c_["largura"] for c_ in g["colunas"]), g["dimensoes_mm"]["altura"], g["dimensoes_mm"]["profundidade"],
@@ -1210,16 +1288,33 @@ def gabinete_final(ped, res, gab, prot, inds, base=None):
         if sig in vistos:
             continue
         vistos.add(sig)
-        m = modelo(ped, res, g, prot, inds, base=base)
+        try:
+            m = modelo(ped, res, g, prot, inds, base=base)
+        except Exception:
+            continue
         ult = ult or (g, m)
-        if not _reprova_placa(m):
+        if not _reprova_placa(m) and not any("REPROVADO" in str(v[-1]) for v in m["verificacoes"] if v[0] != "Entrada de cabos"):
             d0_ = gab["dimensoes_mm"]
             if (g["dimensoes_mm"]["largura"], g["dimensoes_mm"]["altura"], g["dimensoes_mm"]["profundidade"]) != (d0_["largura"], d0_["altura"], d0_["profundidade"]):
                 m["verificacoes"].insert(0, ["Gabinete", f"Gabinete ajustado para caber os componentes reais (medidas de catálogo da marca): "
                                              f"{len(g['colunas'])} coluna(s) de {g['colunas'][0]['largura']} mm",
                                              f"{g['dimensoes_mm']['largura']} × {g['dimensoes_mm']['altura']} × {g['dimensoes_mm']['profundidade']} mm",
                                              "menor gabinete sem reprovação no arranjo", CK.texto(CK.check(True, 60))])
+            _lim = (f"L ≤ {L_max:.0f}, A ≤ {A_max:.0f}, P ≤ {P_max:.0f} mm; corpo único {'sim' if corpo_unico else 'não'}; "
+                    f"exaustão {getattr(ped, 'exaustao', 'porta')}; lata {capacitor_codigo(ped, res['estagios'][0]) or 'automática'}")
+            m["verificacoes"].insert(0, ["Gabinete", "Entradas do projeto compacto (engenheiro) – menor gabinete dentro dos limites",
+                                         f"{g['dimensoes_mm']['largura']} × {g['dimensoes_mm']['altura']} × {g['dimensoes_mm']['profundidade']} mm",
+                                         _lim, CK.texto(CK.check(not fora_limites, 60) if not fora_limites else CK.ATENCAO)])
+            if str(getattr(ped, "exaustao", "porta")).lower().startswith("t"):
+                m["verificacoes"].insert(1, ["Gabinete", "Exaustores no TETO (padrão AGCO): mesma vazão do ventilador de catálogo "
+                                             "na conta térmica – confirmar o modelo de teto (chapéu IP) com o fabricante do gabinete",
+                                             f"{g['ventilacao']['n_exaustores']} × {g['ventilacao']['exaustor_m3h']} m³/h",
+                                             "modelo de teto a confirmar", CK.texto(CK.ATENCAO)])
             return g, m
+    if ult:
+        ult[1]["verificacoes"].insert(0, ["Gabinete", "Entradas do projeto compacto: NENHUM gabinete dentro dos limites passou em todas "
+                                          "as verificações – mostrado o menor; reveja limites ou arranjo", "-",
+                                          f"L ≤ {L_max:.0f}, A ≤ {A_max:.0f}, P ≤ {P_max:.0f} mm", CK.texto(CK.ATENCAO)])
     return ult
 
 

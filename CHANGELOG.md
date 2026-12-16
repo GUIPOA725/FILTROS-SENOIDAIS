@@ -1,5 +1,13 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.37.0 – 16/12/2026 – banco dessintonizado compacto (padrão AGCO)
+- **Novo bloco "Painel – projeto compacto"** na tela do banco: largura/altura/profundidade máximas, corpo único 1000/1200 mm (2 portas), exaustores no teto ou na porta, fileiras de latas e código da lata padrão. O motor testa só gabinetes dentro dos limites, do menor para o maior, e entrega o 1º sem reprovação – numa rodada só.
+- **Reatores de banco/sintonizado ≤ 500 V calibrados pelos Cootrans de campo** (AGCO 2022): distâncias de isolação da IEC 60664-1 para rede BT sem PWM, quadro e terminal no padrão Cootrans e teto de perdas 10 W/kvar – a temperatura (classe F) passa a governar. Ex.: 50 kvar 380 V 58 kg (Cootrans 52 kg), 25 kvar 30 kg (Cootrans 27 kg). Filtro senoidal não muda.
+- **Placa da frente no padrão AGCO**: canaleta só de comando (força nunca em canaleta), passa-cabo de cada estágio acima das latas, cabos dos capacitores em feixe até o passa-cabo.
+- **Afastamento lateral entre componentes conforme o fabricante** (IEC 61439-1 8.5.3): Fupact ISFT160 pode ficar lado a lado (datasheet LV480801 + instrução Schneider 04696308); sem dado de catálogo vale o padrão Electric (30 mm).
+- Catálogo de dimensões: lata EPCOS B32344E4152A080 (18 kvar 480 V, Ø85 × 273 mm, a da AGCO) e envelope PhaseCap Premium ≤ 525 V (antes o desenho usava a lata de 690 V, 291 mm). Profundidade máxima 800 mm com reatores atrás.
+- Resultado de referência: banco 175 kvar 380 V FD 8,16 % (6 estágios) saiu em 1200 × 2000 × 800 mm (antes 1800 × 2200 × 800), sem reprovação; ar interno 45,7 °C a 40 °C de ambiente.
+
 ## v1.36.3 – 16/12/2026 – pasta do Drive renomeada para PlataformaFILTROS
 - A pasta no Drive agora se chama PlataformaFILTROS. Feche a plataforma e abra uma vez pelo ABRIR_FSEN.bat de PlataformaFILTROS\PROGRAMAS\FSEN_v1.7.1; o atalho "FSEN Filtros" é refeito sozinho.
 

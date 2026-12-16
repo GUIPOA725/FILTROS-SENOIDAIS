@@ -205,6 +205,16 @@ DICAS = {
     "Navegar": "Liga a navegação por pastas para escolher sem digitar o caminho.",
     "Entrar em": "Subpasta para entrar.",
     "…ou unidade": "Troca de unidade/drive (C:, G: …).",
+    # v1.37.0 – projeto compacto do painel (banco/filtro)
+    "Largura máxima (mm, 0 = livre)": "Espaço disponível na sala. 0 = sem limite (o motor procura o menor gabinete até 3200 mm).",
+    "Altura máxima (mm)": "Alturas de gabinete de mercado: 2000 (AGCO) ou 2200 (TECHNIP, mais espaço vertical).",
+    "Profundidade máxima (mm)": "Frente/trás (reatores atrás da placa, capacitores na frente): no máximo 800 mm.",
+    "Aceita corpo único 1000/1200 mm (2 portas)": "Sim: gabinete inteiro de até 1200 mm com 2 portas (AGCO 300 kvar). "
+        "Não: só colunas de 600/800 mm, uma porta por coluna.",
+    "Exaustores": "No teto (AGCO) libera ~130 mm de altura atrás para os reatores; na porta traseira o ventilador fica no alto da porta.",
+    "Fileiras de latas na profundidade": "AGCO: 2 fileiras de latas na frente da placa. Só é usado se couber até a porta.",
+    "Código da lata padrão (opcional)": "Ex.: Epcos B32344E4152A080 (18 kvar 480 V, Ø85 × 273 mm, AGCO). Precisa estar no catálogo "
+        "de dimensões; vazio = automático pela marca.",
 }
 
 # ------------------------------------------------------------------------------------------------ 2. passo a passo

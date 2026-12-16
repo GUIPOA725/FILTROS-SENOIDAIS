@@ -22,6 +22,14 @@ capacitores:
                                      fonte: "ABB 9AKK108472A1998 rev. A (CLMD53: H 310, L1 436, L2 350, L3 396, D 152)", conferir: false}
   "ABB CLMD63":                     {tipo: caixa, L: 350, L_abas: 436, A: 485, P: 152, kg: 15, dist_min_mm: 50, entrada_cabo_mm: 47,
                                      fonte: "ABB 9AKK108472A1998 rev. A (CLMD63: H 485, L1 436, L2 350, L3 396, D 152)", conferir: false}
+  "Epcos B32344E4152A080":          {tipo: cilindro, D: 85, A: 273, terminal: 45, kg: 1.2, fixacao: "pino M12 no fundo, 10 N·m",
+                                     borne: "bornes isolados IP20 (1,2 N·m)", borne_max_mm2: 16, dist_min_mm: 20, folga_acima_mm: 12,
+                                     fonte: "TDK/EPCOS PhiCap MKP480-D-15.0 B32344E4152A080 (jun/2011): 18 kvar 480 V 60 Hz, 3 × 69 µF, 85 × 273 mm, 1,2 kg, borne 16 mm² 50 A, 12 mm livres acima p/ o desligador de sobrepressão – datasheet em MONTEBRAS/AGCO_IBIRUBA/CAPACITOR/480V_18KVA.pdf (lata da AGCO)",
+                                     conferir: false, conferir_terminal: "altura do borne acima da tampa (45 mm) a medir no desenho/peça"}
+  "Epcos PhaseCap Premium (envelope ≤ 525 V)": {tipo: cilindro, D: 116, A: 200, terminal: 45, kg: 2.0, fixacao: "pino M12 no fundo, 10 N·m",
+                                     borne: "bornes isolados IP20 (2,0 N·m)", borne_max_mm2: 25, dist_min_mm: 20,
+                                     fonte: "TDK/EPCOS PhaseCap Premium product brief 2015 (h até 200 mm, d até 136 mm na série 5–33 kvar) e datasheet B25667C4307A375 (22,6 kvar 440 V 60 Hz = 116 × 164 mm, borne 25 mm², 80 A); latas de 12,5–25 kvar ≤ 525 V ficam em Ø116 – altura 200 = envelope conservador; altura do borne a conferir no desenho",
+                                     conferir: true}
   "Epcos B32344E4401F080":          {tipo: cilindro, D: 116, A: 291, terminal: 45, fixacao: "M12 no fundo",
                                      fonte: "TDK/Epcos B32344E – General Datasheet (PhiCap 40 kvar 690 V, 116 × 291) – projeto CVI 2021", conferir: false}
 
@@ -49,6 +57,8 @@ seccionadoras_fusivel:
   "ABB OS160GD03":                  {tipo: caixa, L: 147, A: 140, P: 130, kg: 1.845, fixacao: "base (placa de montagem)", manopla: "não inclusa (OHB…)",
                                      fonte: "new.abb.com/products/1SCA114221R1001 OS160GD03 – 160 A NH000/00 3P, operação frontal, status Active (22/11/2026)", conferir: false}
   "Schneider Fupact ISFT160 (LV480801)": {tipo: caixa, L: 106, A: 194, P: 80, fixacao: "placa de montagem, terminais M8",
+                                          dist_lateral_mm: 0,
+                                          fonte_dist: "Schneider datasheet LV480801 (30/05/2024): 'Mounting location: side by side', classe II na face frontal, IP3x; instrução Prisma 04696308AF-00 (02/2020): ISFT160 justapostas na placa – montagem conforme o fabricante (IEC 61439-1 8.5.3)",
                                           fonte: "Schneider LV480801 – Fupact ISFT160 NH00 3P (catálogo + 3D simplificado) – projeto CVI 2021", conferir: false}
   "Schneider Fupact ISFT400 (LV480806)": {tipo: caixa, L: 210, A: 306, P: 130, fixacao: "placa de montagem",
                                           fonte: "Schneider LV480806 – Fupact ISFT400 NH2 3P (catálogo + 3D simplificado) – projeto CVI 2021", conferir: false}

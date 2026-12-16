@@ -231,7 +231,9 @@ def tela_banco(tipo, pasta_saida, provedor=None, nome_ia="IA"):
         st.error("Estágios: números separados por + (ex.: 25 + 50 + 50)")
         return
     n_bancos = c2.number_input("Quantidade de bancos/filtros", 1, 100, 1, key=f"bcf_n_{_R}")
-    p.amb_c = c3.number_input("Ambiente (°C)", 20.0, 55.0, float(base.amb_c), key=f"bcf_amb_{_R}")
+    p.amb_c = c3.number_input("Ambiente (°C)", 20.0, 55.0, float(base.amb_c), key=f"bcf_amb_{_R}",
+                              help="Temperatura REAL da sala onde o painel fica (máxima medida). Define o limite do ar interno "
+                                   "(ambiente + 10 K) e, com ele, o tamanho dos reatores e a ventilação.")
     if sint:
         c1, c2, c3, c4 = st.columns(4)
         ords = c1.text_input("Harmônica de cada ramo (na ordem dos estágios)", " + ".join(f"{h:g}" for h in base.ordens), key=f"bcf_ord_{_R}")
@@ -258,6 +260,43 @@ def tela_banco(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     p.entrada_cabos = st.radio("Entrada dos cabos do cliente no disjuntor geral", _ent,
                                index=_ent.index(getattr(base, "entrada_cabos", "baixo")) if getattr(base, "entrada_cabos", "baixo") in _ent else 0,
                                horizontal=True, key=f"bcf_ent_{_R}", format_func=lambda x: "Por baixo (flange na base)" if x == "baixo" else "Por cima (flange no teto)")
+    with st.expander("Painel – projeto compacto (limites e padrão de montagem)", expanded=True):   # v1.37.0
+        st.caption("O motor testa só gabinetes dentro destes limites, do menor para o maior, e entrega o primeiro que passa em "
+                   "TODAS as verificações (temperatura, curto, distâncias, campo do reator, montagem) – numa rodada só. "
+                   "Padrão AGCO Ibirubá 300 kvar: 1200 × 2000 × 800, corpo único, exaustores no teto, 2 fileiras de latas.")
+        c1, c2, c3, c4 = st.columns(4)
+        p.painel_larg_max_mm = float(c1.number_input(
+            "Largura máxima (mm, 0 = livre)", 0, 3200, int(getattr(base, "painel_larg_max_mm", 0) or 0), 200, key=f"bcf_lmax_{_R}",
+            help="Espaço disponível na sala/eletrocentro. 0 = sem limite (o motor procura o menor até 3200 mm)."))
+        _alts = [2000, 2200]
+        _a0 = int(getattr(base, "painel_alt_max_mm", 2200) or 2200)
+        p.painel_alt_max_mm = float(c2.selectbox("Altura máxima (mm)", _alts, index=_alts.index(_a0) if _a0 in _alts else 1,
+                                                 key=f"bcf_amax_{_R}",
+                                                 help="Alturas de gabinete de mercado. 2000 = AGCO; 2200 = TECHNIP/mais espaço vertical."))
+        p.painel_prof_max_mm = float(c3.number_input(
+            "Profundidade máxima (mm)", 400, 800, int(getattr(base, "painel_prof_max_mm", 800) or 800), 100, key=f"bcf_pmax_{_R}",
+            help="Frente/trás (reatores atrás da placa, capacitores na frente): máximo 800 mm, padrão da casa."))
+        p.painel_corpo_unico = c4.checkbox("Aceita corpo único 1000/1200 mm (2 portas)", bool(getattr(base, "painel_corpo_unico", True)),
+                                           key=f"bcf_cu_{_R}",
+                                           help="Sim: um gabinete inteiro de até 1200 mm com 2 portas, como a AGCO 300 kvar. "
+                                                "Não: só colunas de 600/800 mm, uma porta por coluna.")
+        c1, c2, c3 = st.columns(3)
+        _ex = ["teto", "porta"]
+        p.exaustao = c1.radio("Exaustores", _ex, index=_ex.index(getattr(base, "exaustao", "teto")) if getattr(base, "exaustao", "teto") in _ex else 0,
+                              horizontal=True, key=f"bcf_exa_{_R}",
+                              format_func=lambda x: "No teto (AGCO)" if x == "teto" else "Na porta traseira",
+                              help="No teto libera ~130 mm de altura atrás para os reatores; a conta térmica usa a mesma vazão de catálogo.")
+        p.capacitores_fileiras_prof = int(c2.selectbox("Fileiras de latas na profundidade", [1, 2],
+                                                       index=1 if int(getattr(base, "capacitores_fileiras_prof", 2) or 2) >= 2 else 0,
+                                                       key=f"bcf_fil_{_R}",
+                                                       help="AGCO: 2 fileiras de latas na frente da placa. Só é usado se couber até a porta."))
+        p.capacitor_codigo = c3.text_input("Código da lata padrão (opcional)", getattr(base, "capacitor_codigo", "") or "",
+                                           key=f"bcf_ccod_{_R}",
+                                           help="Ex.: Epcos B32344E4152A080 (18 kvar 480 V, Ø85 × 273 mm, usada na AGCO). "
+                                                "Precisa estar em dados/dimensoes_componentes.yaml; vazio = automático pela marca.")
+        st.caption(f"Temperatura ambiente usada no projeto: **{p.amb_c:g} °C** (campo 'Ambiente' acima) – é o dado que mais pesa no "
+                   "tamanho: o ar interno fica limitado a ambiente + 10 K e isso define o tamanho dos reatores e a ventilação. "
+                   "Informe a temperatura REAL da sala (medida), não a de catálogo.")
     with st.expander("Reator e capacitores (padrão Electric – altere só se precisar)"):
         c1, c2, c3, c4, c5 = st.columns(5)
         p.k_corrente = c1.number_input("k = I_projeto / I60", 1.0, 3.0, float(base.k_()), 0.01, key=f"bcf_k_{_R}",

@@ -121,7 +121,32 @@ def protecao_termica_txt(classe_h=True):
 # Distâncias de isolação adotadas (projeto) – base IEC 60664-1 / IEC 61800-5-1, tensão de isolação 1000 V (barramento PWM até
 # ~650 V CC), categoria de sobretensão III (impulso 6 kV → separação ≥ 5,5 mm), grau de poluição 3 (painel ventilado com pó)
 # → escoamento ≥ 12,5 mm (grupo IIIa). Valores adotados com folga:
-DIST = dict(separacao_mm=10.0, escoamento_mm=16.0, bobina_culatra_mm=25.0, entre_fases_mm=20.0, borda_folha_mm=12.0)
+DIST = dict(separacao_mm=10.0, escoamento_mm=16.0, bobina_culatra_mm=25.0, entre_fases_mm=20.0, borda_folha_mm=12.0,
+            bobina_nucleo_mm=15.0)
+# v1.37.0 (engenheiro, 16/12/2026 – "os indutores precisam ficar menores"): reator de BANCO dessintonizado / filtro sintonizado em
+# rede até 500 V não tem PWM – vale a tensão da rede. IEC 60664-1: sistema 230/400 V (até 277/480 V), categoria III → impulso
+# 4 kV (adotado 6 kV, cat. IV, por folga) → separação ≥ 5,5 mm; tensão de trabalho ≤ 500 V, grau de poluição 3, grupo IIIa →
+# escoamento ≥ 8,0 mm (tab. F.5). Distâncias adotadas com folga ≥ 1,8× e conferidas com os reatores Cootrans de banco
+# instalados (passo entre fases 105 mm no 50 kvar/380 V – desenho Cootrans 191160, AGCO 2022). Filtro senoidal (PWM) e redes
+# acima de 500 V continuam com DIST.
+DIST_BANCO_BT = dict(separacao_mm=5.5, escoamento_mm=8.0, bobina_culatra_mm=15.0, entre_fases_mm=12.0, borda_folha_mm=8.0,
+                     bobina_nucleo_mm=10.0)
+
+
+def reator_banco_bt(r):
+    """Reator de banco dessintonizado / filtro sintonizado em rede ≤ 500 V (sem PWM)."""
+    r = r or {}
+    try:
+        return "reator" in str(r.get("aplicacao") or "") and 0 < float(r.get("V") or 0) <= 500.0
+    except (TypeError, ValueError):
+        return False
+
+
+def dist_para(r):
+    """Distâncias de isolação do enrolamento para a aplicação (r = requisitos ou projeto já feito com 'dist')."""
+    if isinstance(r, dict) and isinstance(r.get("dist"), dict):
+        return r["dist"]
+    return dict(DIST_BANCO_BT) if reator_banco_bt(r) else dict(DIST)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -268,15 +293,16 @@ def _geo(r, N, a, b, tf, hf, nd, c, cond, ch, fio=None):
         build = fio["n_cam"] * (fio["np"] * (fio["t"] + fio["iso"]) + fio["t_cam"]) + 4 * 0.13e-3 + nd * wd + tube + wrap
     else:
         build = N * (tf + ti) + 4 * 0.13e-3 + nd * wd + tube + wrap
-    hc = hf + 2 * DIST["borda_folha_mm"] * 1e-3
-    hw = hc + 2 * DIST["bobina_culatra_mm"] * 1e-3
-    ww = 2 * (c + build) + DIST["entre_fases_mm"] * 1e-3
+    ds = dist_para(r)
+    hc = hf + 2 * ds["borda_folha_mm"] * 1e-3
+    hw = hc + 2 * ds["bobina_culatra_mm"] * 1e-3
+    ww = 2 * (c + build) + ds["entre_fases_mm"] * 1e-3
     MLT = 2 * (a + b) + 8 * (c + tube) + math.pi * build
     kf = ch["kf"]
     m_fe = (3 * a * b * hw + 2 * (3 * a + 2 * ww) * a * b) * kf * ch["dens"]
     A_esp = fio["np"] * fio["t"] * fio["h"] if fio else tf * hf
     m_cond = 3 * N * MLT * A_esp * cond["dens"]
-    return dict(build=build, hc=hc, hw=hw, ww=ww, MLT=MLT, m_fe=m_fe, m_cond=m_cond, ti=ti, wd=wd, tube=tube, wrap=wrap)
+    return dict(build=build, hc=hc, hw=hw, ww=ww, MLT=MLT, m_fe=m_fe, m_cond=m_cond, ti=ti, wd=wd, tube=tube, wrap=wrap, dist=ds)
 
 
 def pre_dimensionar(r, chapa="GO_M120-27S", cond_id="AL", h_conv=12.0, alvo_elev=None, amb_c=50.0, espectro=None, nd_min=0, fixo=None):
@@ -289,7 +315,8 @@ def pre_dimensionar(r, chapa="GO_M120-27S", cond_id="AL", h_conv=12.0, alvo_elev
     rhoT = cond["rho20"] * (1 + cond["alfa"] * (T - 20))
     delta = math.sqrt(rhoT / (math.pi * r["fs"] * MU0))
     Bsat_d = float(r.get("B_proj_T") or 1.45)            # v1.26.1 (REQ-REA-013): reator de banco/filtro projeta com 1,30 T
-    c = 15e-3
+    ds = dist_para(r)
+    c = ds["bobina_nucleo_mm"] * 1e-3
     melhor = None
     if fixo:
         N, a, b, tf, hf = fixo["N"], fixo["a"], fixo["b"], fixo["tf"], fixo["hf"]
@@ -330,9 +357,9 @@ def pre_dimensionar(r, chapa="GO_M120-27S", cond_id="AL", h_conv=12.0, alvo_elev
                 Bpk = r["L"] * r["I1"] * math.sqrt(2) / (N * Aen)
                 dB = r["L"] * r["rpp"] / (N * Aen)
                 build = N * (tf_ + ti) + 4 * 0.13e-3 + nd_ * wd + tube + wrap
-                hc = hf_ + 2 * DIST["borda_folha_mm"] * 1e-3
-                hw = hc + 2 * DIST["bobina_culatra_mm"] * 1e-3
-                ww = 2 * (c + build) + DIST["entre_fases_mm"] * 1e-3
+                hc = hf_ + 2 * ds["borda_folha_mm"] * 1e-3
+                hw = hc + 2 * ds["bobina_culatra_mm"] * 1e-3
+                ww = 2 * (c + build) + ds["entre_fases_mm"] * 1e-3
                 MLT = 2 * (a + b) + 8 * (c + tube) + math.pi * build
                 m_fe = (3 * a * b * hw + 2 * (3 * a + 2 * ww) * a * b) * ch["kf"] * ch["dens"]
                 m_cond = 3 * N * MLT * tf_ * hf_ * cond["dens"]
@@ -442,7 +469,8 @@ def _pre_fio_um(r, chapa="GO_M120-27S", cond_id="AL", h_conv=12.0, alvo_elev=Non
     T = 40 + alvo
     rhoT = cond["rho20"] * (1 + cond["alfa"] * (T - 20))
     delta = math.sqrt(rhoT / (math.pi * r["fs"] * MU0))
-    Bsat_d, c = float(r.get("B_proj_T") or 1.45), 15e-3  # v1.26.1 (REQ-REA-013)
+    ds = dist_para(r)
+    Bsat_d, c = float(r.get("B_proj_T") or 1.45), ds["bobina_nucleo_mm"] * 1e-3  # v1.26.1 (REQ-REA-013)
     iso, tcam = FIO_ISO_MM * 1e-3, FIO_T_CAM_MM * 1e-3
     Jmin, Jmax = (0.8e6, 3.0e6) if cond_id == "AL" else (1.2e6, 4.5e6)     # densidade de corrente admissível (A/m²)
     combos = [(t * 1e-3, h * 1e-3, npar, nd) for t in FIO_T_MM for h in FIO_H_MM if 1.4 <= h / t <= 8.0
@@ -455,7 +483,7 @@ def _pre_fio_um(r, chapa="GO_M120-27S", cond_id="AL", h_conv=12.0, alvo_elev=Non
     ok_J = np.ones_like(A_, dtype=bool)
     eta_ = H_ / (H_ + iso)
     wd, tube, wrap = 8e-3, 3e-3, 1.5e-3
-    bc, borda, entre = DIST["bobina_culatra_mm"] * 1e-3, DIST["borda_folha_mm"] * 1e-3, DIST["entre_fases_mm"] * 1e-3
+    bc, borda, entre = ds["bobina_culatra_mm"] * 1e-3, ds["borda_folha_mm"] * 1e-3, ds["entre_fases_mm"] * 1e-3
 
     def dowell_v(m, x):
         x = np.maximum(x, 1e-6)
@@ -513,7 +541,8 @@ def _pre_fio_um(r, chapa="GO_M120-27S", cond_id="AL", h_conv=12.0, alvo_elev=Non
                     _met = custo_ if SELECAO_FIO == "custo" else (m_fe_ + m_cond_) + 1e-4 * custo_
                     idx = [int(np.argmin(np.where(val, _met, np.inf)))]
                     if r.get("L_env_max_mm"):                    # v1.24.3: também o melhor que CABE na coluna (largura externa)
-                        from .ind_estrutura import EXT_X as _EXT
+                        from .ind_estrutura import params_mec as _pm
+                        _EXT = _pm(req=r)["ext"]
                         cabe_ = (3 * a + 2 * ww_) * 1e3 + 2 * _EXT <= r["L_env_max_mm"]
                         if (val & cabe_).any():
                             j = int(np.argmin(np.where(val & cabe_, _met, np.inf)))
@@ -588,7 +617,8 @@ def pre_dimensionar_fio(r, chapas=None, conds=None, h_conv=12.0, alvo_elev=None,
 def _condutores(d, gaps_xl, a, ng_lado=None):
     """Lista de condutores (folha) para o modelo FEM: cada espira = 1 retângulo de cada lado de cada coluna."""
     out = []
-    y0 = a + DIST["bobina_culatra_mm"] * 1e-3 + DIST["borda_folha_mm"] * 1e-3
+    ds = d.get("dist") or DIST
+    y0 = a + ds["bobina_culatra_mm"] * 1e-3 + ds["borda_folha_mm"] * 1e-3
     y1 = y0 + d["hf"]
     f = d.get("fio")
     if f:
@@ -843,7 +873,8 @@ def _projetar(proj, cat, chapa, cond_id, h_conv, amb_c, log, nd_min=0, fixo=None
             ok_gap = g_need <= GAP_MAX_FRAC_A * cd["a"] * 0.90 and g_need / 2 <= GAP_MAX_PECA_CULATRA_MM * 1e-3 * 0.90   # folga p/ o ajuste final (+7 %)
             cd["_g_need"] = g_need
             ok_c = Ptot <= FOLGA_PERDAS_FIO * pmx and dTw <= FOLGA_ELEV_FIO * cd["alvo"] and ok_gap
-            from .ind_estrutura import EXT_X as _EXT
+            from .ind_estrutura import params_mec as _pm
+            _EXT = _pm(req=r)["ext"]
             larg_env = (3 * cd["a"] + 2 * cd["ww"]) * 1e3 + 2 * _EXT       # largura externa (quadros + saídas)
             cd["_larg_env"] = larg_env
             cabe = larg_env <= (r.get("L_env_max_mm") or 1e9)
@@ -882,7 +913,8 @@ def _projetar(proj, cat, chapa, cond_id, h_conv, amb_c, log, nd_min=0, fixo=None
     for ng in lista_ng:
         if not construcao.startswith("culatra") and g_tot0 / ng > GAP_MAX_PECA_MM * 1e-3 * 1.2:
             continue
-        for c_mm in (15, 25):
+        _c0 = dist_para(d if d.get("dist") else r)["bobina_nucleo_mm"]
+        for c_mm in (_c0, _c0 + 10):
             dd = dict(d, c=c_mm * 1e-3)
             dd.update(_geo(r, d["N"], d["a"], d["b"], d["tf"], d["hf"], d["nd"], dd["c"], cond, ch, fio=d.get("fio")))
             pe = perdas_enrolamento(dd, [g_tot0] * 3, ng, freqs=[2 * r["fs"]])
@@ -1039,7 +1071,7 @@ def _projetar(proj, cat, chapa, cond_id, h_conv, amb_c, log, nd_min=0, fixo=None
     H = 2 * a + d["hw"]
     D = b + 2 * (c + d["build"]) + 2 * 0.03
     from .ind_estrutura import envelope_mm          # v1.11.6: quadros U + saídas horizontais (padrão reator nacional)
-    d["dims_mm"] = envelope_mm(a * 1e3, b * 1e3, c * 1e3, d["build"] * 1e3, W * 1e3, H * 1e3)
+    d["dims_mm"] = envelope_mm(a * 1e3, b * 1e3, c * 1e3, d["build"] * 1e3, W * 1e3, H * 1e3, req=r)
     d["massa_kg"] = dict(nucleo=d["m_fe"], condutor=d["m_cond"], isolacao_ferragens=0.12 * (d["m_fe"] + d["m_cond"]))
     d["massa_kg"]["total"] = sum(d["massa_kg"].values())
     d["requisitos"] = r

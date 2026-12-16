@@ -42,7 +42,11 @@ K_CORRENTE_SINT = 1.80             # planilha do indutor monofásico: 1,1·I60·
 K_HIST_SINT = "histórico Electric: 1,615 (DHTi 50 %), 2,0 (DHTi 150 %), 2,5 (52 kvar/400 V)"
 FQ_DESSINT, FQ_SINT = 60.0, 100.0
 LARGURA_REATOR_MAX_MM = 315.0      # (800 − 80 placa − 3 × 30 folgas) / 2 – reator real Cootrans 796 µH/95 A (Panatlântica 2024) cabe
-P_W_POR_KVAR = 6.0                 # teto de perdas do reator (W/kvar efetivo) – catálogos de reatores dessintonizados
+P_W_POR_KVAR = 10.0                # teto de perdas do reator (W/kvar efetivo). v1.37.0 (engenheiro, 16/12/2026): era 6 W/kvar
+                                   # (catálogo TDK, cobre) e dimensionava o reator sozinho (elevação 32 K para meta 80 K, 77 kg);
+                                   # com 10 W/kvar e a MESMA meta térmica (classe F, ponto quente 10 K abaixo do limite) o motor chega
+                                   # à massa do reator Cootrans de alumínio testado em campo (50 kvar/380 V, 52 kg – AGCO 2022).
+                                   # Quem limita passa a ser a temperatura (norma); as perdas entram no custo e na ventilação do painel.
 P_W_POR_KVAR_SINT = 10.0           # sintonizado: corrente ≈ 1,8–2,5 × I60 com a harmônica sintonizada a 300 Hz (FQ ≥ 60 na fundamental)
 R_POR_KVAR_CAP = 45.0              # R$/kvar (ESTIMATIVA – confirmar com fornecedor)
 # REQ-REA-013 (engenheiro, 22/11/2026: "nunca no limite, boa folga, nem que fique um pouco maior") – critério mais conservador
@@ -91,6 +95,15 @@ class PedidoBanco:
     marca: str = "Padrão Electric"        # v1.20.0: fabricante dos componentes (reator sempre Electric) – dados/fabricantes.yaml   # v1.19.0: leitura da IA (critério, premissas) p/ o relatório consolidado
     arranjo_cabos_forca: str = "espacados"   # v1.29.0: "espacados" (≥ 1 diâmetro, padrão Electric) | "encostados" – NUNCA na canaleta
     t_protecao_montante_ms: float = 0.0   # v1.28.1: tempo de eliminação da proteção do cliente a montante (0 = não informado → 500 ms)
+    # v1.37.0 (engenheiro 16/12/2026): ENTRADAS DO PROJETO COMPACTO – limites e padrões de montagem dados pelo engenheiro;
+    # o motor testa só gabinetes dentro deles (do menor para o maior) e entrega o 1º sem reprovação, numa rodada só
+    painel_larg_max_mm: float = 0.0       # largura máxima do painel (0 = livre, até 3200)
+    painel_alt_max_mm: float = 2200.0     # altura máxima (gabinetes de mercado: 2000 ou 2200)
+    painel_prof_max_mm: float = 800.0     # profundidade máxima (frente/trás: reatores atrás, capacitores na frente – máx. 800)
+    painel_corpo_unico: bool = True       # aceita corpo único de 1000/1200 mm com 2 portas (AGCO 300 kvar: 1200 × 2000 × 800)
+    exaustao: str = "teto"                # "teto" (AGCO: exaustores no teto) | "porta" (porta traseira, no alto)
+    capacitor_codigo: str = ""            # lata padrão da casa (ex.: Epcos B32344E4152A080 18 kvar 480 V Ø85 × 273) – "" = automático
+    capacitores_fileiras_prof: int = 2    # fileiras de latas na profundidade da placa da frente (AGCO: 2)
 
     @property
     def p_pct(self):
