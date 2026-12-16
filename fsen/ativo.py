@@ -17,6 +17,7 @@ from typing import Dict, List
 from . import ativo_catalogo as AC
 
 RAIZ3 = math.sqrt(3)
+FABRICANTE_PADRAO = "COEPOWER"   # v1.40.1 (engenheiro, 16/12/2026): fabricante de referência da Electric – os outros entram na comparação
 
 # Espectros típicos (fração da fundamental) – usados só na ESTIMATIVA, quando não há medição.
 # Fontes: valores típicos de fabricantes de inversores (ABB Technical Guide 6, Schneider CT 152) e IEEE 519 anexo.
@@ -68,7 +69,7 @@ class PedidoAtivo:
     compensar_deseq: bool = False
     margem: float = 1.20                  # margem sobre a corrente calculada (crescimento, picos, envelhecimento)
     # fabricante e ambiente
-    fabricante: str = "COEPOWER"
+    fabricante: str = FABRICANTE_PADRAO
     montagem: str = "rack"                # "rack" (em painel) | "parede"
     amb_c: float = 40.0
     altitude_m: float = 1000.0
@@ -336,7 +337,10 @@ def comparar(ped: PedidoAtivo, catalogo=None):
     # custo só entra na ordem se estiver na MESMA moeda (sem câmbio na plataforma)
     moedas = {(l["custo"] or {}).get("moeda") for l in linhas if l["custo"]}
     usa_custo = len(moedas) == 1
-    linhas.sort(key=lambda l: (l["status"] == "REPROVADO",
+    for l in linhas:
+        l["padrao"] = l["fabricante"] == FABRICANTE_PADRAO
+    # o fabricante padrão fica sempre na 1ª linha (se atender); os demais pela ordem técnica
+    linhas.sort(key=lambda l: (l["status"] == "REPROVADO", not l["padrao"],
                                (usa_custo and not l["custo"]), (l["custo"] or {}).get("valor", 0) if usa_custo else 0,
                                l["largura_mm"], l["I_total"] or 1e9))
     return linhas

@@ -1,5 +1,9 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.40.1 – 16/12/2026 – CoePower como fabricante padrão de SVG/AHF
+- CoePower é o fabricante padrão: vem selecionada (marcada '(padrão)'), fica na 1ª linha da comparação e é usada nos projetos e propostas. Os demais fabricantes continuam na comparação.
+- Se a CoePower não tiver módulo para o caso (ex.: 600 V), a tela avisa e indica a melhor alternativa do catálogo.
+
 ## v1.40.0 – 16/12/2026 – SVG e AHF fase 3: seis fabricantes e comparação
 - **Catálogo com 6 fabricantes (177 módulos):** CoePower (+ AHF 220 V), Sinexcel, Schaffner (ECOsine Active Sync), TDK (PQSine S), Comsys (ADF P300) e Yingtong (APF H100) – extraídos dos manuais da pasta 8 - FILTRO ATIVO, com página de origem; dados conflitantes marcados 'conferir' (saem como ATENÇÃO). Atualizáveis no Drive (CATALOGO_ATIVOS).
 - **Comparação entre fabricantes:** o mesmo pedido em todos os catálogos – solução, montagem, corrente, painel, perdas, peso, custo (quando o catálogo tem preço na mesma moeda) e status. Na tela, no memorial (seção 9) e em planilha.

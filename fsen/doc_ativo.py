@@ -174,7 +174,7 @@ def secao_comparacao(d, ped, linhas, num=9):
     d.add_paragraph("Mesmo pedido (carga, objetivo, margem, painel) dimensionado com cada fabricante do catálogo. Custo só dos "
                     "módulos e só quando o catálogo tem preço (moedas diferentes não são comparadas).")
     _tab(d, ["Fabricante (rev.)", "Solução", "I / kvar", "Painel L×A×P (mm)", "Perdas", "Custo módulos", "Status"],
-         [(f"{l['fabricante']} ({l['revisao']})", l["solucao"] + (f" – {l['montagem']}" if l.get("montagem") else ""),
+         [(f"{l['fabricante']}{' – padrão' if l.get('padrao') else ''} ({l['revisao']})", l["solucao"] + (f" – {l['montagem']}" if l.get("montagem") else ""),
            f"{l['I_total']} A / {l['kvar']} kvar", l["painel"], f"{l['perdas_kw']} kW" if l["perdas_kw"] is not None else "–",
            _custo_txt(l["custo"]), l["status"] + (": " + "; ".join(l["reprovados"][:2]) if l["reprovados"] else ""))
           for l in linhas], [3, 4, 2.5, 3, 1.6, 2.6, 3])

@@ -40,7 +40,10 @@ def tela_ativo(tipo, pasta_saida):
     c1, c2, c3, c4 = st.columns(4)
     p.cliente = c1.text_input("Cliente", p.cliente, key=f"at_cli_{tipo}", help="Nome do cliente (a pasta do projeto usa no máximo 40 caracteres).")
     p.projeto = c2.text_input("Projeto / local", p.projeto, key=f"at_proj_{tipo}", help="Local ou barra de instalação (ex.: QGBT T1 – laminador).")
-    p.fabricante = c3.selectbox("Fabricante dos módulos", list(cat), index=list(cat).index(p.fabricante) if p.fabricante in cat else 0, key=f"at_fab_{tipo}", help="Fabricantes do catálogo atualizável (pasta CATALOGO_ATIVOS no Drive).")
+    fabs = sorted(cat, key=lambda f: (f != A.FABRICANTE_PADRAO, f))
+    if p.fabricante not in cat:
+        p.fabricante = fabs[0]
+    p.fabricante = c3.selectbox("Fabricante dos módulos", fabs, index=fabs.index(p.fabricante), key=f"at_fab_{tipo}", format_func=lambda f: f + (" (padrão)" if f == A.FABRICANTE_PADRAO else ""), help="CoePower é o padrão da Electric; os demais fabricantes do catálogo (pasta CATALOGO_ATIVOS no Drive) aparecem na comparação.")
     _mts = ["rack", "armario", "parede"]
     p.montagem = c4.selectbox("Montagem", _mts, index=_mts.index(p.montagem) if p.montagem in _mts else 0, key=f"at_mont_{tipo}", format_func=lambda v: {"rack": "rack (módulos em painel Electric)", "armario": "armário completo do fabricante", "parede": "módulos de parede"}[v], help="rack = módulos em painel montado pela Electric; armário = gabinete pronto do fabricante; parede = módulos avulsos na parede. Se o módulo não tiver a montagem pedida, usa a próxima que o fabricante oferece.")
     c1, c2, c3, c4 = st.columns(4)
@@ -134,13 +137,19 @@ def _comparar(p, cat, tipo):
     from fsen import doc_ativo as DA
     st.subheader("Comparação entre fabricantes")
     linhas = A.comparar(p, cat)
-    st.dataframe(pd.DataFrame([dict(fabricante=l["fabricante"], revisao=l["revisao"], solucao=l["solucao"], montagem=l["montagem"],
+    pad = next((l for l in linhas if l["padrao"]), None)
+    if p.fabricante == A.FABRICANTE_PADRAO and pad and pad["status"] == "REPROVADO":
+        alt = next((l for l in linhas if l["status"] != "REPROVADO"), None)
+        st.warning(f"A {A.FABRICANTE_PADRAO} (padrão) não atende este caso ({'; '.join(pad['reprovados'])[:120]})."
+                   + (f" Melhor alternativa do catálogo: **{alt['fabricante']}** – {alt['solucao']}. Troque o fabricante em "
+                      "'1. Cliente e rede' para gerar o projeto com ela." if alt else " Nenhum fabricante do catálogo atende."))
+    st.dataframe(pd.DataFrame([dict(fabricante=l["fabricante"] + (" (padrão)" if l["padrao"] else ""), revisao=l["revisao"], solucao=l["solucao"], montagem=l["montagem"],
                                     I_A=l["I_total"], kvar=l["kvar"], painel_mm=l["painel"], perdas_kW=l["perdas_kw"],
                                     peso_kg=(f"≈ {l['peso_kg']}" + (" (est.)" if l["peso_estimado"] else "")) if l["peso_kg"] else "–",
                                     custo_modulos=DA._custo_txt(l["custo"]), status=l["status"],
                                     pendencias="; ".join(l["reprovados"] + l["atencao"])[:160]) for l in linhas]),
                  hide_index=True, use_container_width=True)
-    st.caption("Ordem: sem reprovação → menor custo (só se todos os preços estiverem na mesma moeda) → painel mais estreito → "
+    st.caption("Ordem: CoePower (padrão) primeiro, se atender; depois sem reprovação → menor custo (só se todos os preços estiverem na mesma moeda) → painel mais estreito → "
                "menos corrente instalada. Para adotar outro fabricante, troque em '1. Cliente e rede' e clique Dimensionar.")
 
 
