@@ -1,5 +1,5 @@
 {
- "versao": "1.40.1",
+ "versao": "1.40.2",
  "data": "2026-12-16",
- "resumo": "CoePower como fabricante padrão de SVG/AHF"
+ "resumo": "SVG/AHF: projetos gerados no mesmo minuto não se sobrescrevem"
 }

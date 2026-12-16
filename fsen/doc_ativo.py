@@ -382,6 +382,10 @@ def gerar(ped, res, pasta_base, cat=None, log=print):
     cod = A.codigo(ped, res)
     pasta_cli = os.path.join(pasta_base, _achar_pasta_cliente(pasta_base, ped.cliente) if ped.cliente else pasta_cliente(""))
     pasta = os.path.join(pasta_cli, f"{cod}_{t0:%Y%m%d_%H%M}")
+    k = 2
+    while os.path.exists(pasta):                    # v1.40.2: mesmo código no mesmo minuto não sobrescreve o projeto anterior
+        pasta = os.path.join(pasta_cli, f"{cod}_{t0:%Y%m%d_%H%M}_{k}")
+        k += 1
     sub = {k: os.path.join(pasta, k) for k in ("01_Engenharia", "02_Cliente", "03_Fabricante", "04_Montadora", "05_Desenhos")}
     for p in sub.values():
         os.makedirs(p, exist_ok=True)

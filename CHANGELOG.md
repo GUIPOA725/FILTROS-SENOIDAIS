@@ -1,5 +1,8 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.40.2 – 16/12/2026 – SVG/AHF: projetos do mesmo minuto não se sobrescrevem
+- Dois projetos SVG/AHF com o mesmo código gerados no mesmo minuto (ex.: duas barras de 450 A do mesmo cliente) caíam na mesma pasta e o segundo sobrescrevia o primeiro. Agora o segundo ganha o sufixo _2, _3…
+
 ## v1.40.1 – 16/12/2026 – CoePower como fabricante padrão de SVG/AHF
 - CoePower é o fabricante padrão: vem selecionada (marcada '(padrão)'), fica na 1ª linha da comparação e é usada nos projetos e propostas. Os demais fabricantes continuam na comparação.
 - Se a CoePower não tiver módulo para o caso (ex.: 600 V), a tela avisa e indica a melhor alternativa do catálogo.
