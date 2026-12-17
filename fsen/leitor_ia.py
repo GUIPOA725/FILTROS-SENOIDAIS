@@ -199,7 +199,10 @@ def texto_planilha(cam, max_linhas=60, max_cols=70):
         num = df.drop(index=df.index[hdr_rows]).apply(pd.to_numeric, errors="coerce")
         out.append("coluna | n | média | P95 | máximo | mínimo")
         for j, c in enumerate(num.columns):
-            v = num[c].dropna().values
+            try:                                         # v1.42.1: coluna verdadeiro/falso ou texto não quebra o P95
+                v = num[c].dropna().astype(float).values
+            except (TypeError, ValueError):
+                continue
             if len(v) < 3:
                 continue
             out.append(f"{cab[j]} | {len(v)} | {np.mean(v):.4g} | {np.percentile(v, 95):.4g} | {np.max(v):.4g} | {np.min(v):.4g}")

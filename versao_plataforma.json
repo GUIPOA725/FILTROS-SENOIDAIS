@@ -1,5 +1,5 @@
 {
- "versao": "1.42.0",
+ "versao": "1.42.1",
  "data": "2026-12-16",
- "resumo": "Filtro ativo: composição dos módulos (tudo no AHF × AHF + SVG) e prioridade quando faltar capacidade"
+ "resumo": "Filtro ativo: envio de e-mail, arquivos de medição, PDFs e imagens para preencher o dimensionamento"
 }

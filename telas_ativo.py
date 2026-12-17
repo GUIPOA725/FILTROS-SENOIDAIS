@@ -25,7 +25,74 @@ def _catalogo():
     return cat
 
 
-def tela_ativo(tipo, pasta_saida):
+def _leitura(tipo, p, provedor, nome_ia):
+    """v1.42.1: e-mail + arquivos de medição (Dranview, Fluke, CSV/XLSX, relatório de QEE, PDF) e medição/estudo da Plataforma
+    de Estudos → preenche carga, harmônicas, desequilíbrio, rede e funções."""
+    with st.expander("📎 Solicitação e medições – cole o e-mail e solte os arquivos (preenche os campos abaixo)",
+                     expanded=not st.session_state.get(f"at_lido_{tipo}")):
+        texto = st.text_area("E-mail / pedido do cliente", height=120, key=f"at_email_{tipo}",
+                             help="Texto do pedido. O que o engenheiro escrever no início vale sobre os documentos.")
+        arquivos = st.file_uploader("Arquivos: medição (xlsx, csv, txt), relatório de QEE, unifilar, placa do trafo, pedido (pdf, docx, imagens)",
+                                    accept_multiple_files=True, key=f"at_anexos_{tipo}",
+                                    help="Exportações do Dranview/Fluke/analisador: séries longas viram média, P95 e máximo por coluna. "
+                                         "A leitura pega P, FP, corrente por ordem harmônica, correntes por fase/sequência negativa, neutro, "
+                                         "trafo e banco existente.")
+        try:
+            from telas_banco import _plataforma_estudos
+            integ = _plataforma_estudos()
+        except Exception:
+            integ = {}
+        if st.button(f"🔎 Ler solicitação e medições ({nome_ia})", type="primary", key=f"at_ler_{tipo}",
+                     help="Lê o e-mail, os arquivos e a medição/estudo escolhidos e preenche os campos. Confira tudo depois."):
+            import os
+            import tempfile
+            from fsen import leitor_ativo as LA, integracao as IN
+            caminhos, tmp = [], tempfile.mkdtemp(prefix="fsen_ativo_")
+            for f in arquivos or []:
+                c = os.path.join(tmp, f.name)
+                open(c, "wb").write(f.getbuffer())
+                caminhos.append(c)
+            if not caminhos and not texto.strip() and not (integ.get("qee") or integ.get("rede")):
+                st.error("Cole o e-mail, solte os arquivos ou escolha a medição (QEE) / o estudo de proteção antes de ler.")
+                return
+            dados_ia, evid, dq, dp = {}, [], None, None
+            if caminhos or texto.strip():
+                with st.spinner(f"Lendo o e-mail e {len(caminhos)} arquivo(s) com {nome_ia}..."):
+                    dados_ia = LA.ler(texto, caminhos, provedor)
+                evid += list(dados_ia.get("evidencias") or [])
+            if integ.get("qee"):
+                dq, ev = IN.ler_qee(integ["qee"])
+                dq, ev2 = IN.ponto_de_ligacao(dq, integ.get("no_ponto", True))
+                evid += ev + ev2
+            if integ.get("rede"):
+                dp, ev = IN.dados_de_protecao(integ["rede"], integ.get("barra"))
+                evid += ev
+            dados, origem, avisos = IN.mesclar(qee=dq, protecao=dp, ia=dados_ia)
+            dados["lacunas"] = list(dados_ia.get("lacunas") or []) + list(avisos or [])
+            dados["_fonte"] = dados_ia.get("_fonte") or "Plataforma de Estudos"
+            just, lac, _ = LA.aplicar(p, dados)
+            p.origem_dados = {k: str(v) for k, v in (origem or {}).items() if not str(k).startswith("_") and k not in ("evidencias", "lacunas")}
+            # os campos da tela guardam o valor antigo na sessão: apaga para que mostrem o que foi lido
+            manter = {f"at_email_{tipo}", f"at_anexos_{tipo}", f"at_ped_{tipo}", f"at_ler_{tipo}"}
+            for k in [k for k in st.session_state if str(k).startswith("at_") and str(k).endswith(f"_{tipo}") and k not in manter]:
+                del st.session_state[k]
+            st.session_state[f"at_ped_{tipo}"] = p
+            st.session_state[f"at_lido_{tipo}"] = dict(fonte=dados["_fonte"], just=just, lac=lac, evid=evid[:30], obs=str(dados_ia.get("observacoes") or ""))
+            st.rerun()
+        lido = st.session_state.get(f"at_lido_{tipo}")
+        if lido:
+            st.success(f"Lido por {lido['fonte']} – confira os campos abaixo e clique Dimensionar.")
+            for x in lido["just"]:
+                st.markdown("- " + x)
+            if lido.get("obs"):
+                st.info("Observações da leitura: " + lido["obs"])
+            for x in lido["lac"]:
+                st.warning(x)
+            if lido["evid"]:
+                st.caption("Origem dos números: " + " · ".join(lido["evid"]))
+
+
+def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     st.title("Filtro ativo – AHF / SVG")
     st.caption("Escolha dos módulos do fabricante, conferência pelas normas (IEEE 519, IEC 61000-3-6, PRODIST M8), painel (arranjo, "
                "proteção, térmica), desenhos (painel e unifilar), ET da montadora, consulta ao fabricante e proposta.")
@@ -34,6 +101,7 @@ def tela_ativo(tipo, pasta_saida):
         st.error("Nenhum catálogo de fabricante encontrado.")
         return
     p = st.session_state.get(f"at_ped_{tipo}") or A.PedidoAtivo(tipo="ahf")
+    _leitura(tipo, p, provedor, nome_ia)
 
     st.subheader("Funções do equipamento")
     st.caption("Os fabricantes fazem tudo no mesmo módulo: marque o que ele deve compensar. A corrente necessária é "

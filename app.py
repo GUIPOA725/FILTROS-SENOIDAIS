@@ -191,7 +191,7 @@ def form_pedido(p: Pedido) -> Pedido:
 
 if pagina == "Nova solicitação" and tipo_filtro == "ativo":    # v1.41.1: AHF + SVG numa tela (funções marcáveis)
     from telas_ativo import tela_ativo
-    tela_ativo("ativo", pasta_saida)
+    tela_ativo("ativo", pasta_saida, provedor=_prov, nome_ia=_st_ia[_prov]["nome"])
 elif pagina == "Nova solicitação" and tipo_filtro != "senoidal":
     from telas_banco import tela_banco
     tela_banco(tipo_filtro, pasta_saida, provedor=_prov, nome_ia=_st_ia[_prov]["nome"])

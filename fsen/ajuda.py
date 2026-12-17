@@ -238,6 +238,9 @@ GUIAS = {
                     "Escolha o montante (medido ou com folga) e confira o trafo e o Scc (ressonância).",
                     "Gere o pacote e confira as especificações dos reatores e o painel."],
     "ativo": ["Escolha **Filtro ativo – AHF / SVG** em Tipo de filtro (v1.41.1: AHF e SVG numa opção só).",
+              "Abra **📎 Solicitação e medições**: cole o e-mail e solte TODOS os arquivos recebidos (medição xlsx/csv, relatório "
+              "de QEE em PDF, unifilar, placa do trafo, fotos) ou escolha a medição da Plataforma de Estudos → **🔎 Ler**. A "
+              "plataforma preenche carga, harmônicas, desequilíbrio, rede e funções; confira as lacunas.",
               "Em **Funções do equipamento** marque o que ele deve fazer: harmônicas, fator de potência e/ou desequilíbrio. "
               "Com harmônicas usa módulos AHF (que também corrigem FP e desequilíbrio); sem harmônicas usa SVG. A corrente é "
               "√(Ih² + Iq² + Id²) × margem.",

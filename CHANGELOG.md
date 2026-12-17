@@ -1,5 +1,9 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.42.1 – 16/12/2026 – Filtro ativo: envio dos arquivos recebidos
+- Nova seção '📎 Solicitação e medições' na tela do filtro ativo (como nos bancos): cole o e-mail e solte todos os arquivos (medição xlsx/csv/txt, relatório de QEE em PDF, unifilar, placa do trafo, docx, imagens) ou use a medição/estudo da Plataforma de Estudos → '🔎 Ler solicitação e medições'. Preenche P, FP, corrente por ordem harmônica, desequilíbrio (sequência negativa, % ou correntes por fase), neutro, ligação, trafo, banco existente, conversores a tiristor, sala, poeira e as funções (pedidas pelo cliente ou pela medição), com lacunas e a origem de cada número.
+- Correção (todos os tipos): planilha de medição com coluna verdadeiro/falso não quebra mais a leitura.
+
 ## v1.42.0 – 16/12/2026 – Filtro ativo: composição dos módulos e prioridade
 - Com duas ou mais funções (harmônicas, FP, desequilíbrio) a plataforma compara 'tudo no mesmo módulo AHF' com 'AHF só para harmônicas + SVG para reativo e desequilíbrio' (CoePower e Sinexcel têm SVG). Automática: índice de custo dos módulos (SVG = 0,6 × AHF por ampère, ajustável; usa o preço do catálogo se houver) e AHF + SVG só se economizar ≥ 10 %. Manual: o engenheiro escolhe a composição.
 - AHF + SVG gera um projeto completo para cada parte numa pasta comum (RESUMO_COMPOSICAO.md); o SVG confere o TDD como compensado pelo AHF parceiro; mesmo jogo de TCs no lado da carga.
