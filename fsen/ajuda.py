@@ -241,6 +241,9 @@ GUIAS = {
               "Em **Funções do equipamento** marque o que ele deve fazer: harmônicas, fator de potência e/ou desequilíbrio. "
               "Com harmônicas usa módulos AHF (que também corrigem FP e desequilíbrio); sem harmônicas usa SVG. A corrente é "
               "√(Ih² + Iq² + Id²) × margem.",
+              "Com duas ou mais funções escolha a **Composição dos módulos** (automática compara 'tudo no AHF' com 'AHF + SVG') "
+              "e a **Prioridade quando faltar capacidade** (recomendada: harmônicas primeiro). O resultado mostra a tabela das "
+              "composições e o que cada função recebe num pico de carga.",
               "Confira o **catálogo do fabricante** (CoePower padrão, Sinexcel principal).",
               "Informe a rede e a carga (**medição** ou **estimativa**) e o objetivo → **Dimensionar**.",
               "Em **5. Instalação e operação** informe sala, ar externo, poeira e notches; confira os requisitos para o cliente.",

@@ -75,6 +75,11 @@ class PedidoAtivo:
     thdi_alvo_pct: float = 0.0            # 0 = usar o TDD da IEEE 519 pela relação Isc/IL
     compensar_deseq: bool = False
     margem: float = 1.20                  # margem sobre a corrente calculada (crescimento, picos, envelhecimento)
+    # v1.42.0 – composição dos módulos e prioridade de limitação (manuais CoePower AHF pág 66-67/78, Sinexcel P5 pág 30)
+    composicao: str = "auto"              # "auto" | "ahf" (tudo no mesmo módulo) | "ahf_svg" (AHF p/ harmônicas + SVG p/ reativo/deseq.)
+    prioridade: str = "auto"              # "auto" | "harmonicas" | "reativo" | "desequilibrio" | "nenhuma"
+    custo_svg_rel: float = 0.6            # custo por ampère do SVG ÷ AHF, quando o catálogo não tem preço – conferir com cotação
+    parte: str = ""                       # "" | "ahf_misto" | "svg_misto" (uma das partes de uma composição AHF + SVG)
     # fabricante e ambiente
     fabricante: str = FABRICANTE_PADRAO
     montagem: str = "rack"                # "rack" (em painel) | "parede"
@@ -189,7 +194,7 @@ def necessidade(ped: PedidoAtivo, cg, rd):
     alvo_thd = ped.thdi_alvo_pct or tdd_lim
     # alvo por ordem: o menor entre o limite individual da IEEE 519 e a parcela proporcional ao alvo de THD
     harm_res, comp = {}, {}
-    if ped.tipo == "ahf":
+    if ped.tipo == "ahf" or ped.parte == "svg_misto":     # svg_misto: o AHF parceiro compensa as harmônicas
         Ih = cg["Ih"]
         esc = min(1.0, alvo_thd / 100 * IL / Ih) if Ih else 1.0
         for h, a in cg["harm"].items():
@@ -198,7 +203,7 @@ def necessidade(ped: PedidoAtivo, cg, rd):
             harm_res[h], comp[h] = r, a - r
     else:
         harm_res = dict(cg["harm"])                # SVG: não é dimensionado para harmônicas (só não piora)
-    I_harm = math.sqrt(sum(c * c for c in comp.values()))
+    I_harm = math.sqrt(sum(c * c for c in comp.values())) if ped.tipo == "ahf" else 0.0
     Q_comp = 0.0
     if ped.corrigir_fp:
         P = cg["P_kw"]
@@ -276,8 +281,9 @@ def conferencias(ped, cg, rd, nec, esc):
             c("Módulos em paralelo", f"{esc['n']}", f"≤ {esc['nmax']} (fabricante)", True, "Catálogo do fabricante")
     else:
         c("Módulo disponível", "nenhum", "módulo do fabricante para esta tensão/ligação", False, "Catálogo do fabricante")
-    if ped.tipo == "ahf":
-        c("TDD na barra (depois)", f"{nec['tdd_depois']:.1f} % (antes {nec['tdd_antes']:.1f} %)",
+    if ped.tipo == "ahf" or ped.parte == "svg_misto":
+        c("TDD na barra (depois)" + (" – pelo AHF da composição" if ped.parte == "svg_misto" else ""),
+          f"{nec['tdd_depois']:.1f} % (antes {nec['tdd_antes']:.1f} %)",
           f"≤ {nec['alvo_thd']:g} % (Isc/IL = {nec['isc_il']:.0f})", nec["tdd_depois"] <= nec["alvo_thd"] + 0.05,
           "IEEE 519-2014 tab. 2" if not ped.thdi_alvo_pct else "Alvo do cliente")
         IL = max(cg["I1"], 1e-6)
@@ -289,6 +295,9 @@ def conferencias(ped, cg, rd, nec, esc):
     tv_d = thdv(nec["harm_res"], rd["X_ohm"], ped.freq_hz, V)
     c("THDv na barra (só pela carga)", f"{tv_d:.1f} % (antes {tv_a:.1f} %)", "≤ 8 % (IEEE 519, ≤ 1 kV) e DTT95 % ≤ 10 % (PRODIST M8)",
       tv_d <= 8.0, "IEEE 519-2014 tab. 1 / PRODIST Módulo 8")
+    if ped.parte == "ahf_misto":
+        c("Reativo e desequilíbrio", "compensados pelo SVG da composição", "AHF dedicado às harmônicas", True,
+          "Composição AHF + SVG – TC no lado da carga para os dois (manual SVG CoePower pág 137-138)", "INFO")
     if ped.corrigir_fp:
         P = cg["P_kw"]
         Q_res = cg["Q_kvar"] - nec["Q_comp"] - sum(float(b.get("kvar", 0)) for b in ped.bancos_existentes or [])
@@ -345,7 +354,151 @@ def dimensionar(ped: PedidoAtivo, catalogo=None):
     from . import ativo_operacao as OP
     res["operacao"] = OP.operacao(ped, res)
     conf.extend(res["operacao"]["conferencias"])
+    res["prioridade"] = prioridade_info(ped, res)       # v1.42.0
+    if res["prioridade"] and res["prioridade"]["tabela"]:     # só faz sentido com 2+ funções no mesmo módulo
+        pr = res["prioridade"]
+        conf.append(dict(item="Prioridade de limitação do módulo", valor=PRIORIDADES[pr["escolhida"]],
+                         limite="quando a corrente pedida passa da capacidade instalada",
+                         resultado="INFO", ref=pr["ajuste"]))
     return res
+
+
+# ---------------------------------------------------------------- v1.42.0: prioridade e composição
+PRIORIDADES = {"harmonicas": "harmônicas primeiro", "reativo": "reativo primeiro", "desequilibrio": "desequilíbrio primeiro",
+               "nenhuma": "sem prioridade (reduz tudo na mesma proporção)"}
+_ORDEM = {"harmonicas": ["H", "Q", "B"], "reativo": ["Q", "H", "B"], "desequilibrio": ["B", "H", "Q"]}
+NOME_F = {"H": "harmônicas", "Q": "reativo", "B": "desequilíbrio"}
+
+
+def prioridade_recomendada(ped):
+    """Harmônicas primeiro quando o equipamento compensa harmônicas: a harmônica não compensada aquece trafo e cabos e desarma
+    equipamentos NA HORA, enquanto o FP é faturado pela média horária (REN ANEEL 1000) – falta momentânea de reativo custa pouco.
+    É também o padrão da Sinexcel (H+Q+B). Sem harmônicas: reativo primeiro."""
+    if ped.tipo == "ahf" and ped.parte != "svg_misto":
+        return "harmonicas"
+    return "reativo" if ped.corrigir_fp else "desequilibrio"
+
+
+def simular_prioridade(C, pede, prioridade):
+    """Corrente entregue a cada função com capacidade C (A RMS) – a soma é quadrática (frequências/sequências diferentes)."""
+    tot = math.sqrt(sum(v * v for v in pede.values()))
+    if prioridade == "nenhuma" or tot <= C:
+        k = min(1.0, C / tot) if tot else 1.0
+        return {f: v * k for f, v in pede.items()}
+    out, usado2 = {}, 0.0
+    for f in _ORDEM[prioridade]:
+        if f in pede:
+            out[f] = min(pede[f], math.sqrt(max(0.0, C * C - usado2)))
+            usado2 += out[f] ** 2
+    return out
+
+
+def prioridade_info(ped, res):
+    """Tabela do que cada função recebe quando a carga cresce além do previsto, para cada ajuste de prioridade."""
+    esc, nec = res.get("escolha"), res["necessidade"]
+    if not esc:
+        return None
+    pede = {f: v for f, v in (("H", nec["I_harm"]), ("Q", nec["I_q"]), ("B", nec["I_d"])) if v > 0.5}
+    rec = prioridade_recomendada(ped)
+    esc_p = rec if ped.prioridade in ("", "auto", None) else ped.prioridade
+    linhas = []
+    if len(pede) >= 2:
+        C = esc["I_total"]
+        for nome_c, k in (("carga +50 % (pico)", 1.5), ("carga +100 % (partida, forno)", 2.0)):   # até a margem tudo é 100 %
+            for pr in ("harmonicas", "reativo", "desequilibrio", "nenhuma"):
+                if pr in _ORDEM and _ORDEM[pr][0] not in pede:
+                    continue
+                d = simular_prioridade(C, {f: v * k for f, v in pede.items()}, pr)
+                linhas.append(dict(cenario=nome_c, prioridade=PRIORIDADES[pr], escolhida=pr == esc_p,
+                                   **{NOME_F[f]: round(d[f] / (pede[f] * k) * 100) for f in pede}))
+    fab = (ped.fabricante or "").upper()
+    ajuste = {"COEPOWER": "CoePower: parâmetro 'Limiting priority setting' (0 nenhuma, 1 reativo, 2 harmônicas, 3 desequilíbrio) – "
+                          "manual AHF pág 66-67 e 78",
+              "SINEXCEL": "Sinexcel: 'Operation mode' (H+Q+B = harmônicas, depois reativo, depois desequilíbrio; Q+H = reativo "
+                          "primeiro) – manual P5 pág 30"}.get(fab, "Ajuste de prioridade no comissionamento – conforme manual do fabricante")
+    return dict(recomendada=rec, escolhida=esc_p, funcoes=[NOME_F[f] for f in pede], tabela=linhas, ajuste=ajuste,
+                motivo=("Harmônicas primeiro: a harmônica não compensada aquece trafo e cabos e desarma equipamentos na hora; o FP é "
+                        "faturado pela média horária (REN ANEEL 1000), então falta momentânea de reativo custa pouco. Padrão da "
+                        "Sinexcel (H+Q+B).") if rec == "harmonicas" else
+                       "Reativo primeiro: é a função principal do SVG; o desequilíbrio usa a capacidade que sobrar.")
+
+
+def sub_pedidos(ped):
+    """Composição AHF + SVG: o AHF só compensa harmônicas; o SVG faz o reativo e o desequilíbrio."""
+    import copy
+    ph = copy.deepcopy(ped)
+    ph.tipo, ph.corrigir_fp, ph.compensar_deseq, ph.parte, ph.composicao = "ahf", False, False, "ahf_misto", "ahf"
+    pq = copy.deepcopy(ped)
+    pq.tipo, pq.parte, pq.composicao = "svg", "svg_misto", "ahf"
+    return ph, pq
+
+
+def _custo_op(partes, rel_svg):
+    """Custo real se todos os módulos têm preço na mesma moeda; senão, índice relativo (A instalados × peso do SVG)."""
+    reais = [r["escolha"].get("custo") for _, r in partes]
+    if all(reais) and len({c.get("moeda") for c in reais}) == 1:
+        return dict(valor=sum(c["valor"] for c in reais), moeda=reais[0].get("moeda"), relativo=False)
+    idx = 0.0
+    for _, r in partes:
+        e = r["escolha"]
+        svg = e["modulo"].get("familia") == "SVG"
+        idx += e["n"] * float(e["modulo"]["corrente_a"]) * (rel_svg if svg else 1.0)
+    return dict(valor=round(idx), moeda="índice (A de AHF equivalente)", relativo=True)
+
+
+def composicoes(ped, catalogo=None):
+    """Compara 'tudo no mesmo módulo' com 'AHF para harmônicas + SVG para reativo/desequilíbrio' e escolhe (auto) ou usa a do engenheiro.
+    Critério automático: sem reprovação → menor custo (real ou índice) → em empate (≤ 3 %) tudo no mesmo módulo (um tipo de
+    peça de reserva, a capacidade se divide sozinha entre as funções). AHF + SVG só ganha se economizar ≥ 10 % (cobre o
+    painel maior, os TCs/IHM do segundo tipo e a peça de reserva a mais)."""
+    from . import painel_ativo as PA
+    catalogo = catalogo if catalogo is not None else AC.carregar()
+    ops = []
+
+    def op(chave, partes, disponivel=True, motivo=""):
+        ok = disponivel and all(r["escolha"] for _, r in partes)
+        pns = [PA.projetar(p, r) if r["escolha"] else None for p, r in partes] if ok else []
+        rep = [c["item"] for p, r in partes for c in r["conferencias"] if c["resultado"] == "REPROVADO"] + \
+              [c["item"] for pn in pns if pn for c in pn["verificacoes"] if c["resultado"] == "REPROVADO"]
+        ops.append(dict(chave=chave, partes=partes, disponivel=ok, motivo=motivo,
+                        nome={"ahf": "Tudo no mesmo módulo AHF", "svg": "Tudo no mesmo módulo SVG",
+                              "ahf_svg": "AHF (harmônicas) + SVG (reativo/desequilíbrio)"}[chave],
+                        solucao=" + ".join(f"{r['escolha']['n']} × {r['escolha']['modulo']['modelo']}" for _, r in partes if r["escolha"])
+                        or "–",
+                        n=sum(r["escolha"]["n"] for _, r in partes if r["escolha"]),
+                        I_total=round(sum(r["escolha"]["I_total"] for _, r in partes if r["escolha"])),
+                        perdas_kw=round(sum(r["escolha"]["perdas_kw"] for _, r in partes if r["escolha"]), 1),
+                        largura_mm=sum(pn["dim_mm"]["largura"] for pn in pns if pn) if pns else None,
+                        custo=_custo_op(partes, ped.custo_svg_rel) if ok else None, reprovados=rep,
+                        status=("REPROVADO" if rep else "OK") if ok else "INDISPONÍVEL"))
+
+    r1 = dimensionar(ped, catalogo)
+    op("ahf" if ped.tipo == "ahf" else "svg", [(ped, r1)])
+    if ped.tipo == "ahf" and (ped.corrigir_fp or ped.compensar_deseq):
+        ph, pq = sub_pedidos(ped)
+        rh, rq = dimensionar(ph, catalogo), dimensionar(pq, catalogo)
+        tem_svg = bool(rq["escolha"]) and not rq["escolha"]["modulo"].get("_via")
+        op("ahf_svg", [(ph, rh), (pq, rq)], tem_svg, "" if tem_svg else f"{ped.fabricante} sem módulo SVG para esta tensão/ligação")
+    validas = [o for o in ops if o["status"] == "OK"] or [o for o in ops if o["disponivel"]] or ops
+    um = next((o for o in validas if o["chave"] in ("ahf", "svg")), None)
+    mix = next((o for o in validas if o["chave"] == "ahf_svg"), None)
+    if um and mix and um["custo"] and mix["custo"]:
+        auto = mix if mix["custo"]["valor"] <= 0.90 * um["custo"]["valor"] else um
+    else:
+        auto = um or mix or validas[0]
+    pedida = next((o for o in ops if o["chave"] == ped.composicao and o["disponivel"]), None)
+    esc = pedida if ped.composicao not in ("", "auto") and pedida else auto
+    for o in ops:
+        o["escolhida"], o["automatica"] = o is esc, o is auto
+    criterio = ("custo pelos preços do catálogo" if (auto["custo"] or {}).get("relativo") is False else
+                f"índice de custo dos módulos (SVG = {ped.custo_svg_rel:g} × AHF por ampère – sem preço no catálogo)") + \
+        "; AHF + SVG só se economizar ≥ 10 % (painel maior, 2º tipo de peça de reserva)"
+    resumo = dict(escolhida=esc["chave"], automatica=auto["chave"], criterio=criterio,
+                  opcoes=[{k: o[k] for k in ("chave", "nome", "solucao", "n", "I_total", "perdas_kw", "largura_mm", "custo",
+                                               "status", "motivo", "escolhida", "automatica")} for o in ops])
+    for p, r in esc["partes"]:
+        r["composicao"] = resumo
+    return dict(opcoes=ops, escolhida=esc, automatica=auto, resumo=resumo)
 
 
 def comparar(ped: PedidoAtivo, catalogo=None):

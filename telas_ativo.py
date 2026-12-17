@@ -46,7 +46,33 @@ def tela_ativo(tipo, pasta_saida):
         st.error("Marque pelo menos uma função.")
         return
     p.tipo = "ahf" if f_h else "svg"
+    p.parte = ""
     st.info(("**AHF**" if f_h else "**SVG**") + f" – compensa {A._e(A.funcoes(p))}.")
+    n_f = sum((f_h, p.corrigir_fp, p.compensar_deseq))
+    if n_f >= 2:                                    # v1.42.0: composição dos módulos e prioridade de limitação
+        c1, c2, c3 = st.columns(3)
+        _cps = ["auto", "ahf", "ahf_svg"] if f_h else ["auto"]
+        p.composicao = c1.selectbox("Composição dos módulos", _cps, index=_cps.index(p.composicao) if p.composicao in _cps else 0,
+                                    key=f"at_comp_sel_{tipo}", disabled=not f_h,
+                                    format_func=lambda v: {"auto": "Automática (a plataforma compara e escolhe)",
+                                                           "ahf": "Tudo no mesmo módulo AHF",
+                                                           "ahf_svg": "AHF (harmônicas) + SVG (reativo/desequilíbrio)"}[v],
+                                    help="Tudo no AHF: um tipo de módulo, a capacidade se divide sozinha entre as funções (prioridade abaixo). "
+                                         "AHF + SVG: o AHF só filtra harmônicas e o SVG (mais barato por ampère) faz o reativo e o "
+                                         "desequilíbrio – compensa quando o reativo é grande. Automática compara as duas e só escolhe "
+                                         "AHF + SVG se economizar ≥ 10 %. CoePower e Sinexcel têm SVG; os demais, só AHF.")
+        _prs = ["auto", "harmonicas", "reativo", "desequilibrio", "nenhuma"]
+        p.prioridade = c2.selectbox("Prioridade quando faltar capacidade", _prs, index=_prs.index(p.prioridade) if p.prioridade in _prs else 0,
+                                    key=f"at_prio_{tipo}",
+                                    format_func=lambda v: "Automática (recomendada)" if v == "auto" else A.PRIORIDADES[v],
+                                    help="O módulo tem um limite de corrente RMS. Se a carga passar do previsto, a prioridade diz qual função "
+                                         "ele mantém: CoePower 'Limiting priority setting' (manual AHF pág 66-67/78); Sinexcel 'Operation "
+                                         "mode' H+Q+B, Q+H… (manual P5 pág 30). Recomendada: harmônicas primeiro (FP é faturado pela "
+                                         "média horária; harmônica desarma na hora).")
+        p.custo_svg_rel = c3.number_input("Custo do SVG por ampère (× AHF)", 0.2, 1.5, float(p.custo_svg_rel), 0.05,
+                                          key=f"at_csvg_{tipo}", disabled=not f_h,
+                                          help="Só usado se o catálogo não tiver preço dos módulos. 0,6 = o ampère de SVG custa 60 % do "
+                                               "ampère de AHF (referência de mercado – ajuste com a última cotação).")
 
     st.subheader("1. Cliente e rede")
     c1, c2, c3, c4 = st.columns(4)
@@ -131,12 +157,55 @@ def tela_ativo(tipo, pasta_saida):
     p.sistema_notch = c4.selectbox("Tipo de sistema (notch)", _sis, index=_sis.index(p.sistema_notch) if p.sistema_notch in _sis else 1, key=f"at_sisn_{tipo}", format_func=lambda v: {"especial": "especial (hospital, aeroporto) – 10 %", "geral": "geral – 20 %", "dedicado": "dedicado ao conversor – 50 %"}[v], help="Limite de profundidade do notch e de THDv da IEEE 519-1992 tab. 10.2.")
     st.session_state[f"at_ped_{tipo}"] = p
 
-    if st.button("Dimensionar", type="primary", key=f"at_go_{tipo}", help="Calcula a corrente de compensação, escolhe os módulos e confere as normas."):
-        st.session_state[f"at_res_{tipo}"] = A.dimensionar(p, cat)
-    res = st.session_state.get(f"at_res_{tipo}")
-    if not res:
+    if st.button("Dimensionar", type="primary", key=f"at_go_{tipo}", help="Calcula a corrente de compensação, compara as composições, escolhe os módulos e confere as normas."):
+        st.session_state[f"at_comp_{tipo}"] = A.composicoes(p, cat)
+    comp = st.session_state.get(f"at_comp_{tipo}")
+    if not comp:
         return
-    esc, nec, cg = res["escolha"], res["necessidade"], res["carga"]
+    _composicao(comp)
+    partes = comp["escolhida"]["partes"]
+    for i, (pp, rr) in enumerate(partes):
+        if len(partes) > 1:
+            st.header(f"Parte {i + 1} – " + ("AHF: harmônicas" if pp.tipo == "ahf" else f"SVG: {A._e(A.funcoes(pp))}"))
+        _resultado(pp, rr, cat, tipo, f"{tipo}_{i}")
+    sem_cli = not (p.cliente or "").strip()
+    if sem_cli:
+        st.warning("Informe o **Cliente** (seção 1) para gerar o projeto – a pasta é criada com o nome dele.")
+    st.caption(f"Pasta de saída: {pasta_saida}")
+    if st.button("Gerar projeto completo", type="primary", disabled=sem_cli, key=f"at_doc_{tipo}", help="Grava na pasta do cliente em PROJETOS: memorial, desenhos do painel (PDF/PNG/DXF) e unifilar, ET e lista da montadora, e-mail ao fabricante e proposta ao cliente. Na composição AHF + SVG gera um projeto para cada parte, numa pasta comum."):
+        from fsen import doc_ativo as DA
+        from fsen.dimensionamento import carregar_catalogo
+        with st.status("Gerando o projeto...", expanded=True) as stt:
+            if len(partes) == 1:
+                r = DA.gerar(partes[0][0], partes[0][1], pasta_saida, carregar_catalogo(), log=st.write)
+            else:
+                r = DA.gerar_composto(p, comp, pasta_saida, carregar_catalogo(), log=st.write)
+            stt.update(label="Projeto gerado", state="complete")
+        st.success(f"Pasta: {r['pasta']}")
+        st.session_state[f"at_ult_{tipo}"] = r["pasta"]
+
+
+def _composicao(comp):
+    """Comparação das composições (tudo no mesmo módulo × AHF + SVG) e a escolhida (v1.42.0)."""
+    r = comp["resumo"]
+    if len(r["opcoes"]) > 1:
+        st.subheader("Composição dos módulos")
+        st.dataframe(pd.DataFrame([dict(composicao=o["nome"] + (" ✔ escolhida" if o["escolhida"] else "") + (" (automática)" if o["automatica"] and not o["escolhida"] else ""),
+                                        modulos=o["solucao"], I_instalada_A=o["I_total"], perdas_kW=o["perdas_kw"],
+                                        largura_painel_mm=o["largura_mm"] or "–",
+                                        custo=(f"{o['custo']['valor']:,} {o['custo']['moeda']}".replace(",", ".") if o["custo"] else "–"),
+                                        status=o["status"] + (f" – {o['motivo']}" if o["motivo"] else "")) for o in r["opcoes"]]),
+                     hide_index=True, use_container_width=True)
+        st.caption("Critério automático: " + r["criterio"] + ". Mude em 'Funções do equipamento → Composição dos módulos'.")
+        if r["escolhida"] == "ahf_svg":
+            st.info("AHF + SVG: os dois leem o MESMO jogo de TCs no lado da carga (manual SVG CoePower pág 137-138); AHF ajustado só "
+                    "para harmônicas, SVG para reativo + desequilíbrio. A Sinexcel controla AHF e SVG juntos por uma IHM de 7\" "
+                    "(até 16 módulos, apresentação P5 pág 12). Com banco de capacitores na barra, o cabo do AHF/SVG não passa pelo "
+                    "TC do controlador do banco (manual AHF CoePower pág 123).")
+
+
+def _resultado(p, res, cat, tipo, k):
+    esc, nec = res["escolha"], res["necessidade"]
     st.subheader("Resultado")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Necessário (com margem)", f"{nec['I_proj']:.0f} A")
@@ -144,6 +213,13 @@ def tela_ativo(tipo, pasta_saida):
     c3.metric("TDD", f"{nec['tdd_depois']:.1f} %", f"antes {nec['tdd_antes']:.1f} %", delta_color="off")
     c4.metric("Reativo compensado", f"{nec['Q_comp']:.0f} kvar")
     st.dataframe(pd.DataFrame(res["conferencias"]), hide_index=True, use_container_width=True)
+    pr = res.get("prioridade")
+    if pr and pr.get("tabela"):
+        with st.expander(f"Prioridade quando faltar capacidade – {A.PRIORIDADES[pr['escolhida']]}", expanded=False):
+            st.caption(pr["motivo"] + " Até a margem de projeto todas as funções recebem 100 %. Ajuste no módulo: " + pr["ajuste"] + ".")
+            st.dataframe(pd.DataFrame([{**{"cenário": l["cenario"], "prioridade": l["prioridade"] + (" ✔" if l["escolhida"] else "")},
+                                        **{f + " (%)": l[f] for f in pr["funcoes"]}} for l in pr["tabela"]]),
+                         hide_index=True, use_container_width=True)
     _op = res.get("operacao") or {}
     if _op.get("requisitos"):
         with st.expander("Instalação e operação – requisitos para o cliente", expanded=False):
@@ -156,25 +232,12 @@ def tela_ativo(tipo, pasta_saida):
                 st.markdown("- " + r_)
     if res["catalogo"]["erros"]:
         st.warning("Catálogo com problemas: " + "; ".join(res["catalogo"]["erros"]))
-    for t in res["passivo"]:
-        st.info(t)
+    for t_ in res["passivo"]:
+        st.info(t_)
     if len(cat) > 1:
         _comparar(p, cat, tipo)
     if esc:
         _painel(p, res, tipo)
-    sem_cli = not (p.cliente or "").strip()
-    if sem_cli:
-        st.warning("Informe o **Cliente** (seção 1) para gerar o projeto – a pasta é criada com o nome dele.")
-    st.caption(f"Pasta de saída: {pasta_saida}")
-    if st.button("Gerar projeto completo", type="primary", disabled=sem_cli, key=f"at_doc_{tipo}", help="Grava na pasta do cliente em PROJETOS: memorial, desenhos do painel (PDF/PNG/DXF) e unifilar, ET e lista da montadora, e-mail ao fabricante e proposta ao cliente."):
-        from fsen import doc_ativo as DA
-        from fsen.dimensionamento import carregar_catalogo
-        with st.status("Gerando o projeto...", expanded=True) as stt:
-            r = DA.gerar(p, res, pasta_saida, carregar_catalogo(), log=st.write)
-            stt.update(label="Projeto gerado", state="complete")
-        st.success(f"Pasta: {r['pasta']}")
-        st.session_state[f"at_ult_{tipo}"] = r["pasta"]
-
 
 def _comparar(p, cat, tipo):
     """Mesmo pedido em todos os fabricantes do catálogo (v1.40.0)."""

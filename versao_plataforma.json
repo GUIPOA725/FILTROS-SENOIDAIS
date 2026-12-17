@@ -1,5 +1,5 @@
 {
- "versao": "1.41.1",
+ "versao": "1.42.0",
  "data": "2026-12-16",
- "resumo": "Filtro ativo: AHF e SVG numa opção só, com as funções marcáveis (harmônicas, FP, desequilíbrio)"
+ "resumo": "Filtro ativo: composição dos módulos (tudo no AHF × AHF + SVG) e prioridade quando faltar capacidade"
 }

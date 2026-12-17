@@ -111,6 +111,7 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
                 ["Modelo", "Qtd", "I total (A)", "Cabe no paralelo"])
     else:
         d.add_paragraph("Nenhum módulo do catálogo atende esta tensão/ligação/corrente – atualizar o catálogo do fabricante.")
+    secao_composicao(d, ped, res, tab)
 
     d.add_heading("5. Conferências", 1)
     tab([(c["item"], c["valor"], c["limite"], c["resultado"], c["ref"]) for c in res["conferencias"]],
@@ -133,6 +134,30 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
         secao_comparacao(d, ped, res["comparacao"], num=10)
     d.save(arq)
     return arq
+
+
+def secao_composicao(d, ped, res, tab):
+    """v1.42.0: composição dos módulos (tudo no AHF × AHF + SVG) e prioridade de limitação."""
+    from . import ativo as A
+    cp, pr = res.get("composicao"), res.get("prioridade")
+    if cp and len(cp["opcoes"]) > 1:
+        d.add_heading("4.1 Composição dos módulos", 2)
+        if ped.parte:
+            d.add_paragraph("Este projeto é a parte " + ("AHF (só harmônicas)" if ped.parte == "ahf_misto" else
+                            "SVG (reativo e desequilíbrio)") + " de uma composição AHF + SVG: os dois leem o mesmo jogo de TCs no "
+                            "lado da carga; o AHF é ajustado só para harmônicas e o SVG para reativo e desequilíbrio.")
+        tab([(o["nome"] + (" – escolhida" if o["escolhida"] else ""), o["solucao"], f"{o['I_total']} A",
+              f"{o['custo']['valor']} {o['custo']['moeda']}" if o["custo"] else "–", o["status"]) for o in cp["opcoes"]],
+            ["Composição", "Módulos", "I instalada", "Custo", "Status"])
+        d.add_paragraph("Critério: " + cp["criterio"] + "." + ("" if cp["escolhida"] == cp["automatica"] else
+                        " Composição definida pelo engenheiro (a automática seria " +
+                        next(o["nome"] for o in cp["opcoes"] if o["chave"] == cp["automatica"]) + ")."))
+    if pr and pr.get("tabela"):
+        d.add_heading("4.2 Prioridade quando faltar capacidade", 2)
+        d.add_paragraph(f"Ajuste: {A.PRIORIDADES[pr['escolhida']]}. {pr['motivo']} Até a margem de projeto todas as funções recebem "
+                        f"100 %; a tabela mostra o que o módulo entrega se a carga passar disso. Parametrização: {pr['ajuste']}.")
+        tab([(l["cenario"], l["prioridade"] + (" (adotada)" if l["escolhida"] else ""), *[f"{l[f]} %" for f in pr["funcoes"]])
+             for l in pr["tabela"]], ["Cenário", "Prioridade", *pr["funcoes"]])
 
 
 def _tab(d, cab, linhas, larg=None):
@@ -391,7 +416,43 @@ def _email_montadora(ped, res, pn, cod, anexos):
         "Favor informar preço, prazo e eventuais alterações de marca/modelo para aprovação.", "", "Atenciosamente,", "Electric Service – Engenharia"])
 
 
-def gerar(ped, res, pasta_base, cat=None, log=print):
+def gerar_composto(ped, comp, pasta_base, cat=None, log=print):
+    """v1.42.0: composição AHF + SVG – um projeto completo para cada parte numa pasta comum + RESUMO da composição."""
+    from .pipeline import _achar_pasta_cliente, pasta_cliente
+    from . import ativo as A
+    t0 = _dt.datetime.now()
+    partes = comp["escolhida"]["partes"]
+    I = sum(r["escolha"]["I_total"] for _, r in partes)
+    pasta_cli = os.path.join(pasta_base, _achar_pasta_cliente(pasta_base, ped.cliente) if ped.cliente else pasta_cliente(""))
+    pasta = os.path.join(pasta_cli, f"AHF+SVG-{I:.0f}A-{ped.tensao_v:g}V_{t0:%Y%m%d_%H%M}")
+    k = 2
+    while os.path.exists(pasta):
+        pasta = os.path.join(pasta_cli, f"AHF+SVG-{I:.0f}A-{ped.tensao_v:g}V_{t0:%Y%m%d_%H%M}_{k}")
+        k += 1
+    os.makedirs(pasta)
+    saidas = []
+    for i, (pp, rr) in enumerate(partes):
+        log(f"Parte {i + 1}/{len(partes)} – {pp.tipo.upper()}")
+        saidas.append(gerar(pp, rr, pasta_base, cat, log, pasta_destino=pasta))
+    r = comp["resumo"]
+    L = [f"# Composição AHF + SVG – {ped.cliente} – {ped.projeto or ''}", "",
+         f"Funções: {A._e(A.funcoes(ped))}. Critério: {r['criterio']}.", "", "| Composição | Módulos | I (A) | Custo | Status |",
+         "|---|---|---|---|---|"]
+    L += [f"| {o['nome']}{' **(escolhida)**' if o['escolhida'] else ''} | {o['solucao']} | {o['I_total']} | "
+          f"{(str(o['custo']['valor']) + ' ' + o['custo']['moeda']) if o['custo'] else '–'} | {o['status']} |" for o in r["opcoes"]]
+    L += ["", "Partes (cada uma com memorial, desenhos, ET, consulta ao fabricante e proposta):"]
+    L += [f"- {os.path.basename(s['pasta'])}" for s in saidas]
+    L += ["", "Instalação: os dois leem o MESMO jogo de TCs no lado da carga; AHF ajustado só para harmônicas, SVG para reativo + "
+          "desequilíbrio (manual SVG CoePower pág 137-138; Sinexcel: uma IHM de 7\" para AHF + SVG, apresentação P5 pág 12)."]
+    with open(os.path.join(pasta, "RESUMO_COMPOSICAO.md"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(L) + "\n")
+    with open(os.path.join(pasta, "pedido_ativo.json"), "w", encoding="utf-8") as fh:
+        json.dump(dict(tipo_filtro="ativo", **ped.to_dict()), fh, ensure_ascii=False, indent=1)
+    log(f"Composição gravada em {pasta}")
+    return dict(pasta=pasta, partes=saidas)
+
+
+def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
     """Pasta do projeto completa: memorial, desenhos (painel PDF/PNG/DXF e unifilar), ET da montadora, consulta ao fabricante,
     proposta, JSON e RESUMO. Nomes curtos (v1.37.1)."""
     import shutil
@@ -401,7 +462,7 @@ def gerar(ped, res, pasta_base, cat=None, log=print):
     t0 = _dt.datetime.now()
     versao = _vi().get("versao", "")
     cod = A.codigo(ped, res)
-    pasta_cli = os.path.join(pasta_base, _achar_pasta_cliente(pasta_base, ped.cliente) if ped.cliente else pasta_cliente(""))
+    pasta_cli = pasta_destino or os.path.join(pasta_base, _achar_pasta_cliente(pasta_base, ped.cliente) if ped.cliente else pasta_cliente(""))
     pasta = os.path.join(pasta_cli, f"{cod}_{t0:%Y%m%d_%H%M}")
     k = 2
     while os.path.exists(pasta):                    # v1.40.2: mesmo código no mesmo minuto não sobrescreve o projeto anterior

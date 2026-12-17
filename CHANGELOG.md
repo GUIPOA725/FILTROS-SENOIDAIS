@@ -1,5 +1,10 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.42.0 – 16/12/2026 – Filtro ativo: composição dos módulos e prioridade
+- Com duas ou mais funções (harmônicas, FP, desequilíbrio) a plataforma compara 'tudo no mesmo módulo AHF' com 'AHF só para harmônicas + SVG para reativo e desequilíbrio' (CoePower e Sinexcel têm SVG). Automática: índice de custo dos módulos (SVG = 0,6 × AHF por ampère, ajustável; usa o preço do catálogo se houver) e AHF + SVG só se economizar ≥ 10 %. Manual: o engenheiro escolhe a composição.
+- AHF + SVG gera um projeto completo para cada parte numa pasta comum (RESUMO_COMPOSICAO.md); o SVG confere o TDD como compensado pelo AHF parceiro; mesmo jogo de TCs no lado da carga.
+- Prioridade quando faltar capacidade (CoePower 'Limiting priority setting', manual AHF pág 66-67/78; Sinexcel 'Operation mode' H+Q+B, manual P5 pág 30): recomendada harmônicas primeiro; tabela do que cada função recebe com carga +50 % e +100 %. Memorial ganha as seções 4.1 Composição e 4.2 Prioridade.
+
 ## v1.41.1 – 16/12/2026 – Filtro ativo: AHF e SVG numa opção só
 - Tipo de filtro 'Filtro ativo – AHF / SVG' substitui as duas opções separadas. Em 'Funções do equipamento' marque harmônicas, fator de potência e/ou desequilíbrio (como os fabricantes fazem no mesmo módulo). Corrente = √(Ih² + Iq² + Id²) × margem. Com harmônicas usa módulos AHF; sem, usa SVG (ou AHF em modo reativo).
 - O SVG agora respeita a escolha: só desequilíbrio é possível. Título do memorial, consolidado e proposta mostra as funções escolhidas.
