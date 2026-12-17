@@ -52,7 +52,8 @@ IEEE519_I = [  # (Isc/IL até, [h<11, 11–17, 17–23, 23–35, 35–50], TDD)
 class PedidoAtivo:
     cliente: str = ""
     projeto: str = ""
-    tipo: str = "ahf"                     # "ahf" (harmônicas + reativo) | "svg" (reativo + desequilíbrio)
+    tipo: str = "ahf"                     # "ahf" (harmônicas + reativo + deseq.) | "svg" (reativo + desequilíbrio) –
+    # v1.41.1: uma tela só ("Filtro ativo – AHF/SVG"); o tipo sai das funções marcadas (harmônicas → AHF)
     tensao_v: float = 380.0
     freq_hz: float = 60.0
     fios: str = "3P3W"                    # "3P3W" (sem neutro) | "3P4W" (com neutro – AHF compensa o neutro)
@@ -199,7 +200,7 @@ def necessidade(ped: PedidoAtivo, cg, rd):
         harm_res = dict(cg["harm"])                # SVG: não é dimensionado para harmônicas (só não piora)
     I_harm = math.sqrt(sum(c * c for c in comp.values()))
     Q_comp = 0.0
-    if ped.corrigir_fp or ped.tipo == "svg":
+    if ped.corrigir_fp:
         P = cg["P_kw"]
         Q_comp = max(0.0, cg["Q_kvar"] - P * math.tan(math.acos(min(ped.fp_alvo, 0.9999))))
         for b in ped.bancos_existentes or []:     # bancos que ficam ligados já fornecem parte do reativo
@@ -210,6 +211,17 @@ def necessidade(ped: PedidoAtivo, cg, rd):
     return dict(isc_il=isc_il, tdd_lim=tdd_lim, faixas=faixas, alvo_thd=alvo_thd, comp=comp, harm_res=harm_res,
                 I_harm=I_harm, Q_comp=Q_comp, I_q=I_q, I_d=I_d, I_req=I_req, I_proj=I_req * ped.margem,
                 tdd_antes=cg["Ih"] / IL * 100, tdd_depois=math.sqrt(sum(r * r for r in harm_res.values())) / IL * 100)
+
+
+def funcoes(ped):
+    """Funções pedidas ao equipamento (v1.41.1)."""
+    f = (["harmônicas"] if ped.tipo == "ahf" else []) + (["fator de potência"] if ped.corrigir_fp else []) \
+        + (["desequilíbrio"] if ped.compensar_deseq else [])
+    return f or ["fator de potência"]
+
+
+def _e(lista):
+    return lista[0] if len(lista) == 1 else ", ".join(lista[:-1]) + " e " + lista[-1]
 
 
 def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
@@ -277,7 +289,7 @@ def conferencias(ped, cg, rd, nec, esc):
     tv_d = thdv(nec["harm_res"], rd["X_ohm"], ped.freq_hz, V)
     c("THDv na barra (só pela carga)", f"{tv_d:.1f} % (antes {tv_a:.1f} %)", "≤ 8 % (IEEE 519, ≤ 1 kV) e DTT95 % ≤ 10 % (PRODIST M8)",
       tv_d <= 8.0, "IEEE 519-2014 tab. 1 / PRODIST Módulo 8")
-    if ped.corrigir_fp or ped.tipo == "svg":
+    if ped.corrigir_fp:
         P = cg["P_kw"]
         Q_res = cg["Q_kvar"] - nec["Q_comp"] - sum(float(b.get("kvar", 0)) for b in ped.bancos_existentes or [])
         fp_d = P / math.hypot(P, Q_res) if P else 1.0

@@ -42,7 +42,7 @@ st.sidebar.caption(f"{NOME} – versão {_vinfo().get('versao')} de {_vinfo().ge
 st.sidebar.caption("Dimensionamento, simulação e documentação de filtros senoidais LC/LCL, bancos dessintonizados e filtros sintonizados")
 TIPOS_FILTRO = {"senoidal": "Filtro senoidal (saída de inversor)", "dessintonizado": "Banco de capacitores dessintonizado",
                 "sintonizado": "Filtro harmônico sintonizado (5ª / 7ª / 11ª)",
-                "ahf": "AHF – Filtro ativo de harmônicas", "svg": "SVG – Compensador estático de reativos"}   # v1.38.0
+                "ativo": "Filtro ativo – AHF / SVG (harmônicas, FP, desequilíbrio)"}   # v1.41.1: AHF e SVG numa opção só
 tipo_filtro = st.sidebar.selectbox("Tipo de filtro", list(TIPOS_FILTRO), format_func=TIPOS_FILTRO.get, key="tipo_filtro",
                                    help="v1.13.0: o mesmo motor de projeto do reator (elementos finitos, 3D, térmico, desenhos, CAD) "
                                         "serve aos três tipos. O filtro senoidal continua exatamente como antes.")
@@ -189,9 +189,9 @@ def form_pedido(p: Pedido) -> Pedido:
     return p
 
 
-if pagina == "Nova solicitação" and tipo_filtro in ("ahf", "svg"):    # v1.38.0: filtros ativos (módulos de fabricante)
+if pagina == "Nova solicitação" and tipo_filtro == "ativo":    # v1.41.1: AHF + SVG numa tela (funções marcáveis)
     from telas_ativo import tela_ativo
-    tela_ativo(tipo_filtro, pasta_saida)
+    tela_ativo("ativo", pasta_saida)
 elif pagina == "Nova solicitação" and tipo_filtro != "senoidal":
     from telas_banco import tela_banco
     tela_banco(tipo_filtro, pasta_saida, provedor=_prov, nome_ia=_st_ia[_prov]["nome"])

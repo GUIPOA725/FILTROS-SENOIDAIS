@@ -237,6 +237,14 @@ GUIAS = {
                     "**🔎 Ler solicitação e medições** → confira as ordens dos ramos (5ª/7ª/11ª) e o Nr.",
                     "Escolha o montante (medido ou com folga) e confira o trafo e o Scc (ressonância).",
                     "Gere o pacote e confira as especificações dos reatores e o painel."],
+    "ativo": ["Escolha **Filtro ativo – AHF / SVG** em Tipo de filtro (v1.41.1: AHF e SVG numa opção só).",
+              "Em **Funções do equipamento** marque o que ele deve fazer: harmônicas, fator de potência e/ou desequilíbrio. "
+              "Com harmônicas usa módulos AHF (que também corrigem FP e desequilíbrio); sem harmônicas usa SVG. A corrente é "
+              "√(Ih² + Iq² + Id²) × margem.",
+              "Confira o **catálogo do fabricante** (CoePower padrão, Sinexcel principal).",
+              "Informe a rede e a carga (**medição** ou **estimativa**) e o objetivo → **Dimensionar**.",
+              "Em **5. Instalação e operação** informe sala, ar externo, poeira e notches; confira os requisitos para o cliente.",
+              "Veja a **Comparação entre fabricantes**, informe o cliente e clique **Gerar projeto completo**."],
     "ahf": ["Escolha **AHF – Filtro ativo de harmônicas** em Tipo de filtro (v1.38.0).",
             "Confira o **catálogo do fabricante** (revisão e data) – os módulos mudam sempre; atualize o YAML no Drive (CATALOGO_ATIVOS).",
             "Informe a rede (trafo kVA e Z %) e a carga: **medição** (P, FP, A por ordem) ou **estimativa** pela lista de cargas.",

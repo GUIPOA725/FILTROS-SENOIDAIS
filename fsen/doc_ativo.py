@@ -10,7 +10,9 @@ def _f(x, n=1):
 
 
 def titulo(ped):
-    return ("AHF – Filtro ativo de harmônicas" if ped.tipo == "ahf" else "SVG – Compensador estático de reativos")
+    from . import ativo as A
+    f = A.funcoes(ped)               # v1.41.1: título pelas funções marcadas
+    return (f"AHF – Filtro ativo ({A._e(f)})" if ped.tipo == "ahf" else f"SVG – Compensador estático ({A._e(f)})")
 
 
 def figura_espectro(res, arq):
@@ -308,7 +310,8 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
     from .documentos import _bullets
     from docx.shared import Cm
     esc, nec, cg = res["escolha"], res["necessidade"], res["carga"]
-    nome = "FILTRO ATIVO DE HARMÔNICAS (AHF)" if ped.tipo == "ahf" else "COMPENSADOR ESTÁTICO DE REATIVOS (SVG)"
+    from . import ativo as A
+    nome = ("FILTRO ATIVO (AHF)" if ped.tipo == "ahf" else "COMPENSADOR ESTÁTICO (SVG)") + " – " + A._e(A.funcoes(ped)).upper()
     d = _novo(f"PROPOSTA TÉCNICA E COMERCIAL – {nome}", f"{ped.cliente or 'Cliente'} – {esc['I_total']:.0f} A / {ped.tensao_v:g} V", cod, cat, cliente=getattr(ped, "cliente", "") or "")
     d.add_paragraph(f"Porto Alegre, {_data_ext()}.")
     d.add_paragraph(f"À\n{ped.cliente or '________'}")

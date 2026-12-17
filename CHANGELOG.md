@@ -1,5 +1,9 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.41.1 – 16/12/2026 – Filtro ativo: AHF e SVG numa opção só
+- Tipo de filtro 'Filtro ativo – AHF / SVG' substitui as duas opções separadas. Em 'Funções do equipamento' marque harmônicas, fator de potência e/ou desequilíbrio (como os fabricantes fazem no mesmo módulo). Corrente = √(Ih² + Iq² + Id²) × margem. Com harmônicas usa módulos AHF; sem, usa SVG (ou AHF em modo reativo).
+- O SVG agora respeita a escolha: só desequilíbrio é possível. Título do memorial, consolidado e proposta mostra as funções escolhidas.
+
 ## v1.41.0 – 16/12/2026 – SVG/AHF: temperatura, sala e requisitos de operação; logo Electric nos documentos
 - SVG/AHF – nova seção '5. Instalação e operação': sala climatizada (setpoint + cenário de FALHA do ar-condicionado, com a corrente que sobra) ou ventilada (vazão de ar; com ar externo perto do limite do fabricante pede para climatizar); ar-condicionado em kW/TR/BTU/h com N+1; vida relativa de capacitores/ventiladores (½ a cada +10 K); poeira (limpa, industrial, pesada, CONDUTIVA) contra o grau de poluição do fabricante; umidade/condensação; grau de carga previsto (50–90 %); frequência de chaveamento; THDv da rede × limite do fabricante; notches de conversores a tiristor (motores CC, fornos de indução) com profundidade estimada d = Xs/(Xs+Xc), limite da IEEE 519-1992 e limite do fabricante; interharmônicas de forno de indução; tempo de resposta para carga rápida.
 - Novos tipos de carga: forno de indução 6 e 12 pulsos.

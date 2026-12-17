@@ -1,4 +1,4 @@
-"""Tela de SVG / AHF (filtros ativos) – v1.38.0."""
+"""Tela de filtro ativo – AHF / SVG numa tela só (v1.38.0; v1.41.1 funções marcáveis)."""
 import pandas as pd
 import streamlit as st
 
@@ -26,15 +26,27 @@ def _catalogo():
 
 
 def tela_ativo(tipo, pasta_saida):
-    st.title("SVG – compensador estático de reativos" if tipo == "svg" else "AHF – filtro ativo de harmônicas")
+    st.title("Filtro ativo – AHF / SVG")
     st.caption("Escolha dos módulos do fabricante, conferência pelas normas (IEEE 519, IEC 61000-3-6, PRODIST M8), painel (arranjo, "
                "proteção, térmica), desenhos (painel e unifilar), ET da montadora, consulta ao fabricante e proposta.")
     cat = _catalogo()
     if not cat:
         st.error("Nenhum catálogo de fabricante encontrado.")
         return
-    p = st.session_state.get(f"at_ped_{tipo}") or A.PedidoAtivo(tipo=tipo)
-    p.tipo = tipo
+    p = st.session_state.get(f"at_ped_{tipo}") or A.PedidoAtivo(tipo="ahf")
+
+    st.subheader("Funções do equipamento")
+    st.caption("Os fabricantes fazem tudo no mesmo módulo: marque o que ele deve compensar. A corrente necessária é "
+               "√(Ih² + Iq² + Id²) × margem. Com harmônicas usa módulos AHF; só reativo/desequilíbrio usa SVG.")
+    c1, c2, c3 = st.columns(3)
+    f_h = c1.checkbox("Harmônicas", p.tipo == "ahf", key=f"at_fh_{tipo}", help="Cancela as correntes harmônicas da carga (TDD pela IEEE 519 ou alvo do cliente). Usa módulos AHF.")
+    p.corrigir_fp = c2.checkbox("Fator de potência (reativo)", bool(p.corrigir_fp), key=f"at_cfp_{tipo}", help="Gera o reativo para chegar ao FP alvo, de forma contínua (sem degraus).")
+    p.compensar_deseq = c3.checkbox("Desequilíbrio entre fases", bool(p.compensar_deseq), key=f"at_cdeseq_{tipo}", help="Compensa a corrente de sequência negativa (e de neutro em 3P4W) – informe a corrente em '2. Carga' ou '3. Objetivo'.")
+    if not (f_h or p.corrigir_fp or p.compensar_deseq):
+        st.error("Marque pelo menos uma função.")
+        return
+    p.tipo = "ahf" if f_h else "svg"
+    st.info(("**AHF**" if f_h else "**SVG**") + f" – compensa {A._e(A.funcoes(p))}.")
 
     st.subheader("1. Cliente e rede")
     c1, c2, c3, c4 = st.columns(4)
@@ -80,11 +92,11 @@ def tela_ativo(tipo, pasta_saida):
 
     st.subheader("3. Objetivo")
     c1, c2, c3, c4 = st.columns(4)
-    p.corrigir_fp = c1.checkbox("Corrigir o fator de potência", p.corrigir_fp if tipo == "ahf" else True, disabled=tipo == "svg", key=f"at_cfp_{tipo}", help="AHF: usa parte da corrente dos módulos para o reativo. SVG: sempre corrige.")
-    p.fp_alvo = c2.number_input("FP alvo", 0.80, 1.0, float(p.fp_alvo), key=f"at_fpa_{tipo}", help="Ex.: 0,98 (alvo comum) – a ANEEL exige no mínimo 0,92.")
-    p.thdi_alvo_pct = c3.number_input("TDD alvo (%, 0 = IEEE 519)", 0.0, 50.0, float(p.thdi_alvo_pct), key=f"at_thd_{tipo}", help="0 = limite da IEEE 519-2014 pela relação Isc/IL; ou o valor pedido pelo cliente (ex.: 5 %).", disabled=tipo == "svg")
+    if p.compensar_deseq and p.modo_carga != "medicao":
+        p.deseq_a = c1.number_input("Seq. negativa a compensar (A)", 0.0, 10000.0, float(p.deseq_a), key=f"at_deseq2_{tipo}", help="Corrente de sequência negativa estimada ou medida que o equipamento deve compensar.")
+    p.fp_alvo = c2.number_input("FP alvo", 0.80, 1.0, float(p.fp_alvo), key=f"at_fpa_{tipo}", disabled=not p.corrigir_fp, help="Ex.: 0,98 (alvo comum) – a ANEEL exige no mínimo 0,92.")
+    p.thdi_alvo_pct = c3.number_input("TDD alvo (%, 0 = IEEE 519)", 0.0, 50.0, float(p.thdi_alvo_pct), key=f"at_thd_{tipo}", help="0 = limite da IEEE 519-2014 pela relação Isc/IL; ou o valor pedido pelo cliente (ex.: 5 %).", disabled=p.tipo == "svg")
     p.margem = c4.number_input("Margem sobre a corrente", 1.0, 2.0, float(p.margem), 0.05, key=f"at_marg_{tipo}", help="Folga para picos, crescimento de carga e envelhecimento (padrão 1,20).")
-    p.compensar_deseq = st.checkbox("Compensar desequilíbrio", p.compensar_deseq, key=f"at_cdeseq_{tipo}", help="Soma a corrente de sequência negativa na necessidade do equipamento.")
     st.caption("Bancos de capacitores que continuam ligados na mesma barra (kvar e se têm reator). Banco SEM reator reprova.")
     dfb = st.data_editor(pd.DataFrame(p.bancos_existentes or [], columns=["kvar", "reator", "fd_pct"]), num_rows="dynamic", hide_index=True, key=f"at_bancos_{tipo}")
     p.bancos_existentes = [dict(kvar=float(r.kvar or 0), reator=bool(r.reator), fd_pct=r.fd_pct) for r in dfb.itertuples() if r.kvar]
