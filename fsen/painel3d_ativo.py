@@ -1,13 +1,14 @@
-"""Painel 3D / 2D do filtro ativo (AHF/SVG em rack) no padrão Electric – v1.45.0 (portas perfuradas de rack v1.46.1).
+"""Painel 3D / 2D do filtro ativo (AHF/SVG em rack) no padrão Electric – v1.45.0; ESTRUTURA RACK dos fabricantes v1.46.2.
 
 Mesmo motor e mesma sequência de folhas do banco dessintonizado (painel3d / painel2d): UM modelo de peças com posição e medida
 → renders 3D (pyvista) + vistas 2D cotadas + DXF, nunca divergentes. Concepção (manual + desenho dimensional do fabricante e
 boas práticas de painel de eletrônica de potência):
   • coluna autoportante modular, base 100 mm, porta frontal e traseira PERFURADAS (ar frente → trás pelos ventiladores do módulo);
-  • PLACA FRONTAL de montagem (chapa 2 mm, laranja RAL 2004) a 120 mm da porta, com o recorte e a furação do fabricante por
-    módulo (porcas flutuantes M6): separa a câmara FRIA (frente) da QUENTE (trás); defletor horizontal acima dos módulos;
-  • módulo apoiado em cantoneiras laterais (rack) presas a montantes de montagem na frente e atrás, cantoneiras do módulo M4;
-  • topo: placa de montagem recuada com os disjuntores de cada módulo e o barramento principal à frente dela;
+  • v1.46.2 – SEM placa de montagem (padrão rack CoePower / Yingtong / Sinexcel / Aktif): estrutura de perfis com MONTANTES
+    PERFURADOS na frente e atrás de cada lado do módulo; o módulo entra pela frente, apoia nos TRILHOS laterais (cantoneiras
+    frente → trás) e as orelhas são aparafusadas nos montantes (4 × M6 em porca gaiola); TAMPAS CEGAS nos vãos sem módulo
+    (o ar quente não volta para a frente);
+  • topo: disjuntores dos módulos e o geral em TRAVESSAS horizontais de montagem, barramento principal à frente delas;
   • trás: canaleta vertical de FORÇA de um lado (cabos disjuntor → borne traseiro do módulo) e de SINAL do outro (TC em série,
     RS485, 24 V) – separados; barra PE embaixo; entrada de cabos por baixo na coluna de entrada (ACB, TC auxiliares, comando).
 Medidas: desenho do fabricante (catálogo) e tabela orientativa de disjuntores; o que não tem medida confirmada vai para "faltam".
@@ -22,8 +23,11 @@ from .painel3d import (BASE, C_BARRA, C_PERFIL, C_PLACA, C_PORTA, C_TETO, C_VERM
                        _terra, _tubo, _tubo_va, renders)
 
 CHAPA = 2
-C_MOD, C_MOD_F, C_GRADE = "#5a6168", "#3b4046", "#9aa1a8"
-C_DISJ, C_ACB, C_CANAL, C_TAMPA = "#2f3236", "#2b2e31", "#8f9499", "#b4b8bc"
+# v1.46.3 – cores claras do painel de filtro ativo: gabinete RAL 7035 (cinza claro), rack galvanizado, módulos cinza claro
+C_PORTA = "#cfd3d1"          # RAL 7035 – portas, laterais (só neste painel; o banco segue com as cores dele)
+C_PERFIL = "#dde0e3"         # estrutura do gabinete (perfil galvanizado / zincado)
+C_MOD, C_MOD_F, C_GRADE = "#d9dcdf", "#8a9096", "#eef0f2"
+C_DISJ, C_ACB, C_CANAL, C_TAMPA = "#3a3d41", "#34373a", "#c4c8cc", "#e2e5e8"
 C_FORCA, C_SINAL, C_485 = "#1c1c1c", "#3a6ea5", "#7b1fa2"
 Y_BARRA_DISJ = 330          # face da placa de montagem dos disjuntores (recuada)
 
@@ -31,7 +35,7 @@ TITULOS = {
     "fechado_f": "Painel fechado – frente", "fechado_t": "Painel fechado – fundo",
     "aberto_f": "Portas frontais abertas", "aberto_t": "Portas traseiras abertas",
     "estrutura_f": "Sem chapas – frente", "estrutura_t": "Sem chapas – fundo",
-    "placa_f": "Placa frontal: módulos e disjuntores", "placa_t": "Câmara traseira: bornes, cabos e canaletas",
+    "placa_f": "Rack: módulos nos trilhos e disjuntores", "placa_t": "Câmara traseira: bornes, cabos e canaletas",
     "frontal": "Vista frontal", "lateral": "Vista lateral", "traseira": "Vista traseira",
 }
 
@@ -43,12 +47,22 @@ def _rot(p, g, x, y, z, txt):
     p.append(dict(t="rotulo", g=g, x=x, y=y + s * 6, z=z + 8, txt=txt))
 
 
+C_GALV = "#e4e7ea"           # aço galvanizado (montantes, travessas, tampas cegas)
+
+
+def _montante(p, g, x, y, z, A, face_y, larg=30):
+    """v1.46.2 – montante de rack em perfil perfurado (furação quadrada a cada 50 mm na face)."""
+    _cx(p, g, x, y, z, larg, 30, A, "#d2d6da")
+    for k in range(int((A - 30) // 50)):
+        _cx(p, g, x + larg / 2 - 4.5, face_y, z + 20 + k * 50, 9, 1, 9, "#7a8086")
+
+
 def _perfurado(p, g, x, y, z, L, A, esp=3, passo=30, furo=20):
     """v1.46.1 – chapa PERFURADA de porta de rack (furos quadrados em malha, padrão dos gabinetes de módulos AHF/SVG):
     fundo escuro (o interior visto pelos furos) + malha da chapa na cor da porta."""
     if L <= 40 or A <= 40:
         return
-    _cx(p, g, x, y, z, L, 1, A, "#24282c")
+    _cx(p, g, x, y, z, L, 1, A, "#6a7075")
     yb = y - esp if g != "porta_t" else y + 1             # malha do lado de fora da porta (frente: y menor; trás: y maior)
     barra = passo - furo
     nx, nz = max(1, int(L // passo)), max(1, int(A // passo))
@@ -60,8 +74,8 @@ def _perfurado(p, g, x, y, z, L, A, esp=3, passo=30, furo=20):
 
 
 def _modulo(p, x, z, ped, md, tag, ender, i_sis, faltam, y_pl):
-    """Módulo em rack com a forma do desenho do fabricante: frente perfurada com LEDs e alças, orelhas com 4 × M6 na placa
-    frontal, cantoneiras laterais M4 sobre os trilhos, borne de força e saída de ar atrás. Devolve pontos dos bornes."""
+    """Módulo em rack com a forma do desenho do fabricante: frente perfurada com LEDs e alças, orelhas com 4 × M6 nos
+    montantes, cantoneiras laterais M4 sobre os trilhos, borne de força e saída de ar atrás. Devolve pontos dos bornes."""
     w, d, h = md["w"], md["d"], md["h"]
     wo = md["wo"]
     y0 = y_pl + CHAPA                                     # corpo atrás da placa frontal
@@ -88,7 +102,7 @@ def _modulo(p, x, z, ped, md, tag, ender, i_sis, faltam, y_pl):
             _cx(p, "tras", xx, yy - 20, z + 40, 28, 40, 4, "#c4c8cc")
             _cx(p, "tras", xx + (24 if xx < x else 0), yy - 20, z + 40, 4, 40, 30, "#c4c8cc")
     for xx in (x - 38, x + w + 8):                        # trilhos (cantoneiras de apoio) frente → trás
-        _cx(p, "tras", xx, y0 + 5, z + 10, 30, d - 10, 30, "#6f757b")
+        _cx(p, "tras", xx, y0 + 5, z + 10, 30, d - 10, 30, "#c3c8cd")
     ya = y0 + d                                           # traseira: saída de ar quente (alto) + borne de força
     for k in range(int((h * 0.45) // 14)):
         _cx(p, "tras", x + 230, ya, z + h - 30 - k * 14, w - 260, 1, 7, C_GRADE)
@@ -264,30 +278,25 @@ def modelo(ped, res, pn):
             continue
         if zona_geral:
             _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D, z_top_mod[i])
-        # placa recuada dos disjuntores (topo) + defletor + placa frontal com recortes
+        # v1.46.2 – rack sem placa: montantes perfurados frente/trás, trilhos (no módulo), tampas cegas nos vãos livres
         zA1 = z_top_mod[i] + 80
-        _cx(p, "placa", xa, Y_BARRA_DISJ, zA1, xb - xa, 3, H - 60 - zA1, C_PLACA)
-        _cx(p, "placa", xa, y_pl + CHAPA, zA1, xb - xa, Y_BARRA_DISJ - y_pl - CHAPA, 2, "#b9bec3")        # defletor horizontal
         k = len(c["modulos"])
         xm = x0 + (Lc - w) / 2
         zs = [z_ini[i] + 20 + j * (h + gap) for j in range(k)][::-1]     # de cima para baixo: -U1 no alto
-        rx, rz = md["recorte"]
-        # placa frontal: tiras entre os recortes (o recorte é o furo onde o módulo entra)
-        zc_ = [zz + h / 2 for zz in sorted(zs)]
-        cortes = [(zc - rz / 2, zc + rz / 2) for zc in zc_]
-        zprev = BASE + 40
-        for (c0, c1) in cortes:
-            if c0 > zprev:
-                _cx(p, "placa", xa, y_pl, zprev, xb - xa, CHAPA, c0 - zprev, C_PLACA)
-            zprev = c1
-        _cx(p, "placa", xa, y_pl, zprev, xb - xa, CHAPA, zA1 - zprev, C_PLACA)
-        for (c0, c1) in cortes:                                  # laterais do recorte
-            _cx(p, "placa", xa, y_pl, c0, (xm + w / 2 - rx / 2) - xa, CHAPA, c1 - c0, C_PLACA)
-            _cx(p, "placa", xm + w / 2 + rx / 2, y_pl, c0, xb - (xm + w / 2 + rx / 2), CHAPA, c1 - c0, C_PLACA)
-        # montantes de montagem traseiros dos trilhos
         y_mt = y_pl + CHAPA + d - 20
         for xx in (xm - 38, xm + w + 8):
-            _cx(p, "tras", xx, y_mt, z_base, 30, 30, zA1 - z_base, "#6f757b")
+            _montante(p, "placa", xx, y_pl, BASE + 30, zt - BASE - 30, y_pl - 1)          # frente: orelhas do módulo
+            _montante(p, "tras", xx, y_mt, BASE + 30, zt - BASE - 30, y_mt + 30)          # trás: fim dos trilhos
+        livres, zprev = [], BASE + 40                            # vãos sem módulo entre os montantes → tampas cegas
+        for zz in sorted(zs):
+            if zz - zprev > 5:
+                livres.append((zprev, zz))
+            zprev = zz + h
+        livres.append((zprev, zA1))
+        for z0_, z1_ in livres:
+            _cx(p, "placa", xm - 8, y_pl, z0_, w + 16, CHAPA, z1_ - z0_, C_GALV)
+            if z1_ - z0_ > 150:
+                p.append(dict(t="rotulo", g="placa", x=xm + w / 2, y=y_pl - 10, z=(z0_ + z1_) / 2, txt="tampa cega"))
         # canaletas verticais: força (lado do borne do módulo) e sinal (lado oposto), atrás
         y_can = D - 135
         x_f, x_s = xa + 6, xb - 6 - 80
@@ -296,10 +305,14 @@ def modelo(ped, res, pn):
             _cx(p, "tras", xx + 4, y_can + 60, z_base, 72, 3, H - 60 - z_base - 40, C_TAMPA)
         p.append(dict(t="rotulo", g="tras", x=x_f + 40, y=y_can + 70, z=zA1 + 60, txt="canaleta FORÇA"))
         p.append(dict(t="rotulo", g="tras", x=x_s + 40, y=y_can + 70, z=zA1 + 60, txt="canaleta SINAL"))
-        # disjuntores dos módulos na placa recuada, numa ou mais fileiras abaixo do barramento
+        # disjuntores dos módulos em travessas horizontais (sem placa), numa ou mais fileiras abaixo do barramento
         por = max(1, int(ar.get("por_fileira", 5)))
         Ld, Ad, Pd = dj["L"], dj["A"], 90
         for fil in range(math.ceil(k / por)):
+            if not so_geral:
+                zd_ = zb - 90 - Ad - fil * float(ar.get("fileira_disj", 220))
+                for zt_ in (zd_ + 25, zd_ + Ad - 65):
+                    _cx(p, "placa", xa, Y_BARRA_DISJ, zt_, xb - xa, 30, 40, C_GALV)
             zh = zb - 90 - Ad - fil * float(ar.get("fileira_disj", 220)) - 18 - 90 - 40
             _cx(p, "tras", x_f, y_can, zh, xb - 6 - x_f, 60, 80, C_CANAL)
             _cx(p, "tras", x_f, y_can + 60, zh + 4, xb - 6 - x_f, 3, 72, C_TAMPA)
@@ -365,8 +378,9 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
     manopla e sinaleiros."""
     g = c.get("geral_dados") or {}
     z0 = H - 60 - zona_geral                                         # base da zona do geral
-    _cx(p, "placa", xa, Y_BARRA_DISJ, z0 - 160, xb - xa, 3, H - 60 - z0 + 160, C_PLACA)
     xc = x0 + Lc / 2
+    for zt_ in (z0 + 55, z0 + 270, z0 + 330):                       # v1.46.2: travessas de montagem (geral + trilhos DIN)
+        _cx(p, "placa", xa, Y_BARRA_DISJ, zt_, xb - xa, 30, 40, C_GALV)
     if c.get("geral"):
         L, A, P = float(g.get("L", 210)), float(g.get("A", 327)), 160.0
         xq, zq = xa + 30, z0 + 25
@@ -437,7 +451,8 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
 def _entrada(p, ped, pn, x0, Lc, xa, xb, H, zbar, dg, faltam, ver, D):
     """Coluna de entrada: disjuntor geral (ACB) com manopla/frente na porta, cabos do cliente por baixo, TC auxiliares,
     DPS, comando e bornes de TC/RS485."""
-    _cx(p, "placa", xa, Y_BARRA_DISJ, BASE + 60, xb - xa, 3, H - 60 - BASE - 60, C_PLACA)
+    for zt_ in range(int(BASE + 160), int(H - 160), 260):          # v1.46.3: travessas de montagem (sem placa)
+        _cx(p, "placa", xa, Y_BARRA_DISJ, zt_, xb - xa, 30, 40, C_GALV)
     L, A, P = float(dg.get("L", 280)), float(dg.get("A", 320)), 300.0
     xq = xa + 25
     zq = min(zbar.values()) - 140 - A
@@ -514,7 +529,7 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         add("Canaletas laterais", f"coluna {i + 1}: espaço de cada lado do corpo do módulo (força / sinal)", f"{lat:.0f} mm",
             "≥ 100 mm (canaleta 80 mm)", lat >= 100)
         break
-    add("Câmara fria (frente)", "porta → placa frontal: alças do módulo + ar de entrada", f"{y_pl:.0f} mm",
+    add("Câmara fria (frente)", "porta → face dos montantes: alças do módulo + ar de entrada", f"{y_pl:.0f} mm",
         f"≥ alças {md['alca']:.0f} mm + 50", y_pl >= md["alca"] + 50)
     tras = D - (y_pl + CHAPA + d)
     rc = 6 * D_f
@@ -523,12 +538,12 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
     if zrs:
         zmax = max(z_top_mod.values())
         folga = min(zrs) - 18 - (zmax + 80)
-        add("Disjuntores × módulos", "folga entre o defletor sobre os módulos e a fileira de disjuntores (cabos descendo)",
+        add("Disjuntores × módulos", "folga entre a tampa cega sobre os módulos e a fileira de disjuntores (cabos descendo)",
             f"{folga:.0f} mm", "≥ 100 mm", folga >= 100)
     add("Separação força × sinal", "cabos de força na canaleta de um lado, TC/RS485 na canaleta do outro lado (> 300 mm)",
         "lados opostos", "boas práticas EMC (IEC 61000-5-2) / manual: longe dos cabos de sinal", True)
-    add("Ar frio × quente", "placa frontal vedada + defletor horizontal acima dos módulos: o ar quente não volta para a frente",
-        "placa + defletor", "manual: dutos de ar livres, sem obstrução", True)
+    add("Ar frio × quente", "tampas cegas em todos os vãos sem módulo entre os montantes: o ar quente não volta para a frente",
+        "tampas cegas", "manual: dutos de ar livres, sem obstrução; furos da porta em frente ao módulo", True)
     term = pn.get("termica") or {}
     if term.get("area_livre_m2"):
         add("Portas perfuradas", f"área livre necessária {term['area_livre_m2']:.2f} m² ({term.get('vazao_coluna_m3h', 0):.0f} m³/h a 2 m/s)",
@@ -568,9 +583,11 @@ def _topo(c, m, x0, y0, w, h, mm):
         if i:
             c.line(X(xa), Y(0), X(xa), Y(D))
         if cc["tipo"] == "modulos":
-            c.setFillColor(C_PLACA)
-            c.rect(X(xa + 20), Y(m["y_placa"] + 2), (cc["largura"] - 40) * esc, 2 * esc + 0.6, fill=1, stroke=0)
             xm = xa + (cc["largura"] - md["w"]) / 2
+            c.setFillColor("#8d939a")
+            for xx in (xm - 38, xm + md["w"] + 8):                  # montantes perfurados frente e trás
+                for yy in (m["y_placa"], m["y_placa"] + 2 + md["d"] - 20):
+                    c.rect(X(xx), Y(yy + 30), 30 * esc, 30 * esc, fill=1, stroke=0)
             c.setFillColor("#d5dade")
             c.rect(X(xm), Y(m["y_placa"] + 2 + md["d"]), md["w"] * esc, md["d"] * esc, fill=1)
             c.setFillColor("#1565c0")
@@ -607,12 +624,12 @@ def _topo(c, m, x0, y0, w, h, mm):
     c.drawCentredString(X(W / 2), Y(-Lmax) - 14, "FRENTE – portas perfuradas (entrada do ar frio)")
     c.drawCentredString(X(W / 2), Y(D + Lmax) + 6, "TRÁS – portas perfuradas (saída do ar quente)")
     c.setFont("Helvetica", 8)
-    c.drawString(X(0), Y(-Lmax) - 30, f"Placa frontal (laranja) a {m['y_placa']:.0f} mm da porta separa a câmara fria (frente) da quente (trás). "
+    c.drawString(X(0), Y(-Lmax) - 30, f"Rack sem placa: montantes perfurados a {m['y_placa']:.0f} mm da porta, módulos nos trilhos, tampas cegas nos vãos. "
                                      "Não encostar a traseira na parede: deixar ≥ 800 mm atrás, ≥ 1000 mm na frente e ≥ 500 mm acima (ar e retirada de módulo).")
 
 
 def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
-    """Folha de detalhe: recorte/furação da placa frontal, corte lateral com o caminho do ar e tabela dos módulos."""
+    """Folha de detalhe: fixação do módulo nos montantes, corte lateral com o caminho do ar e tabela dos módulos."""
     md = m["md"]
     rx, rz = md["recorte"]
     fx, fz = md["furos"]
@@ -620,12 +637,11 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
     e = mm / 4
     ax, ay = x0 + 20 * mm, y0 + h - 95 * mm
     c.setLineWidth(0.4)
-    c.setFillColor("#f3d3bd")
-    c.rect(ax - 20 * mm, ay - 10 * mm, (rx + 40 * 4) * e, (rz + 40 * 4) * e, fill=1, stroke=1)
-    c.setFillColor("white")
-    c.rect(ax, ay + 10 * mm - 0 * mm, rx * e, rz * e, fill=1, stroke=1)
-    c.setFillColor("black")
     xc, yc = ax + rx * e / 2, ay + 10 * mm + rz * e / 2
+    c.setFillColor("#c9cdd1")                                             # montantes perfurados (esquerdo / direito)
+    for sx in (-1, 1):
+        c.rect(xc + sx * fx * e / 2 - 15 * e, ay - 10 * mm, 30 * e, (rz + 160) * e, fill=1, stroke=1)
+    c.setFillColor("black")
     for sx in (-1, 1):
         for sz in (-1, 1):
             c.rect(xc + sx * fx * e / 2 - 9 * e / 2, yc + sz * fz * e / 2 - 9 * e / 2, 9 * e, 9 * e, fill=1)
@@ -633,11 +649,11 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
     c.rect(xc - md["wo"] * e / 2, yc - md["h"] * e / 2, md["wo"] * e, md["h"] * e)
     c.setDash()
     c.setFont("Helvetica", 7)
-    c.drawCentredString(xc, ay + 10 * mm + rz * e + 3 * mm, f"recorte {rx:.0f} × {rz:.0f} mm")
-    c.drawCentredString(xc, yc - fz * e / 2 - 6 * mm, f"furos {fx:.0f} × {fz:.0f} mm – porca flutuante M6 (quadrado 9 × 9)")
+    c.drawCentredString(xc, ay + 10 * mm + rz * e + 3 * mm, f"vão entre montantes ≥ {md['wo'] + 20:.0f} mm")
+    c.drawCentredString(xc, yc - fz * e / 2 - 6 * mm, f"furos {fx:.0f} × {fz:.0f} mm – porca gaiola M6 no montante (quadrado 9 × 9)")
     c.drawCentredString(xc, ay - 7 * mm, f"tracejado: orelhas do módulo {md['wo']:.0f} × {md['h']:.0f} mm")
     c.setFont("Helvetica-Bold", 10)
-    c.drawString(ax - 20 * mm, ay - 10 * mm + (rz + 160) * e + 3 * mm, "A – Recorte e furação da placa frontal (por módulo) – esc. 1:4")
+    c.drawString(ax - 20 * mm, ay - 10 * mm + (rz + 160) * e + 3 * mm, "A – Fixação do módulo nos montantes perfurados – esc. 1:4")
     # (b) corte lateral de uma coluna – escala ~1:10
     D, H = m["D"], m["H"]
     e2 = min((w * 0.42) / (D + 300), (h * 0.80) / H)
@@ -648,8 +664,8 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
     c.rect(bx, by, D * e2, H * e2)
     c.setFillColor("#1e1e1e"); c.rect(bx, by, D * e2, BASE * e2, fill=1); c.setFillColor("black")
     y_pl = m["y_placa"]
-    c.setStrokeColor(C_PLACA); c.setLineWidth(2)
-    c.line(bx + y_pl * e2, by + (BASE + 200) * e2, bx + y_pl * e2, by + (H - 400) * e2)
+    c.setStrokeColor("#8d939a"); c.setLineWidth(2)                       # montante da frente (sem placa)
+    c.line(bx + y_pl * e2, by + (BASE + 30) * e2, bx + y_pl * e2, by + (H - 60) * e2)
     c.setStrokeColor("black"); c.setLineWidth(0.6)
     cc = next((k for k in m["colunas"] if k["tipo"] == "modulos"), None)
     k = len(cc["modulos"]) if cc else 1
@@ -669,8 +685,9 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
         c.setStrokeColor("black"); c.setLineWidth(0.6)
     zA1 = zs[-1] + md["h"] + 80
     c.setStrokeColor("#888888"); c.line(bx + y_pl * e2, by + zA1 * e2, bx + Y_BARRA_DISJ * e2, by + zA1 * e2)
-    c.setStrokeColor(C_PLACA); c.setLineWidth(2)
-    c.line(bx + Y_BARRA_DISJ * e2, by + zA1 * e2, bx + Y_BARRA_DISJ * e2, by + (H - 60) * e2)
+    c.setStrokeColor("#8d939a"); c.setLineWidth(2)                       # travessas dos disjuntores
+    for zz_ in (H - 60 - 150 - 90 - 161 + 25, H - 60 - 150 - 90 - 65):
+        c.line(bx + Y_BARRA_DISJ * e2, by + zz_ * e2, bx + (Y_BARRA_DISJ + 30) * e2, by + zz_ * e2)
     c.setStrokeColor("black"); c.setLineWidth(0.6)
     c.setFillColor(C_DISJ)
     c.rect(bx + (Y_BARRA_DISJ - 90) * e2, by + (H - 60 - 150 - 90 - 161) * e2, 90 * e2, 161 * e2, fill=1)
@@ -688,7 +705,7 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
     c.setFillColor("#c62828"); c.drawString(bx + D * e2 + 2 * mm, by + (zs[0] + md["h"] * 0.75) * e2 + 2, "ar quente")
     c.setFillColor("black")
     c.drawString(bx + (Y_BARRA_DISJ + 10) * e2, by + (H - 260) * e2, "disjuntores + barramento")
-    c.drawString(bx + (y_pl + 10) * e2, by + (zA1 + 15) * e2, "defletor")
+    c.drawString(bx + (y_pl + 10) * e2, by + (zA1 + 15) * e2, "tampa cega")
     # (c) texto de montagem + tabela dos módulos
     tx, ty = x0 + 20 * mm, y0 + h - 115 * mm
     mt = {}
@@ -699,13 +716,13 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
         pass
     linhas = [
         "C – Sequência de montagem do módulo",
-        f"1. Fixar os trilhos laterais (cantoneira 30 × 30) nos montantes da frente e de trás, no nível de cada recorte.",
-        f"2. Passar o módulo pela frente pelo recorte {rx:.0f} × {rz:.0f}; apoiar nos trilhos (o peso não fica nas orelhas).",
-        "3. Aparafusar as orelhas na placa: 4 × M6 nas porcas flutuantes; cantoneiras laterais do módulo M4 × 8 nos trilhos.",
+        "1. Fixar os trilhos laterais (cantoneira 30 × 30) nos montantes perfurados da frente e de trás, no nível de cada módulo.",
+        "2. Entrar com o módulo pela frente entre os montantes e apoiar nos trilhos (o peso não fica nas orelhas).",
+        "3. Aparafusar as orelhas nos montantes: 4 × M6 em porca gaiola; cantoneiras laterais do módulo M4 × 8 nos trilhos.",
         "4. Atrás: cabos L1/L2/L3 e PE no borne traseiro" + (f" (aperto {', '.join(f'{a} {b} N·m' for a, b in (mt.get('torque_nm') or {}).items())})"
                                                          if mt.get("torque_nm") else "") + "; marcar os parafusos.",
         "5. Sinal: TC em série módulo a módulo (S1 → CT1…CT3 → CT1N…CT3N → próximo → S2), RS485 em cadeia, 24 V de UM módulo.",
-        "6. Ajustar o endereço DIP de cada módulo pela tabela; vedar as frestas da placa frontal (escova/espuma).",
+        "6. Ajustar o endereço DIP de cada módulo pela tabela; tampa cega em todo vão sem módulo (reserva) entre os montantes.",
         "7. Antes de energizar: lista do item 'Antes de energizar' da ET; ensaio de tensão aplicada SEM os módulos ligados.",
     ]
     c.setFont("Helvetica-Bold", 9)
@@ -728,7 +745,7 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
     for i, cc in enumerate(m["colunas"]):
         for j, im in enumerate(cc.get("modulos") or []):
             pos_ = im % esc
-            vals = (f"-U{im + 1}", f"+C{i + 1}", f"{j + 1}ª de baixo", f"-Q{im + 1}", dips[pos_] if pos_ < len(dips) else "a definir",
+            vals = (f"-U{im + 1}", f"+C{i + 1}", f"{j + 1}ª de cima", f"-Q{im + 1}", dips[pos_] if pos_ < len(dips) else "a definir",
                     f"{im // esc + 1}")
             for xx, t in zip(xcol, vals):
                 c.drawString(xx, ty2 - (9 + 3.6 * r) * mm, t)
@@ -746,7 +763,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", log=print):
     os.makedirs(pasta, exist_ok=True)
     try:
         m["_2d"] = P2.gerar(m, pasta, cod, ped, versao, log=log, titulos={
-            "frontal": "VISTA FRONTAL (sem porta) – placa frontal, módulos e disjuntores",
+            "frontal": "VISTA FRONTAL (sem porta) – rack: montantes, módulos, tampas cegas e disjuntores",
             "traseira": "VISTA TRASEIRA (sem porta) – bornes, canaletas, cabos e barra PE",
             "lateral": "VISTA LATERAL (corte) – frente à esquerda", "topo": "VISTA DE TOPO (sem teto)"})
     except Exception as ex:
@@ -784,7 +801,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", log=print):
         c.setFont("Helvetica", 7.5)
         c.drawString(x0 + 3 * mm, y0 + 11.5 * mm, f"Projeto: {cod}    Cliente: {getattr(ped, 'cliente', '') or '-'}")
         c.drawString(x0 + 3 * mm, y0 + 7 * mm, f"Painel {m['W']:.0f} × {m['H']:.0f} × {m['D']:.0f} mm (L × A com base × P) – "
-                                               f"{len(m['colunas'])} coluna(s) – RAL 7035, placas RAL 2004")
+                                               f"{len(m['colunas'])} coluna(s) – RAL 7035, rack galvanizado")
         c.drawString(x0 + 3 * mm, y0 + 2.5 * mm, f"{m['n']} × {res['escolha']['modulo']['modelo']} – medidas do desenho do fabricante    {versao}")
         if logo:
             try:
@@ -804,8 +821,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", log=print):
     alt_full = H_ - 60 * mm
     pares = [(1, ("fechado_f", "fechado_t"), "PAINEL FECHADO – FRENTE E FUNDO (PORTAS PERFURADAS)"),
              (2, ("aberto_f", "aberto_t"), "PORTAS ABERTAS – FRENTE E FUNDO"),
-             (4, ("estrutura_f", "estrutura_t"), "SEM CHAPAS – ESTRUTURA, PLACAS, TRILHOS E MÓDULOS"),
-             (5, ("placa_f", "placa_t"), "PLACA FRONTAL (MÓDULOS E DISJUNTORES) E CÂMARA TRASEIRA (BORNES E CABOS)")]
+             (4, ("estrutura_f", "estrutura_t"), "SEM CHAPAS – ESTRUTURA RACK, MONTANTES, TRILHOS E MÓDULOS"),
+             (5, ("placa_f", "placa_t"), "RACK (MÓDULOS NOS TRILHOS E DISJUNTORES) E CÂMARA TRASEIRA (BORNES E CABOS)")]
     for folha, vs, tit in pares[:2]:
         imagens(vs, H_ - 15 * mm, alt_full)
         moldura(folha, tit); c.showPage()
@@ -840,7 +857,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", log=print):
     moldura(6, "VISTAS FRONTAL, LATERAL E TRASEIRA – VERIFICAÇÕES")
     c.showPage()
     _detalhe(c, m, ped, pn, 10 * mm, 45 * mm, W_ - 20 * mm, H_ - 60 * mm, mm)
-    moldura(7, "DETALHE DE MONTAGEM DO MÓDULO – RECORTE, APOIO, AR E ENDEREÇOS")
+    moldura(7, "DETALHE DE MONTAGEM DO MÓDULO – FIXAÇÃO NO RACK, APOIO, AR E ENDEREÇOS")
     c.save()
     log(f"   Painel 3D do filtro ativo: {arq} ({N} folhas" + (f"; a confirmar: {'; '.join(m['faltam'])}" if m["faltam"] else "") + ")")
     return dict(pdf=arq, pngs=list(png.values()), png=png, verificacoes=m["verificacoes"], faltam=m["faltam"], d2=m.get("_2d"), modelo=m)

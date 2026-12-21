@@ -1,5 +1,5 @@
 {
- "versao": "1.46.1",
+ "versao": "1.46.2",
  "data": "2026-12-21",
- "resumo": "Filtro ativo: painel no padrão rack dos fabricantes – portas perfuradas por módulo e módulos de cima para baixo"
+ "resumo": "Filtro ativo: estrutura rack sem placa de montagem (montantes perfurados, trilhos, tampas cegas)"
 }

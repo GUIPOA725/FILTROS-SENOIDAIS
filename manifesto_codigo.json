@@ -1,6 +1,6 @@
 {
-"versao": "1.46.1",
-"gerado_em": "2026-12-21 09:50",
+"versao": "1.46.2",
+"gerado_em": "2026-12-21 10:16",
 "arquivos": {
 "ABRIR_FSEN.bat": "bf6bee2502b7d1ce9f886e3da40cd5aa6e1c59b5d1ed52ce008c397a04b61619",
 "INICIAR.bat": "4fa4033815487ec63ab3bfdc816fef360c24b513253f979066d46b86f285632a",
@@ -87,7 +87,7 @@
 "fsen/otimizacao.py": "182853de40b4e3e36c4838e14f60ffc5a0ce2cba9bdecd3f0283265dc835a227",
 "fsen/painel2d.py": "8e409a46c9432d988f693eea7c58c5045bf5efa0d02ba34b14b84c1cd689eda9",
 "fsen/painel3d.py": "97df5dc27ae319628a6b16d208eff7b98b8d947099f16ea71acfcae9952354ee",
-"fsen/painel3d_ativo.py": "efc922e966bbc4cb3aa7a3987118493dcffa5ac086fec01d2582afe93f991cb5",
+"fsen/painel3d_ativo.py": "48a51db768722782dae9b868d8068a876afe77a2556edc086c49804e8aba7a29",
 "fsen/painel_ativo.py": "6d67111e7ea725ea0bfd56cf010af3b9d5c7c161bcbb06016fc0151a90d30159",
 "fsen/painel_desenho.py": "795452a674a3263c04d194fce9dbe8d7a466616910cf457ad8155278f1250ac1",
 "fsen/painel_gabinete.py": "06d861762b58e92111be5ae3fc30472760ab73d23a2584ae467e98b5452a07fd",
