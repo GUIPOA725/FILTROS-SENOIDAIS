@@ -28,6 +28,24 @@ def _cota(ax, x1, y1, x2, y2, txt, off=0, fs=6):
             ha="center", va="center", rotation=90 if x1 == x2 else 0, bbox=dict(fc="white", ec="none", pad=0.5))
 
 
+def _y_mods(pn, c):
+    """v1.46.1 – cota de baixo de cada módulo (vista frontal, origem no chão sem a base): módulos de CIMA para BAIXO logo abaixo
+    dos disjuntores, como nos gabinetes rack CoePower/Sinexcel (espaço livre embaixo = tampas cegas / reserva)."""
+    from . import painel_ativo as PA
+    alt = pn["dim_mm"]["altura"]
+    w, d, h = pn["modulo"]["dim"]
+    y = alt - PA.ESTRUTURA / 2 - PA.ZONA_BARRA
+    if c.get("geral") or c.get("geral_dados"):
+        y -= PA.ZONA_GERAL_MCCB
+    y -= c.get("fileiras", 0) * PA.FILEIRA_DISJ
+    k = len(c.get("modulos") or [])
+    ys = [y - 60 - (j + 1) * h - j * PA.GAP_MOD for j in range(k)]
+    piso = PA.ESTRUTURA / 2 + PA.ZONA_BASE
+    if ys and min(ys) < piso:                                   # não cabe de cima para baixo: empilha a partir da base
+        ys = [piso + (k - 1 - j) * (h + PA.GAP_MOD) for j in range(k)]
+    return ys
+
+
 def _layout_frente(pn):
     """Retângulos (x, y, w, h, tipo, rótulo) da vista frontal, origem no chão (sem a base)."""
     from . import painel_ativo as PA
@@ -56,9 +74,8 @@ def _layout_frente(pn):
                     xx = x0 + 45 + k * ((L - 90) / max(len(mods), 1)) + ((L - 90) / max(len(mods), 1) - 105) / 2
                     out.append((xx, y - PA.FILEIRA_DISJ + 30, 105, 161, "disj", f"-Q{mi + 1}"))
                 y -= PA.FILEIRA_DISJ
-            ym = PA.ESTRUTURA / 2 + PA.ZONA_BASE
-            for k, mi in enumerate(c["modulos"]):
-                out.append((x0 + (L - w) / 2, ym + k * (h + PA.GAP_MOD), w, h, "mod", f"-U{mi + 1}  {pn['modulo']['modelo']}"))
+            for k, (mi, ym) in enumerate(zip(c["modulos"], _y_mods(pn, c))):
+                out.append((x0 + (L - w) / 2, ym, w, h, "mod", f"-U{mi + 1}  {pn['modulo']['modelo']}"))
         out.append((x0 + 40, PA.ESTRUTURA / 2 + 30, L - 80, 30, "pe", "PE"))
         x0 += L
     return out
@@ -120,11 +137,12 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
         _rect(ax2, 0, 0, P, A, ec=COR_EST, lw=1.4)
         _rect(ax2, 0, -100, P, 100, fc="#333333")
         c0 = next(c for c in pn["colunas"] if c["modulos"])
-        for k in range(len(c0["modulos"])):
-            _rect(ax2, 50, PA.ESTRUTURA / 2 + PA.ZONA_BASE + k * (h + PA.GAP_MOD), d, h, fc="#d6e6f2", ec=COR_MOD)
+        ys0 = _y_mods(pn, c0)
+        for y_ in ys0:
+            _rect(ax2, 50, y_, d, h, fc="#d6e6f2", ec=COR_MOD)
         ar_teto = pn["termica"].get("exaustao") == "teto"
-        for k in range(len(c0["modulos"])):
-            yy = PA.ESTRUTURA / 2 + PA.ZONA_BASE + k * (h + PA.GAP_MOD) + h / 2
+        for y_ in ys0:
+            yy = y_ + h / 2
             ax2.annotate("", (60, yy), (-120, yy), arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=1.2))
             if not ar_teto:
                 ax2.annotate("", (P + 150, yy), (P - 20, yy), arrowprops=dict(arrowstyle="->", color="#d62728", lw=1.2))
@@ -211,8 +229,8 @@ def _iso(ax, pn):
         x0 += c["largura"]
     x0 = 0
     for c in pn["colunas"]:
-        for k in range(len(c["modulos"])):
-            caixa(x0 + (c["largura"] - w) / 2, 50, PA.ESTRUTURA / 2 + PA.ZONA_BASE + k * (h + PA.GAP_MOD), w, d, h, "#9cc3de", COR_MOD)
+        for y_ in sorted(_y_mods(pn, c)):
+            caixa(x0 + (c["largura"] - w) / 2, 50, y_, w, d, h, "#9cc3de", COR_MOD)
         if c["tipo"] == "entrada":
             caixa(x0 + (c["largura"] - 440) / 2, 80, A / 2 - 200, 440, 400, 430, "#e0e0e0", COR_DISJ)
         x0 += c["largura"]
@@ -250,8 +268,8 @@ def dxf_painel(pn, ped, cod, arq):
         from . import painel_ativo as PA
         w, d, h = pn["modulo"]["dim"]
         c0 = next(c for c in pn["colunas"] if c["modulos"])
-        for k in range(len(c0["modulos"])):
-            ret(xs + 50, PA.ESTRUTURA / 2 + PA.ZONA_BASE + k * (h + PA.GAP_MOD), d, h, "MODULOS")
+        for y_ in _y_mods(pn, c0):
+            ret(xs + 50, y_, d, h, "MODULOS")
         for (a, b, txt) in (((0, A + 150), (L, A + 150), f"{L:.0f}"), ((xs, A + 150), (xs + P, A + 150), f"{P:.0f}")):
             msp.add_linear_dim(base=(a[0], a[1]), p1=(a[0], A), p2=(b[0], A), dimstyle="EZDXF", override={"dimtxt": 40},
                                dxfattribs={"layer": "COTAS"}).render()

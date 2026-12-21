@@ -1,4 +1,4 @@
-"""Painel 3D / 2D do filtro ativo (AHF/SVG em rack) no padrão Electric – v1.45.0.
+"""Painel 3D / 2D do filtro ativo (AHF/SVG em rack) no padrão Electric – v1.45.0 (portas perfuradas de rack v1.46.1).
 
 Mesmo motor e mesma sequência de folhas do banco dessintonizado (painel3d / painel2d): UM modelo de peças com posição e medida
 → renders 3D (pyvista) + vistas 2D cotadas + DXF, nunca divergentes. Concepção (manual + desenho dimensional do fabricante e
@@ -43,11 +43,20 @@ def _rot(p, g, x, y, z, txt):
     p.append(dict(t="rotulo", g=g, x=x, y=y + s * 6, z=z + 8, txt=txt))
 
 
-def _perfurado(p, g, x, y, z, L, A, esp=3, passo=36):
-    """Área perfurada da porta (chapa com rasgos): rasgos escuros em fileiras."""
-    n = max(1, int((A - 20) // passo))
-    for k in range(n):
-        _cx(p, g, x + 15, y, z + 10 + k * passo, L - 30, esp, 10, "#4a4f54")
+def _perfurado(p, g, x, y, z, L, A, esp=3, passo=30, furo=20):
+    """v1.46.1 – chapa PERFURADA de porta de rack (furos quadrados em malha, padrão dos gabinetes de módulos AHF/SVG):
+    fundo escuro (o interior visto pelos furos) + malha da chapa na cor da porta."""
+    if L <= 40 or A <= 40:
+        return
+    _cx(p, g, x, y, z, L, 1, A, "#24282c")
+    yb = y - esp if g != "porta_t" else y + 1             # malha do lado de fora da porta (frente: y menor; trás: y maior)
+    barra = passo - furo
+    nx, nz = max(1, int(L // passo)), max(1, int(A // passo))
+    mx, mz = (L - nx * passo + barra) / 2, (A - nz * passo + barra) / 2
+    for k in range(nx + 1):
+        _cx(p, g, x + mx - barra + k * passo, yb, z, barra, esp, A, C_PORTA)
+    for k in range(nz + 1):
+        _cx(p, g, x, yb, z + mz - barra + k * passo, L, esp, barra, C_PORTA)
 
 
 def _modulo(p, x, z, ped, md, tag, ender, i_sis, faltam, y_pl):
@@ -175,34 +184,51 @@ def modelo(ped, res, pn):
     _cx(p, "teto", 0, 0, H, W, D, 3, C_TETO)
     for xl in (-3, W):
         _cx(p, "lateral", xl, 0, BASE, 3, D, H - BASE, C_PORTA)
-    z_top_mod = {}
+    # v1.46.1 – módulos de CIMA para BAIXO logo abaixo dos disjuntores (gabinete rack CoePower "Rack Mount Cabinet" / Sinexcel
+    # Flexi): o espaço que sobra fica embaixo (tampas cegas, reserva). Se não couber, empilha a partir da base.
+    zb = H - 60 - 150 - zona_geral
+    por_f = max(1, int(ar.get("por_fileira", 5)))
+    fil_d = float(ar.get("fileira_disj", 220))
+    Ad0 = float((ar.get("disj_mod") or dict(A=161))["A"])
+    z_top_mod, z_ini = {}, {}
+    for i, c in enumerate(cols):
+        k = len(c.get("modulos") or [])
+        if so_geral:
+            z_low = zb - 150
+        else:
+            z_low = zb - 90 - Ad0 - (math.ceil(k / por_f) - 1) * fil_d - 18 if k else zb
+        zi_ = z_low - 80 - 120 - (k * (h + gap) - gap) - 20
+        z_ini[i] = zi_ if (k and zi_ >= z_base) else z_base
+        z_top_mod[i] = z_ini[i] + 20 + k * (h + gap) - gap if k else z_base
     for i, c in enumerate(cols):
         x0, Lc = xs[i], c["largura"]
         k = len(c.get("modulos") or [])
-        z_top_mod[i] = z_base + 20 + k * (h + gap) - gap if k else z_base
-        z_div = z_top_mod[i] + 90                              # v1.45.0: porta da frente em duas (padrão CoePower)
+        # v1.46.1 – portas no padrão "Rack Mount Cabinet" (CoePower) / Flexi (Sinexcel): FRENTE em duas – porta de cima lisa
+        # (IHM 7", sinaleiros, emergência, manopla do geral) e porta de baixo com uma faixa PERFURADA em frente a cada módulo
+        # (furos voltados para a grade de entrada do módulo); TRÁS uma porta de altura total com faixas perfuradas em frente à
+        # saída de ar de cada módulo e uma no alto (disjuntores). Rodapé com rasgo de ventilação.
+        zs_c = [z_ini[i] + 20 + j_ * (h + gap) for j_ in range(k)]
+        z_div = z_top_mod[i] + 100 if k else H - 700
         for lado, y_p in (("porta_f", -18), ("porta_t", D)):
+            yv = y_p - 1 if lado == "porta_f" else y_p + 19
             if lado == "porta_f" and c["tipo"] == "modulos":
                 _cx(p, lado, x0 + 4, y_p, BASE + 6, Lc - 8, 18, z_div - BASE - 10, C_PORTA)
                 _cx(p, lado, x0 + 4, y_p, z_div + 4, Lc - 8, 18, H - 6 - z_div - 4, C_PORTA)
             else:
                 _cx(p, lado, x0 + 4, y_p, BASE + 6, Lc - 8, 18, H - BASE - 12, C_PORTA)
-            yv = y_p - 1 if lado == "porta_f" else y_p + 18
-            if c["tipo"] == "modulos":                        # perfurado: frente só na frente de cada módulo; trás na altura toda
-                if lado == "porta_f":
-                    for j_ in range(len(c.get("modulos") or [])):
-                        zz_ = z_base + 20 + j_ * (h + gap)
-                        _perfurado(p, lado, x0 + 40, yv, zz_ - 10, Lc - 80, h + 20)
-                    _perfurado(p, lado, x0 + 40, yv, BASE + 20, Lc - 80, z_base - BASE - 20)
-                else:
-                    _perfurado(p, lado, x0 + 40, yv, z_base, Lc - 80, H - 120 - z_base)
-            else:                                             # coluna de entrada: grelhas embaixo e em cima
-                for zg in (BASE + 120, H - 420):
-                    _perfurado(p, lado, x0 + Lc / 2 - 150, yv, zg, 300, 280)
+            if c["tipo"] == "modulos":
+                for zz_ in zs_c:
+                    _perfurado(p, lado, x0 + 45, yv, zz_ - 10, Lc - 90, h + 20)
+                if lado == "porta_t":
+                    _perfurado(p, lado, x0 + 45, yv, z_div + 100, Lc - 90, min(360, H - 200 - z_div - 100))
+            else:                                             # coluna de entrada: perfurada embaixo e em cima (ACB no meio)
+                for zg, ag in ((BASE + 60, 500), (H - 560, 480)):
+                    _perfurado(p, lado, x0 + 45, yv, zg, Lc - 90, ag)
+        for y_r in (-2, D):                                   # rodapé: rasgo de ventilação frente e trás
+            _cx(p, "base", x0 + 80, y_r, 30, Lc - 160, 2, 40, "#0b0b0b")
             xm = x0 + Lc - 80 if i % 2 == 0 else x0 + 50       # puxador com fecho
             _cx(p, lado, xm, yv - 14 if lado == "porta_f" else yv + 4, BASE + (H - BASE) * 0.5 - 100, 30, 14, 200, "#2a2a2a")
     # ---------- barramento principal (à frente da placa recuada, no topo, todas as colunas)
-    zb = H - 60 - 150 - zona_geral
     fases = ["L1", "L2", "L3"] + (["N"] if getattr(ped, "fios", "3P3W") == "3P4W" else [])
     zbar = {f: zb + 20 + k * 40 for k, f in enumerate(fases)}
     por_gab = bool(ar.get("por_gab_feed"))
@@ -244,10 +270,10 @@ def modelo(ped, res, pn):
         _cx(p, "placa", xa, y_pl + CHAPA, zA1, xb - xa, Y_BARRA_DISJ - y_pl - CHAPA, 2, "#b9bec3")        # defletor horizontal
         k = len(c["modulos"])
         xm = x0 + (Lc - w) / 2
-        zs = [z_base + 20 + j * (h + gap) for j in range(k)]
+        zs = [z_ini[i] + 20 + j * (h + gap) for j in range(k)][::-1]     # de cima para baixo: -U1 no alto
         rx, rz = md["recorte"]
         # placa frontal: tiras entre os recortes (o recorte é o furo onde o módulo entra)
-        zc_ = [zz + h / 2 for zz in zs]
+        zc_ = [zz + h / 2 for zz in sorted(zs)]
         cortes = [(zc - rz / 2, zc + rz / 2) for zc in zc_]
         zprev = BASE + 40
         for (c0, c1) in cortes:
@@ -329,7 +355,7 @@ def modelo(ped, res, pn):
                 f"{len(terra) + len(pe_pts)} ligações", "todas as massas (NBR IEC 61439-1 8.4.3, NBR 5410 6.4)",
                 CK.texto(CK.check(len(pe_pts) == n, 60))])
     return dict(H=H, W=W, D=D, base=BASE, pecas=p, faltam=faltam, verificacoes=ver, colunas=cols, xs=xs, terra=terra,
-                y_placa=y_pl, md=md, n=n, fases=fases)
+                y_placa=y_pl, md=md, n=n, fases=fases, z_ini=z_ini, gap=gap)
 
 
 def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D, z_mod_top):
@@ -402,6 +428,9 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
     for k, (tg, cor) in enumerate(((f"-H{i + 1}1", "#2e7d32"), (f"-H{i + 1}2", "#c62828"))):
         _cl(p, "porta_f", xc - 200 + 60 * k, -30, zi + 60, 22, 12, cor, eixo="y")
         p.append(dict(t="rotulo", g="porta_f", x=xc - 200 + 60 * k, y=-40, z=zi + 25, txt=tg))
+    _cl(p, "porta_f", xc - 60, -28, zi + 60, 60, 8, "#f2c200", eixo="y")          # emergência (cogumelo vermelho, anel amarelo)
+    _cl(p, "porta_f", xc - 60, -50, zi + 60, 40, 22, "#c62828", eixo="y")
+    p.append(dict(t="rotulo", g="porta_f", x=xc - 60, y=-40, z=zi + 15, txt=f"-S{i + 1}0"))
     p.append(dict(t="rotulo", g="porta_f", x=xc, y=-40, z=H - 30, txt=f"GABINETE {c.get('gabinete', i + 1)}"))
 
 
@@ -624,7 +653,8 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
     c.setStrokeColor("black"); c.setLineWidth(0.6)
     cc = next((k for k in m["colunas"] if k["tipo"] == "modulos"), None)
     k = len(cc["modulos"]) if cc else 1
-    zs = [BASE + 220 + j * (md["h"] + 50) for j in range(k)]
+    ic = m["colunas"].index(cc) if cc else 0
+    zs = [m.get("z_ini", {}).get(ic, BASE + 200) + 20 + j * (md["h"] + m.get("gap", 50)) for j in range(k)]
     for zz in zs:
         c.setFillColor("#d5dade")
         c.rect(bx + (y_pl + 2) * e2, by + zz * e2, md["d"] * e2, md["h"] * e2, fill=1)

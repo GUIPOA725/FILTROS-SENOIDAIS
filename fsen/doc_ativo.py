@@ -698,6 +698,11 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             arqs["executivo"] = projeto_executivo(ped, res, pn, pasta, cod, arqs, versao, log)
         except Exception as ex:
             log(f"   (projeto executivo não gerado: {type(ex).__name__}: {ex})")
+        try:                                        # v1.46.1: DWG (AutoCAD) de cada DXF pelo ODA File Converter gratuito
+            from . import dwg as DWG
+            arqs["dwg"] = DWG.converter_pasta(pasta, log)
+        except Exception as ex:
+            log(f"   (DWG não gerado: {type(ex).__name__}: {ex})")
     with open(os.path.join(pasta, "pedido_ativo.json"), "w", encoding="utf-8") as fh:
         json.dump(dict(tipo_filtro=ped.tipo, **ped.to_dict()), fh, ensure_ascii=False, indent=1)
     with open(os.path.join(sub["01_Engenharia"], "resultado_ativo.json"), "w", encoding="utf-8") as fh:
