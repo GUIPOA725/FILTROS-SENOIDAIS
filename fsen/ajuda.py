@@ -23,6 +23,9 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    "Módulos no estudo ATP": "Em operação: simula sem o módulo reserva (N+1), o caso de projeto. Todos: inclui a reserva, para ver "
+        "se a capacidade total resolve. O estudo traz a tabela de carregamento (instalados, reserva, simulados, % de carga, limitação "
+        "por capacidade ou di/dt e módulos necessários).",
     "Justificativa para usar medição inconsistente": "Trava da plataforma: medição com inconsistência física não entra no projeto "
         "(carga, estudo ATP, documentos) sem justificativa técnica escrita. Recomendado: não usar e pedir nova medição classe A.",
     "Usar a medição de campo no projeto": "Sim: a medição entra em todo o estudo – carga, estudo ATP (casos de medição e validação "

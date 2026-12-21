@@ -641,7 +641,9 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     """RedeHF base do projeto + lista de premissas (o que é dado do projeto e o que é premissa a confirmar)."""
     esc = res["escolha"]
     md = esc["modulo"]
-    n_at = max(1, int(esc["n"]) - int(esc.get("n_reserva", 0) or 0))
+    n_tot, n_res = int(esc["n"]), int(esc.get("n_reserva", 0) or 0)
+    todos = str(getattr(ped, "atp_modulos", "operacao")) == "todos"
+    n_at = max(1, n_tot if todos else n_tot - n_res)             # v1.48.8: com ou sem a reserva no estudo
     vfd = [c for c in (ped.cargas or []) if "vfd" in str(c.get("tipo", ""))]
     P_proj = sum(float(c.get("kw", 0)) * float(c.get("qtd", 1)) * float(c.get("fu", 1)) for c in vfd) * 1e3
     n_drv = int(sum(int(c.get("qtd", 1)) for c in vfd)) or 1
@@ -656,7 +658,8 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Inversores", f"{n_drv} × {P_proj / n_drv / 1e3:.0f} kW, ponte de diodos 6 pulsos", "dados do projeto (cargas)"),
         ("Barramento CC dos inversores", f"{r.C_dc_uf_kw:g} µF/kW", "premissa típica – manual do inversor"),
         ("Capacitores EMC (X) de cada inversor", f"{r.Cx_uf:g} µF por fase", "premissa – manual do inversor (filtro RFI)"),
-        ("Filtro ativo", f"{n_at} × {md.get('modelo')} ({n_at * r.I_mod:.0f} A) em paralelo", "dimensionamento da plataforma"),
+        ("Filtro ativo", f"{n_tot} × {md.get('modelo')} instalados ({n_res} reserva); simulados {n_at} em paralelo = {n_at * r.I_mod:.0f} A",
+         "dimensionamento da plataforma; " + ("reserva incluída no estudo" if todos else "reserva fora do estudo (N+1)")),
         ("Frequência de chaveamento", f"{r.fs / 1e3:g} kHz", "catálogo" if fs_cat else "premissa – fabricante não publica"),
         ("Filtro de saída do módulo", f"L1 {r.L1_mod * 1e6:.0f} µH, C {r.C_mod * 1e6:.0f} µF + {r.Rd_mod:g} Ω, L2 {r.L2_mod * 1e6:.0f} µH",
          "premissa típica de AHF – fabricante não publica"),
@@ -687,7 +690,7 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                 thdi_med=thd_med, thdv_med=(float(getattr(ped, "med_thdv_pct", 0) or 0) or None) if um else None,
                 h5_med=(float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None) if um else None,
                 reator_declarado=not any("sem_reator" in str(c.get("tipo", "")) for c in (ped.cargas or [])),
-                harm_v_med=hv_med)
+                harm_v_med=hv_med, n_tot=n_tot, n_res=n_res, n_sim=n_at, I_mod=r.I_mod)
 
 
 def alfa_iec(h: int) -> float:
@@ -1055,6 +1058,31 @@ def conclusoes(est, lang="pt") -> List[str]:
 
 
 # ----------------------------------------------------------------------------------------------- relatório PDF
+def carregamento(est, lang="pt"):
+    """v1.48.8: tabela de carregamento do AHF por caso – quantos módulos, se trabalha a 100 % e o que limita."""
+    b = est.get("base") or {}
+    n_tot, n_res = b.get("n_tot"), b.get("n_res", 0)
+    lin = [[T(lang, "Caso", "Case"), T(lang, "Módulos inst. / reserva / simulados", "Modules inst. / spare / simulated"),
+            T(lang, "Capacidade (A)", "Capacity (A)"), T(lang, "Necessária (A)", "Needed (A)"), T(lang, "Entregue (A ef.)", "Delivered (A rms)"),
+            T(lang, "Carga dos módulos", "Module loading"), T(lang, "Referência atendida", "Reference met"), T(lang, "Limitação", "Limitation"),
+            T(lang, "Módulos necessários", "Modules needed")]]
+    for c in est["casos"]:
+        r = c["r"]
+        cap, nec = c["cap"], c["I_nec"]
+        ent = float(c["com"].get("I AHF saída (A rms)", 0) or 0)
+        carga = 100 * ent / cap if cap else 0
+        lim_cap = c["lim"] < 0.999
+        lim_didt = ent < 0.9 * min(cap, nec)
+        lim = (T(lang, "capacidade", "capacity") if lim_cap else "") + (" + " if lim_cap and lim_didt else "") + \
+              (T(lang, "di/dt (sem reator)", "di/dt (no reactor)") if lim_didt else "")
+        n_nec = math.ceil(nec / (r.I_mod * 0.98))
+        txt_n = f"{n_nec} + {n_res or 0} " + T(lang, "reserva", "spare") + (T(lang, " (só com reator)", " (reactor needed)") if lim_didt else "")
+        mods = f"{n_tot if n_tot else '–'} / {n_res} / {r.n_mod}"
+        lin.append([c["id"], mods, f"{cap:.0f}", f"{nec:.0f}", f"{ent:.0f}", f"{carga:.0f} %", f"{100 * c['lim']:.0f} %",
+                    lim or T(lang, "nenhuma", "none"), txt_n])
+    return lin
+
+
 def lim_iec_2_2(h: int) -> float:
     """IEC 61000-2-2 (classe de compatibilidade em BT), % de U1."""
     if h % 2 == 0:
@@ -1257,6 +1285,17 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
         st.append(Paragraph("• " + t_.replace("✔", "<font color='#1e8449'>OK</font>").replace("✖", "<font color='#c0392b'>NOK</font>")
                             .replace("⚠", "<font color='#d35400'>ATENÇÃO</font>" if lang == "pt" else "<font color='#d35400'>WARNING</font>"), sN))
     st += validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab)
+    st += [Paragraph(T(lang, "3.2 Carregamento do filtro ativo", "3.2 Active filter loading"), sH2),
+           tab(carregamento(est, lang), [14, 26, 17, 17, 17, 17, 18, 26, 28]),
+           Paragraph(T(lang,
+               "Carga dos módulos = corrente entregue ÷ capacidade simulada (100 % = trabalhando no limite). Referência atendida = "
+               "parte da corrente harmônica necessária que o controle pediu (< 100 % = limitado pela capacidade). Di/dt: o conversor "
+               "não acompanha os pulsos estreitos de retificadores sem reator – mais módulos não resolvem. Módulos necessários = "
+               "necessária ÷ (corrente do módulo × 0,98), mais a reserva.",
+               "Module loading = delivered current ÷ simulated capacity (100 % = working at the limit). Reference met = share of "
+               "the needed harmonic current the control asked for (< 100 % = capacity-limited). Di/dt: the converter cannot follow "
+               "the narrow pulses of rectifiers without reactors – more modules do not fix it. Modules needed = needed ÷ (module "
+               "current × 0.98), plus the spare."), sS)]
     st += [Paragraph(T(lang, "4. Resultados por caso", "4. Results per case"), sH1)]
     cab = [T(lang, "Grandeza", "Quantity")] + [c["id"] for c in est["casos"]]
     lin = [cab, [T(lang, "Caso", "Case")] + [(c["nome"] if lang == "pt" else c["nome_en"]) for c in est["casos"]],

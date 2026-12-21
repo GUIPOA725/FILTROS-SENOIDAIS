@@ -286,6 +286,10 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     p.estudo_hf = st.selectbox("Estudo de alta frequência no ATP", _hf, index=_hf.index(getattr(p, "estudo_hf", "auto")) if getattr(p, "estudo_hf", "auto") in _hf else 0,
                                key=f"at_hf_{tipo}", format_func=lambda v: {"auto": "automático (com inversores e ATP instalado)", "sim": "sim", "nao": "não fazer"}[v],
                                help="Simula no ATP-EMTP o filtro ativo chaveando junto com os inversores e o trafo: capacidade frente ao di/dt dos retificadores, reator de entrada, ressonâncias, ondulação nos capacitores EMC dos inversores, 2–150 kHz e perdas no trafo. Leva cerca de 10 min ao gerar o projeto.")
+    _mm = ["operacao", "todos"]
+    p.atp_modulos = st.selectbox("Módulos no estudo ATP", _mm, index=_mm.index(getattr(p, "atp_modulos", "operacao")) if getattr(p, "atp_modulos", "operacao") in _mm else 0,
+                                 key=f"at_atpmod_{tipo}", format_func=lambda v: {"operacao": "em operação (reserva fora – N+1)", "todos": "todos, inclusive a reserva"}[v],
+                                 help="Quantos módulos o ATP simula. O relatório mostra a tabela de carregamento: instalados, reserva, simulados, corrente necessária e entregue, % de carga, o que limita e quantos módulos seriam necessários.")
     st.session_state[f"at_ped_{tipo}"] = p
 
     if st.button("Dimensionar", type="primary", key=f"at_go_{tipo}", help="Calcula a corrente de compensação, compara as composições, escolhe os módulos e confere as normas."):
