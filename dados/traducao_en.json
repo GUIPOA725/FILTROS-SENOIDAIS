@@ -753,5 +753,6 @@
 "rede senoidal (medição sem tensões por ordem)": "sinusoidal grid (measurement without per-order voltages)",
 "premissa – medir as tensões harmônicas por ordem": "assumption – measure the harmonic voltages per order",
 "medição aprovada com as cargas desligadas; ângulo #° – premissa": "approved measurement with the loads off; angle #° – assumption",
-"medição aprovada com carga; desconto da carga pela IEC/TR ### (α) – estimativa conservadora (ângulo não medido, #° – premissa); preferir medir com as cargas desligadas": "approved measurement with load; load contribution removed per IEC/TR ### (α) – conservative estimate (angle not measured, #° – assumption); prefer measuring with the loads off"
+"medição aprovada com carga; desconto da carga pela IEC/TR ### (α) – estimativa conservadora (ângulo não medido, #° – premissa); preferir medir com as cargas desligadas": "approved measurement with load; load contribution removed per IEC/TR ### (α) – conservative estimate (angle not measured, #° – assumption); prefer measuring with the loads off",
+"Base da carga – dados de placa, medição de campo não usada – medição Dicel (#/#) descartada pelo engenheiro – não representativa (Conferência da medição (P, V, I, FP, THDi, medidor do painel, cobertura e placa))": "Load basis – nameplate data, field measurement not used – Dicel measurement (#/#) discarded by the engineer – not representative (measurement cross-check (P, V, I, PF, THDi, panel meter, coverage and nameplate))"
 }

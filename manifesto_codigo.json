@@ -1,6 +1,6 @@
 {
-"versao": "1.48.5",
-"gerado_em": "2026-12-21 18:31",
+"versao": "1.48.6",
+"gerado_em": "2026-12-21 18:40",
 "arquivos": {
 "ABRIR_FSEN.bat": "bf6bee2502b7d1ce9f886e3da40cd5aa6e1c59b5d1ed52ce008c397a04b61619",
 "INICIAR.bat": "4fa4033815487ec63ab3bfdc816fef360c24b513253f979066d46b86f285632a",
@@ -19,7 +19,7 @@
 "fsen/ativo_medicao.py": "9f656bd4d84e0eb9afe73774059615778f4b1b6bfb209b805e6b02e0cda9798b",
 "fsen/ativo_operacao.py": "9b727cde52827f8c1fb1131fc05ff61e859823a16ccf51ca56eb525949422bab",
 "fsen/atp.py": "78a53d9d14c46f32368ce58a9d41a506ee6e6829906041a48ab9d01ad087ee80",
-"fsen/atp_ativo.py": "24f63e8e8c8d95ee0e0b6aa3237da86045e7c4db083879826fc6a3894a3d6a46",
+"fsen/atp_ativo.py": "e2f4d08440154c8ec9425dcf8476a63267f9cd1d80e4d41e879aa4ab05d31000",
 "fsen/atpdraw.py": "5ff950093f74ba39babbab8a378ab7197d97da59c7523fbdfd7898ab40952ad4",
 "fsen/auditoria.py": "00f69a7cddc50093436318054699ec5faada984f9a491fd18466e1976cd71326",
 "fsen/banco.py": "7cc5cec1fee04d03fd1c7d880ab95e4999954dcc6ec81fe6c9915505a558a943",

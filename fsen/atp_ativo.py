@@ -1165,12 +1165,26 @@ def validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
     cs = {c["id"]: c for c in est["casos"]}
     g = lambda i, lado, k: (f"{cs[i][lado][k]:.0f} %" if i in cs and k in cs[i][lado] else "–")  # noqa: E731
     thd_med = (est.get("base") or {}).get("thdi_med")
-    lin = [[T(lang, "Grandeza", "Quantity"), T(lang, "Literatura / campo", "Literature / field"), T(lang, "Modelo ATP", "ATP model"), T(lang, "Fonte", "Source")],
-           [T(lang, "THDi 6 pulsos sem reator", "6-pulse THDi, no reactor"), "90–120 % (ABB); 101,5 % (Siemens)" if lang == "pt" else "90–120 % (ABB); 101.5 % (Siemens)",
-            f"M0 {g('M0', 'sem', 'THDi_inv_%')} · P0 {g('P0', 'sem', 'THDi_inv_%')}", "[1] [2]"],
+    tem_m = "M0" in cs or "M3" in cs                    # v1.48.6: sem medição → só literatura (sem colunas M)
+
+    def mp(lado, k, m, p):
+        return (f"{m} {g(m, lado, k)} · " if tem_m else "") + f"{p} {g(p, lado, k)}"
+    lin = [[T(lang, "Grandeza", "Quantity"), T(lang, "Literatura / campo", "Literature / field") if tem_m else T(lang, "Literatura", "Literature"),
+            T(lang, "Modelo ATP", "ATP model"), T(lang, "Fonte", "Source")],
+           [T(lang, "THDi 6 pulsos sem reator (rede rígida)", "6-pulse THDi, no reactor (stiff grid)"),
+            "90–120 % (ABB); 101,5 % (Siemens)" if lang == "pt" else "90–120 % (ABB); 101.5 % (Siemens)",
+            mp('sem', 'THDi_inv_%', 'M0', 'P0'), "[1] [2]"],
            [T(lang, "THDi 6 pulsos com reator 3 %", "6-pulse THDi, 3 % reactor"), "35–45 % (ABB, 3–5 %); 43,6 % (Siemens, 2–3 %)" if lang == "pt"
-            else "35–45 % (ABB, 3–5 %); 43.6 % (Siemens, 2–3 %)", f"M3 {g('M3', 'sem', 'THDi_inv_%')} · P3 {g('P3', 'sem', 'THDi_inv_%')}", "[1] [2]"],
-           [T(lang, "THDi da rede com AHF (com reator)", "Grid THDi with AHF (with reactor)"), "4–7 % (ABB)", f"M3 {g('M3', 'com', 'THDi_rede_%')}", "[2]"]]
+            else "35–45 % (ABB, 3–5 %); 43.6 % (Siemens, 2–3 %)", mp('sem', 'THDi_inv_%', 'M3', 'P3'), "[1] [2]"],
+           [T(lang, "THDi da rede com AHF (com reator)", "Grid THDi with AHF (with reactor)"), "4–7 % (ABB)",
+            mp('com', 'THDi_rede_%', 'M3', 'P3'), "[2]"]]
+    # v1.48.6: a literatura "sem reator" vale para rede rígida – o trafo já age como reator na base dos inversores
+    rp = (cs.get("P0") or est["casos"][0])["r"]
+    z_eq = rp.z_pct * rp.P_drv / max(rp.S_tr, 1.0)
+    lin.append([T(lang, "Impedância do trafo na base dos inversores", "Transformer impedance on the drive base"),
+                T(lang, "o trafo age como reator: com ≥ 3–5 % a literatura dá 35–45 % mesmo sem reator no inversor",
+                  "the transformer acts as a reactor: with ≥ 3–5 % the literature gives 35–45 % even without a drive reactor"),
+                f"{rp.z_pct:g} % × {rp.P_drv / 1e3:.0f} kW / {rp.S_tr / 1e3:.0f} kVA = {z_eq:.1f} %", "[1] [2]"])
     b_ = est.get("base") or {}
     if thd_med:
         lin.append([T(lang, "THDi medida em campo (sem AHF)", "Field-measured THDi (no AHF)"), f"{thd_med:.0f} %",
@@ -1186,7 +1200,8 @@ def validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
     lin += [[T(lang, "Reator nos inversores com AHF", "Drive reactors with an AHF"),
              T(lang, "mín. 3 % de reator CA ou CC em todas as cargas (AccuSine); “bobinas CA” nas cargas a diodo (Danfoss AAF)",
                "min. 3 % AC reactor or DC choke on all loads (AccuSine); “AC coils” on diode loads (Danfoss AAF)"),
-             T(lang, "M0: AHF limitado pelo di/dt", "M0: AHF limited by di/dt"), "[4] [5]"],
+             T(lang, "M0: AHF limitado pelo di/dt", "M0: AHF limited by di/dt") if tem_m else
+             T(lang, "P0 × P3: ver conclusões (capacidade e di/dt)", "P0 × P3: see conclusions (capacity and di/dt)"), "[4] [5]"],
             [T(lang, "Chaveamento de inversores grandes", "Large-drive switching frequency"),
              "1,5–2 kHz (Danfoss FC102 355–1400 kW); 2,5/4 kHz (ATV600)" if lang == "pt" else "1.5–2 kHz (Danfoss FC102 355–1400 kW); 2.5/4 kHz (ATV600)",
              T(lang, "2 kHz (base) e 4 kHz (sensibilidade)", "2 kHz (base) and 4 kHz (sensitivity)"), "[3] [6]"],
@@ -1196,16 +1211,17 @@ def validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
              T(lang, "ressonância com capacitores de LCL/EMI; trafo de 2000 kVA danificado por chaveamento > 10 kHz de filtros ativos",
                "resonance with LCL/EMI capacitors; a 2000 kVA transformer damaged by > 10 kHz switching of active filters"),
              T(lang, "ressonâncias e correntes EMC/Y medidas em todos os casos", "resonances and EMC/Y currents evaluated in every case"), "[8] [9] [10]"]]
-    out = [Paragraph(T(lang, "3.1 Validação contra a literatura e a medição", "3.1 Validation against literature and measurement"), sH2),
+    out = [Paragraph(T(lang, "3.1 Validação contra a literatura e a medição", "3.1 Validation against literature and measurement") if tem_m else
+                     T(lang, "3.1 Validação contra a literatura (medição de campo não usada)", "3.1 Validation against literature (field measurement not used)"), sH2),
            tab(lin, [42, 58, 40, 40]),
            Paragraph(T(lang,
-               "VALIDADO: corrente de entrada dos inversores (comutação dos diodos, notches, THDi com e sem reator) contra a medição e os "
-               "guias dos fabricantes. NÃO VALIDADO (indicativo): amplitudes acima de 3 kHz – dependem da frequência de chaveamento, do filtro "
+               "VALIDADO: corrente de entrada dos inversores (comutação dos diodos, notches, THDi com e sem reator) contra "
+               + ("a medição e os " if tem_m else "os ") + "guias dos fabricantes. NÃO VALIDADO (indicativo): amplitudes acima de 3 kHz – dependem da frequência de chaveamento, do filtro "
                "de saída do AHF, dos capacitores EMC/Y e das capacitâncias de cabo e motor, que os fabricantes não publicam. A física "
                "(onde e por que acontece) está no modelo; os números de 2–150 kHz ficam conclusivos com os dados reais (seção 7) ou "
                "com medição de supraharmônicas em campo.",
-               "VALIDATED: drive input current (diode commutation, notches, THDi with and without reactor) against the measurement and "
-               "the manufacturers' guides. NOT VALIDATED (indicative): amplitudes above 3 kHz – they depend on switching frequency, AHF "
+               "VALIDATED: drive input current (diode commutation, notches, THDi with and without reactor) against "
+               + ("the measurement and " if tem_m else "") + "the manufacturers' guides. NOT VALIDATED (indicative): amplitudes above 3 kHz – they depend on switching frequency, AHF "
                "output filter, EMC/Y capacitors and cable/motor capacitances, which manufacturers do not publish. The physics (where and "
                "why it happens) is in the model; the 2–150 kHz figures become conclusive with real data (section 7) or a supraharmonic "
                "field measurement."), sS),

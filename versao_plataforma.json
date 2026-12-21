@@ -1,5 +1,5 @@
 {
- "versao": "1.48.5",
+ "versao": "1.48.6",
  "data": "2026-12-21",
- "resumo": "Estudo ATP: tensão harmônica de fundo da rede como fonte (só com medição aprovada na trava)"
+ "resumo": "Estudo ATP: validação sem medição só pela literatura; impedância do trafo na base dos inversores"
 }
