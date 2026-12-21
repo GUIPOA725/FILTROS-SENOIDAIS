@@ -1074,14 +1074,20 @@ def _cotas(pl, m):
         for q in (a, b):
             pl.add_mesh(pv.Sphere(radius=14, center=q), color="#444444")
         mid = np.add(a, b) / 2
-        pl.add_point_labels([mid], [txt], font_size=26, text_color="#333333", shape=None, show_points=False,
+        pl.add_point_labels([mid], [txt], font_size=int(26 * ESCALA_FONTE), text_color="#333333", shape=None, show_points=False,
                             always_visible=True, font_family="arial")
     for x in (0, W):                                                   # linhas de chamada
         pl.add_mesh(pv.Line((x, 0, 0), (x, -off - 40, 0)), color="#999999", line_width=1)
 
 
+# v1.48.0 – resolução dos renders: 1 = padrão (banco de capacitores, inalterado); o filtro ativo usa 2 (folhas A3 nítidas)
+ESCALA = 1.0
+ESCALA_FONTE = 1.0
+
+
 def _cena(m, vista, tam=(1700, 1250)):
     import pyvista as pv
+    tam = (int(tam[0] * ESCALA), int(tam[1] * ESCALA))
     pv.OFF_SCREEN = True
     pl = pv.Plotter(off_screen=True, window_size=tam, lighting="three lights")
     pl.enable_eye_dome_lighting() if False else None
@@ -1099,7 +1105,7 @@ def _cena(m, vista, tam=(1700, 1250)):
         rot = [pc for pc in m["pecas"] if pc["t"] == "rotulo" and pc.get("g") == lado_]
         if rot:
             import numpy as np
-            pl.add_point_labels(np.array([[r_["x"], r_["y"], r_["z"]] for r_ in rot]), [r_["txt"] for r_ in rot], font_size=11,
+            pl.add_point_labels(np.array([[r_["x"], r_["y"], r_["z"]] for r_ in rot]), [r_["txt"] for r_ in rot], font_size=int(11 * ESCALA_FONTE),
                                 text_color="#111111", shape_color="#ffffff", shape_opacity=0.75, show_points=False,
                                 always_visible=True)
     if "porta_f_aberta" in g:

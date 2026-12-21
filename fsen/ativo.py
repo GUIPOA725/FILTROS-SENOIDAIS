@@ -144,6 +144,7 @@ class PedidoAtivo:
     med_periodo: str = ""                 # período / data da medição
     med_estatistica: str = ""             # estatística das tabelas (máx., P95, média) – IEC 61000-4-30 / IEEE 519
     requisitos_cliente: Dict = field(default_factory=dict)  # TR / RFQ: normas, metas, IP, idioma, ensaios… {item: texto}
+    estudo_hf: str = "auto"               # v1.48.0: estudo ATP de alta frequência AHF × inversores × trafo ("auto" | "sim" | "nao")
 
     def to_dict(self):
         return asdict(self)

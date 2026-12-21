@@ -461,12 +461,28 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
            "4. Neutral current capability (3P4W) and reactive power capability of the AHF module;",
            "5. Recommended breaker and cable per module, CT ratio/class and burden;",
            "6. Price (FOB/CIF), lead time, warranty and certificates (CE / IEC 62477-1 / IEC 61000-6-2/-4)."]
+    if ped.montagem == "rack":                       # v1.48.0: módulos importados da China + montagem local no Brasil
+        txt += ["", "Supply scope: MODULES ONLY, shipped from China. The cabinet, breakers, busbars, CTs, wiring and assembly are",
+                "done locally in Brazil by our panel builder, following your manual and the attached master design document.",
+                "Please quote and inform:",
+                f"7. Unit price of the {m['modelo']} rack-mounted module, quantity {esc['n']} (incl. {esc.get('n_reserva', 0)} spare in operation), "
+                "EXW and FOB Chinese port; also CIF Brazil (sea and air) if possible;",
+                "8. Rack mounting kit (rails, brackets, screws): included or price; rack mounting drawing and 3D model (STEP);",
+                "9. Central HMI/monitor for the parallel system (price) and the communication/CT wiring diagram for several modules;",
+                "10. Switching frequency (factory parameter P5), 2- or 3-level topology, output filter values (L1, C, R, L2) and switching",
+                "    ripple injected into the grid – we simulated the AHF with the 6-pulse drives in ATP (report attached);",
+                "11. Requirement for input reactors / DC chokes on the 6-pulse drives (di/dt and notch limits for the AHF);",
+                "12. Import documents: commercial invoice, packing list, certificate of origin, HS code, net/gross weight and packing",
+                "    dimensions per module (seaworthy packing);",
+                "13. Recommended spare parts (fans, control board, fuses) with prices; warranty start (shipment or commissioning);",
+                "14. Remote support for commissioning in Brazil (Modbus map, parameter list, firmware version)."]
     if duv:
         txt += ["", "Items in your manual we need to confirm:"] + duv
     if ped.bancos_existentes:
         txt += ["", "There are capacitor banks on the same bus: " + ", ".join(f"{b.get('kvar', 0):g} kvar " + ("with detuning reactor" if b.get("reator") else "WITHOUT reactor")
                                                                        for b in ped.bancos_existentes) + "."]
-    txt += ["", "Attached: single-line diagram and cabinet layout.", "", "Best regards,", "Electric Service – Engineering"]
+    txt += ["", "Attached: master design document (English), single-line diagram, cabinet layout"
+            + (" and the ATP high-frequency study" if ped.montagem == "rack" else "") + ".", "", "Best regards,", "Electric Service – Engineering"]
     os.makedirs(pasta, exist_ok=True)
     arq = os.path.join(pasta, f"Email_{ped.fabricante.title()}_{cod}.txt")
     with open(arq, "w", encoding="utf-8") as fh:
@@ -694,6 +710,13 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             if arqs.get(k):
                 shutil.copy(arqs[k], sub["02_Cliente"])
         log("4/4 Proposta ao cliente")
+        # v1.48.0: estudo de interação em alta frequência no ATP (filtro ativo × inversores × transformador)
+        try:
+            arqs.update(estudo_alta_frequencia(ped, res, cod, sub["01_Engenharia"], t0, log))
+        except Exception as ex:
+            import traceback
+            log(f"   (estudo de alta frequência no ATP não feito: {type(ex).__name__}: {ex})")
+            log(traceback.format_exc()[-600:])
         # v1.47.0: DOCUMENTO MESTRE em inglês (fabricantes no exterior) e em português (montadora/cliente), mesmos dados,
         # com o resumo do unifilar do cliente, medições, folha de dados do fabricante, cálculos, painel, anexos e pontos de espera
         from . import doc_mestre as DM
@@ -730,8 +753,94 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
                                          extras=_extras_consolidado(ped, res, pn), log=log)
     except Exception as ex:
         log(f"   (relatório consolidado não gerado: {type(ex).__name__}: {ex})")
+    try:                                            # v1.48.0: arquivos em inglês e em português em pastas separadas
+        arqs = separar_idiomas(pasta, arqs, log)
+    except Exception as ex:
+        log(f"   (separação EN/PT não feita: {type(ex).__name__}: {ex})")
     log(f"Projeto gravado em {pasta} ({(_dt.datetime.now() - t0).total_seconds():.0f} s)")
     return dict(pasta=pasta, memorial=arqs["memorial"], figura=fig, arquivos=arqs, painel=pn, codigo=cod)
+
+
+def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
+    """v1.48.0 – roda o estudo ATP (fsen/atp_ativo.py) quando há inversores e filtro ativo de harmônicas; relatórios PT e EN."""
+    from . import atp_ativo as HF, ativo_catalogo as AC
+    modo = str(getattr(ped, "estudo_hf", "auto") or "auto")
+    vfd = [c for c in (ped.cargas or []) if "vfd" in str(c.get("tipo", ""))]
+    if modo == "nao" or "ahf" not in str(ped.tipo) or not res.get("escolha"):
+        return {}
+    if not vfd:
+        log("   (estudo de alta frequência: sem inversores nas cargas – não se aplica)")
+        return {}
+    if not HF.achar_tpbig():
+        log("   ⚠ estudo de alta frequência: ATP (tpbig.exe) não encontrado neste PC – estudo não feito")
+        return {}
+    log("   Estudo ATP de alta frequência (AHF × inversores × trafo) – cerca de 15 min…")
+    cat_fab = AC.carregar().get(ped.fabricante) or {}
+    trab = os.path.join(r"C:\ATP\work\fsen_hf", f"{cod}_{t0:%Y%m%d_%H%M%S}")
+    est = HF.estudo(ped, res, trab, cat_fab, log)
+    if not est.get("ok"):
+        log(f"   (estudo de alta frequência não feito: {est.get('msg')})")
+        return {}
+    pasta_hf = os.path.join(pasta_eng, "Estudo_ATP_Alta_Frequencia")
+    from .versao import info as _vi
+    out = {}
+    for lg in ("pt", "en"):
+        r_ = HF.relatorio(est, ped, cod, pasta_hf, f"FSEN v{_vi().get('versao', '')}", lg, log)
+        out[f"estudo_hf_{lg}"] = r_["pdf"]
+    import shutil
+    pasta_atp = os.path.join(pasta_hf, "ATP_decks")
+    os.makedirs(pasta_atp, exist_ok=True)
+    for c in est["casos"]:
+        for a_ in c["decks"]:
+            shutil.copy(a_, pasta_atp)
+    res["estudo_hf"] = dict(
+        conclusoes_pt=HF.conclusoes(est, "pt"), conclusoes_en=HF.conclusoes(est, "en"),
+        premissas=est["base"]["premissas"], pasta_atp=trab,
+        casos=[dict(id=c["id"], nome=c["nome"], nome_en=c["nome_en"], I_necessaria=c["I_nec"], I_ativa=c["cap"],
+                    limite=c["lim"], sem=c["sem"], com=c["com"]) for c in est["casos"]])
+    return out
+
+
+def separar_idiomas(pasta, arqs, log=print):
+    """v1.48.0 – separa a pasta do projeto: EN_English (documento mestre, desenhos e estudos em inglês) e PT_Portugues
+    (todo o resto, em português). Ficam na raiz só RESUMO.md e pedido_ativo.json. Devolve arqs com os caminhos novos."""
+    import shutil
+    en_dir, pt_dir = os.path.join(pasta, "EN_English"), os.path.join(pasta, "PT_Portugues")
+    nomes_en = {"05_Desenhos": "05_Drawings", "01_Engenharia": "01_Engineering", "Estudo_ATP_Alta_Frequencia": "ATP_High_Frequency_Study"}
+    mapa = {}
+    for raiz, dirs, fs in os.walk(pasta):
+        rel = os.path.relpath(raiz, pasta)
+        if rel.split(os.sep)[0] in ("EN_English", "PT_Portugues"):
+            continue
+        for f in fs:
+            if rel == "." and f in ("RESUMO.md", "pedido_ativo.json"):
+                continue
+            partes = [] if rel == "." else rel.split(os.sep)
+            ehen = "EN" in partes or os.path.splitext(f)[0].upper().endswith("_EN")
+            if ehen:
+                partes = [nomes_en.get(x, x) for x in partes if x != "EN"]
+                dest = os.path.join(en_dir, *partes, f)
+            else:
+                dest = os.path.join(pt_dir, *partes, f)
+            mapa[os.path.normcase(os.path.abspath(os.path.join(raiz, f)))] = dest
+    for orig, dest in mapa.items():
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.move(orig, dest)
+    for raiz, dirs, fs in sorted(os.walk(pasta), key=lambda x: -len(x[0])):      # remove só as pastas que ficaram vazias
+        if raiz != pasta and not os.listdir(raiz) and os.path.relpath(raiz, pasta).split(os.sep)[0] not in ("EN_English", "PT_Portugues"):
+            os.rmdir(raiz)
+
+    def novo(v):
+        if isinstance(v, str):
+            return mapa.get(os.path.normcase(os.path.abspath(v)), v)
+        if isinstance(v, list):
+            return [novo(x) for x in v]
+        if isinstance(v, dict):
+            return {k: novo(x) for k, x in v.items()}
+        return v
+    n_en = sum(1 for d in mapa.values() if d.startswith(en_dir))
+    log(f"   Arquivos separados por idioma: EN_English ({n_en}) e PT_Portugues ({len(mapa) - n_en})")
+    return {k: novo(v) for k, v in arqs.items()}
 
 
 def projeto_executivo(ped, res, pn, pasta, cod, arqs, versao, log=print):

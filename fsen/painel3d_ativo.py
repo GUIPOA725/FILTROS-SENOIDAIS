@@ -752,6 +752,28 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
             r += 1
 
 
+ESCALA_RENDER = 2.0
+
+
+def janelas_detalhe(m):
+    """v1.48.0 – janelas de detalhe ampliado do 2D (1ª coluna): parte de cima (disjuntores, barramento, bornes) e parte de
+    baixo (módulos no rack), na frente e atrás."""
+    xa, Lc, W, H = m["xs"][0], m["colunas"][0]["largura"], m["W"], m["H"]
+    zu = [pc["z"] for pc in m["pecas"] if pc.get("t") == "rotulo" and pc.get("g") == "frente" and str(pc.get("txt", "")).startswith("-U")]
+    zs = (max(zu) + 260) if zu else H * 0.55
+    zs = min(max(zs, H * 0.35), H * 0.8)
+    m_ = 40
+    jan = [dict(vista="frontal", janela=(xa - m_, xa + Lc + m_, zs - 120, H + 30),
+                titulo="DETALHE A – FRENTE, PARTE SUPERIOR: disjuntores, barramento, alimentação e comando"),
+           dict(vista="frontal", janela=(xa - m_, xa + Lc + m_, 0, zs + 40),
+                titulo="DETALHE B – FRENTE, PARTE INFERIOR: módulos no rack, tampas cegas e endereços"),
+           dict(vista="lateral", janela=(-m_, m["D"] + m_, zs - 120, H + 30),
+                titulo="DETALHE C – CORTE LATERAL, PARTE SUPERIOR: profundidade de disjuntores, barramento e cabos (frente à esquerda)"),
+           dict(vista="traseira", janela=(W - xa - Lc - m_, W - xa + m_, 0, zs + 40),
+                titulo="DETALHE D – FUNDO, PARTE INFERIOR: cabos de força dos módulos, barra PE e entrada de cabos")]
+    return jan
+
+
 def gerar(ped, res, pn, pasta, cod, versao="", log=print):
     """7 folhas A3 (mesma sequência do banco + detalhe do módulo) + 2D cotado + DXF + PNGs. Devolve dict(pdf, pngs, d2, ...)."""
     from reportlab.lib.pagesizes import A3, landscape
@@ -765,16 +787,20 @@ def gerar(ped, res, pn, pasta, cod, versao="", log=print):
         m["_2d"] = P2.gerar(m, pasta, cod, ped, versao, log=log, titulos={
             "frontal": "VISTA FRONTAL (sem porta) – rack: montantes, módulos, tampas cegas e disjuntores",
             "traseira": "VISTA TRASEIRA (sem porta) – bornes, canaletas, cabos e barra PE",
-            "lateral": "VISTA LATERAL (corte) – frente à esquerda", "topo": "VISTA DE TOPO (sem teto)"})
+            "lateral": "VISTA LATERAL (corte) – frente à esquerda", "topo": "VISTA DE TOPO (sem teto)"},
+            rotulos=True, detalhes=janelas_detalhe(m))
     except Exception as ex:
         log(f"   (2D de montagem não gerado: {type(ex).__name__}: {ex})")
     tit_ant = dict(P3.TITULOS)
     P3.TITULOS.update(TITULOS)
+    esc_ant = (P3.ESCALA, P3.ESCALA_FONTE)
+    P3.ESCALA, P3.ESCALA_FONTE = ESCALA_RENDER, ESCALA_RENDER * 1.25     # v1.48.0: renders 2× (3400 × 2500 px), tags maiores
     try:
         png = renders(m, os.path.join(pasta, "vistas"), cod)
     finally:
         P3.TITULOS.clear()
         P3.TITULOS.update(tit_ant)
+        P3.ESCALA, P3.ESCALA_FONTE = esc_ant
     arq = os.path.join(pasta, f"Painel_3D_{cod}.pdf")
     W_, H_ = landscape(A3)
     c = canvas.Canvas(arq, pagesize=(W_, H_))

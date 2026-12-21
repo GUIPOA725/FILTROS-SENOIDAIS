@@ -90,6 +90,28 @@ def desenhar_vista(c, m, vista, ox, oy, esc, mm):
     c.setStrokeColorRGB(0, 0, 0)
 
 
+def desenhar_rotulos(c, m, vista, ox, oy, esc, fs=5.5):
+    """v1.48.0 – tags (-Q1, -U1, X1…) das plaquetas do modelo 3D na vista frontal/traseira (fundo branco)."""
+    v = VISTAS2D[vista]
+    lado = "tras" if vista == "traseira" else "frente"
+    W = m["W"]
+    c.setFont("Helvetica-Bold", fs)
+    for pc in m["pecas"]:
+        if pc.get("t") != "rotulo" or pc.get("g") != lado:
+            continue
+        u, w_ = pc["x"], pc["z"]
+        if v.get("espelho"):
+            u = W - u
+        x, y = ox + u * esc, oy + w_ * esc
+        txt = str(pc["txt"])
+        lw = c.stringWidth(txt, "Helvetica-Bold", fs)
+        c.setFillColorRGB(1, 1, 1)
+        c.rect(x - lw / 2 - 1, y - 1.2, lw + 2, fs + 1.6, stroke=0, fill=1)
+        c.setFillColorRGB(0.05, 0.05, 0.45)
+        c.drawCentredString(x, y, txt)
+    c.setFillColorRGB(0, 0, 0)
+
+
 def _cota(c, x0, y0, x1, y1, txt, off, mm, vertical=False):
     c.setLineWidth(0.3)
     if vertical:
@@ -108,8 +130,12 @@ def _cota(c, x0, y0, x1, y1, txt, off, mm, vertical=False):
         c.drawCentredString((x0 + x1) / 2, yy + 1.5, txt)
 
 
-def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None):
-    """PDF A3 (2 folhas) + DXF das vistas cotadas. Devolve dict(pdf, dxf). titulos: {vista: título} (v1.45.0 – filtro ativo)."""
+def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None, rotulos=False, detalhes=None):
+    """PDF A3 (2 folhas) + DXF das vistas cotadas. Devolve dict(pdf, dxf). titulos: {vista: título} (v1.45.0 – filtro ativo).
+    v1.48.0 (filtro ativo): rotulos=True escreve as tags nas vistas; detalhes = [dict(vista, janela=(u0, u1, w0, w1) em mm
+    no desenho, titulo)] → folhas extras de DETALHE ampliado (2 por folha). Sem esses argumentos o desenho é o mesmo de antes."""
+    detalhes = detalhes or []
+    n_folhas = 2 + (len(detalhes) + 1) // 2
     tit = {k: (titulos or {}).get(k) or v["titulo"] for k, v in VISTAS2D.items()}
     from reportlab.lib.pagesizes import A3, landscape
     from reportlab.lib.units import mm
@@ -127,7 +153,7 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None):
         c.setFillColorRGB(0.78, 0.39, 0.12); c.rect(x0, y0 + lh - 7 * mm, lw, 7 * mm, fill=1, stroke=0)
         c.setFillColorRGB(1, 1, 1); c.setFont("Helvetica-Bold", 10)
         c.drawString(x0 + 3 * mm, y0 + lh - 5.2 * mm, "ELECTRIC SERVICE – Plataforma FSEN")
-        c.drawRightString(x0 + lw - 3 * mm, y0 + lh - 5.2 * mm, f"Folha {folha}/2")
+        c.drawRightString(x0 + lw - 3 * mm, y0 + lh - 5.2 * mm, f"Folha {folha}/{n_folhas}")
         c.setFillColorRGB(0, 0, 0); c.setFont("Helvetica-Bold", 9); c.drawString(x0 + 3 * mm, y0 + 13 * mm, tit)
         c.setFont("Helvetica", 7.5)
         c.drawString(x0 + 3 * mm, y0 + 8 * mm, f"Projeto {cod} – {getattr(ped, 'cliente', '')} – painel {W:.0f} × {H:.0f} × {D:.0f} mm – cotas em mm")
@@ -139,6 +165,8 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None):
     ox2 = ox1 + W * esc + 45 * mm
     for vista, ox in (("frontal", ox1), ("traseira", ox2)):
         desenhar_vista(c, m, vista, ox, oy, esc, mm)
+        if rotulos:
+            desenhar_rotulos(c, m, vista, ox, oy, esc, fs=4.2)
         c.setFont("Helvetica-Bold", 9); c.drawString(ox, oy + H * esc + 8 * mm, tit[vista])
         _cota(c, ox, oy, ox + W * esc, oy, f"{W:.0f}", -8 * mm, mm)
         _cota(c, ox + W * esc, oy, ox + W * esc, oy + H * esc, f"{H:.0f}", 8 * mm, mm, vertical=True)
@@ -167,6 +195,34 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None):
     _cota(c, ox3, oy + 40 * mm, ox3 + W * esc2, oy + 40 * mm, f"{W:.0f}", -8 * mm, mm)
     _cota(c, ox3 + W * esc2, oy + 40 * mm, ox3 + W * esc2, oy + 40 * mm + D * esc2, f"{D:.0f}", 8 * mm, mm, vertical=True)
     moldura(2, "PAINEL 2D DE MONTAGEM – VISTA LATERAL (CORTE) E TOPO")
+    # v1.48.0 – folhas de detalhe ampliado (2 janelas por folha, mesma geometria do 3D)
+    for i0 in range(0, len(detalhes), 2):
+        c.showPage()
+        par = detalhes[i0:i0 + 2]
+        larg_j = (W_ - 40 * mm - 15 * mm * (len(par) - 1)) / len(par)
+        alt_j = H_ - 95 * mm
+        for j, dt in enumerate(par):
+            u0, u1, w0, w1 = dt["janela"]
+            e = min(larg_j / (u1 - u0), alt_j / (w1 - w0))
+            X0 = 20 * mm + j * (larg_j + 15 * mm)
+            Y0 = 50 * mm
+            wj, hj = (u1 - u0) * e, (w1 - w0) * e
+            c.saveState()
+            pth = c.beginPath()
+            pth.rect(X0, Y0, wj, hj)
+            c.clipPath(pth, stroke=1, fill=0)
+            desenhar_vista(c, m, dt["vista"], X0 - u0 * e, Y0 - w0 * e, e, mm)
+            if rotulos:
+                desenhar_rotulos(c, m, dt["vista"], X0 - u0 * e, Y0 - w0 * e, e, fs=7)
+            c.restoreState()
+            c.setLineWidth(0.8)
+            c.rect(X0, Y0, wj, hj)
+            c.setFont("Helvetica-Bold", 10)
+            c.drawString(X0, Y0 + hj + 4 * mm, dt["titulo"])
+            c.setFont("Helvetica", 7.5)
+            c.drawString(X0, Y0 - 6 * mm, f"Escala ≈ 1:{1 / (e / mm):.1f} – janela X {u0:.0f}–{u1:.0f} mm, altura {w0:.0f}–{w1:.0f} mm a partir do piso")
+            _cota(c, X0, Y0, X0 + wj, Y0, f"{u1 - u0:.0f}", -12 * mm, mm)
+        moldura(3 + i0 // 2, "PAINEL 2D DE MONTAGEM – DETALHES AMPLIADOS")
     c.save()
     dxf = None
     try:                                                                 # DXF 1:1 em mm, uma vista ao lado da outra, camadas

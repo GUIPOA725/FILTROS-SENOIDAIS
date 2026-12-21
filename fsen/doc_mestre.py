@@ -743,6 +743,14 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
             if str(i["status"]).upper() not in ("OK", "APROVADO"):
                 hp.append(T(L, "Cálculo: ", "Calculation: ") + traduzir(f"{i['grandeza']} – {i['valor']} ({i['criterio']})", L))
     # ---------------- 9 TC, medição e comunicação
+    ehf = res.get("estudo_hf") or {}
+    if ehf.get(f"conclusoes_{L}"):                    # v1.48.0: estudo ATP de interação em alta frequência
+        st.append(P(T(L, "8.1 Interação em alta frequência – filtro ativo × inversores × transformador (ATP-EMTP)",
+                      "8.1 High-frequency interaction – active filter × drives × transformer (ATP-EMTP)"), sH2))
+        for t_ in ehf[f"conclusoes_{L}"]:
+            st.append(P("• " + t_.replace("✔", "OK –").replace("✖", "NOK –").replace("⚠", T(L, "ATENÇÃO –", "WARNING –")), sN))
+        st.append(P(T(L, "Detalhes, formas de onda, espectros até 150 kHz e premissas: anexo H.",
+                      "Details, waveforms, spectra up to 150 kHz and assumptions: annex H."), sS))
     st.append(P(T(L, "9. TC, medição e comunicação", "9. CTs, measurement and communication"), sH1))
     tcl = [[T(L, "TC principal", "Main CTs"), f"{tcd.get('qtd', 3)} × {tcd.get('relacao', '')} cl. {tcd.get('classe', '')}, {tcd.get('carga_va', '')}, "
             + traduzir(tcd.get("tipo", ""), L)],
@@ -811,7 +819,10 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
               (T(L, "E – Painel: montagem 2D cotada", "E – Panel: dimensioned 2D assembly"), arqs.get("painel2d_pdf")),
               (T(L, "F – Painel 3D (fechado, aberto, rack, câmara traseira, ar, detalhe do módulo)",
                  "F – Panel 3D (closed, open, rack, rear chamber, airflow, module detail)"), arqs.get("painel3d_pdf")),
-              (T(L, "G – Etiquetas de identificação", "G – Identification labels"), arqs.get("etiquetas_pdf"))]
+              (T(L, "G – Etiquetas de identificação", "G – Identification labels"), arqs.get("etiquetas_pdf")),
+              (T(L, "H – Estudo de alta frequência no ATP (filtro ativo × inversores × trafo)",
+                 "H – ATP high-frequency study (active filter × drives × transformer)"), arqs.get(f"estudo_hf_{L}"))]
+    anexos = [a_ for a_ in anexos if a_[1] or a_[0][:1] == "A"]
     edit = T(L, "Editáveis na pasta do projeto: .qet (QElectroTech), .dxf/.dwg (AutoCAD/EPLAN), .xlsx (lista de material, bornes, cabos, "
                 "DE/PARA e etiquetas).", "Editable files in the project folder: .qet (QElectroTech), .dxf/.dwg (AutoCAD/EPLAN), .xlsx (bill of "
                 "materials, terminals, cables, cross-reference and labels).")

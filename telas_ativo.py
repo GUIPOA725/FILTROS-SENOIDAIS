@@ -282,6 +282,10 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     p.kva_scr = c3.number_input("Conversores a tiristor (kVA, se por medição)", 0.0, 100000.0, float(p.kva_scr), key=f"at_kvascr_{tipo}", help="Potência dos conversores a tiristor quando a carga vem por medição (na estimativa sai da lista de cargas).")
     _sis = ["especial", "geral", "dedicado"]
     p.sistema_notch = c4.selectbox("Tipo de sistema (notch)", _sis, index=_sis.index(p.sistema_notch) if p.sistema_notch in _sis else 1, key=f"at_sisn_{tipo}", format_func=lambda v: {"especial": "especial (hospital, aeroporto) – 10 %", "geral": "geral – 20 %", "dedicado": "dedicado ao conversor – 50 %"}[v], help="Limite de profundidade do notch e de THDv da IEEE 519-1992 tab. 10.2.")
+    _hf = ["auto", "sim", "nao"]
+    p.estudo_hf = st.selectbox("Estudo de alta frequência no ATP", _hf, index=_hf.index(getattr(p, "estudo_hf", "auto")) if getattr(p, "estudo_hf", "auto") in _hf else 0,
+                               key=f"at_hf_{tipo}", format_func=lambda v: {"auto": "automático (com inversores e ATP instalado)", "sim": "sim", "nao": "não fazer"}[v],
+                               help="Simula no ATP-EMTP o filtro ativo chaveando junto com os inversores e o trafo: capacidade frente ao di/dt dos retificadores, reator de entrada, ressonâncias, ondulação nos capacitores EMC dos inversores, 2–150 kHz e perdas no trafo. Leva cerca de 10 min ao gerar o projeto.")
     st.session_state[f"at_ped_{tipo}"] = p
 
     if st.button("Dimensionar", type="primary", key=f"at_go_{tipo}", help="Calcula a corrente de compensação, compara as composições, escolhe os módulos e confere as normas."):

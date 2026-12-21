@@ -23,6 +23,11 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    "Estudo de alta frequência no ATP": "Simulação no ATP-EMTP (mesmo programa do ATPDraw) do filtro ativo chaveando com os "
+        "inversores e o transformador: verifica se o AHF dá conta do di/dt dos retificadores (com e sem reator de entrada), "
+        "ressonâncias, ondulação de chaveamento nos capacitores EMC dos inversores, tensão de 2–150 kHz na barra e perdas no "
+        "trafo. Gera relatório em PT e EN e entra no documento mestre (anexo H). Automático = roda quando há inversores e o ATP "
+        "está instalado.",
     # v1.47.0 – documento mestre: sistema elétrico do cliente e medição
     "Ponto de medição": "Onde o analisador foi ligado (ex. secundário do trafo, entrada do QGBT); vai para o documento mestre.",
     "Período da medição": "Datas, integração (1 min / 10 min) e quantas cargas estavam ligadas durante a medição.",
