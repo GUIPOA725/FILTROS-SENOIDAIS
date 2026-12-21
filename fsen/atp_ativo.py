@@ -431,6 +431,11 @@ def metricas(pl4, r: RedeHF) -> Dict[str, Any]:
     ig = _ser(D, "I:TRA-BUSA")
     out["THDi_rede_%"], ig1 = thd(ig)
     out["I1_rede_rms"] = ig1 / math.sqrt(2)
+    # v1.48.7: harmônicas por ordem (2–50) de tensão (% U1, fase-fase) e corrente da rede (A ef.)
+    _f, _Av, _ = espectro(t, vab, f1)
+    _f, _Ai, _ = espectro(t, ig, f1)
+    out["hV_%"] = {h: float(100 * _Av[2 * h] / v1) for h in range(2, 51) if 2 * h < len(_Av)}
+    out["hI_A"] = {h: float(_Ai[2 * h] / math.sqrt(2)) for h in range(2, 51) if 2 * h < len(_Ai)}
     iv = _ser(D, "I:BUSA-FDA")
     out["THDi_inv_%"], iv1 = thd(iv)
     _f5, _A5, _ = espectro(t, iv, f1)
@@ -439,10 +444,14 @@ def metricas(pl4, r: RedeHF) -> Dict[str, Any]:
     for f0, f1_, nome in BANDAS[1:]:
         out[f"V_LL {nome} (V)"] = banda(vab, f0, f1_)
         out[f"I rede {nome} (A)"] = banda(ig, f0, f1_)
+        out[f"DHTv {nome} (%)"] = 100 * out[f"V_LL {nome} (V)"] / out["V1_LL_rms"]       # v1.48.7: distorção por faixa
+        out[f"DHTi {nome} (%)"] = 100 * out[f"I rede {nome} (A)"] / out["I1_rede_rms"]
         try:
             out[f"I EMC inv. {nome} (A)"] = banda(_ser(D, "I:RCA-CXA"), f0, f1_)
         except KeyError:
             pass
+    out["DHTv total até 150 kHz (%)"] = math.sqrt(out["THDv_%"] ** 2 + sum(out[f"DHTv {n_} (%)"] ** 2 for _a, _b, n_ in BANDAS[1:]))
+    out["DHTi total até 150 kHz (%)"] = math.sqrt(out["THDi_rede_%"] ** 2 + sum(out[f"DHTi {n_} (%)"] ** 2 for _a, _b, n_ in BANDAS[1:]))
     out["pico HF V_LL (Hz)"], out["pico HF V_LL (V pico)"] = pico_hf(vab)
     out["pico HF I rede (Hz)"], out["pico HF I rede (A pico)"] = pico_hf(ig)
     try:
@@ -778,6 +787,29 @@ def _plt():
     return plt
 
 
+def _num_simples(x, _pos=None):
+    """Número sem notação científica (ex. 0,001 · 150 · 20000)."""
+    if x == 0:
+        return "0"
+    a = abs(x)
+    d = 0 if a >= 10 else 1 if a >= 1 else min(6, int(-math.floor(math.log10(a))) + 1)
+    return f"{x:.{d}f}".rstrip("0").rstrip(".") if d else f"{x:.0f}"
+
+
+def _sem_cientifica(fig):
+    """v1.48.7: eixos só com números (V, A, Hz, %) – sem notação científica nem multiplicador '1e3' no canto."""
+    from matplotlib.ticker import FuncFormatter, ScalarFormatter, NullFormatter
+    for ax in fig.axes:
+        for eixo in (ax.xaxis, ax.yaxis):
+            if eixo.get_scale() == "log":
+                eixo.set_major_formatter(FuncFormatter(_num_simples))
+                eixo.set_minor_formatter(NullFormatter())
+            else:
+                f = ScalarFormatter(useOffset=False)
+                f.set_scientific(False)
+                eixo.set_major_formatter(f)
+
+
 def graf_ondas(c, arq, lang="pt"):
     plt = _plt()
     fig, ax = plt.subplots(4, 2, figsize=(15, 10.5), sharex=True)
@@ -808,6 +840,7 @@ def graf_ondas(c, arq, lang="pt"):
         ax[3, j].set_xlabel(T(lang, "t (ms) – 2 ciclos em regime", "t (ms) – 2 cycles, steady state"))
     fig.suptitle(f"ATP – {c['nome'] if lang == 'pt' else c['nome_en']}", fontsize=12)
     fig.tight_layout()
+    _sem_cientifica(fig)
     fig.savefig(arq, dpi=150)
     plt.close(fig)
     return arq
@@ -847,6 +880,7 @@ def graf_hf(c, arq, lang="pt"):
     ax[3].set_xlabel(T(lang, "t (ms) – janela de 1 ms", "t (ms) – 1 ms window"))
     fig.suptitle(T(lang, f"Alta frequência (chaveamento e comutação) – {c['nome']}", f"High frequency (switching and commutation) – {c['nome_en']}"), fontsize=12)
     fig.tight_layout()
+    _sem_cientifica(fig)
     fig.savefig(arq, dpi=150)
     plt.close(fig)
     return arq
@@ -876,6 +910,7 @@ def graf_espectro(c, arq, lang="pt"):
                        "frequency (kHz) – orange: fs, 2fs, 3fs; blue: AHF LCL resonance; band 2–9 kHz"))
     fig.suptitle(T(lang, f"Espectro até {min(160, 4 * c['r'].fs / 1e3):.0f} kHz – {c['nome']}", f"Spectrum up to {min(160, 4 * c['r'].fs / 1e3):.0f} kHz – {c['nome_en']}"), fontsize=12)
     fig.tight_layout()
+    _sem_cientifica(fig)
     fig.savefig(arq, dpi=150)
     plt.close(fig)
     return arq
@@ -909,6 +944,7 @@ def graf_impedancia(est, arq, lang="pt"):
     ax[0].legend(fontsize=7, loc="upper left")
     fig.suptitle(T(lang, "Varredura de impedância e caminho da ondulação de chaveamento", "Impedance scan and switching-ripple path"), fontsize=12)
     fig.tight_layout()
+    _sem_cientifica(fig)
     fig.savefig(arq, dpi=150)
     plt.close(fig)
     return arq
@@ -1019,10 +1055,115 @@ def conclusoes(est, lang="pt") -> List[str]:
 
 
 # ----------------------------------------------------------------------------------------------- relatório PDF
+def lim_iec_2_2(h: int) -> float:
+    """IEC 61000-2-2 (classe de compatibilidade em BT), % de U1."""
+    if h % 2 == 0:
+        return {2: 2.0, 4: 1.0, 6: 0.5, 8: 0.5}.get(h, 0.25 * 10 / h + 0.25)
+    if h % 3 == 0:
+        return {3: 5.0, 9: 1.5, 15: 0.4, 21: 0.3}.get(h, 0.2)
+    return {5: 6.0, 7: 5.0, 11: 3.5, 13: 3.0}.get(h, 2.27 * 17 / h - 0.27)
+
+
+IEEE519_I = [(20, (4.0, 2.0, 1.5, 0.6, 0.3), 5.0), (50, (7.0, 3.5, 2.5, 1.0, 0.5), 8.0), (100, (10.0, 4.5, 4.0, 1.5, 0.7), 12.0),
+             (1000, (12.0, 5.5, 5.0, 2.0, 1.0), 15.0), (1e12, (15.0, 7.0, 6.0, 2.5, 1.4), 20.0)]
+
+
+def lim_ieee519_i(h: int, isc_il: float):
+    """IEEE 519-2022 tabela 2 (120 V–69 kV): limite individual (% IL) e TDD. Pares: 25 % do ímpar da faixa."""
+    for teto, ind, tdd in IEEE519_I:
+        if isc_il < teto:
+            break
+    k = 0 if h < 11 else 1 if h < 17 else 2 if h < 23 else 3 if h < 35 else 4
+    v = ind[k] * (0.25 if h % 2 == 0 else 1.0)
+    return v, tdd
+
+
+def analise_harmonica(c, lang="pt"):
+    """v1.48.7: tabela por ordem (tensão e corrente, sem → com AHF) com IEC 61000-2-2 / IEEE 519 e índices por faixa."""
+    r, s, w = c["r"], c["sem"], c["com"]
+    isc = r.S_tr / (math.sqrt(3) * r.V * r.z_pct / 100)
+    IL = max(s.get("I1_rede_rms", 0), w.get("I1_rede_rms", 0), 1e-6)        # corrente de demanda = carga de projeto
+    isc_il = isc / IL
+    ords = [h for h in range(2, 51) if max(s["hV_%"].get(h, 0), w["hV_%"].get(h, 0)) >= 0.1
+            or max(s["hI_A"].get(h, 0), w["hI_A"].get(h, 0)) >= 0.002 * IL or h in (5, 7, 11, 13)]
+    lin = [[T(lang, "h", "h"), T(lang, "V sem → com (% U1)", "V without → with (% U1)"), T(lang, "IEC 61000-2-2 (%)", "IEC 61000-2-2 (%)"),
+            T(lang, "I sem → com (A)", "I without → with (A)"), T(lang, "I sem → com (% IL)", "I without → with (% IL)"),
+            T(lang, "IEEE 519 (% IL)", "IEEE 519 (% IL)")]]
+    nv = ni = 0
+    for h in ords:
+        vs, vw = s["hV_%"].get(h, 0), w["hV_%"].get(h, 0)
+        is_, iw = s["hI_A"].get(h, 0), w["hI_A"].get(h, 0)
+        lv, (li, _tdd) = lim_iec_2_2(h), lim_ieee519_i(h, isc_il)
+        fv, fi = vw > lv, 100 * iw / IL > li
+        nv, ni = nv + fv, ni + fi
+        m = lambda x, bad: (f"<font color='#c0392b'><b>{x}</b></font>" if bad else x)  # noqa: E731
+        lin.append([str(h), m(f"{vs:.2f} → {vw:.2f}", fv), f"{lv:.2f}", f"{is_:.0f} → {iw:.0f}",
+                    m(f"{100 * is_ / IL:.1f} → {100 * iw / IL:.1f}", fi), f"{li:.1f}"])
+    tdd_s = s["THDi_rede_%"] * s["I1_rede_rms"] / IL
+    tdd_w = w["THDi_rede_%"] * w["I1_rede_rms"] / IL
+    _l, tdd_lim = lim_ieee519_i(5, isc_il)
+    ind = [[T(lang, "Índice", "Index"), T(lang, "Sem AHF", "Without AHF"), T(lang, "Com AHF", "With AHF"), T(lang, "Limite / referência", "Limit / reference")],
+           [T(lang, "DHTv até a 50ª (THDv)", "THDv up to 50th"), f"{s['THDv_%']:.2f} %", f"{w['THDv_%']:.2f} %",
+            T(lang, "8 % IEEE 519 (< 1 kV) e IEC 61000-2-2; DTT95 10 % PRODIST M8", "8 % IEEE 519 (< 1 kV) and IEC 61000-2-2; DTT95 10 % PRODIST M8")],
+           [T(lang, "DHTv 2–9 kHz", "Voltage distortion 2–9 kHz"), f"{s.get('DHTv 2–9 kHz (%)', 0):.3f} %", f"{w.get('DHTv 2–9 kHz (%)', 0):.3f} %",
+            T(lang, "IEC 61000-2-2 A1: 1,4 → 0,65 % por grupo de 200 Hz", "IEC 61000-2-2 A1: 1.4 → 0.65 % per 200 Hz group")],
+           [T(lang, "DHTv 9–150 kHz", "Voltage distortion 9–150 kHz"), f"{s.get('DHTv 9–150 kHz (%)', 0):.3f} %", f"{w.get('DHTv 9–150 kHz (%)', 0):.3f} %",
+            T(lang, "IEC 61000-2-2 A2 (sem valor aplicado aqui)", "IEC 61000-2-2 A2 (no value applied here)")],
+           [T(lang, "DHTv total até 150 kHz", "Total voltage distortion up to 150 kHz"), f"{s.get('DHTv total até 150 kHz (%)', 0):.2f} %",
+            f"{w.get('DHTv total até 150 kHz (%)', 0):.2f} %", "–"],
+           [T(lang, "DHTi até a 50ª (THDi da rede)", "Grid THDi up to 50th"), f"{s['THDi_rede_%']:.1f} %", f"{w['THDi_rede_%']:.1f} %",
+            T(lang, f"meta do projeto {c.get('alvo', 8):g} %", f"design target {c.get('alvo', 8):g} %")],
+           [T(lang, "TDD (IEEE 519)", "TDD (IEEE 519)"), f"{tdd_s:.1f} %", f"{tdd_w:.1f} %",
+            T(lang, f"{tdd_lim:g} % (Isc/IL = {isc_il:.0f})", f"{tdd_lim:g} % (Isc/IL = {isc_il:.0f})")],
+           [T(lang, "DHTi 2–9 kHz", "Current distortion 2–9 kHz"), f"{s.get('DHTi 2–9 kHz (%)', 0):.3f} %", f"{w.get('DHTi 2–9 kHz (%)', 0):.3f} %", "–"],
+           [T(lang, "DHTi 9–150 kHz", "Current distortion 9–150 kHz"), f"{s.get('DHTi 9–150 kHz (%)', 0):.3f} %", f"{w.get('DHTi 9–150 kHz (%)', 0):.3f} %", "–"],
+           [T(lang, "DHTi total até 150 kHz", "Total current distortion up to 150 kHz"), f"{s.get('DHTi total até 150 kHz (%)', 0):.1f} %",
+            f"{w.get('DHTi total até 150 kHz (%)', 0):.1f} %", "–"]]
+    resumo = T(lang, f"Com AHF: {nv} ordem(ns) de tensão acima da IEC 61000-2-2 e {ni} de corrente acima da IEEE 519 "
+                     f"(Isc/IL = {isc_il:.0f}; IL = {IL:.0f} A = corrente de demanda de projeto); TDD {tdd_w:.1f} % × {tdd_lim:g} %.",
+               f"With AHF: {nv} voltage order(s) above IEC 61000-2-2 and {ni} current order(s) above IEEE 519 "
+               f"(Isc/IL = {isc_il:.0f}; IL = {IL:.0f} A = design demand current); TDD {tdd_w:.1f} % × {tdd_lim:g} %.")
+    return lin, ind, resumo
+
+
+def graf_harm(c, arq, lang="pt"):
+    """v1.48.7: barras por ordem – tensão (% U1) e corrente (A), sem e com AHF, com os limites."""
+    plt = _plt()
+    s, w = c["sem"], c["com"]
+    hs = list(range(2, 51))
+    fig, ax = plt.subplots(2, 1, figsize=(14, 8), sharex=True)
+    x = np.array(hs)
+    ax[0].bar(x - 0.2, [s["hV_%"].get(h, 0) for h in hs], 0.4, color="#7f8c8d", label=T(lang, "sem AHF", "without AHF"))
+    ax[0].bar(x + 0.2, [w["hV_%"].get(h, 0) for h in hs], 0.4, color="#c0392b", label=T(lang, "com AHF", "with AHF"))
+    ax[0].step(x, [lim_iec_2_2(h) for h in hs], where="mid", color="#1e8449", lw=1.2, label="IEC 61000-2-2")
+    ax[0].set_ylabel(T(lang, "Tensão (% U1)", "Voltage (% U1)"))
+    ax[1].bar(x - 0.2, [s["hI_A"].get(h, 0) for h in hs], 0.4, color="#7f8c8d", label=T(lang, "sem AHF", "without AHF"))
+    ax[1].bar(x + 0.2, [w["hI_A"].get(h, 0) for h in hs], 0.4, color="#c0392b", label=T(lang, "com AHF", "with AHF"))
+    r = c["r"]
+    IL = max(s.get("I1_rede_rms", 0), w.get("I1_rede_rms", 0), 1e-6)
+    isc_il = r.S_tr / (math.sqrt(3) * r.V * r.z_pct / 100) / IL
+    ax[1].step(x, [lim_ieee519_i(h, isc_il)[0] * IL / 100 for h in hs], where="mid", color="#1e8449", lw=1.2, label="IEEE 519")
+    ax[1].set_ylabel(T(lang, "Corrente da rede (A ef.)", "Grid current (A rms)"))
+    ax[1].set_xlabel(T(lang, "Ordem harmônica", "Harmonic order"))
+    for a_ in ax:
+        a_.legend(fontsize=8)
+        a_.grid(alpha=0.3)
+    fig.suptitle(T(lang, f"Harmônicas de tensão e corrente (ATP) – {c['nome']}", f"Voltage and current harmonics (ATP) – {c['nome_en']}"), fontsize=12)
+    fig.tight_layout()
+    _sem_cientifica(fig)
+    fig.savefig(arq, dpi=150)
+    plt.close(fig)
+    return arq
+
+
 LINHAS_TAB = [
     ("THDi_rede_%", "THDi da rede (%)", "Grid THDi (%)", "{:.1f}"),
     ("THDv_%", "THDv da barra (%)", "Bus THDv (%)", "{:.1f}"),
     ("THDi_inv_%", "THDi dos inversores (%)", "Drive THDi (%)", "{:.1f}"),
+    ("DHTv 2–9 kHz (%)", "DHTv 2–9 kHz (%)", "Voltage distortion 2–9 kHz (%)", "{:.3f}"),
+    ("DHTv 9–150 kHz (%)", "DHTv 9–150 kHz (%)", "Voltage distortion 9–150 kHz (%)", "{:.3f}"),
+    ("DHTi 2–9 kHz (%)", "DHTi 2–9 kHz (%)", "Current distortion 2–9 kHz (%)", "{:.3f}"),
+    ("DHTi 9–150 kHz (%)", "DHTi 9–150 kHz (%)", "Current distortion 9–150 kHz (%)", "{:.3f}"),
     ("V_LL 2–9 kHz (V)", "V barra 2–9 kHz (V ef.)", "Bus V 2–9 kHz (V rms)", "{:.1f}"),
     ("V_LL 9–150 kHz (V)", "V barra 9–150 kHz (V ef.)", "Bus V 9–150 kHz (V rms)", "{:.1f}"),
     ("I rede 9–150 kHz (A)", "I rede 9–150 kHz (A ef.)", "Grid I 9–150 kHz (A rms)", "{:.1f}"),
@@ -1126,6 +1267,26 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
     n = len(est["casos"])
     st += [tab(lin, [42] + [(W - 42) / n] * n, rep=2),
            Paragraph(T(lang, "Valores \"sem AHF → com AHF\".", "Values \"without AHF → with AHF\"."), sS)]
+    # v1.48.7: 4.1 análise harmônica por caso (baixa e alta frequência, sem e com AHF, limites das normas)
+    st += [PageBreak(), Paragraph(T(lang, "4.1 Análise harmônica de tensão e corrente (ATP)", "4.1 Voltage and current harmonic analysis (ATP)"), sH1),
+           Paragraph(T(lang,
+               "Do ATP, nos 2 últimos ciclos em regime: tensão fase-fase da barra e corrente da rede (secundário do trafo). Baixa "
+               "frequência = ordens 2–50 (DHTv/DHTi = THD); alta frequência = faixas 2–9 kHz e 9–150 kHz (eficaz da faixa ÷ fundamental). "
+               "Limites: tensão IEC 61000-2-2 (compatibilidade em BT); corrente IEEE 519-2022 tabela 2 com Isc/IL do trafo e IL = "
+               "corrente de demanda de projeto. Vermelho = acima do limite com AHF.",
+               "From ATP, last 2 steady-state cycles: bus line-to-line voltage and grid current (transformer secondary). Low "
+               "frequency = orders 2–50 (THD); high frequency = 2–9 kHz and 9–150 kHz bands (band rms ÷ fundamental). Limits: "
+               "voltage IEC 61000-2-2 (LV compatibility); current IEEE 519-2022 table 2 with the transformer Isc/IL and IL = design "
+               "demand current. Red = above the limit with AHF."), sS)]
+    for c in est["casos"]:
+        if "hV_%" not in c["sem"]:
+            continue
+        c.setdefault("alvo", (est.get("base") or {}).get("alvo_thd", 8.0))
+        lin_h, ind_h, res_h = analise_harmonica(c, lang)
+        ph = graf_harm(c, os.path.join(pasta_saida, f"ATP_harmonicas_{c['id']}_{suf}.png"), lang)
+        st += [PageBreak(), Paragraph(f"4.1.{c['id']} – " + (c["nome"] if lang == "pt" else c["nome_en"]), sH2),
+               tab(ind_h, [52, 30, 30, 68]), Spacer(1, 2 * mm), Paragraph(res_h, sN), Spacer(1, 2 * mm),
+               Image(ph, W * mm, W * mm * 8 / 14), tab(lin_h, [12, 40, 26, 34, 40, 28])]
     st += [PageBreak(), Paragraph(T(lang, "5. Varredura de impedância", "5. Impedance scan"), sH1), Image(pz, W * mm, W * mm * 8.5 / 14)]
     for c in est["casos"]:
         st += [PageBreak(), Paragraph(f"6.{c['id']} – " + (c["nome"] if lang == "pt" else c["nome_en"]), sH1)]

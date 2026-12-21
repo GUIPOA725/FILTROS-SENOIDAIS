@@ -415,7 +415,13 @@ def _conteudo_arquivo(a, E):
             return _conteudo_xlsx(a, E)
         if nome.endswith(".docx"):
             return _conteudo_docx(a, E)
-        if nome.endswith((".atp", ".bat")):
+        if nome.endswith(".atp"):
+            # v1.48.7: o deck usa o formato de campos fixos do ATP (números em notação científica) – não é transcrito;
+            # fica o arquivo na pasta para abrir no ATPDraw / rodar no ATP
+            n = sum(1 for _ in open(a, encoding="latin-1", errors="replace"))
+            return [Paragraph(_limpa(f"Arquivo de entrada do ATP-EMTP ({n} linhas, formato do programa) – não transcrito aqui. "
+                                     f"Abrir o arquivo {os.path.basename(a)} na pasta do projeto."), E["base"])]
+        if nome.endswith(".bat"):
             txt = open(a, encoding="latin-1", errors="replace").read()
             return [Paragraph(_limpa(l).replace(" ", "&nbsp;") or "&nbsp;", E["mono"]) for l in txt.splitlines()]
         if nome.endswith(".txt"):

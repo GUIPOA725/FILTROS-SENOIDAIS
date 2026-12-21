@@ -6,6 +6,10 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.48.7 – 2026-12-21
+- Estudo ATP, nova seção 4.1 por caso: DHTv e DHTi até a 50ª, 2–9 kHz, 9–150 kHz e total até 150 kHz, sem e com AHF; TDD; tabela por ordem (tensão % U1 e corrente A e % IL) com limites IEC 61000-2-2 e IEEE 519-2022 (Isc/IL do trafo), acima do limite em vermelho; gráfico de barras por ordem com os limites. Linhas DHT por faixa também na tabela de resultados.
+- Gráficos sem notação científica (eixos só com números em V, A, Hz e %).
+- Relatório consolidado: decks .atp não são mais transcritos (formato do ATP com notação científica) – fica a indicação do arquivo.
 ## v1.48.6 – 2026-12-21
 - Estudo ATP, seção 3.1: sem medição de campo a tabela compara só com a literatura (sem colunas de medição). Nova linha: impedância do trafo na base dos inversores (Z × P/S) – a faixa 90–120 % sem reator vale para rede rígida; com o trafo equivalendo a 3–5 % a literatura dá 35–45 %.
 ## v1.48.5 – 2026-12-21
