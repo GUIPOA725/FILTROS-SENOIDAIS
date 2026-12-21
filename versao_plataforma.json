@@ -1,5 +1,5 @@
 {
- "versao": "1.48.2",
+ "versao": "1.48.4",
  "data": "2026-12-21",
- "resumo": "Filtro ativo: 'Dados de placa' desliga a medição de campo em todo o estudo, inclusive no ATP"
+ "resumo": "Filtro ativo: trava – medição inconsistente não entra no projeto; ATP cruza medição × placa × modelo"
 }

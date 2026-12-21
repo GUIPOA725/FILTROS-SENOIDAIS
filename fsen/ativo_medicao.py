@@ -28,10 +28,27 @@ CAMINHOS = {
 }
 
 
+def trava(ped, conf=None):
+    """v1.48.4: (bloqueada, motivo). Medição com inconsistência física NÃO entra no projeto, a menos que o engenheiro
+    escreva a justificativa (med_justificativa), que vai para o memorial e o documento mestre."""
+    if not (ped.p_kw and (ped.harm_a or ped.med_i_fases_a or ped.med_fp_real)):
+        return False, ""
+    conf = conf or conferir(ped)
+    if conf["nivel"] != "inconsistente" or str(getattr(ped, "med_justificativa", "") or "").strip():
+        return False, ""
+    n = sum(1 for x in conf["achados"] if x["resultado"] == "INCONSISTENTE")
+    return True, f"TRAVA: medição com {n} inconsistência(s) física(s) – não usada sem justificativa do engenheiro"
+
+
 def usa_medicao(ped) -> bool:
     """v1.48.2: False quando o engenheiro escolheu 'Dados de placa' – aí a medição de campo não entra em NADA
     (carga, estudo ATP, validação, consulta ao fabricante, documento mestre); fica só registrada como descartada."""
-    return str(getattr(ped, "base_carga", "auto") or "auto") != "placa"
+    if not (bool(getattr(ped, "usar_medicao", True)) and str(getattr(ped, "base_carga", "auto") or "auto") != "placa"):
+        return False
+    try:
+        return not trava(ped)[0]
+    except Exception:
+        return True
 
 
 def _thd_de_fp(fp_desl, fp_real):
@@ -155,13 +172,14 @@ def conferir(ped):
             pm.harm_a = _harm_med(ped)
             Ih_m = A.carga(pm)["Ih"]
             r = Ih_m / est["Ih"] if est["Ih"] else 0
-            res = "ATENÇÃO" if r > 1.5 or (r and r < 0.6) else "OK"
+            res = "INCONSISTENTE" if r > 2.0 or (r and r < 0.5) else "ATENÇÃO" if r > 1.5 or (r and r < 0.6) else "OK"
             a("Medição × placa", f"harmônicas medidas {Ih_m:.0f} A × placa {est['Ih']:.0f} A (× {r:.1f})", "0,6 a 1,5 ×", res,
               "Placa: espectro típico do tipo de conversor informado. Fora da faixa: conversor diferente do declarado ou medição errada")
             tipos = {c.get("tipo") for c in ped.cargas}
             tip = max((math.sqrt(sum(v * v for v in A.ESPECTROS[t]["h"].values())) * 100 for t in tipos if t in A.ESPECTROS), default=0)
             if tip and thd_rel > 1.4 * tip:
-                a("THDi × tipo de conversor", f"THDi {thd_rel:.0f} %", f"típico do conversor informado ≈ {tip:.0f} %", "ATENÇÃO",
+                a("THDi × tipo de conversor", f"THDi {thd_rel:.0f} %", f"típico do conversor informado ≈ {tip:.0f} % (máx. 2×)",
+                  "INCONSISTENTE" if thd_rel > 2.0 * tip else "ATENÇÃO",
                   "Ou o conversor não tem o reator declarado (conferir a placa/código do inversor), ou a medição está errada")
 
     n_inc = sum(1 for x in out if x["resultado"] == "INCONSISTENTE")
@@ -188,8 +206,12 @@ def aplicar_caminho(ped, caminho, conf=None, motivo=None):
     """Pedido pronto para o caminho escolhido (cópia); grava a base e o motivo em origem_dados.
     motivo: texto do engenheiro (ex. 'medição descartada – não representativa'); se vazio, usa o da conferência."""
     conf = conf or conferir(ped)
+    bloq, mot_t = trava(ped, conf)
+    if bloq and caminho != "placa" and ped.cargas:          # v1.48.4: medição inconsistente sem justificativa → placa
+        caminho, motivo = "placa", mot_t + ((" – " + motivo) if motivo else "")
     p = copy.deepcopy(ped)
     p.base_carga = caminho
+    p.usar_medicao = caminho != "placa"            # v1.48.3: a chave da tela acompanha o caminho
     if caminho == "placa":
         p.modo_carga = "estimativa"
         p.origem_dados["base_carga"] = "dados de placa, medição de campo não usada – " + (motivo or conf["motivo"])
@@ -208,14 +230,15 @@ def aplicar_caminho(ped, caminho, conf=None, motivo=None):
     return p
 
 
-def caminhos_possiveis(ped, conf=None):
+def caminhos_possiveis(ped, conf=None, so_medicao=False):
+    """so_medicao=True (chave 'Usar a medição' = Sim): só os caminhos que usam a medição."""
     conf = conf or conferir(ped)
     c = []
     if conf["tem_medicao"]:
         c.append("medicao")
         if conf["thdi_teto"] and conf["thdi_espectro"] and conf["thdi_teto"] < conf["thdi_espectro"] - 1:
             c.append("medicao_corrigida")
-    if ped.cargas:
+    if ped.cargas and not so_medicao:
         c.append("placa")
     return c
 

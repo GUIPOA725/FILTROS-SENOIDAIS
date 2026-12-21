@@ -667,7 +667,8 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                 n_med=int(getattr(ped, "med_cargas_ligadas", 0) or 0) if um else 0,
                 alvo_thd=float((res.get("necessidade") or {}).get("alvo_thd") or 8.0),
                 thdi_med=thd_med, thdv_med=(float(getattr(ped, "med_thdv_pct", 0) or 0) or None) if um else None,
-                h5_med=(float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None) if um else None)
+                h5_med=(float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None) if um else None,
+                reator_declarado=not any("sem_reator" in str(c.get("tipo", "")) for c in (ped.cargas or [])))
 
 
 def casos_padrao(base: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -922,12 +923,26 @@ def conclusoes(est, lang="pt") -> List[str]:
                          f"{'⚠' if d > 1.3 else '✔'} {nm}: drive common-mode current to PE {s[k]:.1f} A → {w[k]:.1f} A rms with the AHF "
                          f"(peak {w.get('I modo comum inversores (A pico)', 0):.0f} A; Y capacitors {w.get('I capacitores Y (A rms)', 0):.1f} A)."))
     thd_med = (est.get("base") or {}).get("thdi_med")
-    if thd_med and "M0" in cs:
-        m0 = cs["M0"]["sem"]["THDi_rede_%"]
-        out.append(T(lang, f"Validação: THDi medida em campo {thd_med:.0f} % × modelo sem reator {m0:.0f} % (mesma carga, sem AHF) – "
-                           "o modelo dos inversores reproduz a medição; os inversores medidos se comportam como SEM reator de entrada.",
-                     f"Validation: field-measured THDi {thd_med:.0f} % × model without reactor {m0:.0f} % (same load, no AHF) – "
-                     "the drive model reproduces the measurement; the measured drives behave as WITHOUT input reactors."))
+    if thd_med and ("M0" in cs or "M3" in cs):
+        # v1.48.4: cruza medição × placa × ATP – compara com o modelo da configuração DECLARADA (com reator = M3)
+        com_reator = bool((est.get("base") or {}).get("reator_declarado", True))
+        ref = cs.get("M3" if com_reator else "M0") or cs.get("M0") or cs.get("M3")
+        mod = ref["sem"]["THDi_rede_%"]
+        d = abs(thd_med - mod) / max(mod, 1e-6)
+        if d <= 0.30:
+            out.append(T(lang, f"✔ Medição × placa × ATP conferem: THDi medida {thd_med:.0f} % × modelo da configuração declarada "
+                               f"{mod:.0f} % (diferença {100 * d:.0f} %, tolerância 30 %).",
+                         f"✔ Measurement × nameplate × ATP agree: measured THDi {thd_med:.0f} % × model of the declared configuration "
+                         f"{mod:.0f} % (difference {100 * d:.0f} %, tolerance 30 %)."))
+        else:
+            out.append(T(lang, f"✖ Medição × placa × ATP NÃO conferem: THDi medida {thd_med:.0f} % × modelo da configuração declarada "
+                               f"{mod:.0f} % (diferença {100 * d:.0f} %, tolerância 30 %; literatura 6 pulsos: sem reator 90–120 %, com reator "
+                               "35–45 %). Ou a medição está errada, ou a placa (reator/indutor CC) não é a declarada. A medição NÃO deve ser "
+                               "usada até confirmar a placa e refazer a medição classe A.",
+                         f"✖ Measurement × nameplate × ATP do NOT agree: measured THDi {thd_med:.0f} % × model of the declared configuration "
+                         f"{mod:.0f} % (difference {100 * d:.0f} %, tolerance 30 %; literature 6-pulse: no reactor 90–120 %, with reactor "
+                         "35–45 %). Either the measurement is wrong or the nameplate (reactor/DC choke) is not as declared. The measurement "
+                         "must NOT be used until the nameplate is confirmed and a class A measurement is repeated."))
     c3 = cs.get("P3") or est["casos"][-1]
     w = c3["com"]
     r = c3["r"]

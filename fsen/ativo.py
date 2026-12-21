@@ -108,6 +108,8 @@ class PedidoAtivo:
     origem_dados: Dict[str, str] = field(default_factory=dict)
     # v1.44.0 – conferência da medição (fsen/ativo_medicao.py): números do relatório e do medidor do painel
     base_carga: str = "auto"              # "auto" | "medicao" | "medicao_corrigida" | "placa" (escolha do engenheiro)
+    usar_medicao: bool = True             # v1.48.3: chave "Usar a medição de campo no projeto" – False = só dados de placa
+    med_justificativa: str = ""           # v1.48.4: obrigatória para usar uma medição INCONSISTENTE (fica no memorial)
     med_v_linha_v: float = 0.0            # tensão de linha MÉDIA medida pelo analisador
     med_i_fases_a: List[float] = field(default_factory=list)   # [IA, IB, IC] RMS no momento de maior carga
     med_fp_real: float = 0.0              # FP verdadeiro (total) informado no relatório

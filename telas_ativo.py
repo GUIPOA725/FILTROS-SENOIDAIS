@@ -396,6 +396,36 @@ def _conferencia_medicao(p, tipo, cat):
     from fsen import ativo_medicao as AM
     tem = bool(p.med_i_fases_a or p.med_fp_real or p.painel_p_kw or (p.cargas and p.p_kw))
     with st.expander("🔍 Conferência da medição × dados de placa (decide de onde vem a carga)", expanded=tem):
+        # v1.48.3: chave explícita – usar ou não a medição de campo em TODO o projeto (carga, estudo ATP, e-mail, documento mestre)
+        _um = ["sim", "nao"]
+        _v = "sim" if getattr(p, "usar_medicao", True) and p.base_carga != "placa" else "nao"
+        usar = st.radio("Usar a medição de campo no projeto", _um, index=_um.index(_v), horizontal=True, key=f"at_usamed_{tipo}",
+                        format_func=lambda v: {"sim": "Sim – a medição entra em todo o estudo (inclusive ATP)",
+                                               "nao": "Não – somente dados de placa"}[v],
+                        help="Sim: a carga, o estudo ATP (casos de medição e validação do modelo), a consulta ao fabricante e o "
+                             "documento mestre usam a medição. Não: tudo sai dos dados de placa (lista de cargas e tipo de "
+                             "conversor); a medição fica só registrada como não usada, com o motivo.")
+        if usar == "nao":
+            mot = st.text_input("Motivo da base da carga", (p.origem_dados or {}).get("motivo_sem_medicao", ""), key=f"at_motbase_{tipo}",
+                                help="Por que a medição não é usada (ex.: 'medição descartada – não representativa'). Vai para o "
+                                     "memorial e o documento mestre.")
+            if not p.cargas:
+                st.error("Sem a medição é preciso informar a lista de cargas (placa) na seção da carga.")
+            if p.usar_medicao or p.base_carga != "placa" or mot != (p.origem_dados or {}).get("motivo_sem_medicao", ""):
+                n = AM.aplicar_caminho(p, "placa", None, motivo=mot.strip() or "escolha do engenheiro")
+                for k in ("modo_carga", "harm_a", "harm_a_medido", "origem_dados", "base_carga", "usar_medicao"):
+                    setattr(p, k, getattr(n, k))
+                p.origem_dados["motivo_sem_medicao"] = mot
+                st.session_state.pop(f"at_comp_{tipo}", None)
+            st.info("A medição de campo NÃO é usada: carga pela placa; o estudo ATP roda só os casos de projeto; o e-mail ao "
+                    "fabricante e o documento mestre registram que ela foi descartada.")
+            st.session_state[f"at_ped_{tipo}"] = p
+            return
+        if not p.usar_medicao or p.base_carga == "placa":
+            p.usar_medicao = True
+            if p.base_carga == "placa":
+                p.base_carga = "auto"
+            st.session_state.pop(f"at_comp_{tipo}", None)
         st.caption("Relatório de QEE pode vir errado (TC/alicate fora de posição, escala, THDi de carga leve, dias diferentes). "
                    "A plataforma confere se os números fecham entre si, com o medidor fixo do painel e com a placa das cargas.")
         c1, c2, c3, c4 = st.columns(4)
@@ -447,7 +477,17 @@ def _conferencia_medicao(p, tipo, cat):
                                          por_que=x["ref"]) for x in conf["achados"]]), hide_index=True, use_container_width=True)
         msg = f"Medição **{conf['nivel']}** – recomendado: **{AM.CAMINHOS[conf['recomendado']]}**. {conf['motivo']}."
         (st.error if conf["nivel"] == "inconsistente" else st.warning if conf["nivel"] == "duvidosa" else st.success)(msg)
-        cams = AM.caminhos_possiveis(p, conf)
+        if conf["nivel"] == "inconsistente":                          # v1.48.4: trava
+            st.error("TRAVA: a medição tem inconsistência física (FP × THDi, P × V × I, painel × relatório ou medição × placa). "
+                     "Ela NÃO entra no projeto (carga e estudo ATP) sem uma justificativa técnica escrita – o recomendado é "
+                     "'Não – somente dados de placa' e pedir nova medição classe A.")
+            p.med_justificativa = st.text_area("Justificativa para usar medição inconsistente", p.med_justificativa or "",
+                                               key=f"at_medjust_{tipo}",
+                                               help="Só preencha se tiver certeza de que a medição está certa apesar das "
+                                                    "inconsistências (ex.: TC conferido em campo). Vai para o memorial e o documento mestre.")
+            if not p.med_justificativa.strip():
+                st.caption("Sem justificativa: o projeto usa os dados de placa mesmo com 'Sim' marcado.")
+        cams = AM.caminhos_possiveis(p, conf, so_medicao=True)        # 'Não usar' fica na chave acima
         if len(cams) > 1:
             st.dataframe(pd.DataFrame([{k: v for k, v in l.items() if k != "chave"} for l in AM.comparar_caminhos(p, cat, conf)]),
                          hide_index=True, use_container_width=True)
@@ -459,12 +499,9 @@ def _conferencia_medicao(p, tipo, cat):
                                 "P, V, I e o medidor do painel. Placa: lista de cargas com o espectro típico do conversor e a medição de "
                                 "campo NÃO é usada em nada (carga, estudo ATP, validação, e-mail ao fabricante, documento mestre). "
                                 "Com medição, ela entra em todo o estudo, inclusive no ATP. A escolha e o motivo vão para o memorial.")
-            mot = st.text_input("Motivo da base da carga", "", key=f"at_motbase_{tipo}",
-                                help="Por que esta base foi escolhida (ex.: 'medição descartada – não representativa'). Vai para o "
-                                     "memorial e o documento mestre.")
             if st.button("Usar esta base da carga", key=f"at_usabase_{tipo}"):
-                n = AM.aplicar_caminho(p, esc, conf, motivo=mot.strip() or None)
-                for k in ("modo_carga", "harm_a", "harm_a_medido", "origem_dados", "base_carga"):
+                n = AM.aplicar_caminho(p, esc, conf)
+                for k in ("modo_carga", "harm_a", "harm_a_medido", "origem_dados", "base_carga", "usar_medicao"):
                     setattr(p, k, getattr(n, k))
                 for k in (f"at_modo_{tipo}", f"at_harm_{tipo}", f"at_cargas_{tipo}", f"at_cargasplaca_{tipo}"):
                     st.session_state.pop(k, None)

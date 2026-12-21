@@ -23,6 +23,11 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    "Justificativa para usar medição inconsistente": "Trava da plataforma: medição com inconsistência física não entra no projeto "
+        "(carga, estudo ATP, documentos) sem justificativa técnica escrita. Recomendado: não usar e pedir nova medição classe A.",
+    "Usar a medição de campo no projeto": "Sim: a medição entra em todo o estudo – carga, estudo ATP (casos de medição e validação "
+        "do modelo), consulta ao fabricante e documento mestre. Não: somente dados de placa (lista de cargas e tipo de conversor); "
+        "a medição fica registrada como não usada, com o motivo.",
     "Motivo da base da carga": "Justificativa da base escolhida (medição, medição corrigida ou dados de placa). Com 'Dados de "
         "placa' a medição de campo não entra em nada – nem no estudo ATP – e o documento mestre registra que foi descartada e por quê.",
     "Estudo de alta frequência no ATP": "Simulação no ATP-EMTP (mesmo programa do ATPDraw) do filtro ativo chaveando com os "

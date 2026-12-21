@@ -6,6 +6,11 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.48.4 – 2026-12-21
+- Trava: medição com inconsistência física (FP × THDi, P × V × I, painel × relatório, medição × placa > 2×, THDi > 2× o típico do conversor) NÃO entra no projeto nem no ATP sem justificativa escrita do engenheiro; sem ela o projeto usa a placa.
+- Estudo ATP: a validação agora compara a medição com o modelo da configuração DECLARADA na placa (com/sem reator); diferença > 30 % → ✖ medição × placa × ATP não conferem. Antes comparava com o modelo sem reator e dava a medição como validada.
+## v1.48.3 – 2026-12-21
+- Nova chave Usar a medição de campo no projeto – Sim: a medição entra em todo o estudo (carga, ATP com casos de medição e validação, fabricante, documento mestre); Não: somente dados de placa, com o motivo registrado.
 ## v1.48.2 – 2026-12-21
 - Base da carga: com 'Dados de placa' a medição de campo NÃO é usada em nada – carga, estudo ATP (sem casos de medição e sem validação por ela), consulta ao fabricante e documento mestre (a seção 5 registra que a medição foi descartada e o motivo, e pede nova medição classe A nos pontos de espera). Com 'Medição' ou 'Medição corrigida' ela entra em todo o estudo, inclusive no ATP. Antes, o estudo ATP usava a medição mesmo com a base 'Dados de placa'.
 - Novo campo 'Motivo da base da carga' (vai para o memorial e o documento mestre).
