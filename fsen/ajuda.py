@@ -23,6 +23,10 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    "Total de módulos instalados": "Sua escolha (0 = a plataforma dimensiona). O estudo ATP traz a sugestão da plataforma pelo pior "
+        "caso e confere se a escolha atende, inclusive com 1 módulo em falha.",
+    "Módulos desligados (reserva fria)": "Módulos que ficam desligados e só entram se outro falhar. 0 = todos ligados dividindo a "
+        "corrente (N+1 quente). O ATP simula só os ligados.",
     "Módulos no estudo ATP": "Em operação: simula sem o módulo reserva (N+1), o caso de projeto. Todos: inclui a reserva, para ver "
         "se a capacidade total resolve. O estudo traz a tabela de carregamento (instalados, reserva, simulados, % de carga, limitação "
         "por capacidade ou di/dt e módulos necessários).",

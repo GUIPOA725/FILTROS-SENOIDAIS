@@ -6,6 +6,9 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.49.0 – 2026-12-21
+- Novos campos Total de módulos instalados (0 = a plataforma dimensiona) e Módulos desligados (reserva fria). O ATP simula só os ligados (substitui a opção Módulos no estudo ATP).
+- Estudo ATP: casos de pior caso P3z (Z do trafo 1 ponto menor) e P3h (fundo da rede nos níveis de planejamento de MT da IEC/TR 61000-3-6, só sem fundo medido). Sugestão da plataforma = maior corrente necessária entre os casos com reator → ligados + reserva; conclusão compara com a escolha do engenheiro e confere 1 módulo em falha.
 ## v1.48.9 – 2026-12-21
 - Estudo ATP: a premissa de 10 µF/kW no barramento CC dos inversores dava THDi de 74 % com reator 3 % em barra firme (literatura 35–45 %) e ondulação de 204 V, e inflava a corrente harmônica necessária. Agora 40 µF/kW: 106 % sem reator e 42 % com 3 % (literatura 90–120 % e 35–45 %), ondulação de cerca de 5 %.
 - Todo estudo roda antes a calibração em barra firme (sem e com reator) e mostra o resultado na validação; fora da literatura sai um alerta de que o dimensionamento não é confiável.

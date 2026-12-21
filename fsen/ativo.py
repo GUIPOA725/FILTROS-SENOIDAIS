@@ -147,7 +147,9 @@ class PedidoAtivo:
     med_estatistica: str = ""             # estatística das tabelas (máx., P95, média) – IEC 61000-4-30 / IEEE 519
     requisitos_cliente: Dict = field(default_factory=dict)  # TR / RFQ: normas, metas, IP, idioma, ensaios… {item: texto}
     estudo_hf: str = "auto"               # v1.48.0: estudo ATP de alta frequência AHF × inversores × trafo ("auto" | "sim" | "nao")
-    atp_modulos: str = "operacao"         # v1.48.8: módulos simulados no ATP – "operacao" (sem a reserva) | "todos" (reserva também)
+    atp_modulos: str = "operacao"         # v1.48.8 (sem uso desde a v1.49.0 – o ATP simula os módulos LIGADOS)
+    n_modulos_total: int = 0              # v1.49.0: escolha do engenheiro – total de módulos instalados (0 = dimensionamento da plataforma)
+    modulos_desligados: int = 0           # v1.49.0: escolha do engenheiro – módulos desligados como reserva fria (0 = todos ligados)
 
     def to_dict(self):
         return asdict(self)
@@ -296,6 +298,9 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
         n_nec = max(1, math.ceil(I_proj / I_ef)) if I_ef else 0
         n_res = reserva_auto(n_nec) if int(getattr(ped, "modulos_reserva", -1)) < 0 else int(ped.modulos_reserva)
         n = n_nec + (n_res if n_nec else 0)        # v1.45.0: N+1 – todos operam dividindo a corrente; se um falhar, os outros cobrem
+        if int(getattr(ped, "n_modulos_total", 0) or 0) > 0:     # v1.49.0: o engenheiro manda no total
+            n = int(ped.n_modulos_total)
+        n_desl = max(0, min(int(getattr(ped, "modulos_desligados", 0) or 0), n - 1))
         # v1.40.0: se o módulo não tem a montagem pedida, usa a próxima que o fabricante oferece (rack → armário → parede)
         mts = m.get("montagens") or {}
         mont_usada = next((k for k in (ped.montagem, "rack", "armario", "parede") if mts.get(k)), ped.montagem)
@@ -306,6 +311,7 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
         cabe_painel = mont_usada == "parede" or not dmm or float(dmm[1]) + prof_extra <= float(ped.painel_prof_max_mm or 9999)
         pc = m.get("preco") or {}
         opcoes.append(dict(modulo=m, montagem=mont_usada, n=n, n_necessario=n_nec, n_reserva=n - n_nec, cabe=n > 0, cabe_painel=cabe_painel, nmax=nmax,
+                           n_ligados=n - n_desl, n_desligados=n_desl,
                            custo=dict(valor=n * float(pc["valor"]), moeda=pc.get("moeda"), data=pc.get("data"), fonte=pc.get("fonte"))
                            if pc.get("valor") else None, n_sistemas=n_sis, derating=der, notas_derating=notas,
                            I_total=n * I_ef, kvar_total=n * AC.kvar_de(m, ped.tensao_v) * der,
@@ -334,6 +340,9 @@ def conferencias(ped, cg, rd, nec, esc):
               f"senão, {esc['n_sistemas']} sistemas (um por gabinete) com o coeficiente de compensação ajustado", "ATENÇÃO")
         else:
             c("Módulos em paralelo", f"{esc['n']}", f"≤ {esc['nmax']} (fabricante)", True, "Catálogo do fabricante")
+        if esc.get("n_desligados"):                  # v1.49.0
+            c("Módulos ligados / desligados (reserva fria)", f"{esc['n_ligados']} / {esc['n_desligados']}", "escolha do engenheiro", True,
+              "Os desligados entram só se um ligado falhar")
     else:
         c("Módulo disponível", "nenhum", "módulo do fabricante para esta tensão/ligação", False, "Catálogo do fabricante")
     if ped.tipo == "ahf" or ped.parte == "svg_misto":

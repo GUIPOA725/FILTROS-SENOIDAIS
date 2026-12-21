@@ -820,7 +820,13 @@ def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
         conclusoes_pt=HF.conclusoes(est, "pt"), conclusoes_en=HF.conclusoes(est, "en"),
         premissas=est["base"]["premissas"], pasta_atp=trab,
         casos=[dict(id=c["id"], nome=c["nome"], nome_en=c["nome_en"], I_necessaria=c["I_nec"], I_ativa=c["cap"],
-                    limite=c["lim"], sem=c["sem"], com=c["com"]) for c in est["casos"]])
+                    limite=c["lim"], sem=c["sem"], com=c["com"]) for c in est["casos"]],
+        sugestao=HF.sugestao(est))
+    sg = res["estudo_hf"]["sugestao"]
+    if sg:
+        log(f"   Módulos – sugestão do ATP (pior caso {sg['caso']}, {sg['I']:.0f} A): {sg['n_lig']} ligados + {sg['n_res']} reserva; "
+            f"escolha: {sg['n_tot']} instalados, {sg['n_sim']} ligados, {sg['n_desl']} desligados – "
+            + ("atende" if sg["atende"] else "NÃO atende") + (" (também com 1 em falha)" if sg["falha"] else ""))
     return out
 
 

@@ -223,6 +223,14 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                                      key=f"at_res_{tipo}", format_func=lambda v: "automático (1 a partir de 3 módulos)" if v < 0 else f"{v}",
                                      help="Módulos a mais além dos necessários. Todos operam dividindo a corrente; se um parar, os outros "
                                           "cobrem a carga. Automático: 1 reserva a partir de 3 módulos.")
+    c4, c5 = st.columns(2)
+    p.n_modulos_total = int(c4.number_input("Total de módulos instalados", 0, 60, int(getattr(p, "n_modulos_total", 0) or 0), key=f"at_ntot_{tipo}",
+                                            help="0 = a plataforma dimensiona. A escolha é sua: o estudo ATP mostra a sugestão da plataforma "
+                                                 "(pior caso) e confere se a sua escolha atende, inclusive com 1 módulo em falha."))
+    p.modulos_desligados = int(c5.number_input("Módulos desligados (reserva fria)", 0, 20, int(getattr(p, "modulos_desligados", 0) or 0),
+                                               key=f"at_ndesl_{tipo}",
+                                               help="Quantos ficam desligados, entrando só se outro falhar. 0 = todos ligados dividindo a "
+                                                    "corrente. O estudo ATP simula só os ligados."))
     _gv = int(getattr(p, "mod_por_gabinete", 0) or 0)
     p.mod_por_gabinete = c2.selectbox("Módulos por gabinete (máx.)", [0, 3, 4, 5, 6], index=[0, 3, 4, 5, 6].index(_gv) if _gv in (0, 3, 4, 5, 6) else 0,
                                       key=f"at_gab_{tipo}", format_func=lambda v: "automático (catálogo do fabricante)" if v == 0 else f"até {v}",
@@ -286,10 +294,7 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     p.estudo_hf = st.selectbox("Estudo de alta frequência no ATP", _hf, index=_hf.index(getattr(p, "estudo_hf", "auto")) if getattr(p, "estudo_hf", "auto") in _hf else 0,
                                key=f"at_hf_{tipo}", format_func=lambda v: {"auto": "automático (com inversores e ATP instalado)", "sim": "sim", "nao": "não fazer"}[v],
                                help="Simula no ATP-EMTP o filtro ativo chaveando junto com os inversores e o trafo: capacidade frente ao di/dt dos retificadores, reator de entrada, ressonâncias, ondulação nos capacitores EMC dos inversores, 2–150 kHz e perdas no trafo. Leva cerca de 10 min ao gerar o projeto.")
-    _mm = ["operacao", "todos"]
-    p.atp_modulos = st.selectbox("Módulos no estudo ATP", _mm, index=_mm.index(getattr(p, "atp_modulos", "operacao")) if getattr(p, "atp_modulos", "operacao") in _mm else 0,
-                                 key=f"at_atpmod_{tipo}", format_func=lambda v: {"operacao": "em operação (reserva fora – N+1)", "todos": "todos, inclusive a reserva"}[v],
-                                 help="Quantos módulos o ATP simula. O relatório mostra a tabela de carregamento: instalados, reserva, simulados, corrente necessária e entregue, % de carga, o que limita e quantos módulos seriam necessários.")
+
     st.session_state[f"at_ped_{tipo}"] = p
 
     if st.button("Dimensionar", type="primary", key=f"at_go_{tipo}", help="Calcula a corrente de compensação, compara as composições, escolhe os módulos e confere as normas."):

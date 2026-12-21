@@ -643,8 +643,8 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     esc = res["escolha"]
     md = esc["modulo"]
     n_tot, n_res = int(esc["n"]), int(esc.get("n_reserva", 0) or 0)
-    todos = str(getattr(ped, "atp_modulos", "operacao")) == "todos"
-    n_at = max(1, n_tot if todos else n_tot - n_res)             # v1.48.8: com ou sem a reserva no estudo
+    n_desl = int(esc.get("n_desligados", getattr(ped, "modulos_desligados", 0)) or 0)
+    n_at = max(1, n_tot - n_desl)                  # v1.49.0: o ATP simula os módulos LIGADOS (escolha do engenheiro)
     vfd = [c for c in (ped.cargas or []) if "vfd" in str(c.get("tipo", ""))]
     P_proj = sum(float(c.get("kw", 0)) * float(c.get("qtd", 1)) * float(c.get("fu", 1)) for c in vfd) * 1e3
     n_drv = int(sum(int(c.get("qtd", 1)) for c in vfd)) or 1
@@ -660,8 +660,8 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Barramento CC dos inversores", f"{r.C_dc_uf_kw:g} µF/kW",
          "calibrado em barra firme contra a literatura (ver 3.1) – confirmar no manual do inversor"),
         ("Capacitores EMC (X) de cada inversor", f"{r.Cx_uf:g} µF por fase", "premissa – manual do inversor (filtro RFI)"),
-        ("Filtro ativo", f"{n_tot} × {md.get('modelo')} instalados ({n_res} reserva); simulados {n_at} em paralelo = {n_at * r.I_mod:.0f} A",
-         "dimensionamento da plataforma; " + ("reserva incluída no estudo" if todos else "reserva fora do estudo (N+1)")),
+        ("Filtro ativo", f"{n_tot} × {md.get('modelo')} instalados: {n_at} ligados ({n_at * r.I_mod:.0f} A) e {n_desl} desligados (reserva fria)",
+         "escolha do engenheiro" if (int(getattr(ped, "n_modulos_total", 0) or 0) or n_desl) else "dimensionamento da plataforma"),
         ("Frequência de chaveamento", f"{r.fs / 1e3:g} kHz", "catálogo" if fs_cat else "premissa – fabricante não publica"),
         ("Filtro de saída do módulo", f"L1 {r.L1_mod * 1e6:.0f} µH, C {r.C_mod * 1e6:.0f} µF + {r.Rd_mod:g} Ω, L2 {r.L2_mod * 1e6:.0f} µH",
          "premissa típica de AHF – fabricante não publica"),
@@ -692,7 +692,31 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                 thdi_med=thd_med, thdv_med=(float(getattr(ped, "med_thdv_pct", 0) or 0) or None) if um else None,
                 h5_med=(float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None) if um else None,
                 reator_declarado=not any("sem_reator" in str(c.get("tipo", "")) for c in (ped.cargas or [])),
-                harm_v_med=hv_med, n_tot=n_tot, n_res=n_res, n_sim=n_at, I_mod=r.I_mod)
+                harm_v_med=hv_med, n_tot=n_tot, n_res=n_res, n_sim=n_at, n_desl=n_desl, I_mod=r.I_mod,
+                der=float(esc.get("derating", 1.0) or 1.0), sem_medicao=not um)
+
+
+# v1.49.0: fundo da rede "alto" para o pior caso sem medição – níveis de planejamento indicativos em MT da IEC/TR 61000-3-6
+FUNDO_PIOR = {5: 5.0, 7: 4.0, 11: 3.0, 13: 2.5}
+
+
+def sugestao(est) -> Dict[str, Any]:
+    """v1.49.0: sugestão da plataforma = maior corrente necessária entre os casos COM reator (pior caso) → ligados + reserva.
+    Os casos sem reator não entram: neles o limite é o di/dt e mais módulos não resolvem (ponto de espera)."""
+    b = est.get("base") or {}
+    cs = [c for c in est["casos"] if c["r"].lac_pct > 0 and c["id"] not in ("P3f", "P3v", "P3c")]
+    if not cs:
+        return {}
+    c = max(cs, key=lambda x: x["I_nec"])
+    I_ef = float(b.get("I_mod") or c["r"].I_mod) * float(b.get("der", 1.0)) * 0.98
+    n_lig = max(1, math.ceil(c["I_nec"] / I_ef))
+    from .ativo import reserva_auto
+    n_res = reserva_auto(n_lig)
+    n_sim, n_tot, n_desl = int(b.get("n_sim") or c["r"].n_mod), int(b.get("n_tot") or 0), int(b.get("n_desl") or 0)
+    atende = n_sim * I_ef >= c["I_nec"]
+    falha = (n_sim - 1) * I_ef >= c["I_nec"] if n_desl == 0 else atende      # reserva fria entra no lugar do que falhar
+    return dict(caso=c["id"], nome=c["nome"], nome_en=c["nome_en"], I=c["I_nec"], I_mod_ef=I_ef, n_lig=n_lig, n_res=n_res,
+                n_tot_sug=n_lig + n_res, n_tot=n_tot, n_sim=n_sim, n_desl=n_desl, atende=atende, falha=falha)
 
 
 def alfa_iec(h: int) -> float:
@@ -736,7 +760,15 @@ def casos_padrao(base: Dict[str, Any]) -> List[Dict[str, Any]]:
             dict(id="P3d", nome="Projeto – reator 3 %, capacitor CC dos inversores 2× menor", nome_en="Design – 3 % reactor, drive DC capacitor 2× smaller",
                  r=dataclasses.replace(r, lac_pct=3, C_dc_uf_kw=r.C_dc_uf_kw / 2)),
             dict(id="P3v", nome="Projeto – reator 3 %, inversores chaveando a 4 kHz", nome_en="Design – 3 % reactor, drives switching at 4 kHz",
-                 r=dataclasses.replace(r, lac_pct=3, fsw_inv=4000.0))]
+                 r=dataclasses.replace(r, lac_pct=3, fsw_inv=4000.0)),
+            # v1.49.0: pior caso das premissas da rede
+            dict(id="P3z", nome=f"Projeto – reator 3 %, trafo Z {r.z_pct - 1:g} % (rede mais firme)",
+                 nome_en=f"Design – 3 % reactor, transformer Z {r.z_pct - 1:g} % (stiffer grid)",
+                 r=dataclasses.replace(r, lac_pct=3, z_pct=max(r.z_pct - 1, 3.0)))]
+    if not base.get("harm_v_med"):                  # sem fundo medido: caso com fundo alto (IEC/TR 61000-3-6)
+        out.append(dict(id="P3h", nome="Projeto – reator 3 %, fundo da rede alto (IEC/TR 61000-3-6)",
+                        nome_en="Design – 3 % reactor, high grid background (IEC/TR 61000-3-6)",
+                        r=dataclasses.replace(r, lac_pct=3, v_fundo=dict(FUNDO_PIOR))))
     return out
 
 
@@ -970,6 +1002,20 @@ def conclusoes(est, lang="pt") -> List[str]:
     out = []
     alvo = float((est.get("base") or {}).get("alvo_thd") or 8.0)
     cs = {c["id"]: c for c in est["casos"]}
+    sg = sugestao(est)
+    if sg:                                              # v1.49.0: sugestão da plataforma × escolha do engenheiro
+        nm_ = sg["nome"] if lang == "pt" else sg["nome_en"]
+        out.append(T(lang,
+            f"{'✔' if sg['atende'] and sg['falha'] else '✖'} Módulos – sugestão da plataforma (pior caso: {nm_}, {sg['I']:.0f} A): "
+            f"{sg['n_lig']} ligados + {sg['n_res']} reserva = {sg['n_tot_sug']}. Escolha do engenheiro: {sg['n_tot']} instalados, "
+            f"{sg['n_sim']} ligados, {sg['n_desl']} desligados → {sg['n_sim'] * sg['I_mod_ef']:.0f} A "
+            + ("atende o pior caso" if sg["atende"] else "NÃO atende o pior caso")
+            + (" e também com 1 módulo em falha." if sg["falha"] else ("; com 1 módulo em falha NÃO atende." if sg["atende"] else ".")),
+            f"{'✔' if sg['atende'] and sg['falha'] else '✖'} Modules – platform suggestion (worst case: {nm_}, {sg['I']:.0f} A): "
+            f"{sg['n_lig']} running + {sg['n_res']} spare = {sg['n_tot_sug']}. Engineer's choice: {sg['n_tot']} installed, "
+            f"{sg['n_sim']} running, {sg['n_desl']} switched off → {sg['n_sim'] * sg['I_mod_ef']:.0f} A "
+            + ("meets the worst case" if sg["atende"] else "does NOT meet the worst case")
+            + (" and also with 1 module failed." if sg["falha"] else ("; with 1 module failed it does NOT." if sg["atende"] else "."))))
     cal = (est.get("base") or {}).get("calib") or {}
     if cal:                                             # v1.48.9: o modelo do inversor confere com a literatura?
         out.append(T(lang, f"{'✔' if cal['ok'] else '✖'} Calibração do modelo dos inversores em barra firme: THDi {cal[0]:.0f} % sem reator "
@@ -1082,7 +1128,7 @@ def carregamento(est, lang="pt"):
     """v1.48.8: tabela de carregamento do AHF por caso – quantos módulos, se trabalha a 100 % e o que limita."""
     b = est.get("base") or {}
     n_tot, n_res = b.get("n_tot"), b.get("n_res", 0)
-    lin = [[T(lang, "Caso", "Case"), T(lang, "Módulos inst. / reserva / simulados", "Modules inst. / spare / simulated"),
+    lin = [[T(lang, "Caso", "Case"), T(lang, "Módulos inst. / reserva / ligados", "Modules inst. / spare / running"),
             T(lang, "Capacidade (A)", "Capacity (A)"), T(lang, "Necessária (A)", "Needed (A)"), T(lang, "Entregue (A ef.)", "Delivered (A rms)"),
             T(lang, "Carga dos módulos", "Module loading"), T(lang, "Referência atendida", "Reference met"), T(lang, "Limitação", "Limitation"),
             T(lang, "Módulos necessários", "Modules needed")]]
