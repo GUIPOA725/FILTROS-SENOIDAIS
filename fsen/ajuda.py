@@ -23,6 +23,11 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    # v1.47.0 – documento mestre: sistema elétrico do cliente e medição
+    "Ponto de medição": "Onde o analisador foi ligado (ex. secundário do trafo, entrada do QGBT); vai para o documento mestre.",
+    "Período da medição": "Datas, integração (1 min / 10 min) e quantas cargas estavam ligadas durante a medição.",
+    "Divergências e lacunas nos documentos de campo": "Uma por linha: o que não fecha entre desenho, foto e relatório; cada linha vira ponto de espera.",
+    "Estatística das tabelas": "Máximo, P95 ou média; diga se o espectro veio de tabela ou foi lido de gráfico.",
     # v1.44.0 – conferência da medição × dados de placa (filtro ativo)
     "Tensão de linha medida (V)": "Tensão de linha média do analisador; comparada com a nominal e com o medidor do painel.",
     "FP verdadeiro do relatório": "FP total do relatório. Com THDi alto ele não pode ser alto: FP ≤ FP deslocamento / √(1 + THDi²).",

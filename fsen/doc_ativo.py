@@ -671,7 +671,7 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
                 from .eplan import ativo_qet as AQ
                 ge = AQ.gerar(ped, res, pn, os.path.join(sub["05_Desenhos"], "Esquema_Eletrico"), cod, f"FSEN v{versao}", log=log)
                 arqs.update(esquema_pdf=ge["pdf"], esquema_dxf=ge["dxf"], esquema_qet=ge["qet"], esquema_xlsx=ge["xlsx"],
-                            etiquetas_xlsx=ge["etq_xlsx"])
+                            etiquetas_xlsx=ge["etq_xlsx"], etiquetas_pdf=ge.get("etq_pdf"))
             except Exception as ex:
                 import traceback
                 log(f"   (esquema elétrico não gerado: {type(ex).__name__}: {ex})\n{traceback.format_exc().strip().splitlines()[-3]}")
@@ -694,10 +694,23 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             if arqs.get(k):
                 shutil.copy(arqs[k], sub["02_Cliente"])
         log("4/4 Proposta ao cliente")
-        try:                                        # v1.46.0: projeto executivo num PDF só (para envio internacional)
-            arqs["executivo"] = projeto_executivo(ped, res, pn, pasta, cod, arqs, versao, log)
-        except Exception as ex:
-            log(f"   (projeto executivo não gerado: {type(ex).__name__}: {ex})")
+        # v1.47.0: DOCUMENTO MESTRE em inglês (fabricantes no exterior) e em português (montadora/cliente), mesmos dados,
+        # com o resumo do unifilar do cliente, medições, folha de dados do fabricante, cálculos, painel, anexos e pontos de espera
+        from . import doc_mestre as DM
+        for lg in ("en", "pt"):
+            try:
+                arqs[f"mestre_{lg}"] = DM.gerar(ped, res, pn, pasta, cod, arqs, versao, lang=lg, log=log)
+            except Exception as ex:
+                import traceback
+                log(f"   (documento mestre {lg} não gerado: {type(ex).__name__}: {ex})")
+                log(traceback.format_exc()[-800:])
+        pend = DM.nao_traduzidos()
+        if pend:                                     # conferência: texto que ficou em português na versão EN
+            arq_p = os.path.join(pasta, "05_Desenhos", "EN", "textos_sem_traducao.txt")
+            os.makedirs(os.path.dirname(arq_p), exist_ok=True)
+            with open(arq_p, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(pend))
+            log(f"   ⚠ versão EN: {len(pend)} texto(s) sem tradução revisada – ver {os.path.basename(arq_p)} e dados/traducao_en.json")
         try:                                        # v1.46.1: DWG (AutoCAD) de cada DXF pelo ODA File Converter gratuito
             from . import dwg as DWG
             arqs["dwg"] = DWG.converter_pasta(pasta, log)

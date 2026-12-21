@@ -135,6 +135,15 @@ class PedidoAtivo:
     dist_qgbt_m: float = 20.0             # comprimento do alimentador QGBT → painel do filtro (m)
     dist_tc_m: float = 30.0               # comprimento do cabo dos TC (barramento do QGBT → bornes do painel) (m)
     bandeja_compartilhada: bool = True    # os alimentadores dos gabinetes na mesma bandeja (fator de agrupamento)
+    # v1.47.0 – DOCUMENTO MESTRE: unifilar do cliente e dados de campo, cada valor com a sua FONTE (arquivo/página/foto);
+    # o que não tem fonte fica "a confirmar" e vira ponto de espera no documento (nada é inventado).
+    unifilar_cliente: Dict = field(default_factory=dict)   # {trafo, entrada, barramento, tc_principal, medidor, rede, ponto_ligacao,
+                                                           #  alimentadores: [...], fontes: {chave: fonte}}
+    harm_v_pct: Dict[int, float] = field(default_factory=dict)   # tensão harmônica por ordem (% da fundamental) no ponto medido
+    med_ponto: str = ""                   # onde foi a medição (ex. secundário do TR-05, entrada do QGBT)
+    med_periodo: str = ""                 # período / data da medição
+    med_estatistica: str = ""             # estatística das tabelas (máx., P95, média) – IEC 61000-4-30 / IEEE 519
+    requisitos_cliente: Dict = field(default_factory=dict)  # TR / RFQ: normas, metas, IP, idioma, ensaios… {item: texto}
 
     def to_dict(self):
         return asdict(self)
@@ -147,6 +156,7 @@ class PedidoAtivo:
                 setattr(p, k, v)
         p.harm_a = {int(k): float(v) for k, v in (p.harm_a or {}).items()}
         p.harm_a_medido = {int(k): float(v) for k, v in (p.harm_a_medido or {}).items()}
+        p.harm_v_pct = {int(k): float(v) for k, v in (p.harm_v_pct or {}).items()}
         return p
 
 

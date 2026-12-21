@@ -186,6 +186,7 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
         st.caption(" · ".join(f"{k} = {v}" for k, v in TIPOS_CARGA.items()))
 
     _conferencia_medicao(p, tipo, cat)
+    _sistema_cliente(p, tipo)
 
     st.subheader("3. Objetivo")
     c1, c2, c3, c4 = st.columns(4)
@@ -309,6 +310,80 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
             stt.update(label="Projeto gerado", state="complete")
         st.success(f"Pasta: {r['pasta']}")
         st.session_state[f"at_ult_{tipo}"] = r["pasta"]
+
+
+def _sistema_cliente(p, tipo):
+    """v1.47.0: dados do unifilar do cliente, da medição e do pedido do cliente para o DOCUMENTO MESTRE (PT e EN). Cada valor
+    tem a fonte ao lado; o que ficar vazio sai como 'a confirmar' e entra nos pontos de espera – nada é presumido."""
+    u = dict(p.unifilar_cliente or {})
+    fx = dict(u.get("fontes") or {})
+    tem = bool(u or p.harm_v_pct or p.med_ponto)
+    with st.expander("🗺️ Sistema elétrico do cliente e medição – para o documento mestre (fabricante, montadora)", expanded=tem):
+        st.caption("Resumo do unifilar do cliente: trafo, entrada, barramento, TC e medidor, alimentadores e cargas, ponto de ligação. "
+                   "Informe a FONTE de cada dado (desenho, foto, placa, relatório). Vazio = 'a confirmar' (ponto de espera).")
+
+        def campo(rot, chave, sub, dica, num=False):
+            d = dict(u.get(chave) or {}) if sub else u
+            c1, c2 = st.columns([3, 2])
+            if num:
+                v = c1.number_input(rot, 0.0, 1e6, float(d.get(sub, 0) or 0), key=f"at_uc_{chave}_{sub}_{tipo}", help=dica)
+            else:
+                v = c1.text_input(rot, str(d.get(sub or chave, "") or ""), key=f"at_uc_{chave}_{sub}_{tipo}", help=dica)
+            fk = f"{chave}.{sub}" if sub and sub not in ("descricao",) else chave
+            fx[fk] = c2.text_input(f"Fonte – {rot.split(' (')[0].lower()}", fx.get(fk, ""), key=f"at_ucf_{fk}_{tipo}",
+                                   help="De onde veio o dado: desenho nº, foto, placa, relatório e página.")
+            if sub:
+                d[sub] = v
+                u[chave] = d
+            else:
+                u[chave] = v
+
+        st.markdown("**Rede e transformador**")
+        campo("Tensão primária (kV)", "rede", "v_kv", "Tensão do primário do trafo (ex. 13,8 kV).", num=True)
+        campo("Scc no primário (MVA)", "rede", "scc_mva", "Potência de curto da concessionária no primário. 0 = não informada "
+              "(barramento infinito, conservador).", num=True)
+        campo("Identificação do trafo", "trafo", "tag", "TAG do trafo no unifilar do cliente.")
+        campo("Tensões do trafo", "trafo", "tensoes", "Ex.: 13,8 kV / 380-220 V (placa).")
+        campo("Grupo de ligação", "trafo", "grupo", "Ex.: Dyn1 (placa).")
+        campo("Fabricante / resfriamento", "trafo", "fabricante", "Fabricante e tipo de resfriamento (placa).")
+        st.markdown("**Quadro geral (QGBT)**")
+        campo("Disjuntor de entrada", "entrada", "descricao", "Marca, modelo, corrente, disparador (foto/desenho).")
+        campo("Icu da entrada (kA)", "entrada", "Icu_ka", "Capacidade de interrupção do disjuntor de entrada.", num=True)
+        campo("Barramento", "barramento", "descricao", "Corrente, Icw, material, forma de separação (desenho).")
+        campo("Aterramento", "aterramento", "", "Esquema de aterramento: TN-S, TN-C-S, IT…")
+        campo("TC principal", "tc_principal", "descricao", "Relação, classe e VA dos TC do medidor principal.")
+        campo("Posição do TC principal", "tc_principal", "posicao", "Ex.: na entrada, lado do trafo.")
+        campo("Multimedidor existente", "medidor", "descricao", "Modelo e comunicação (ex. PM5300 Modbus).")
+        campo("Ponto de ligação do filtro", "ponto_ligacao", "", "Qual disjuntor/barramento alimenta o filtro.")
+        st.markdown("**Alimentadores e cargas do QGBT** (tag, descrição, disjuntor A, carga kW, tipo, fonte)")
+        df = pd.DataFrame(u.get("alimentadores") or [], columns=["tag", "descricao", "disj_a", "carga_kw", "tipo_carga", "fonte"])
+        df = st.data_editor(df, num_rows="dynamic", hide_index=True, key=f"at_ucal_{tipo}")
+        u["alimentadores"] = [{k: (float(v) if k in ("disj_a", "carga_kw") and v == v and v not in ("", None) else ("" if v != v else v))
+                               for k, v in r._asdict().items() if k != "Index"} for r in df.itertuples() if (r.tag or r.descricao)]
+        txt = st.text_area("Divergências e lacunas nos documentos de campo", "\n".join(u.get("pendencias") or []),
+                           key=f"at_ucpend_{tipo}", help="Uma por linha: o que não fecha entre desenho, foto e relatório. Cada linha vira "
+                                                         "ponto de espera no documento mestre.")
+        u["pendencias"] = [x.strip() for x in txt.splitlines() if x.strip()]
+        u["fontes"] = {k: v for k, v in fx.items() if v}
+        p.unifilar_cliente = u
+        st.markdown("**Medição**")
+        c1, c2, c3 = st.columns(3)
+        p.med_ponto = c1.text_input("Ponto de medição", p.med_ponto, key=f"at_mpto_{tipo}",
+                                    help="Onde o analisador foi ligado (ex. secundário do trafo 05, QGBT).")
+        p.med_periodo = c2.text_input("Período da medição", p.med_periodo, key=f"at_mper_{tipo}",
+                                      help="Datas, integração (1 min, 10 min) e quantas cargas estavam ligadas.")
+        p.med_estatistica = c3.text_input("Estatística das tabelas", p.med_estatistica, key=f"at_mest_{tipo}",
+                                          help="Máximo, P95 ou média – e se o espectro veio de tabela ou de gráfico.")
+        st.caption("Tensão harmônica medida por ordem (% da fundamental) no ponto de ligação.")
+        dv = pd.DataFrame({"ordem": sorted(p.harm_v_pct), "pct_U1": [p.harm_v_pct[h] for h in sorted(p.harm_v_pct)]})
+        dv = st.data_editor(dv, num_rows="dynamic", hide_index=True, key=f"at_hv_{tipo}")
+        p.harm_v_pct = {int(r.ordem): float(r.pct_U1) for r in dv.itertuples() if r.ordem == r.ordem and r.ordem and r.pct_U1 == r.pct_U1}
+        st.markdown("**Requisitos do cliente** (especificação / RFQ)")
+        dr = pd.DataFrame([dict(requisito=k, valor=(v[0] if isinstance(v, (list, tuple)) else v),
+                                fonte=(v[1] if isinstance(v, (list, tuple)) and len(v) > 1 else "")) for k, v in (p.requisitos_cliente or {}).items()],
+                          columns=["requisito", "valor", "fonte"])
+        dr = st.data_editor(dr, num_rows="dynamic", hide_index=True, key=f"at_req_{tipo}")
+        p.requisitos_cliente = {str(r.requisito): (str(r.valor or ""), str(r.fonte or "")) for r in dr.itertuples() if r.requisito}
 
 
 def _conferencia_medicao(p, tipo, cat):
