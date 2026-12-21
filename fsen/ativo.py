@@ -151,6 +151,15 @@ class PedidoAtivo:
     n_modulos_total: int = 0              # v1.49.0: escolha do engenheiro – total de módulos instalados (0 = dimensionamento da plataforma)
     modulos_desligados: int = 0           # v1.49.0: escolha do engenheiro – módulos desligados como reserva fria (0 = todos ligados)
     limite_corrente_pct: float = 0.0      # v1.49.1: set point "Current limit" do módulo (% da nominal); 0 = 100 % (sem limite)
+    # v1.49.2 – dados do local e da proposta
+    acionamento_cargas: str = "desconhecido"  # "desconhecido" | "6p" (6 pulsos, diodos) | "6p_indutor" (indutor CC/reator) | "afe" (retificador ativo / baixa harmônica)
+    disj_reserva_a: float = 0.0           # corrente nominal dos disjuntores reserva existentes onde o filtro será ligado (0 = não informado)
+    n_disj_reserva: int = 0               # quantos disjuntores reserva há
+    supervisorio: str = ""                # sistema do cliente para integrar medidor/filtro (ex. "Schneider PME + EBO")
+    janela_intervencao: str = ""          # ex. "22 h às 4 h"
+    proposta_etapas: bool = False         # proposta em 2 etapas: medição/estudo firme + filtro orientativo
+    garantia_meses: int = 12
+    relatorios_garantia: str = ""         # ex. "trimestrais" (relatórios do medidor durante a garantia)
 
     def to_dict(self):
         return asdict(self)
@@ -312,7 +321,9 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
         prof_extra = 150 if mont_usada == "rack" else 0
         cabe_painel = mont_usada == "parede" or not dmm or float(dmm[1]) + prof_extra <= float(ped.painel_prof_max_mm or 9999)
         pc = m.get("preco") or {}
-        opcoes.append(dict(modulo=m, montagem=mont_usada, n=n, n_necessario=n_nec, n_reserva=n - n_nec, cabe=n > 0, cabe_painel=cabe_painel, nmax=nmax,
+        n_fix = int(getattr(ped, "n_modulos_total", 0) or 0)
+        cabe_ = n > 0 and (not n_fix or n >= n_nec)      # v1.49.2: total do engenheiro só vale para módulos que atendem a necessidade
+        opcoes.append(dict(modulo=m, montagem=mont_usada, n=n, n_necessario=n_nec, n_reserva=n - n_nec, cabe=cabe_, cabe_painel=cabe_painel, nmax=nmax,
                            n_ligados=n - n_desl, n_desligados=n_desl,
                            custo=dict(valor=n * float(pc["valor"]), moeda=pc.get("moeda"), data=pc.get("data"), fonte=pc.get("fonte"))
                            if pc.get("valor") else None, n_sistemas=n_sis, derating=der, notas_derating=notas,
@@ -342,6 +353,15 @@ def conferencias(ped, cg, rd, nec, esc):
               f"senão, {esc['n_sistemas']} sistemas (um por gabinete) com o coeficiente de compensação ajustado", "ATENÇÃO")
         else:
             c("Módulos em paralelo", f"{esc['n']}", f"≤ {esc['nmax']} (fabricante)", True, "Catálogo do fabricante")
+        ac = str(getattr(ped, "acionamento_cargas", "desconhecido") or "desconhecido")
+        if ped.tipo == "ahf":                        # v1.49.2: o tipo de acionamento muda o dimensionamento por um fator de até 8
+            if ac == "desconhecido":
+                c("Acionamento das cargas não lineares", "não confirmado", "placa / código do inversor", False,
+                  "Ponto de espera: 6 pulsos sem indutor ≈ 90–120 % THDi; com indutor CC/reator 35–45 %; retificador ativo ≤ 5 % "
+                  "(ABB, Danfoss, Carrier). Dimensionado pelo pior caso plausível; confirmar na medição", "ATENÇÃO")
+            elif ac == "afe":
+                c("Acionamento das cargas não lineares", "retificador ativo / baixa harmônica", "THDi ≤ 5 % (fabricante)", False,
+                  "Filtro ativo provavelmente superdimensionado – rever com medição", "ATENÇÃO")
         if esc.get("n_desligados"):                  # v1.49.0
             c("Módulos ligados / desligados (reserva fria)", f"{esc['n_ligados']} / {esc['n_desligados']}", "escolha do engenheiro", True,
               "Os desligados entram só se um ligado falhar")
@@ -398,6 +418,8 @@ def dimensionar(ped: PedidoAtivo, catalogo=None):
     nec = necessidade(ped, cg, rd)
     opcoes = escolher_modulos(ped, cat_fab, nec["I_proj"]) if cat_fab else []
     esc = next((o for o in opcoes if o["cabe"]), None)
+    if esc is None and opcoes and int(getattr(ped, "n_modulos_total", 0) or 0):   # v1.49.2: nenhum atende com o total escolhido –
+        esc = max(opcoes, key=lambda o: o["I_total"])                              # mostra o maior e a conferência reprova
     conf = conferencias(ped, cg, rd, nec, esc)
     from . import ativo_medicao as AM          # v1.44.0: conferência da medição e base da carga
     med = AM.conferir(ped) if (ped.p_kw and (ped.harm_a or ped.med_i_fases_a or ped.med_fp_real)) else None

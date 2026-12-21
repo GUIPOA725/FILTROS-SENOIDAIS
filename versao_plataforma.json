@@ -1,5 +1,5 @@
 {
- "versao": "1.49.1",
+ "versao": "1.49.2",
  "data": "2026-12-21",
- "resumo": "Filtro ativo: set point de limite de corrente do módulo e regime térmico (carga × temperatura) calibrado pelo manual e por medição no módulo real"
+ "resumo": "Filtro ativo: proposta em 2 etapas, acionamento das cargas, disjuntores reserva do QGBT, medidor compatível com o supervisório e cláusula de consumo"
 }

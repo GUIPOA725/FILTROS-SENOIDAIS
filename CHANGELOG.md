@@ -6,6 +6,10 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.49.2 – 2026-12-21
+- Novos campos: acionamento das cargas (ponto de espera se não confirmado; alerta se retificador ativo), disjuntor reserva do QGBT e quantidade (conferência por alimentador de painel), supervisório (Schneider PME/ION → medidor ION), janela de intervenção, proposta em 2 etapas, garantia e relatórios na garantia.
+- Proposta: Etapa 1 firme (medição classe A 7 dias, dados brutos, identificação do acionamento, revisão do estudo) + Etapa 2 orientativa; seção Consumo de energia (o filtro não reduz consumo); garantia sem redução de consumo.
+- Correção: total de módulos escolhido pelo engenheiro só vale para módulos que atendem a necessidade (antes podia escolher módulo pequeno).
 ## v1.49.1 – 2026-12-21
 - Novo campo Limite de corrente do módulo – set point (%): reduz a corrente útil de cada módulo no dimensionamento e no ATP.
 - Novo fsen/termico_ativo.py e seção 3.3 do estudo ATP: IGBT × carga 0–100 %, corrente máxima × temperatura do ar, ponto de operação no pior caso, vida relativa; modelo calibrado pelo manual e por ponto medido no módulo (CoePower 150 A: 94,6 % → IGBT 82 °C, teste Ecoplan 04/04/2025). Vale o mais quente.

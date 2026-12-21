@@ -23,6 +23,17 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    "Acionamento das cargas não lineares": "Muda o dimensionamento por um fator de até 8: 6 pulsos sem indutor ≈ 90–120 % THDi; com "
+        "indutor CC/reator 35–45 % (Danfoss VLT tem indutor CC embutido); retificador ativo ≤ 5 %. Confirme pela placa/código.",
+    "Disjuntor reserva do QGBT (A)": "Corrente nominal dos disjuntores livres onde o filtro será ligado. A plataforma confere se o "
+        "disjuntor de cada painel (1,25 × corrente) cabe; se não, divida em mais painéis.",
+    "Quantidade de disjuntores reserva": "Quantos disjuntores reserva existem – um por alimentador de painel.",
+    "Supervisório do cliente": "Ex. 'Schneider PME + EBO'. Com PME/ION a proposta especifica medidor Schneider ION; senão classe A com Modbus TCP.",
+    "Janela para intervenção no QGBT": "Horário liberado pelo cliente para desligar o QGBT (ex. 22 h às 4 h). Vai para a proposta.",
+    "Proposta em 2 etapas (medição + orientativa)": "Etapa 1 firme: medição classe A 7 dias + estudo; Etapa 2: filtro orientativo, "
+        "confirmado após a medição. Use quando não há medição confiável.",
+    "Garantia (meses)": "Garantia ofertada (equipamento, instalação e desempenho harmônico – nunca redução de consumo).",
+    "Relatórios na garantia": "Ex. 'trimestrais' – relatórios de funcionamento com os dados do medidor durante a garantia.",
     "Limite de corrente do módulo – set point (%)": "Set point 'Current limit' do módulo (0 = 100 %). Ex.: 80 % num módulo de 150 A "
         "= 120 A úteis. O estudo ATP (3.3) mostra a temperatura do IGBT, a corrente máxima × temperatura do ar e a origem de cada dado.",
     "Total de módulos instalados": "Sua escolha (0 = a plataforma dimensiona). O estudo ATP traz a sugestão da plataforma pelo pior "

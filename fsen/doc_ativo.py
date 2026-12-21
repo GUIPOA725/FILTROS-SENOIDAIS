@@ -545,6 +545,20 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
                     " – valores de orçamento; recomenda-se medição de 7 dias antes da compra."))
     if fig and os.path.isfile(fig):
         d.add_picture(fig, width=Cm(15))
+    etapas = bool(getattr(ped, "proposta_etapas", False))         # v1.49.2
+    if etapas:
+        d.add_heading("ETAPA 1 – MEDIÇÃO E ESTUDO (CONTRATAÇÃO FIRME)", 1)
+        _bullets(d, ["Campanha de medição de qualidade de energia classe A (IEC 61000-4-30), 7 dias corridos (1008 intervalos de 10 min "
+                     "válidos, PRODIST Módulo 8), no secundário do transformador e na entrada de pelo menos uma carga principal;",
+                     "Harmônicas de tensão e corrente até a 50ª ordem, inter-harmônicas e faixa de 2 a 9 kHz; fator de potência, "
+                     "desequilíbrio e corrente de neutro;",
+                     "Entrega dos arquivos brutos do analisador, além do relatório;",
+                     "Identificação do tipo de acionamento das cargas não lineares (placa e código dos inversores) – define o "
+                     "dimensionamento;",
+                     "Revisão do estudo (incluindo simulação de alta frequência no ATP) e do dimensionamento com os dados medidos."])
+        d.add_heading("ETAPA 2 – FILTRO ATIVO (PROPOSTA ORIENTATIVA)", 1)
+        d.add_paragraph("Quantidade de módulos e valores desta etapa são orientativos e serão confirmados ao fim da Etapa 1. Se a "
+                        "medição mostrar acionamento de baixa harmônica, o filtro pode ser reduzido.")
     d.add_heading("3. SOLUÇÃO", 1)
     _tab(d, ["Item", "Valor"], [
         ("Equipamento", f"{nome.title()} – {ped.fabricante}"), ("Módulos", f"{esc['n']} × {esc['modulo']['modelo']}"),
@@ -553,12 +567,25 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
         ("Painel L × A × P (orientativo)", f"{pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm, {pn['ip']}"),
         ("Proteção geral", f"disjuntor {pn['protecao']['geral']['In']} A, Icu ≥ {pn['protecao']['geral']['Icu_ka']} kA"),
         ("TC (fornecidos)", f"{pn['tc']['qtd']} × {pn['tc']['relacao']} cl. {pn['tc']['classe']}, núcleo partido – instalação no QGBT"),
-        ("Perdas a plena carga", f"{pn['termica']['perdas_w']['total'] / 1000:.1f} kW (calor na sala)")], [6, 11])
+        ("Perdas a plena carga", f"{pn['termica']['perdas_w']['total'] / 1000:.1f} kW (calor na sala)")]
+        + ([("Alimentação", f"{len([g for g in pn.get('protecao', {}).get('gabinetes', []) if g.get('alimentador')]) or 1} alimentador(es) a partir de disjuntor(es) reserva de "
+             f"{ped.disj_reserva_a:.0f} A do QGBT")] if getattr(ped, "disj_reserva_a", 0) else [])
+        + ([("Medição e supervisão", _medidor_sup(ped.supervisorio))] if getattr(ped, "supervisorio", "") else []), [6, 11])
     d.add_heading("4. ESCOPO", 1)
     _bullets(d, ["Painel montado e ensaiado (IEC 61439), com módulos, proteção, TC e documentação;",
                  "Parametrização, comissionamento e treinamento da operação;",
                  "Medição de qualidade de energia antes/depois com relatório (PRODIST Módulo 8 / IEEE 519);",
-                 "Não incluso: cabos de alimentação até o painel, obras civis, climatização da sala."])
+                 "Não incluso: cabos de alimentação até o painel, obras civis, climatização da sala."]
+             + (["Data book (estudo, projeto, relatórios, manuais, certificados, ART, lista de peças de reposição);",
+                 f"Relatórios {ped.relatorios_garantia} de funcionamento durante a garantia, com os dados do medidor instalado;"]
+                if getattr(ped, "relatorios_garantia", "") else [])
+             + ([f"Intervenções no QGBT na janela informada pelo cliente ({ped.janela_intervencao}), com acompanhamento da "
+                 "equipe do cliente;"] if getattr(ped, "janela_intervencao", "") else []))
+    d.add_heading("CONSUMO DE ENERGIA", 2)                     # v1.49.2: sempre explícito
+    d.add_paragraph("O filtro ativo não reduz o consumo de energia e esta proposta não garante redução de consumo. Ele reduz as "
+                    "correntes harmônicas e, com isso, parte das perdas por harmônicas no transformador e nos cabos; mas tem perdas "
+                    f"próprias (até {pn['termica']['perdas_w']['total'] / 1000:.1f} kW a plena carga, conforme fabricante), em geral "
+                    "maiores que essa redução. O balanço de energia tende a ser nulo ou levemente positivo (aumento de consumo).")
     op = res.get("operacao") or {}
     if op.get("requisitos"):                        # v1.41.0: condições do local que o cliente precisa garantir
         a, v = op.get("ar_condicionado"), op.get("ventilacao_sala")
@@ -575,12 +602,24 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
         (1, f"Painel {ped.tipo.upper()} {esc['I_total']:.0f} A – {esc['n']} × {esc['modulo']['modelo']}", "1 cj", "R$ ______", "R$ ______"),
         (2, "Comissionamento e medição antes/depois", "1 sv", "R$ ______", "R$ ______")], [1, 9, 1.5, 2.5, 2.5])
     _bullets(d, ["Prazo de entrega: a definir (referência 90–120 dias, conforme importação dos módulos);",
-                 "Pagamento, frete e instalação: a definir;", "Garantia: 12 meses (módulos conforme fabricante);",
+                 "Pagamento, frete e instalação: a definir;",
+                 f"Garantia: {int(getattr(ped, 'garantia_meses', 12) or 12)} meses (equipamento, instalação e desempenho harmônico; "
+                 "não inclui redução de consumo);",
                  "Validade da proposta: 15 dias."])
     d.add_paragraph("\nEngº Guilherme Schallenberger – Engenheiro de Aplicação\nEngº Jeremias Wolff – Diretor de Engenharia")
     arq = os.path.join(pasta, f"Proposta_Tecnica_Comercial_{cod}.docx")
     d.save(arq)
     return arq
+
+
+def _medidor_sup(s):
+    """v1.49.2: medidor e comunicação compatíveis com o supervisório do cliente."""
+    s_ = (s or "").upper()
+    if "PME" in s_ or "ION" in s_ or "POWER MONITORING" in s_:
+        med = "medidor classe A Schneider PowerLogic com protocolo ION (linha PM8000/ION9000), nativo no PME"
+    else:
+        med = "medidor classe A (IEC 61000-4-30) com Modbus TCP"
+    return med + f"; filtro com Modbus TCP para {s}; licenças adicionais de dispositivo, se necessárias, incluídas"
 
 
 def _email_montadora(ped, res, pn, cod, anexos):

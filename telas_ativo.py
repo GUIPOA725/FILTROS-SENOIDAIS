@@ -236,6 +236,20 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                                                   help="Parâmetro 'Current limit' do módulo (CoePower: tela de fábrica P4 / Modbus 51). "
                                                        "0 = 100 %. Reduz a corrente útil de cada módulo; o estudo ATP mostra a temperatura "
                                                        "do IGBT nesse ponto."))
+    _ac = ["desconhecido", "6p", "6p_indutor", "afe"]
+    p.acionamento_cargas = st.selectbox("Acionamento das cargas não lineares", _ac,
+        index=_ac.index(getattr(p, "acionamento_cargas", "desconhecido")) if getattr(p, "acionamento_cargas", "desconhecido") in _ac else 0,
+        key=f"at_acion_{tipo}", format_func=lambda v: {"desconhecido": "não confirmado (ponto de espera)", "6p": "6 pulsos sem indutor",
+                                                      "6p_indutor": "6 pulsos com indutor CC / reator", "afe": "retificador ativo / baixa harmônica"}[v])
+    c6, c7 = st.columns(2)
+    p.disj_reserva_a = float(c6.number_input("Disjuntor reserva do QGBT (A)", 0.0, 6300.0, float(getattr(p, "disj_reserva_a", 0) or 0), 50.0, key=f"at_dres_{tipo}"))
+    p.n_disj_reserva = int(c7.number_input("Quantidade de disjuntores reserva", 0, 10, int(getattr(p, "n_disj_reserva", 0) or 0), key=f"at_ndres_{tipo}"))
+    p.supervisorio = st.text_input("Supervisório do cliente", getattr(p, "supervisorio", "") or "", key=f"at_sup_{tipo}")
+    p.janela_intervencao = st.text_input("Janela para intervenção no QGBT", getattr(p, "janela_intervencao", "") or "", key=f"at_jan_{tipo}")
+    c8, c9, c10 = st.columns(3)
+    p.proposta_etapas = c8.checkbox("Proposta em 2 etapas (medição + orientativa)", bool(getattr(p, "proposta_etapas", False)), key=f"at_etp_{tipo}")
+    p.garantia_meses = int(c9.number_input("Garantia (meses)", 6, 60, int(getattr(p, "garantia_meses", 12) or 12), key=f"at_gar_{tipo}"))
+    p.relatorios_garantia = c10.text_input("Relatórios na garantia", getattr(p, "relatorios_garantia", "") or "", key=f"at_rel_{tipo}")
     _gv = int(getattr(p, "mod_por_gabinete", 0) or 0)
     p.mod_por_gabinete = c2.selectbox("Módulos por gabinete (máx.)", [0, 3, 4, 5, 6], index=[0, 3, 4, 5, 6].index(_gv) if _gv in (0, 3, 4, 5, 6) else 0,
                                       key=f"at_gab_{tipo}", format_func=lambda v: "automático (catálogo do fabricante)" if v == 0 else f"até {v}",
