@@ -754,5 +754,19 @@
 "premissa – medir as tensões harmônicas por ordem": "assumption – measure the harmonic voltages per order",
 "medição aprovada com as cargas desligadas; ângulo #° – premissa": "approved measurement with the loads off; angle #° – assumption",
 "medição aprovada com carga; desconto da carga pela IEC/TR ### (α) – estimativa conservadora (ângulo não medido, #° – premissa); preferir medir com as cargas desligadas": "approved measurement with load; load contribution removed per IEC/TR ### (α) – conservative estimate (angle not measured, #° – assumption); prefer measuring with the loads off",
-"Base da carga – dados de placa, medição de campo não usada – medição Dicel (#/#) descartada pelo engenheiro – não representativa (Conferência da medição (P, V, I, FP, THDi, medidor do painel, cobertura e placa))": "Load basis – nameplate data, field measurement not used – Dicel measurement (#/#) discarded by the engineer – not representative (measurement cross-check (P, V, I, PF, THDi, panel meter, coverage and nameplate))"
+"Base da carga – dados de placa, medição de campo não usada – medição Dicel (#/#) descartada pelo engenheiro – não representativa (Conferência da medição (P, V, I, FP, THDi, medidor do painel, cobertura e placa))": "Load basis – nameplate data, field measurement not used – Dicel measurement (#/#) discarded by the engineer – not representative (measurement cross-check (P, V, I, PF, THDi, panel meter, coverage and nameplate))",
+"Acionamento das cargas não lineares": "Drive technology of the non-linear loads",
+"não confirmado": "not confirmed",
+"placa / código do inversor": "drive nameplate / type code",
+"Ponto de espera: # pulsos sem indutor ≈ #–# % THDi; com indutor CC/reator #–# %; retificador ativo ≤ # % (ABB, Danfoss, Carrier). Dimensionado pelo pior caso plausível; confirmar na medição": "Hold point: #-pulse without choke ≈ #–# % THDi; with DC choke/line reactor #–# %; active front end ≤ # % (ABB, Danfoss, Carrier). Sized for the worst plausible case; confirm at the measurement",
+"Acionamento das cargas não lineares – não confirmado (Ponto de espera: # pulsos sem indutor ≈ #–# % THDi; com indutor CC/reator #–# %; retificador ativo ≤ # % (ABB, Danfoss, Carrier). Dimensionado pelo pior caso plausível; confirmar na medição)": "Drive technology of the non-linear loads – not confirmed (Hold point: #-pulse without choke ≈ #–# % THDi; with DC choke/line reactor #–# %; active front end ≤ # % (ABB, Danfoss, Carrier). Sized for the worst plausible case; confirm at the measurement)",
+"retificador ativo / baixa harmônica": "active front end / low harmonic",
+"THDi ≤ # % (fabricante)": "THDi ≤ # % (manufacturer)",
+"Filtro ativo provavelmente superdimensionado – rever com medição": "Active filter probably oversized – review with measurement",
+"Disjuntor reserva do QGBT para o filtro": "Spare breaker in the main LV switchboard for the filter",
+"# × # A necessários": "# × # A required",
+"? × # A existentes": "? × # A existing",
+"NBR # / fabricante (disjuntor #–# × In do filtro)": "NBR # / manufacturer (breaker #–# × filter In)",
+"Módulos ligados / desligados (reserva fria)": "Modules running / switched off (cold standby)",
+"Os desligados entram só se um ligado falhar": "Switched-off modules start only if a running one fails"
 }

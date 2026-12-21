@@ -1,5 +1,5 @@
 {
- "versao": "1.49.2",
+ "versao": "1.49.3",
  "data": "2026-12-21",
- "resumo": "Filtro ativo: proposta em 2 etapas, acionamento das cargas, disjuntores reserva do QGBT, medidor compatível com o supervisório e cláusula de consumo"
+ "resumo": "Correção: painel 3D do filtro ativo (variável do disjuntor reserva sobrescrevia o desenho do módulo); traduções EN dos textos novos"
 }

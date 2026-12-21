@@ -187,14 +187,14 @@ def projetar(ped, res):
     pr["gabinetes"] = [dict(n=g["n"], I=g["I"], geral=dict(In=g["geral"]["In"], tipo=g["geral"]["tipo"], tag=g["geral"]["tag"]),
                             alimentador=g["alimentador"]) for g in gabs]
     pr["por_modulo"] = not so_geral
-    dr = float(getattr(ped, "disj_reserva_a", 0) or 0)         # v1.49.2: cabe nos disjuntores reserva do QGBT?
-    if dr > 0:
+    dr_res = float(getattr(ped, "disj_reserva_a", 0) or 0)     # v1.49.2: cabe nos disjuntores reserva do QGBT?
+    if dr_res > 0:
         n_al = n_gab if por_gab_feed else 1
         In_al = max(g["geral"]["In"] for g in gabs) if por_gab_feed else dg[0]
         nr = int(getattr(ped, "n_disj_reserva", 0) or 0)
         chk("Disjuntor reserva do QGBT para o filtro", f"{n_al} × {In_al:.0f} A necessários",
-            f"{nr or '?'} × {dr:.0f} A existentes", In_al <= dr and (nr == 0 or n_al <= nr),
-            "NBR 5410 / fabricante (disjuntor 1,2–1,5 × In do filtro)" + ("" if In_al <= dr else
+            f"{nr or '?'} × {dr_res:.0f} A existentes", In_al <= dr_res and (nr == 0 or n_al <= nr),
+            "NBR 5410 / fabricante (disjuntor 1,2–1,5 × In do filtro)" + ("" if In_al <= dr_res else
             " – não cabe: dividir em mais painéis/alimentadores ou trocar o disjuntor do QGBT"))
     if por_gab_feed:                                # cada gabinete com seu alimentador: o "geral" do resumo é o maior
         gmax = max(gabs, key=lambda g: g["geral"]["In"])["geral"]
