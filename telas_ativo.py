@@ -213,6 +213,46 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                                      "CoePower pede, nesse caso, um 2º jogo de TC (mesma relação) na saída do filtro, em oposição – a plataforma inclui. "
                                      "Lado da carga: o filtro fica ligado antes dos TC, que medem só as cargas.")
 
+    st.markdown("**Montagem do painel rack** – deixe em *automático* para usar a recomendação da plataforma (aparece na prévia do "
+                "painel, com o motivo); troque se quiser outra solução.")
+    c1, c2, c3 = st.columns(3)
+    _res = ["auto", 0, 1, 2]
+    _rv = int(getattr(p, "modulos_reserva", -1))
+    p.modulos_reserva = c1.selectbox("Módulos reserva (N+1)", [-1, 0, 1, 2], index=[-1, 0, 1, 2].index(_rv) if _rv in (-1, 0, 1, 2) else 0,
+                                     key=f"at_res_{tipo}", format_func=lambda v: "automático (1 a partir de 3 módulos)" if v < 0 else f"{v}",
+                                     help="Módulos a mais além dos necessários. Todos operam dividindo a corrente; se um parar, os outros "
+                                          "cobrem a carga. Automático: 1 reserva a partir de 3 módulos.")
+    _gv = int(getattr(p, "mod_por_gabinete", 0) or 0)
+    p.mod_por_gabinete = c2.selectbox("Módulos por gabinete (máx.)", [0, 3, 4, 5, 6], index=[0, 3, 4, 5, 6].index(_gv) if _gv in (0, 3, 4, 5, 6) else 0,
+                                      key=f"at_gab_{tipo}", format_func=lambda v: "automático (catálogo do fabricante)" if v == 0 else f"até {v}",
+                                      help="Limite por gabinete 800 × 800. Os módulos são divididos por igual (7 com máx. 5 → 4 + 3). "
+                                           "A altura e a ventilação também limitam: a plataforma usa o menor e avisa.")
+    _pp = ["auto", "modulo_geral_gab", "modulo_geral_unico", "geral_gab"]
+    p.protecao_painel = c3.selectbox("Disjuntores", _pp, index=_pp.index(getattr(p, "protecao_painel", "auto")) if getattr(p, "protecao_painel", "auto") in _pp else 0,
+                                     key=f"at_prot_{tipo}", format_func=lambda v: {"auto": "automático",
+                                                                                   "modulo_geral_gab": "por módulo + geral em cada gabinete (alimentador por gabinete)",
+                                                                                   "modulo_geral_unico": "por módulo + um geral (gabinetes acoplados)",
+                                                                                   "geral_gab": "só o geral de cada gabinete"}[v],
+                                     help="Por módulo + geral por gabinete: tira um módulo sem parar os outros e um gabinete opera com o outro "
+                                          "desligado (um alimentador do QGBT para cada). Só geral: como a cotação CoePower – mais barato, mas "
+                                          "um módulo em falha desliga o gabinete.")
+    c1, c2, c3 = st.columns(3)
+    p.disj_qgbt_a = c1.number_input("Disjuntor disponível no QGBT (A, 0 = não sei)", 0.0, 6300.0, float(getattr(p, "disj_qgbt_a", 0) or 0), 50.0,
+                                    key=f"at_qgbt_{tipo}", help="Saída reserva do QGBT que vai alimentar o filtro (do unifilar do cliente). "
+                                                                "A plataforma confere se cada alimentador cabe nela (1,25 × corrente).")
+    _ta = ["auto", "secundario_1a", "mesma_relacao", "intermediario", "nao"]
+    p.tc_auxiliar = c2.selectbox("TC auxiliar (TC na rede + vários módulos)", _ta,
+                                 index=_ta.index(getattr(p, "tc_auxiliar", "auto")) if getattr(p, "tc_auxiliar", "auto") in _ta else 0,
+                                 key=f"at_tcaux_{tipo}", format_func=lambda v: {"auto": "automático", "secundario_1a": "secundário 1 A (ex. 800/1 ≡ 4000/5)",
+                                                                                "mesma_relacao": "mesma relação do principal",
+                                                                                "intermediario": "TC menor + TC intermediário",
+                                                                                "nao": "sem TC auxiliar (só com confirmação do fabricante)"}[v],
+                                 help="Com TC na entrada do QGBT e vários módulos, CoePower e Sinexcel pedem um 2º jogo de TC no alimentador do "
+                                      "filtro, ligado em oposição: os módulos passam a ver só a carga. Secundário 1 A dá a mesma relação com TC "
+                                      "de tamanho normal (4000/5 = 800/1). 'Sem' só com o modo mestre/escravo confirmado por escrito.")
+    c3.caption("Padrão CoePower (cotação 18/12/2026): gabinete 800 × 800 × 2200 IP20, IHM 7\" por gabinete, até 5 módulos de 400 V "
+               "ou 4 de 690 V.")
+
     st.subheader("5. Instalação e operação")
     st.caption("O que derruba um filtro ativo em campo: temperatura, poeira, ar, rede com notches e banco sem reator na barra.")
     c1, c2, c3, c4 = st.columns(4)
@@ -431,7 +471,8 @@ def _painel(p, res, tipo):
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Largura", f"{pn['dim_mm']['largura']:.0f} mm", help=f"Altura {pn['dim_mm']['altura']:.0f} mm (+ base {pn['dim_mm']['base']} mm), "
                                                                     f"profundidade {pn['dim_mm']['profundidade']:.0f} mm")
-    c2.metric("Colunas / profundidade", f"{len(pn['colunas'])} / {pn['dim_mm']['profundidade']:.0f} mm" if pn["tipo"] == "rack" else "parede")
+    c2.metric("Gabinetes / módulos", (f"{len(pn['colunas'])} / " + " + ".join(str(len(c_['modulos'])) for c_ in pn["colunas"]))
+              if pn["tipo"] == "rack" else "parede")
     c3.metric("Perdas (calor na sala)", f"{pn['termica']['perdas_w']['total'] / 1000:.1f} kW")
     c4.metric("Peso", f"≈ {pn['peso_kg']} kg", help="Estimado: o catálogo não tem o peso do módulo." if pn["peso_estimado"] else "Catálogo + estrutura.")
     st.markdown(f"**Painel {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm** (L × A × P)"
@@ -439,6 +480,13 @@ def _painel(p, res, tipo):
     pr = pn["protecao"]
     st.caption(f"Disjuntor geral {pr['geral']['In']} A {pr['geral']['tipo']} · módulos {pr['modulo']['In']} A · Icu ≥ {pr['geral']['Icu_ka']} kA · "
                f"barramento Cu {pr['barramento']['barra']} mm · alimentação {pr['alimentacao']['cabos']} · TC {pn['tc']['qtd']} × {pn['tc']['relacao']}")
+    if pn.get("decisoes"):
+        st.markdown("**Decisões de montagem** – recomendação da plataforma × o que está sendo usado (troque em '4. Painel')")
+        _nome = dict(reserva="Módulos reserva", por_gabinete="Módulos por gabinete (máx.)", protecao="Disjuntores", tc_auxiliar="TC auxiliar")
+        st.dataframe(pd.DataFrame([dict(decisao=_nome.get(k, k), recomendado=str(v.get("recomendado")), usado=str(v.get("valor")),
+                                        situacao="recomendação" if str(v.get("recomendado")) == str(v.get("valor")) else "escolha do engenheiro",
+                                        motivo=v.get("motivo", "")) for k, v in pn["decisoes"].items()]),
+                     hide_index=True, use_container_width=True)
     st.dataframe(pd.DataFrame(pn["verificacoes"]), hide_index=True, use_container_width=True)
     try:
         tmp = tempfile.mkdtemp(prefix="fsen_ativo_")

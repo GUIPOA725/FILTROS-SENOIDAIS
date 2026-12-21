@@ -122,6 +122,15 @@ class PedidoAtivo:
     med_dias_diferentes: bool = False     # cargas medidas em dias diferentes
     harm_a_medido: Dict[int, float] = field(default_factory=dict)   # espectro original, quando o engenheiro usa o corrigido
     tc_posicao: str = "auto"              # v1.44.0: "auto" | "carga" (TC depois do ponto de ligação) | "rede" (TC na entrada)
+    # v1.45.0 – decisões de montagem do painel rack: "auto"/-1/0 = a plataforma recomenda; o engenheiro pode trocar
+    modulos_reserva: int = -1             # módulos a mais (N+1); -1 = automático (1 reserva a partir de 3 módulos)
+    mod_por_gabinete: int = 0             # máx. de módulos por gabinete; 0 = automático (catálogo do fabricante / altura)
+    protecao_painel: str = "auto"         # "auto" | "modulo_geral_gab" (MCCB por módulo + geral por gabinete, um alimentador
+    #                                       por gabinete) | "modulo_geral_unico" (MCCB por módulo + 1 geral, gabinetes acoplados)
+    #                                       | "geral_gab" (só o geral de cada gabinete – como a cotação CoePower)
+    disj_qgbt_a: float = 0.0              # disjuntor de saída disponível no QGBT para o filtro (A); 0 = não informado
+    tc_auxiliar: str = "auto"             # "auto" | "secundario_1a" (ex. 4000/5 → 800/1) | "mesma_relacao" | "intermediario"
+    #                                       (TC menor + TC intermediário) | "nao" (só com confirmação do fabricante)
 
     def to_dict(self):
         return asdict(self)
@@ -249,6 +258,12 @@ def _e(lista):
     return lista[0] if len(lista) == 1 else ", ".join(lista[:-1]) + " e " + lista[-1]
 
 
+def reserva_auto(n_nec):
+    """Recomendação de módulos reserva (v1.45.0): a partir de 3 módulos, um a mais (N+1) – perder um módulo tiraria ≥ 1/3 da
+    corrente com 3 e a carga continua coberta com o reserva; com 1–2 módulos o reserva custa 50–100 % a mais."""
+    return 1 if n_nec >= 3 else 0
+
+
 def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
     """Menor combinação de módulos do catálogo (mesmo modelo em paralelo, até o máximo do fabricante) que atende I_proj."""
     familia = "SVG" if ped.tipo == "svg" else "AHF"
@@ -260,7 +275,9 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
         der, notas = AC.derating(cat_fab, m, ped.amb_c, ped.altitude_m)
         I_ef = float(m["corrente_a"]) * der
         nmax = int(m.get("max_paralelo") or cat_fab.get("max_paralelo") or 6)
-        n = max(1, math.ceil(I_proj / I_ef)) if I_ef else 0
+        n_nec = max(1, math.ceil(I_proj / I_ef)) if I_ef else 0
+        n_res = reserva_auto(n_nec) if int(getattr(ped, "modulos_reserva", -1)) < 0 else int(ped.modulos_reserva)
+        n = n_nec + (n_res if n_nec else 0)        # v1.45.0: N+1 – todos operam dividindo a corrente; se um falhar, os outros cobrem
         # v1.40.0: se o módulo não tem a montagem pedida, usa a próxima que o fabricante oferece (rack → armário → parede)
         mts = m.get("montagens") or {}
         mont_usada = next((k for k in (ped.montagem, "rack", "armario", "parede") if mts.get(k)), ped.montagem)
@@ -270,7 +287,7 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
         prof_extra = 150 if mont_usada == "rack" else 0
         cabe_painel = mont_usada == "parede" or not dmm or float(dmm[1]) + prof_extra <= float(ped.painel_prof_max_mm or 9999)
         pc = m.get("preco") or {}
-        opcoes.append(dict(modulo=m, montagem=mont_usada, n=n, cabe=n > 0, cabe_painel=cabe_painel, nmax=nmax,
+        opcoes.append(dict(modulo=m, montagem=mont_usada, n=n, n_necessario=n_nec, n_reserva=n - n_nec, cabe=n > 0, cabe_painel=cabe_painel, nmax=nmax,
                            custo=dict(valor=n * float(pc["valor"]), moeda=pc.get("moeda"), data=pc.get("data"), fonte=pc.get("fonte"))
                            if pc.get("valor") else None, n_sistemas=n_sis, derating=der, notas_derating=notas,
                            I_total=n * I_ef, kvar_total=n * AC.kvar_de(m, ped.tensao_v) * der,
@@ -294,9 +311,9 @@ def conferencias(ped, cg, rd, nec, esc):
           f"≥ {nec['I_proj']:.0f} A (necessário {nec['I_req']:.0f} A × margem {ped.margem:g})", esc["I_total"] >= nec["I_proj"] - 1e-6,
           "Dimensionamento")
         if esc["n_sistemas"] > 1:
-            c("Módulos em paralelo", f"{esc['n']} → {esc['n_sistemas']} sistemas independentes",
-              f"≤ {esc['nmax']} por sistema (fabricante)", True, "Catálogo do fabricante – cada sistema com seu jogo de TCs; "
-              "dividir as cargas/barras ou confirmar com o fabricante a operação em paralelo", "ATENÇÃO")
+            c("Módulos em paralelo", f"{esc['n']}" + (f" ({esc['n_necessario']} + {esc['n_reserva']} reserva)" if esc.get("n_reserva") else ""),
+              f"≤ {esc['nmax']} por sistema (catálogo)", True, "Catálogo do fabricante – confirmar se todos cabem num laço de TC só; "
+              f"senão, {esc['n_sistemas']} sistemas (um por gabinete) com o coeficiente de compensação ajustado", "ATENÇÃO")
         else:
             c("Módulos em paralelo", f"{esc['n']}", f"≤ {esc['nmax']} (fabricante)", True, "Catálogo do fabricante")
     else:

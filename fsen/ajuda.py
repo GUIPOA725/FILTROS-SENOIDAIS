@@ -38,6 +38,11 @@ DICAS = {
     "Painel: THDi (%)": "THDi na tela de harmônicas do multimedidor; 0 = calculado por P, V e I.",
     "Base da carga": "Medição como está, medição com o THDi corrigido ou dados de placa; a escolha e o motivo vão ao memorial.",
     "Posição dos TC": "Lado da rede (entrada do QGBT) ou da carga; com vários módulos do lado da rede entra um 2º jogo de TC em oposição.",
+    "Módulos reserva (N+1)": "Módulos a mais além dos necessários; todos dividem a corrente e, se um parar, os outros cobrem. Automático: 1 a partir de 3 módulos.",
+    "Módulos por gabinete (máx.)": "Limite de módulos por gabinete 800 × 800 (CoePower: 5 em 400 V, 4 em 690 V). Divide por igual: 7 → 4 + 3.",
+    "Disjuntores": "Por módulo + geral em cada gabinete (recomendado, um alimentador por gabinete), por módulo + um geral, ou só o geral de cada gabinete.",
+    "Disjuntor disponível no QGBT (A, 0 = não sei)": "Saída reserva do QGBT do cliente para o filtro; confere se cada alimentador cabe (1,25 × corrente).",
+    "TC auxiliar (TC na rede + vários módulos)": "2º jogo de TC no alimentador do filtro, em oposição aos da entrada. Secundário 1 A (4000/5 = 800/1) é o padrão.",
     "Usar esta base da carga": "Aplica a base escolhida aos campos de carga; refaça o Dimensionar depois.",
     # v1.43.0 – filtro ativo e triagem dos arquivos (os widgets têm help= na linha seguinte)
     "Arquivos: medição (xlsx, csv, txt), relatório de QEE, unifilar, placa do trafo, pedido (pdf, docx, imagens)": "Solte tudo o que recebeu, inclusive .zip: a "

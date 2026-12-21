@@ -17,12 +17,19 @@ LARG_COLS = (600, 800, 1000)
 PROF_COLS = (600, 800, 1000)
 FOLGA_LARG = 90          # montantes + trilhos de rack
 FOLGA_PROF = 150         # 50 frente (porta) + 100 atrás (ar quente / cabos)
-GAP_MOD = 50             # entre módulos (ar e cabos)
+# v1.45.0 – gabinete do módulo em rack (desenho do fabricante): coluna = corpo + 2 × (montante 40 + canaleta lateral 100),
+# e nunca menos que as orelhas + montantes; profundidade = câmara fria da frente (placa frontal) + módulo + câmara quente atrás
+PERFIL_COL = 40          # montante da coluna (mm)
+DUTO_LAT = 100           # canaleta vertical atrás da placa frontal, ao lado do módulo (força de um lado, sinal do outro)
+PLENO_FRENTE = 120       # porta → placa frontal (alças do módulo + ar frio)
+CAMARA_TRAS = 150        # traseira do módulo → porta traseira (curvatura do cabo de força + saída do ar quente)
+GAP_MOD = 20             # entre módulos: ar frente → trás, não precisa de vão (Sinexcel: até 8 módulos empilhados em 2200 mm)
 ESTRUTURA = 100          # perfis superior + inferior
 ZONA_BASE = 200          # entrada de cabos, placa de passagem, barra PE
 ZONA_BARRA = 150         # barramento principal no topo
 FILEIRA_DISJ = 220       # altura de uma fileira de disjuntores de módulo
-ZONA_GERAL_MCCB = 320    # disjuntor geral em caixa moldada no topo da 1ª coluna
+FOLGA_CABOS = 100        # v1.45.0: defletor sobre os módulos → borne de baixo dos disjuntores (cabos descendo)
+ZONA_GERAL_MCCB = 380    # v1.45.0: disjuntor geral MCCB (até 327 mm de altura) no topo de cada gabinete + bornes
 DT_K = 10.0              # elevação do ar do PAINEL fechado com exaustor (mesmo critério do banco)
 DT_MOD = 15.0            # elevação do ar ATRAVÉS do módulo (ventiladores próprios, frente → trás) – típico de eletrônica de potência
 V_GRELHA = 2.0           # m/s máximos na área livre da porta perfurada
@@ -31,8 +38,8 @@ ABERTURA_PERF = 0.45     # área livre da chapa perfurada
 # disjuntores (orientativo): In, tipo, largura × altura (mm), perdas totais 3 polos a In (W)
 DISJ = [(40, "MCCB", 75, 130, 6), (63, "MCCB", 75, 130, 9), (100, "MCCB", 105, 161, 14), (125, "MCCB", 105, 161, 18),
         (160, "MCCB", 105, 161, 24), (200, "MCCB", 105, 161, 30), (250, "MCCB", 105, 161, 38), (400, "MCCB", 140, 255, 60),
-        (630, "MCCB", 140, 255, 95), (800, "ACB", 280, 320, 110), (1000, "ACB", 280, 320, 130), (1250, "ACB", 280, 320, 160),
-        (1600, "ACB", 280, 320, 200), (2000, "ACB", 440, 430, 260), (2500, "ACB", 440, 430, 330), (3200, "ACB", 440, 430, 420),
+        (630, "MCCB", 140, 255, 95), (800, "MCCB", 210, 327, 110), (1000, "MCCB", 210, 327, 130), (1250, "MCCB", 210, 327, 160),
+        (1600, "MCCB", 210, 327, 200), (2000, "ACB", 440, 430, 260), (2500, "ACB", 440, 430, 330), (3200, "ACB", 440, 430, 420),
         (4000, "ACB", 440, 430, 520)]
 ICU = (25, 36, 50, 70, 100, 150)
 # barras de cobre dentro do painel (orientativo: DIN 43671 pintada, ar interno 50 °C ≈ 0,8 × tabela)
@@ -100,6 +107,11 @@ def projetar(ped, res):
         ver.append(dict(item="Dimensões do módulo", valor=f"sem medidas de {mont} no catálogo – usadas as de outra montagem",
                         limite="medidas do fabricante", resultado="ATENÇÃO", ref=m.get("fonte", "catálogo")))
     w, d, h = (float(x) for x in dim)
+    dr = (m.get("desenho_rack") or {}) if mont == "rack" else {}
+    w_or = w
+    if dr:                                          # v1.45.0: medidas do desenho dimensional do fabricante (mais completas)
+        w, d, h = float(dr["largura_mm"]), float(dr["profundidade_mm"]), float(dr["altura_frente_mm"])
+        w_or = float(dr.get("largura_orelhas_mm") or w)
     peso_mod = float(((m.get("montagens") or {}).get(mont) or {}).get("peso_kg") or 0) or In_mod * KG_POR_A
     peso_est = not ((m.get("montagens") or {}).get(mont) or {}).get("peso_kg")
 
@@ -108,8 +120,9 @@ def projetar(ped, res):
     if mont == "armario":
         return _armario(ped, res, esc, pr, w, d, h, n, peso_mod, peso_est, ver, chk, Icc_ka, alt, prof_max)
 
-    larg = _std(w + FOLGA_LARG, LARG_COLS) or LARG_COLS[-1]
-    prof = _std(d + FOLGA_PROF, PROF_COLS) or PROF_COLS[-1]
+    larg_min = max(w + 2 * (PERFIL_COL + DUTO_LAT), w_or + 2 * PERFIL_COL + 20)
+    larg = _std(larg_min, LARG_COLS) or LARG_COLS[-1]
+    prof = _std(PLENO_FRENTE + d + CAMARA_TRAS, PROF_COLS) or PROF_COLS[-1]
     por_fileira = max(1, int((larg - FOLGA_LARG) // (dm[2] + 20)))
     h_int = alt - ESTRUTURA - ZONA_BASE
     # limite térmico de módulos por coluna (v1.39.0): o ar de cada módulo passa pela porta perfurada (frente → trás)
@@ -123,46 +136,101 @@ def projetar(ped, res):
         k_term = int(n_fan * ex["q60"] * PG.K_GRELHA // (3.1 * (p_mod_w + dm[4]) / DT_K))
     else:
         k_term = int(A_porta * V_GRELHA * 3600 // q_mod)
-    colunas = []
-    entrada_acb = dg[1] == "ACB"
-    if entrada_acb:
-        colunas.append(dict(tipo="entrada", largura=800 if dg[0] >= 2000 else 600, modulos=[], fileiras=0,
-                            conteudo=[f"Disjuntor geral -Q0 {dg[0]} A ({dg[1]}) Icu {icu} kA", "Barramento principal " + barra[0],
-                                      "Multimedidor / IHM", "Entrada de cabos " + pr["alimentacao"]["cabos"]]))
-    rest, k_mod = n, 0
-    while rest > 0:
-        primeira = not colunas
-        topo_fixo = ZONA_BARRA + (ZONA_GERAL_MCCB if (primeira and not entrada_acb) else 0)
-        cabe = 0
-        for k in range(min(rest, max(k_term, 1)), 0, -1):
-            topo = topo_fixo + math.ceil(k / por_fileira) * FILEIRA_DISJ
-            if k * (h + GAP_MOD) - GAP_MOD <= h_int - topo:
-                cabe = k
-                break
-        if cabe == 0:
-            chk("Altura do painel", f"{alt:.0f} mm", f"cabe ao menos 1 módulo de {h:.0f} mm + disjuntores", False, "Arranjo")
-            break
-        idx = list(range(k_mod, k_mod + cabe))
-        cont = (["Disjuntor geral -Q0 " + f"{dg[0]} A ({dg[1]}) Icu {icu} kA"] if (primeira and not entrada_acb) else [])
-        cont += ["Barramento " + barra[0], f"{cabe} disjuntor(es) {dm[0]} A em {math.ceil(cabe / por_fileira)} fileira(s)",
-                 f"{cabe} × {m['modelo']}"]
-        colunas.append(dict(tipo="modulos", largura=larg, modulos=idx, fileiras=math.ceil(cabe / por_fileira),
-                            topo_mm=topo_fixo + math.ceil(cabe / por_fileira) * FILEIRA_DISJ, conteudo=cont, geral=primeira and not entrada_acb))
-        k_mod += cabe
-        rest -= cabe
+    # ---------- v1.45.0: GABINETES (padrão CoePower: 800 × 800 × 2200, disjuntor geral em cada um) – decisões com recomendação
+    dec = decisoes(ped, res, esc)
+    prot = dec["protecao"]["valor"]
+    so_geral = prot == "geral_gab"
+    zona_geral = ZONA_GERAL_MCCB
+    def cabe_alt(k, alt_):
+        """Mesma geometria do desenho 3D: base 100 + zona de cabos + módulos + defletor/folga dos cabos + disjuntores dos módulos
+        + barramento + geral + 60 mm do teto."""
+        fil = 0 if so_geral else math.ceil(k / por_fileira)
+        topo = 60 + ZONA_BARRA + zona_geral + (90 + dm[3] + 18 + FOLGA_CABOS + (fil - 1) * FILEIRA_DISJ if fil else FOLGA_CABOS) + 80
+        return k * (h + GAP_MOD) - GAP_MOD <= alt_ + 100 - topo - (100 + ZONA_BASE + 20)
+    k_alt = next((k for k in range(n, 0, -1) if cabe_alt(k, alt)), 0)
+    k_2200 = next((k for k in range(n, 0, -1) if cabe_alt(k, 2200)), 0)
+    k_cat = dec["por_gabinete"]["catalogo"]
+    k_max = int(dec["por_gabinete"]["valor"])
+    if k_alt == 0:
+        chk("Altura do painel", f"{alt:.0f} mm", f"cabe ao menos 1 módulo de {h:.0f} mm + disjuntores", False, "Arranjo")
+        k_alt = 1
+    k_lim = max(1, min(k_max, k_alt, max(k_term, 1)))
+    if k_alt < min(k_max, k_term) and alt < 2200 and k_2200 > k_alt:
+        chk("Altura × módulos por gabinete", f"{alt:.0f} mm: cabem {k_alt} por gabinete",
+            f"com 2200 mm cabem {min(k_2200, k_max)} (padrão CoePower 800 × 800 × 2200)", True,
+            "Trocar a altura do painel em '4. Painel' para usar menos gabinetes", "ATENÇÃO")
+    n_gab = math.ceil(n / k_lim)
+    base_, extra = divmod(n, n_gab)                 # distribui por igual, maiores primeiro (7 → 4 + 3)
+    qtds = [base_ + (1 if j < extra else 0) for j in range(n_gab)]
+    por_gab_feed = prot in ("modulo_geral_gab", "geral_gab")
+    gabs, colunas, k_mod = [], [], 0
+    for j, q in enumerate(qtds):
+        I_g = q * In_mod
+        dgj = _disj(1.25 * I_g)
+        gabs.append(dict(n=q, I=I_g, geral=dict(In=dgj[0], tipo=dgj[1], L=dgj[2], A=dgj[3], perdas=dgj[4], tag=f"-Q0{j + 1}" if n_gab > 1 else "-Q0"),
+                         alimentador=por_gab_feed or j == 0))
+        fil = 0 if so_geral else math.ceil(q / por_fileira)
+        idx = list(range(k_mod, k_mod + q))
+        cont = ([f"Disjuntor geral {gabs[-1]['geral']['tag']} {dgj[0]} A ({dgj[1]}) Icu {icu} kA"] if (por_gab_feed or j == 0) else
+                ["Acoplado ao gabinete 1 por barramento"])
+        cont += ["Barramento " + _barra(dgj[0])[0]] + ([] if so_geral else [f"{q} disjuntor(es) {dm[0]} A em {fil} fileira(s)"]) \
+            + [f"{q} × {m['modelo']}", "IHM 7\" na porta"]
+        colunas.append(dict(tipo="modulos", largura=larg, modulos=idx, fileiras=fil, gabinete=j + 1,
+                            topo_mm=ZONA_BARRA + zona_geral + fil * FILEIRA_DISJ, conteudo=cont, geral=por_gab_feed or j == 0,
+                            geral_dados=gabs[-1]["geral"]))
+        k_mod += q
+    entrada_acb = False
+    if not por_gab_feed:                            # um geral só para o conjunto (gabinetes acoplados por barramento)
+        gabs[0]["geral"].update(In=dg[0], tipo=dg[1], L=dg[2], A=dg[3], perdas=dg[4], tag="-Q0")
+        colunas[0]["geral_dados"] = gabs[0]["geral"]
+        colunas[0]["conteudo"][0] = f"Disjuntor geral -Q0 {dg[0]} A ({dg[1]}) Icu {icu} kA (todo o painel)"
+    pr["gabinetes"] = [dict(n=g["n"], I=g["I"], geral=dict(In=g["geral"]["In"], tipo=g["geral"]["tipo"], tag=g["geral"]["tag"]),
+                            alimentador=g["alimentador"]) for g in gabs]
+    pr["por_modulo"] = not so_geral
+    if por_gab_feed:                                # cada gabinete com seu alimentador: o "geral" do resumo é o maior
+        gmax = max(gabs, key=lambda g: g["geral"]["In"])["geral"]
+        pr["geral"] = dict(In=gmax["In"], tipo=gmax["tipo"], Icu_ka=icu, I_calc=1.25 * max(g["I"] for g in gabs), por_gabinete=True)
+        nc = max(1, math.ceil(gmax["In"] / CABO_240_A))
+        pr["alimentacao"] = dict(cabos=f"{n_gab} alimentador(es), cada um {nc} × 240 mm² Cu 90 °C por fase" + (" + neutro" if ped.fios == "3P4W" else "")
+                                 + " + PE", n_por_fase=nc, n_alimentadores=n_gab)
+        pr["barramento"] = dict(barra=_barra(gmax["In"])[0], I_adm=_barra(gmax["In"])[1], Icw_ka=icu)
+        barra = _barra(gmax["In"])
+    else:
+        pr["alimentacao"]["n_alimentadores"] = 1
+    for c in colunas:
+        c["barra"] = _barra(c["geral_dados"]["In"])[0] if por_gab_feed else barra[0]
+    # verificações das decisões
+    chk("Módulos por gabinete", " + ".join(str(q) for q in qtds) + f" em {n_gab} gabinete(s) {larg:.0f} × {prof:.0f} × {alt:.0f} mm",
+        f"≤ {k_lim} (escolha {k_max}; fabricante {k_cat or '—'}; altura {k_alt}; ventilação {k_term})", True,
+        dec["por_gabinete"]["motivo"], "OK" if k_max == dec["por_gabinete"]["recomendado"] else "INFO")
+    if esc.get("n_reserva"):
+        chk("Módulos reserva (N+1)", f"{esc['n_reserva']} reserva – {esc['n_necessario']} necessários + {esc['n_reserva']}",
+            "com um módulo parado os outros cobrem a corrente necessária", True, dec["reserva"]["motivo"], "INFO")
+    if not so_geral:
+        chk("Proteção", f"MCCB {dm[0]} A por módulo + geral " + ("por gabinete (um alimentador cada)" if por_gab_feed else "único"),
+            "seletividade: módulo abre antes do geral", dm[0] < min(g["geral"]["In"] for g in gabs), dec["protecao"]["motivo"])
+    else:
+        chk("Proteção", "só o geral de cada gabinete (sem MCCB por módulo)", "um módulo em falha desliga o gabinete inteiro", True,
+            "Cotação CoePower 18/12/2026 (1 MCCB por gabinete)", "ATENÇÃO")
+    qg = float(getattr(ped, "disj_qgbt_a", 0) or 0)
+    if qg:
+        for g in gabs:
+            if g["alimentador"]:
+                need = 1.25 * (g["I"] if por_gab_feed else I_tot)
+                chk(f"Disjuntor de saída do QGBT ({g['geral']['tag']})", f"{qg:.0f} A disponível",
+                    f"≥ 1,25 × {(g['I'] if por_gab_feed else I_tot):.0f} A = {need:.0f} A", qg >= need,
+                    "Pedido (unifilar do cliente) – se não bastar: um alimentador por gabinete ou trocar o disjuntor do QGBT")
     L = sum(c["largura"] for c in colunas)
-    chk("Módulos por coluna", f"{max(len(c['modulos']) for c in colunas)} (limite térmico {k_term})",
-        "ar suficiente para todos os módulos da coluna", k_term >= 1, "IEC/TR 60890 – a quantidade por coluna já é limitada pela ventilação",
-        None if k_term >= 1 else "REPROVADO")
-
+    chk("Largura da coluna de módulos", f"{larg:.0f} mm", f"≥ {larg_min:.0f} mm (módulo {w:.0f} mm, {w_or:.0f} com as orelhas, + montantes "
+        f"e canaletas laterais de {DUTO_LAT} mm)", True, "Desenho do fabricante + canaleta de força de um lado e de sinal do outro")
     # ---------- térmica (por coluna de módulos: os ventiladores dos módulos empurram o ar frente → trás)
-    p_disj = n * dm[4] + dg[4]
+    p_disj = (0 if so_geral else n * dm[4]) + sum(g["geral"]["perdas"] for g in gabs if g["alimentador"])
     p_barra = 0.10 * p_disj
     p_cmd = 40.0
     P = n * p_mod_w + p_disj + p_barra + p_cmd
     term = dict(perdas_w=dict(modulos=round(n * p_mod_w), disjuntores=round(p_disj), barramento=round(p_barra), comando=p_cmd, total=round(P)))
     pior = max((c for c in colunas if c["modulos"]), key=lambda c: len(c["modulos"]))
-    P_col = len(pior["modulos"]) * (p_mod_w + dm[4] * 1.1) + (dg[4] if pior.get("geral") else 0)
+    P_col = len(pior["modulos"]) * (p_mod_w + (0 if so_geral else dm[4]) * 1.1) + (pior["geral_dados"].get("perdas", 0) if pior.get("geral") else 0)
     Q_col = len(pior["modulos"]) * q_mod
     A_livre = Q_col / 3600 / V_GRELHA
     term.update(coluna_pior_w=round(P_col), vazao_coluna_m3h=round(Q_col), area_livre_m2=round(A_livre, 2), area_porta_m2=round(A_porta, 2),
@@ -191,7 +259,7 @@ def projetar(ped, res):
         "Projeto da sala elétrica", "INFO")
 
     # ---------- verificações dimensionais e de curto
-    chk("Profundidade do painel", f"{prof:.0f} mm (módulo {d:.0f} + {FOLGA_PROF} mm)", f"≤ {prof_max:.0f} mm (pedido)", prof <= prof_max,
+    chk("Profundidade do painel", f"{prof:.0f} mm (frente {PLENO_FRENTE} + módulo {d:.0f} + trás ≥ {CAMARA_TRAS} mm)", f"≤ {prof_max:.0f} mm (pedido)", prof <= prof_max,
         "Pedido do cliente / sala")
     chk("Altura do painel", f"{alt:.0f} mm + base 100 mm", "pedido", True, "Pedido do cliente", "INFO")
     if L > 2400:
@@ -199,14 +267,25 @@ def projetar(ped, res):
             "Logística – dividir em seções de transporte", "ATENÇÃO")
     chk("Capacidade de interrupção (Icu) e barramento (Icw)", f"{icu} kA", f"≥ Icc na barra {Icc_ka:.1f} kA", icu >= Icc_ka,
         "IEC 61439-1 10.11 / IEC 60947-2")
-    chk("Barramento principal", f"Cu {barra[0]} mm ({barra[1]} A)", f"≥ disjuntor geral {dg[0]} A", barra[1] >= dg[0],
+    gq = max(g["geral"]["In"] for g in gabs)
+    chk("Barramento principal" + (" (de cada gabinete)" if por_gab_feed else ""), f"Cu {barra[0]} mm ({barra[1]} A)", f"≥ disjuntor geral {gq} A", barra[1] >= gq,
         "IEC 61439-1 10.10 (orientativo DIN 43671)")
     chk("Disjuntor de cada módulo", f"{dm[0]} A", f"{esc.get('disjuntor_fonte', '')}", True, m.get("fonte", "catálogo"), "INFO")
-    chk("Afastamentos na sala", "frente ≥ 1000 mm; trás ≥ 600 mm" if exaustao != "teto" else "frente ≥ 1000 mm; trás ≥ 100 mm",
-        "saída de ar e manutenção", True, "Manual do fabricante / NBR 5410 (passagens)", "INFO")
+    chk("Afastamentos na sala", "frente ≥ 1000 mm; trás ≥ 800 mm; acima ≥ 500 mm" if exaustao != "teto" else "frente ≥ 1000 mm; trás ≥ 100 mm",
+        "saída de ar e manutenção", True, "Manual Sinexcel Ultra AHF 2.3.3 (retirada de módulo) / NBR 5410 (passagens)", "INFO")
     if esc.get("n_sistemas", 1) > 1:
-        chk("Sistemas independentes", f"{esc['n_sistemas']} sistemas (máx. {esc['nmax']} módulos cada)",
-            "cada sistema com seu jogo de TCs e IHM", True, "Catálogo do fabricante", "ATENÇÃO")
+        chk("Módulos em paralelo num laço de TC", f"{n} módulos (catálogo: {esc['nmax']} por sistema)",
+            "confirmar com o fabricante: todos no mesmo laço de TC; senão, um sistema por gabinete com coeficiente de compensação",
+            True, "Catálogo do fabricante (limite não declarado no manual CoePower – exemplo com 6)", "ATENÇÃO")
+    tc_ = _tc(ped, res, n_alim=pr["alimentacao"].get("n_alimentadores", 1), I_alim=max(g["I"] for g in gabs) if por_gab_feed else I_tot)
+    dec["tc_auxiliar"] = tc_["decisao_aux"]
+    if tc_["auxiliar"]:
+        chk("TC auxiliar", f"{tc_['qtd_aux']} × {tc_['relacao_aux']}" + (f" + intermediário {tc_['intermediario']}" if tc_["intermediario"] else ""),
+            f"mesma corrente secundária que o principal {tc_['relacao']} para a mesma corrente", True,
+            "CoePower AHF 6.1.2.2 / Sinexcel apêndice VII – confirmar o esquema de ligação com o fabricante", "ATENÇÃO")
+    elif tc_.get("sem_aux_pendente"):
+        chk("TC auxiliar", "não previsto (escolha do engenheiro)", "TC na rede + vários módulos: o manual pede o jogo auxiliar", True,
+            "Só com confirmação ESCRITA do fabricante (modo mestre/escravo)", "ATENÇÃO")
 
     if exaustao == "teto":                          # compara com ar frente → trás (padrão dos módulos em rack)
         import copy
@@ -217,11 +296,65 @@ def projetar(ped, res):
             chk("Exaustão pelo teto × ar frente → trás", f"teto: {len(colunas)} colunas / {L:.0f} mm",
                 f"frente → trás: {len(alt2['colunas'])} colunas / {alt2['dim_mm']['largura']:.0f} mm", True,
                 "Recomendado ar frente → trás (portas perfuradas) – os módulos já têm ventiladores próprios", "ATENÇÃO")
-    peso = sum(PESO_COL.get(c["largura"], 150) for c in colunas) + n * peso_mod + (60 if entrada_acb else 25)
+    peso = sum(PESO_COL.get(c["largura"], 150) for c in colunas) + n * peso_mod + 25 * n_gab
     return dict(tipo="rack", colunas=colunas, dim_mm=dict(largura=L, altura=alt, profundidade=prof, base=100),
-                modulo=dict(modelo=m["modelo"], dim=[w, d, h], peso_kg=peso_mod, peso_estimado=peso_est, n=n),
+                modulo=dict(modelo=m["modelo"], dim=[w, d, h], largura_orelhas=w_or, peso_kg=peso_mod, peso_estimado=peso_est, n=n,
+                            desenho=dr or None),
+                arranjo=dict(pleno_frente=PLENO_FRENTE, camara_tras=prof - PLENO_FRENTE - d, duto_lat=DUTO_LAT, gap_mod=GAP_MOD,
+                             zona_base=ZONA_BASE, zona_barra=ZONA_BARRA, fileira_disj=FILEIRA_DISJ, por_fileira=por_fileira,
+                             disj_mod=dict(L=dm[2], A=dm[3]), disj_geral=dict(In=gq, tipo=_disj(gq)[1], L=_disj(gq)[2], A=_disj(gq)[3]), zona_geral=zona_geral,
+                             so_geral=so_geral, por_gab_feed=por_gab_feed, n_gabinetes=n_gab, qtds=qtds),
+                decisoes=dec, gabinetes=pr["gabinetes"],
                 protecao=pr, termica=term, peso_kg=round(peso), peso_estimado=peso_est, verificacoes=ver,
-                tc=_tc(ped, res), ip="IP21 (portas perfuradas)" if exaustao != "teto" else "IP31 (exaustor com filtro)")
+                tc=tc_, ip="IP21 (portas perfuradas)" if exaustao != "teto" else "IP31 (exaustor com filtro)")
+
+
+PROTECOES = {"modulo_geral_gab": "MCCB por módulo + geral em cada gabinete (um alimentador por gabinete)",
+             "modulo_geral_unico": "MCCB por módulo + um geral para o painel (gabinetes acoplados por barramento)",
+             "geral_gab": "só o geral de cada gabinete, sem MCCB por módulo (como a cotação CoePower)"}
+
+
+def _max_gab_catalogo(mt, V, familia):
+    """Máx. de módulos por gabinete do catálogo (montagem.max_por_gabinete: {"400": 5, "690": 4} ou {"AHF_400": ...})."""
+    tab = mt.get("max_por_gabinete") or {}
+    if not isinstance(tab, dict):
+        return int(tab or 0)
+    faixa = "690" if V > 600 else "480" if V > 440 else "400"
+    for k in (f"{familia}_{faixa}", faixa):
+        if tab.get(k):
+            return int(tab[k])
+    return 0
+
+
+def decisoes(ped, res, esc):
+    """Decisões de montagem do painel rack (v1.45.0): para cada uma, a RECOMENDAÇÃO da plataforma, o VALOR usado (a escolha
+    do engenheiro, se ele trocou) e o motivo. O engenheiro decide na tela "4. Painel"; "auto" = recomendação."""
+    from .ativo import reserva_auto
+    m = esc["modulo"]
+    mt = montagem_fab(ped)
+    n = int(esc["n"])
+    n_nec = int(esc.get("n_necessario") or n)
+    r_rec = reserva_auto(n_nec)
+    r_val = int(esc.get("n_reserva", 0))
+    k_cat = _max_gab_catalogo(mt, float(ped.tensao_v), m.get("familia", "AHF"))
+    k_rec = k_cat or 6
+    k_val = int(getattr(ped, "mod_por_gabinete", 0) or 0) or k_rec
+    n_gab = math.ceil(n / max(1, k_val))
+    p_rec = "modulo_geral_gab" if n_gab > 1 else "modulo_geral_unico"
+    p_val = getattr(ped, "protecao_painel", "auto") or "auto"
+    p_val = p_rec if p_val == "auto" or p_val not in PROTECOES else p_val
+    return dict(
+        reserva=dict(recomendado=r_rec, valor=r_val, catalogo=None,
+                     motivo=(f"N+1 a partir de 3 módulos: {n_nec} necessários + 1 – se um módulo parar, os outros cobrem a corrente "
+                             "necessária; todos operam dividindo a carga" if r_rec else "com 1–2 módulos o reserva custa 50–100 % a mais")),
+        por_gabinete=dict(recomendado=k_rec, valor=k_val, catalogo=k_cat,
+                          motivo=(f"fabricante: até {k_cat} por gabinete 800 × 800 × 2200 (cotação/manual)" if k_cat else
+                                  "padrão: até 6 por gabinete (CoePower recomenda ≤ 6)") + "; módulos divididos por igual entre os gabinetes"),
+        protecao=dict(recomendado=p_rec, valor=p_val, texto=PROTECOES[p_val],
+                      motivo=("MCCB por módulo: tira um módulo para manutenção sem parar os outros e dá seletividade; geral por gabinete "
+                              "com alimentador próprio: um gabinete continua operando com o outro desligado e cada alimentador fica "
+                              "menor (cabe em disjuntores reserva de 1000 A do QGBT)" if p_rec == "modulo_geral_gab" else
+                              "MCCB por módulo + geral: manutenção de um módulo sem parar os outros")))
 
 
 def _parede(ped, res, esc, pr, w, d, h, n, peso_mod, peso_est, ver, chk, Icc_ka):
@@ -291,41 +424,73 @@ def cabo_modulo(ped, m):
     return c, rec
 
 
-def _tc(ped, res):
-    """TC do AHF/SVG pelo manual (v1.44.0): relação 1,2 × corrente da barra; com VÁRIOS módulos o fabricante pede TC do lado
-    da CARGA – do lado da rede (TC na entrada do QGBT, filtro ligado num disjuntor do mesmo barramento) exige um 2º jogo de TC,
-    da mesma relação, nos cabos de saída do filtro, com os secundários em oposição (CoePower AHF pág 129)."""
+PRIM_TC = (150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1500, 1600, 2000, 2500, 3000, 4000, 5000, 6000, 8000)
+TC_AUX = {"secundario_1a": "secundário 1 A com a relação equivalente (ex. 4000/5 → 800/1)",
+          "mesma_relacao": "mesma relação dos principais",
+          "intermediario": "TC do tamanho do alimentador + TC intermediário que iguala a relação",
+          "nao": "sem TC auxiliar (só com modo mestre/escravo confirmado pelo fabricante)"}
+
+
+def _tc(ped, res, n_alim=1, I_alim=None):
+    """TC do AHF/SVG pelo manual (v1.44.0/v1.45.0): relação 1,2 × corrente da barra; com VÁRIOS módulos o fabricante pede TC do
+    lado da CARGA – do lado da rede (TC na entrada do QGBT, filtro ligado num disjuntor do mesmo barramento) exige um 2º jogo de
+    TC no(s) alimentador(es) do filtro, com os secundários em oposição (CoePower AHF pág 129; Sinexcel apêndice VII). O TC
+    auxiliar precisa dar a MESMA corrente secundária para a mesma corrente primária: secundário 1 A com relação ÷ 5
+    (4000/5 ≡ 800/1, tamanho normal), mesma relação, ou TC menor + intermediário."""
     rd, cg = res["rede"], res["carga"]
     esc = res.get("escolha") or {}
     I_tc = max(rd["I_trafo"], cg["I1"] * 1.1) * 1.2
-    prim = next((x for x in (150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1500, 1600, 2000, 2500, 3000, 4000, 5000, 6000, 8000)
-                 if x >= I_tc), 8000)
-    n_sis = esc.get("n_sistemas", 1) or 1
+    prim = next((x for x in PRIM_TC if x >= I_tc), 8000)
     n = int(esc.get("n") or 1)
-    n_sis_mod = math.ceil(n / n_sis)
+    In_mod = float((esc.get("modulo") or {}).get("corrente_a") or 0)
+    I_alim = I_alim or n * In_mod
     mt = montagem_fab(ped)
     pos = getattr(ped, "tc_posicao", "auto") or "auto"
-    multi = n_sis_mod > 1 and mt.get("tc_multimodulo") == "carga"
+    multi = n > 1 and mt.get("tc_multimodulo") == "carga"
     if pos == "auto":
         pos = "rede"                       # retrofit típico: filtro num disjuntor reserva do QGBT, TC na entrada do trafo
-    aux = multi and pos == "rede"
+    precisa = multi and pos == "rede"
+    a_rec = "secundario_1a" if precisa else "nao"
+    a_val = getattr(ped, "tc_auxiliar", "auto") or "auto"
+    a_val = a_rec if (a_val == "auto" or a_val not in TC_AUX or not precisa) else a_val
+    aux = precisa and a_val != "nao"
+    rel_aux, interm = None, None
+    if aux:
+        if a_val == "secundario_1a":
+            rel_aux = f"{prim // 5}/1 A"
+            if prim / 5 * 1.2 < I_alim:    # fator térmico 1,2: alimentador maior que isso → TC menor + intermediário
+                a_val = "intermediario"
+        if a_val == "mesma_relacao":
+            rel_aux = f"{prim}/5 A"
+        if a_val == "intermediario":
+            p2 = next((x for x in PRIM_TC if x >= I_alim * 1.2), 8000)
+            rel_aux = f"{p2}/5 A"
+            interm = f"5/{5 * p2 / prim:.3g} A (relação {prim / p2:.3g}:1)"
     va_cabo = 25 * 2 * 15 * 0.0087        # 5 A no laço de 15 m de 2,5 mm² (ida e volta)
-    va = 5 * n_sis_mod + va_cabo + 2
+    va = 5 * n + va_cabo + 2
     va_n = next((x for x in VA_PADRAO if x >= va), 100)
     if pos == "carga":
         txt = ("lado da CARGA: TC no barramento DEPOIS do ponto de ligação do filtro (o filtro ligado entre o trafo e os TC), "
                "medindo só a corrente das cargas")
     else:
-        txt = ("lado da REDE: TC na entrada do trafo/QGBT, medindo carga + filtro" + (
-            "; com vários módulos: 2º jogo de TC da MESMA relação nos cabos de saída do painel do filtro, secundários em oposição "
-            "aos principais (a soma vira a corrente da carga)" if aux else ""))
-    return dict(relacao=f"{prim}/5 A", classe="0,5", qtd=3 * n_sis, tipo="janela ou núcleo partido", carga_va=f"≥ {va_n} VA",
+        txt = "lado da REDE: TC na entrada do trafo/QGBT, medindo carga + filtro"
+        if aux:
+            txt += (f"; TC AUXILIAR {rel_aux}" + (f" + intermediário {interm}" if interm else "") + f" em cada alimentador do filtro "
+                    f"({n_alim} jogo(s) de 3), secundários ligados em oposição aos principais – os módulos passam a ver só a carga "
+                    "(IHM em 'lado da carga', Sinexcel apêndice VII)")
+        elif precisa:
+            txt += "; SEM TC auxiliar – só se o fabricante confirmar por escrito o modo mestre/escravo com um jogo de TC"
+    dec = dict(recomendado=a_rec, valor=a_val if precisa else "nao", texto=TC_AUX.get(a_val if precisa else "nao"),
+               motivo=("TC na rede com vários módulos: o fabricante pede o jogo auxiliar; o secundário de 1 A dá a relação equivalente "
+                       "com TC de tamanho normal" if precisa else "não precisa (TC do lado da carga ou um módulo só)"))
+    return dict(relacao=f"{prim}/5 A", classe="0,5", qtd=3, tipo="janela ou núcleo partido", carga_va=f"≥ {va_n} VA",
                 local=txt, posicao=pos, posicao_txt=("lado da carga" if pos == "carga" else "lado da rede"), auxiliar=aux,
-                qtd_aux=3 * n_sis if aux else 0, n_por_sistema=n_sis_mod,
+                qtd_aux=3 * n_alim if aux else 0, relacao_aux=rel_aux, intermediario=interm, n_por_sistema=n, decisao_aux=dec,
+                sem_aux_pendente=precisa and not aux,
                 cabo=mt.get("cabo_sinal_tc") or "2 × 2,5 mm² blindado (até 15 m) / 2 × 4 mm² (15–30 m)",
                 serie=mt.get("tc_serie") or "secundários em série por todos os módulos e retorno ao S2",
                 ref=("Manual do fabricante – vários módulos: TC do lado da carga, ou 2º jogo de TC do lado da rede (CoePower AHF "
-                     "pág 129)" if multi else "Manual do fabricante (malha fechada)"))
+                     "pág 129; Sinexcel Ultra AHF apêndice VII)" if multi else "Manual do fabricante (malha fechada)"))
 
 
 def lista_material(ped, res, pn):
@@ -341,13 +506,24 @@ def lista_material(ped, res, pn):
             L.append((f"Coluna {c['largura']} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm, base 100 mm, "
                       + ("portas frontal e traseira perfuradas (área livre ≥ 45 %)" if pn["termica"].get("exaustao") != "teto"
                          else "porta frontal com grelhas e filtro, exaustores no teto"), 1, "pç"))
-        L.append((f"Trilhos/suportes de rack para {m['modelo']} (perfil telescópico, carga ≥ {pn['modulo']['peso_kg']:.0f} kg)", esc["n"], "par"))
+        L.append((f"Par de trilhos de apoio (cantoneira 30 × 30 mm, aço galvanizado) para {m['modelo']}, presos à placa frontal e aos "
+                  f"montantes traseiros, carga ≥ {pn['modulo']['peso_kg']:.0f} kg", esc["n"], "par"))
+        L.append(("Montantes de montagem traseiros (perfil perfurado 30 × 30) para os trilhos, um par por coluna de módulos",
+                  sum(1 for c in pn["colunas"] if c.get("modulos")), "par"))
+        L.append(("Defletor horizontal (chapa 2 mm) entre a placa frontal e a placa dos disjuntores + vedação das frestas (escova/espuma)",
+                  sum(1 for c in pn["colunas"] if c.get("modulos")), "cj"))
+        L.append(("Canaletas 80 × 60 mm com tampa: vertical de FORÇA e de SINAL atrás de cada coluna + horizontal sob os disjuntores", 1, "lote"))
         if pn["termica"].get("exaustores_por_coluna"):
             L.append((f"Exaustor de teto {pn['termica']['exaustor']}", pn["termica"]["exaustores_por_coluna"] * sum(1 for c in pn["colunas"] if c["modulos"]), "pç"))
     else:
         L.append(("Quadro de proteção de sobrepor IP54 para os disjuntores dos módulos", 1, "pç"))
-    L.append((f"Disjuntor geral -Q0 tripolar {pr['geral']['In']} A {pr['geral']['tipo']} Icu ≥ {pr['geral']['Icu_ka']} kA {ped.tensao_v:g} V", 1, "pç"))
-    L.append((f"Disjuntor tripolar {pr['modulo']['In']} A MCCB Icu ≥ {pr['modulo']['Icu_ka']} kA (um por módulo)", esc["n"], "pç"))
+    gabs = pn.get("gabinetes") or [dict(geral=dict(In=pr["geral"]["In"], tipo=pr["geral"]["tipo"], tag="-Q0"), alimentador=True)]
+    from collections import Counter
+    for (In_, tp), q in Counter((g["geral"]["In"], g["geral"]["tipo"]) for g in gabs if g["alimentador"]).items():
+        L.append((f"Disjuntor geral tripolar {In_} A {tp} Icu ≥ {pr['geral']['Icu_ka']} kA {ped.tensao_v:g} V, com manopla rotativa na porta"
+                  + (" (um por gabinete)" if len(gabs) > 1 else ""), q, "pç"))
+    if pr.get("por_modulo", True):
+        L.append((f"Disjuntor tripolar {pr['modulo']['In']} A MCCB Icu ≥ {pr['modulo']['Icu_ka']} kA (um por módulo)", esc["n"], "pç"))
     L.append((f"Barramento Cu {pr['barramento']['barra']} mm (fases" + (" + neutro" if ped.fios == "3P4W" else "") + "), Icw ≥ "
               f"{pr['barramento']['Icw_ka']} kA 1 s, isoladores e suportes", 1, "cj"))
     c_man, c_rec = cabo_modulo(ped, m)
@@ -367,13 +543,16 @@ def lista_material(ped, res, pn):
     L.append((f"TC {tc['relacao']} classe {tc['classe']} {tc['tipo']}, {tc['carga_va']} – {tc['posicao_txt']} (instalado no QGBT)",
               tc["qtd"], "pç"))
     if tc.get("auxiliar"):
-        L.append((f"TC AUXILIAR {tc['relacao']} classe {tc['classe']} {tc['tipo']} – nos cabos de saída do painel do filtro, "
-                  "secundários em oposição aos TC principais", tc["qtd_aux"], "pç"))
+        L.append((f"TC AUXILIAR {tc.get('relacao_aux') or tc['relacao']} classe {tc['classe']} {tc['tipo']} – no alimentador de cada "
+                  "gabinete do filtro, secundários em oposição aos TC principais", tc["qtd_aux"], "pç"))
+        if tc.get("intermediario"):
+            L.append((f"TC intermediário {tc['intermediario']} (iguala a relação do auxiliar à dos principais)", tc["qtd_aux"], "pç"))
     L.append((f"Cabo de sinal dos TC: {tc['cabo']}", 1, "lote"))
     L.append(("Bornes seccionáveis de curto-circuito para TC (um por fase e por jogo de TC) + bornes de comando, RS485 e 24 Vcc", 1, "cj"))
     if esc["n"] > 1 or mt.get("ihm"):
         L.append(("Cabo RS485 par trançado blindado 2 × 0,75 mm² em cadeia módulo a módulo até a IHM + resistor de terminação 120 Ω", 1, "lote"))
-        L.append(("IHM central do fabricante (multi-módulo) com recorte na porta – CONFIRMAR se vem com os módulos", esc.get("n_sistemas", 1), "pç"))
+        L.append(("IHM 7\" do fabricante com recorte na porta (uma por gabinete, como na cotação CoePower) – CONFIRMAR se vem com o gabinete",
+                  len(pn.get("gabinetes") or [1]), "pç"))
     L.append(("Termostato de alarme no compartimento traseiro (ar quente), ajuste 45 °C, contato seco para o supervisório", 1, "pç"))
     if getattr(ped, "poeira", "limpa") != "limpa":
         L.append(("Mantas filtrantes G3/G4 nas entradas de ar da porta frontal (troca mensal)", 1, "cj"))

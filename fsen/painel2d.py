@@ -108,8 +108,9 @@ def _cota(c, x0, y0, x1, y1, txt, off, mm, vertical=False):
         c.drawCentredString((x0 + x1) / 2, yy + 1.5, txt)
 
 
-def gerar(m, pasta, cod, ped, versao="", log=print):
-    """PDF A3 (2 folhas) + DXF das vistas cotadas. Devolve dict(pdf, dxf)."""
+def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None):
+    """PDF A3 (2 folhas) + DXF das vistas cotadas. Devolve dict(pdf, dxf). titulos: {vista: título} (v1.45.0 – filtro ativo)."""
+    tit = {k: (titulos or {}).get(k) or v["titulo"] for k, v in VISTAS2D.items()}
     from reportlab.lib.pagesizes import A3, landscape
     from reportlab.lib.units import mm
     from reportlab.pdfgen import canvas
@@ -138,7 +139,7 @@ def gerar(m, pasta, cod, ped, versao="", log=print):
     ox2 = ox1 + W * esc + 45 * mm
     for vista, ox in (("frontal", ox1), ("traseira", ox2)):
         desenhar_vista(c, m, vista, ox, oy, esc, mm)
-        c.setFont("Helvetica-Bold", 9); c.drawString(ox, oy + H * esc + 8 * mm, VISTAS2D[vista]["titulo"])
+        c.setFont("Helvetica-Bold", 9); c.drawString(ox, oy + H * esc + 8 * mm, tit[vista])
         _cota(c, ox, oy, ox + W * esc, oy, f"{W:.0f}", -8 * mm, mm)
         _cota(c, ox + W * esc, oy, ox + W * esc, oy + H * esc, f"{H:.0f}", 8 * mm, mm, vertical=True)
         xa = 0
@@ -157,12 +158,12 @@ def gerar(m, pasta, cod, ped, versao="", log=print):
     # folha 2: lateral + topo
     esc2 = min((W_ - ox1 - 100 * mm) / (D + W), (H_ - 80 * mm) / max(H, D + 200))
     desenhar_vista(c, m, "lateral", ox1, oy, esc2, mm)
-    c.setFont("Helvetica-Bold", 9); c.drawString(ox1, oy + H * esc2 + 8 * mm, VISTAS2D["lateral"]["titulo"])
+    c.setFont("Helvetica-Bold", 9); c.drawString(ox1, oy + H * esc2 + 8 * mm, tit["lateral"])
     _cota(c, ox1, oy, ox1 + D * esc2, oy, f"{D:.0f}", -8 * mm, mm)
     _cota(c, ox1 + D * esc2, oy, ox1 + D * esc2, oy + H * esc2, f"{H:.0f}", 8 * mm, mm, vertical=True)
     ox3 = ox1 + D * esc2 + 60 * mm
     desenhar_vista(c, m, "topo", ox3, oy + 40 * mm, esc2, mm)
-    c.setFont("Helvetica-Bold", 9); c.drawString(ox3, oy + 40 * mm + D * esc2 + 8 * mm, VISTAS2D["topo"]["titulo"])
+    c.setFont("Helvetica-Bold", 9); c.drawString(ox3, oy + 40 * mm + D * esc2 + 8 * mm, tit["topo"])
     _cota(c, ox3, oy + 40 * mm, ox3 + W * esc2, oy + 40 * mm, f"{W:.0f}", -8 * mm, mm)
     _cota(c, ox3 + W * esc2, oy + 40 * mm, ox3 + W * esc2, oy + 40 * mm + D * esc2, f"{D:.0f}", 8 * mm, mm, vertical=True)
     moldura(2, "PAINEL 2D DE MONTAGEM – VISTA LATERAL (CORTE) E TOPO")
@@ -188,7 +189,7 @@ def gerar(m, pasta, cod, ped, versao="", log=print):
             for pts, g, cor, Dd in tubos:
                 k0, k1 = _IDX[v["eixo"][0]][0] // 2, _IDX[v["eixo"][1]][0] // 2
                 ms.add_lwpolyline([(x_off + ((W - q[k0]) if v.get("espelho") else q[k0]), q[k1]) for q in pts], dxfattribs={"layer": "CABOS"})
-            ms.add_text(v["titulo"], dxfattribs={"layer": "COTAS", "height": 40}).set_placement((x_off, (H if vista != "topo" else D) + 80))
+            ms.add_text(tit[vista], dxfattribs={"layer": "COTAS", "height": 40}).set_placement((x_off, (H if vista != "topo" else D) + 80))
             x_off += (W if vista in ("frontal", "traseira", "topo") else D) + 600
         dxf = os.path.join(pasta, f"Painel_2D_Montagem_{cod}.dxf")
         doc.saveas(dxf)

@@ -44,8 +44,10 @@ def _layout_frente(pn):
         if c["tipo"] == "entrada":
             out.append((x0 + (L - 440) / 2, alt / 2 - 200, 440, 430, "disj", "-Q0\nACB"))
         else:
-            if c.get("geral"):
-                out.append((x0 + (L - 140) / 2, y - PA.ZONA_GERAL_MCCB + 40, 140, 255, "disj", "-Q0"))
+            if c.get("geral") or c.get("geral_dados"):
+                gd = c.get("geral_dados") or {}
+                out.append((x0 + (L - 210) / 2, y - PA.ZONA_GERAL_MCCB + 40, 210, 300, "disj",
+                            f"{gd.get('tag', '-Q0')}\n{gd.get('In', '')} A"))
                 y -= PA.ZONA_GERAL_MCCB
             por = max(1, int((L - PA.FOLGA_LARG) // (105 + 20)))
             for f in range(c["fileiras"]):
@@ -159,14 +161,18 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
     lin = [("Equipamento", f"{ped.tipo.upper()} – {pn['modulo']['n']} × {pn['modulo']['modelo']} = {res['escolha']['I_total']:.0f} A / "
                            f"{res['escolha']['kvar_total']:.0f} kvar – {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}"),
            ("Dimensões (L × A × P)", f"{L:.0f} × {A:.0f} × {P:.0f} mm" + (" + base 100 mm" if pn["tipo"] == "rack" else "")
-            + f" – {len(pn['colunas'])} coluna(s) – peso ≈ {pn['peso_kg']} kg" + (" (estimado)" if pn["peso_estimado"] else "")),
-           ("Proteção", f"-Q0 {pr['geral']['In']} A {pr['geral']['tipo']} / módulos {pr['modulo']['In']} A – Icu ≥ {pr['geral']['Icu_ka']} kA – "
-                        f"barramento Cu {pr['barramento']['barra']} mm"),
+            + f" – {len(pn['colunas'])} gabinete(s) – peso ≈ {pn['peso_kg']} kg" + (" (estimado)" if pn["peso_estimado"] else "")),
+           ("Proteção", (" + ".join(f"{g['geral']['tag']} {g['geral']['In']} A" for g in pn.get("gabinetes") or [] if g.get("alimentador"))
+                         or f"-Q0 {pr['geral']['In']} A") + f" {pr['geral']['tipo']}"
+                        + (f" / módulos {pr['modulo']['In']} A" if pr.get("por_modulo", True) else " / sem disjuntor por módulo")
+                        + f" – Icu ≥ {pr['geral']['Icu_ka']} kA – barramento Cu {pr['barramento']['barra']} mm"),
            ("Alimentação", pr["alimentacao"]["cabos"] + f" – entrada por {'cima' if getattr(ped, 'entrada_cabos', 'baixo') == 'cima' else 'baixo'}"),
            ("Térmica", f"perdas {tm['perdas_w']['total'] / 1000:.1f} kW – ar " + ("frente → trás (portas perfuradas)" if tm.get("exaustao") != "teto"
                                                                                  else f"exaustores no teto ({tm.get('exaustores_por_coluna')} por coluna)")
                        + f" – {tm.get('vazao_total_m3h', '–')} m³/h – {pn['ip']}"),
-           ("TC (lado da fonte)", f"{pn['tc']['qtd']} × {pn['tc']['relacao']} cl. {pn['tc']['classe']} – {pn['tc']['local']}")]
+           (f"TC ({pn['tc'].get('posicao_txt', 'lado da rede')})", f"{pn['tc']['qtd']} × {pn['tc']['relacao']} cl. {pn['tc']['classe']}"
+            + (f" + {pn['tc']['qtd_aux']} auxiliares {pn['tc'].get('relacao_aux')} no(s) alimentador(es) do filtro, em oposição"
+               if pn["tc"].get("auxiliar") else "") + " – secundários em série por todos os módulos")]
     for i, (a, b) in enumerate(lin):
         axt.text(0.0, 0.92 - i * 0.15, a, fontsize=8, weight="bold", transform=axt.transAxes)
         axt.text(0.16, 0.92 - i * 0.15, b, fontsize=8, transform=axt.transAxes)
@@ -289,7 +295,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
     ax.add_patch(Circle((30, 88), 1.6, fill=False, lw=1.0))
     ax.add_patch(Circle((30, 88), 2.3, fill=False, lw=0.6))
     tc = pn["tc"]
-    ax.text(33.5, 88, f"TC {tc['relacao']} cl. {tc['classe']} (3×)\n{tc.get('posicao_txt', 'lado da rede')}" + (" + TC auxiliar" if tc.get("auxiliar") else "") + f" – sinal ao {ped.tipo.upper()}", fontsize=7.5, va="center")
+    ax.text(33.5, 88, f"TC {tc['relacao']} cl. {tc['classe']} (3×)\n{tc.get('posicao_txt', 'lado da rede')}" + (f" + {tc['qtd_aux']} TC auxiliares" if tc.get("auxiliar") else "") + f" – sinal ao {ped.tipo.upper()}", fontsize=7.5, va="center")
     # barra
     ax.plot([8, 150], [80, 80], "k", lw=3)
     ax.text(9, 81.5, f"Barra {ped.projeto or 'QGBT'}  {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}  –  Icc {res['rede']['Isc_a'] / 1000:.1f} kA",
@@ -310,40 +316,68 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
         ax.text(xb + 3.5, 64, f"Banco existente\n{b.get('kvar', 0):g} kvar " + (f"FD {b.get('fd_pct')} %" if b.get("reator") else "SEM reator ✗"),
                 fontsize=7, color="k" if b.get("reator") else "#C62828")
         xb += 16
-    # alimentador do painel
-    xp = max(xb + 6, 62)
-    ax.plot([xp, xp], [80, 70], "k", lw=lw)
-    _disj_sym(ax, xp, 70, f"-Q0 {pn['protecao']['geral']['In']} A\nIcu {pn['protecao']['geral']['Icu_ka']} kA")
-    ax.plot([xp, xp], [66, 60], "k", lw=lw)
-    ax.text(xp + 2, 63, pn["protecao"]["alimentacao"]["cabos"], fontsize=6.5)
-    # painel tracejado
-    nd = min(n, 8)
-    passo = 11
-    x_ini = xp
-    larg_p = max(passo * (nd - 1) + 24, 40)
-    ax.add_patch(Rectangle((x_ini - 8, 18), larg_p, 44, fill=False, ls="--", lw=1, ec="#1F3A5F"))
-    ax.text(x_ini - 7, 59.5, f"Painel {ped.tipo.upper()}  {cod}  –  {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × "
-                             f"{pn['dim_mm']['profundidade']:.0f} mm", fontsize=7.5, color="#1F3A5F")
-    ax.plot([x_ini, x_ini + passo * (nd - 1)], [56, 56], "k", lw=2.2)
-    ax.plot([xp, xp], [60, 56], "k", lw=lw)
-    idx = list(range(n)) if n <= 8 else list(range(6)) + [None, n - 1]
-    for k, mi in enumerate(idx):
-        x = x_ini + k * passo
-        if mi is None:
-            ax.text(x, 40, "…", fontsize=16, ha="center")
-            continue
-        ax.plot([x, x], [56, 50], "k", lw=lw)
-        _disj_sym(ax, x, 50, f"-Q{mi + 1}\n{pn['protecao']['modulo']['In']} A", fs=6)
-        ax.plot([x, x], [46, 38], "k", lw=lw)
-        ax.add_patch(Rectangle((x - 3.5, 26), 7, 12, fc="#d6e6f2", ec=COR_MOD, lw=1.2))
-        ax.text(x, 32, f"-U{mi + 1}\n{esc['modulo']['modelo'].split('/')[0]}\n{esc['modulo']['corrente_a']:g} A", ha="center", va="center", fontsize=6)
-        ax.plot([x, x], [26, 22], color="#888", lw=0.8, ls=":")
-    ax.plot([x_ini, x_ini + passo * (len(idx) - 1)], [22, 22], color="#888", lw=0.8, ls=":")
-    ax.annotate("", (30, 85.5), (x_ini - 8, 22), arrowprops=dict(arrowstyle="-", color="#888", lw=0.8, ls=":",
-                                                                  connectionstyle="angle,angleA=0,angleB=90"))
-    ax.text(x_ini - 7, 19.5, "secundários dos TC em série pelos módulos + RS485 (linha pontilhada)", fontsize=6.5, color="#666")
+    # alimentador(es) do painel – v1.45.0: um por gabinete (geral em cada um) ou um só com gabinetes acoplados
+    xp = max(xb + 6, 52)
+    pr = pn["protecao"]
+    gabs = pn.get("gabinetes") or [dict(n=n, I=n * float(esc["modulo"]["corrente_a"]),
+                                        geral=dict(In=pr["geral"]["In"], tipo=pr["geral"]["tipo"], tag="-Q0"), alimentador=True)]
+    por_mod = pr.get("por_modulo", True)
+    passo = 11 if n <= 9 else 8
+    gap_g = 6
+    x = xp
+    mi = 0
+    x_mods = []
+    n_al = sum(1 for g in gabs if g["alimentador"])
+    for j, g in enumerate(gabs):
+        q = g["n"]
+        x0g = x
+        x1g = x + passo * (q - 1)
+        xg = x0g
+        if g["alimentador"]:
+            I_al = g["I"] if n_al > 1 else sum(gg["I"] for gg in gabs)
+            ax.plot([xg, xg], [80, 77.5], "k", lw=lw)
+            _disj_sym(ax, xg, 77.5, f"saída QGBT ≥ {1.25 * I_al:.0f} A\n(reserva existente ou novo)", fs=5.8)
+            ax.plot([xg, xg], [73.5, 62.5], "k", lw=lw)
+            if tc.get("auxiliar"):
+                ax.add_patch(Circle((xg, 68), 1.3, fill=False, lw=1.0))
+                ax.add_patch(Circle((xg, 68), 1.9, fill=False, lw=0.6))
+                t0 = 4 + 3 * j
+                ax.text(xg + 2.4, 68.6, f"-T{t0}…T{t0 + 2} TC aux. {tc.get('relacao_aux') or tc['relacao']}"
+                        + (f"\n+ interm. {tc['intermediario']}" if tc.get("intermediario") else "") + "\nem OPOSIÇÃO aos principais",
+                        fontsize=5.6, va="center", color="#7b1fa2")
+            _disj_sym(ax, xg, 62.5, f"{g['geral']['tag']} {g['geral']['In']} A\nIcu {pr['geral']['Icu_ka']} kA", fs=6)
+            ax.plot([xg, xg], [58.5, 56], "k", lw=lw)
+        ax.plot([x0g - 1, max(x1g, x0g) + 1], [56, 56], "k", lw=2.2)
+        if j and not g["alimentador"]:                              # acoplamento por barramento ao gabinete anterior
+            ax.plot([x0g - gap_g - passo * 0 - 1, x0g - 1], [56, 56], "k", lw=2.2, ls="--")
+        for k in range(q):
+            xm = x0g + k * passo
+            if por_mod:
+                ax.plot([xm, xm], [56, 50], "k", lw=lw)
+                _disj_sym(ax, xm, 50, f"-Q{mi + 1}\n{pr['modulo']['In']} A", fs=5.6)
+                ax.plot([xm, xm], [46, 38], "k", lw=lw)
+            else:
+                ax.plot([xm, xm], [56, 38], "k", lw=lw)
+            ax.add_patch(Rectangle((xm - 3.5, 26), 7, 12, fc="#d6e6f2", ec=COR_MOD, lw=1.2))
+            res_ = " (N+1)" if esc.get("n_reserva") and mi == n - 1 else ""
+            ax.text(xm, 32, f"-U{mi + 1}\n{esc['modulo']['modelo'].split('/')[0]}\n{esc['modulo']['corrente_a']:g} A{res_}", ha="center",
+                    va="center", fontsize=5.6)
+            ax.plot([xm, xm], [26, 22], color="#888", lw=0.8, ls=":")
+            x_mods.append(xm)
+            mi += 1
+        ax.add_patch(Rectangle((x0g - 7, 18), max(x1g - x0g, 0) + 14, 47, fill=False, ls="--", lw=1, ec="#1F3A5F"))
+        ax.text(x0g - 6, 63.5, f"GABINETE {j + 1}", fontsize=6.5, color="#1F3A5F", weight="bold")
+        x = x1g + passo + gap_g + 8
+    ax.text(xp - 6, 15.5, f"Painel {ped.tipo.upper()}  {cod}  –  {len(gabs)} gabinete(s), total {pn['dim_mm']['largura']:.0f} × "
+                          f"{pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm"
+            + (f"  –  {esc['n_necessario']} módulos necessários + {esc['n_reserva']} reserva (N+1)" if esc.get("n_reserva") else ""),
+            fontsize=7.2, color="#1F3A5F")
+    ax.plot([x_mods[0], x_mods[-1]], [22, 22], color="#888", lw=0.8, ls=":")
+    ax.annotate("", (30, 85.5), (xp - 7, 22), arrowprops=dict(arrowstyle="-", color="#888", lw=0.8, ls=":",
+                                                              connectionstyle="angle,angleA=0,angleB=90"))
+    ax.text(xp - 6, 19.5, "secundários dos TC em série por TODOS os módulos (um laço) + RS485 (linha pontilhada)", fontsize=6.3, color="#666")
     # quadro
-    ax.text(100, 12, f"{ped.cliente or ''} – {ped.projeto or ''}\nDiagrama unifilar {cod}\n{n} × {esc['modulo']['modelo']} = {esc['I_total']:.0f} A / "
+    ax.text(118, 2, f"{ped.cliente or ''} – {ped.projeto or ''}\nDiagrama unifilar {cod}\n{n} × {esc['modulo']['modelo']} = {esc['I_total']:.0f} A / "
                      f"{esc['kvar_total']:.0f} kvar\nFSEN {versao} – Electric Service", fontsize=8, bbox=dict(fc="#f4f4f4", ec="k"))
     from . import marca as _MARCA; _MARCA.logo_fig(fig, [0.835, 0.935, 0.14, 0.045])
     fig.savefig(arq_pdf)

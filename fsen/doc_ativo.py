@@ -169,14 +169,24 @@ def secao_painel(d, ped, res, pn, num=8):
     """Seção do painel no memorial (arranjo, proteção, térmica, verificações)."""
     pr, tm = pn["protecao"], pn["termica"]
     d.add_heading(f"{num}. Painel", 1)
+    if pn.get("decisoes"):                          # v1.45.0: decisões de montagem – recomendação × escolha do engenheiro
+        nome = dict(reserva="Módulos reserva (N+1)", por_gabinete="Módulos por gabinete (máx.)", protecao="Disjuntores",
+                    tc_auxiliar="TC auxiliar")
+        _tab(d, ["Decisão", "Recomendado", "Adotado", "Motivo"],
+             [(nome.get(k, k), str(v.get("recomendado")), str(v.get("valor")) + ("" if str(v.get("recomendado")) == str(v.get("valor"))
+                                                                                  else " (escolha do engenheiro)"), v.get("motivo", ""))
+              for k, v in pn["decisoes"].items()], [3, 2, 3, 8])
     _tab(d, ["Item", "Valor"], [
         ("Montagem", "módulos em rack dentro de painel" if pn["tipo"] == "rack" else "módulos de parede + quadro de proteção"),
         ("Dimensões L × A × P", f"{pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm"
                                 + (" + base 100 mm" if pn["tipo"] == "rack" else "")),
-        ("Colunas", " | ".join(f"+C{i + 1} {c['largura']} mm: " + "; ".join(c["conteudo"]) for i, c in enumerate(pn["colunas"])) or "—"),
-        ("Disjuntor geral -Q0", f"{pr['geral']['In']} A {pr['geral']['tipo']} (1,25 × {pr['geral']['I_calc'] / 1.25:.0f} A), Icu ≥ {pr['geral']['Icu_ka']} kA"),
-        ("Disjuntor por módulo", f"{pr['modulo']['In']} A MCCB, Icu ≥ {pr['modulo']['Icu_ka']} kA"
-                                 + (f", cabo {pr['modulo']['cabo_mm2']} mm²" if pr["modulo"].get("cabo_mm2") else "")),
+        ("Gabinetes", " | ".join(f"+C{i + 1} {c['largura']} mm: " + "; ".join(c["conteudo"]) for i, c in enumerate(pn["colunas"])) or "—"),
+        ("Disjuntor geral", (" + ".join(f"{g['geral']['tag']} {g['geral']['In']} A {g['geral']['tipo']} (gabinete {k + 1}, {g['n']} módulos)"
+                                        for k, g in enumerate(pn.get("gabinetes") or []) if g.get("alimentador"))
+                             or f"{pr['geral']['In']} A {pr['geral']['tipo']}") + f" – 1,25 × corrente dos módulos, Icu ≥ {pr['geral']['Icu_ka']} kA"),
+        ("Disjuntor por módulo", (f"{pr['modulo']['In']} A MCCB, Icu ≥ {pr['modulo']['Icu_ka']} kA"
+                                  + (f", cabo {pr['modulo']['cabo_mm2']} mm²" if pr["modulo"].get("cabo_mm2") else ""))
+                                 if pr.get("por_modulo", True) else "não previsto (escolha do engenheiro: só o geral de cada gabinete)"),
         ("Barramento", f"Cu {pr['barramento']['barra']} mm – {pr['barramento']['I_adm']} A, Icw ≥ {pr['barramento']['Icw_ka']} kA 1 s"),
         ("Alimentação", pr["alimentacao"]["cabos"]),
         ("TC", f"{pn['tc']['qtd']} × {pn['tc']['relacao']} classe {pn['tc']['classe']} {pn['tc']['tipo']}, carga {pn['tc']['carga_va']} – {pn['tc']['local']}"),
@@ -254,6 +264,32 @@ def secao_montagem(d, ped, res, pn, num):
     tq = mt.get("torque_nm") or {}
     d.add_heading(f"{num}. Montagem dos módulos (manual do fabricante e boas práticas)", 1)
     L = []
+    if pn.get("tipo") == "rack":                    # v1.45.0: tipo de painel (não é o painel de placa dupla face do banco)
+        dim = pn["dim_mm"]
+        cols = pn["colunas"]
+        L.append("Gabinete: painel autoportante modular (linha tipo Rittal VX25, Schneider PanelSeT SFN, Cemar/Taunus modular ou "
+                 f"equivalente), {len(cols)} gabinete(s) de " + " + ".join(f"{c['largura']}" for c in cols) + f" mm (módulos: "
+                 + " + ".join(str(len(c.get('modulos') or [])) for c in cols) + f"), altura {dim['altura']:.0f} mm "
+                 f"+ base 100 mm, profundidade {dim['profundidade']:.0f} mm; chapa ≥ 1,5 mm (portas 2 mm), RAL 7035, porta frontal E "
+                 "traseira por coluna com fecho e cordoalha de terra, olhais de içamento. NÃO é o painel de placa dupla face do banco: "
+                 "os módulos em rack entram pela frente numa PLACA FRONTAL recortada e o ar atravessa o painel da frente para trás.")
+        L.append(f"Portas das colunas de módulos PERFURADAS (área livre ≥ {100 * 0.45:.0f} %): frente na altura dos módulos (entrada do ar "
+                 "frio) e traseira na altura toda (saída do ar quente). Sem exaustor no teto: quem move o ar são os ventiladores dos "
+                 "módulos. Porta da frente em duas: a de cima LISA, com a IHM 7\", a manopla rotativa do disjuntor geral e os sinaleiros "
+                 "(padrão CoePower); a de baixo perfurada na frente de cada módulo. Grau de proteção resultante IP21.")
+        L.append("Ventilação (regra de projeto de gabinete do fabricante de rack – Sinexcel Ultra AHF, apêndice VI): área efetiva dos "
+                 "furos da porta frontal ≥ 1,5 × a área de ventilação da frente dos módulos, com os furos ALINHADOS às entradas de ar dos "
+                 "módulos; vazão de projeto = 1,5 × a vazão dos módulos; ventilação natural (sem exaustor) é a primeira opção em IP2X/IP3X; "
+                 "com exaustor (IP4X ou mais) o desenho do gabinete vai para aprovação do fabricante. Afastamentos: frente ≥ 1000 mm, "
+                 "trás ≥ 800 mm, acima ≥ 500 mm (retirada de módulo).")
+        L.append(f"Placa frontal de montagem (chapa 2 mm) a {(pn.get('arranjo') or {}).get('pleno_frente', 120)} mm da porta, da base até "
+                 "acima do último módulo, com o recorte e a furação do fabricante por módulo; defletor horizontal entre o topo da placa e "
+                 "a placa dos disjuntores. Topo de cada gabinete (de cima para baixo): disjuntor geral MCCB com manopla na porta, "
+                 "barramento e a fileira de disjuntores dos módulos, numa placa recuada; trilho com DPS, fusíveis de comando e bornes "
+                 "de TC/RS485 ao lado do geral; "
+                 "atrás, canaleta vertical de FORÇA de um lado e de SINAL do outro; barra PE embaixo, atrás.")
+        L.append("Desenhos de montagem: Painel_3D (7 folhas: fechado, portas abertas, topo com o caminho do ar, estrutura, placa "
+                 "frontal e câmara traseira, vistas com verificações, detalhe do módulo) e Painel_2D_Montagem (vistas cotadas + DXF).")
     if dr:
         L.append(f"Módulo {m['modelo']} em rack: {dr['largura_mm']} mm de largura ({dr['largura_orelhas_mm']} mm com as orelhas), frente de "
                  f"{dr['altura_frente_mm']} mm de altura, {dr['profundidade_mm']} mm de profundidade ({dr['profundidade_alcas_mm']} mm com as "
@@ -292,9 +328,12 @@ def secao_montagem(d, ped, res, pn, num):
          "de um lado (no painel do filtro).",
          "Bornes seccionáveis com curto em cada TC: o secundário do TC NUNCA pode ficar aberto com carga."]
     if tc.get("auxiliar"):
-        L.insert(1, f"TC AUXILIAR: {tc['qtd_aux']} × {tc['relacao']} (mesma relação dos principais) nos cabos de saída do painel do "
-                    "filtro, secundários ligados em OPOSIÇÃO aos principais – assim o filtro enxerga só a corrente da carga "
-                    "(manual: com vários módulos e TC do lado da rede). Pedir à CoePower o esquema de ligação assinado antes de montar.")
+        L.insert(1, f"TC AUXILIAR: {tc['qtd_aux']} × {tc.get('relacao_aux') or tc['relacao']}"
+                    + (f" + TC intermediário {tc['intermediario']}" if tc.get("intermediario") else "")
+                    + f" no alimentador de cada gabinete do filtro (mesma corrente secundária que o principal {tc['relacao']} daria), "
+                    "secundários ligados em OPOSIÇÃO aos principais – assim os módulos enxergam só a corrente da carga (CoePower AHF "
+                    "6.1.2.2; Sinexcel apêndice VII: IHM em 'lado da carga'). Um só laço de TC passa por TODOS os módulos. Pedir à "
+                    "CoePower o esquema de ligação assinado antes de montar.")
     if mt.get("ihm"):
         L.append(mt["ihm"] + ".")
     if mt.get("contatos"):
@@ -581,13 +620,25 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             arqs["unifilar_pdf"] = DW.unifilar(ped, res, pn, cod, os.path.join(sub["05_Desenhos"], f"Unifilar_{cod}.pdf"),
                                                os.path.join(sub["05_Desenhos"], f"Unifilar_{cod}.png"), versao)
             arqs["unifilar_png"] = os.path.join(sub["05_Desenhos"], f"Unifilar_{cod}.png")
+            if pn.get("tipo") == "rack":                 # v1.45.0: painel 3D/2D detalhado (mesmo motor do banco)
+                try:
+                    from . import painel3d_ativo as P3A
+                    g3 = P3A.gerar(ped, res, pn, os.path.join(sub["05_Desenhos"], "Painel_3D"), cod, f"FSEN v{versao}", log=log)
+                    arqs["painel3d_pdf"] = g3["pdf"]
+                    if g3.get("d2"):
+                        arqs["painel2d_pdf"], arqs["painel2d_dxf"] = g3["d2"].get("pdf"), g3["d2"].get("dxf")
+                    pn["verificacoes_3d"] = g3["verificacoes"]
+                    pn["faltam_3d"] = g3["faltam"]
+                except Exception as ex:
+                    import traceback
+                    log(f"   (painel 3D não gerado: {type(ex).__name__}: {ex})\n{traceback.format_exc().strip().splitlines()[-3]}")
             log(f"2/4 Desenhos: painel {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm e unifilar")
         except Exception as ex:
             import traceback
             log(f"   (desenhos não gerados: {type(ex).__name__}: {ex})\n{traceback.format_exc().strip().splitlines()[-3]}")
         arqs["et_painel"], arqs["lista_painel"] = et_painel(ped, res, pn, sub["04_Montadora"], cod, cat)
         anx = [arqs["et_painel"], arqs["lista_painel"]]
-        for k in ("painel_pdf", "painel_dxf", "unifilar_pdf"):
+        for k in ("painel_pdf", "painel_dxf", "unifilar_pdf", "painel3d_pdf", "painel2d_pdf", "painel2d_dxf"):
             if arqs.get(k):
                 shutil.copy(arqs[k], sub["04_Montadora"])
                 anx.append(arqs[k])

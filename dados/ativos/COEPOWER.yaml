@@ -2,7 +2,7 @@
 # Fontes: AHF User Manual 2504 V1.2 e SVG User Manual 2504 V1.3 (pasta 8 - FILTRO ATIVO\COEPOWER\manuais),
 #         Installation Guide V4.0 (2023-08). "pág" = página do PDF. conferir: true = dado conflitante/ausente no manual.
 fabricante: COEPOWER
-revisao: "2026-12-20"
+revisao: "2026-12-21"
 responsavel: "extraído dos manuais pela plataforma – conferir com a CoePower antes da proposta"
 fonte: "AHF User Manual2504-V1.2; SVG User Manual2504-V1.3"
 max_paralelo: 6                 # NÃO declarado: exemplos do manual com 6 módulos em 400 V e 8 em 690/800 V (AHF pág 130-131)
@@ -29,6 +29,12 @@ montagem:
   consumo_tc_va_por_modulo: 0.2 # consumo do módulo no circuito do TC (AHF pág 54); carga especificada: 5 VA por módulo (pág 52)
   tc_multimodulo: carga         # vários módulos: TC do lado da CARGA; do lado da rede exige um 2º jogo de TC (AHF pág 129)
   tc_auxiliar: "TC do lado da rede com vários módulos: 2º jogo de TC (mesma relação) nos cabos de saída do AHF, secundários ligados em oposição aos TC principais (AHF pág 129) – confirmar o esquema com a CoePower"
+  # v1.45.0 – cotação CoePower de 18/12/2026 (Flavia Feng, SVG rack, opções 1 e 2): gabinete "free standing" IP20
+  #   800 × 800 × 2200 com IHM 7", 1 MCCB por gabinete (630 A p/ 4 × 100 kvar; 1000 A p/ 5 × 100 kvar) e acessórios = US$ 3.200 EXW;
+  #   máx. 5 módulos de 400 V (caixa 540 × 551 × 219) e 4 de 690 V (540 × 743 × 250) por gabinete ("adequate cooling")
+  max_por_gabinete: {"400": 5, "480": 5, "690": 4}
+  gabinete: {dim_mm: [800, 800, 2200], ip: IP20, ihm: "7 pol. por gabinete", disjuntor: "1 MCCB geral por gabinete",
+             preco: {valor: 3200, moeda: USD, data: "2026-12-18", fonte: "cotação CoePower 18/12/2026 (EXW, gabinete + MCCB + IHM + acessórios)"}}
   tc_serie: "secundários S1 → CT1/CT2/CT3 de cada módulo, saída CT1N/CT2N/CT3N para o módulo seguinte, retorno ao S2 (AHF pág 128-129)"
   enderecos_dip_400v: ["4", "3", "3+4", "2", "2+4", "2+3"]   # chave DIP 8421 de cada módulo (AHF pág 130); endereço não pode repetir
   ihm: "IHM central ligada aos módulos em cadeia RS485 (7A/8B, mão a mão); 24 Vcc da IHM tirado de UM módulo só, sem paralelar as fontes (AHF pág 128)"
@@ -57,8 +63,9 @@ modulos:
      montagens: {rack: {dim_mm: [601, 655, 228]}, parede: {dim_mm: [504, 192, 584]}}, status: ativo, fonte: "AHF pág 25-28, 52",
      obs: "manual traz tolerância -15 %/+25 % só para este modelo – conferir"}
   - {familia: AHF, modelo: AHF/150-0.4, tamanho: F, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
-     montagens: {rack: {dim_mm: [497, 507, 201]}, parede: {dim_mm: [463, 203, 609]}}, status: ativo,
-     fonte: "AHF pág 29-32, 52 (também tamanhos J e K/IP65)", obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I)",
+     montagens: {rack: {dim_mm: [497, 507, 201], peso_kg: 42}, parede: {dim_mm: [463, 203, 609]}}, status: ativo,
+     fonte: "AHF pág 29-32, 52 (também tamanhos J e K/IP65); peso: cotação 18/12/2026 do SVG 100 kvar, mesma caixa 540 × 551 × 219",
+     obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I); preço do AHF 150 A: pedir (cotação 12/2026 só tem SVG)",
      desenho_rack: {largura_mm: 500, largura_orelhas_mm: 540, altura_frente_mm: 219, profundidade_mm: 515, profundidade_alcas_mm: 551,
                     recorte_mm: [508, 224], furos_mm: [526, 110], fixacao: "4 porcas flutuantes M6 (furo 9 × 9) na placa frontal; cantoneiras laterais com parafuso M4 × 8",
                     fonte: "150A rack mounted APF dimension V1.1 – medidas diferentes do manual (496,7 × 506,8 × 201,4): confirmar a versão com a CoePower"}}
@@ -93,7 +100,9 @@ modulos:
      montagens: {rack: {dim_mm: [540, 545, 190]}, parede: {dim_mm: [504, 192, 584]}}, status: ativo, conferir: true,
      fonte: "SVG pág 29-32, 55", obs: "dimensões iguais às do tamanho E no manual – conferir"}
   - {familia: SVG, modelo: SVG/100-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 144.3, disjuntor_a: 200, cabo_mm2: 50,
-     montagens: {rack: {dim_mm: [540, 551, 219]}, parede: {dim_mm: [504, 221, 609]}}, status: ativo, fonte: "SVG pág 33-36, 55"}
+     montagens: {rack: {dim_mm: [540, 551, 219], peso_kg: 42}, parede: {dim_mm: [504, 221, 609]}}, status: ativo,
+     preco: {valor: 2000, moeda: USD, data: "2026-12-18", fonte: "cotação CoePower 18/12/2026 (EXW, 3P4W 60 Hz rack)"},
+     fonte: "SVG pág 33-36, 55; cotação CoePower 18/12/2026 (540 × 551 × 219 mm, 42 kg)"}
   - {familia: SVG, modelo: SVG/150-0.4, tamanho: H, tensao_v: [400], fios: [3P4W], kvar: 150, corrente_a: 216.5, disjuntor_a: 250, cabo_mm2: 90,
      montagens: {rack: {dim_mm: [662, 688, 239]}, parede: {dim_mm: [682, 239, 610]}}, status: ativo, fonte: "SVG pág 37-40, 55",
      obs: "só 3P4W no manual"}
@@ -103,6 +112,8 @@ modulos:
   - {familia: SVG, modelo: SVG/100-0.48, tamanho: J, tensao_v: [480], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 120.3, montagens: {rack: {dim_mm: [672, 551, 219]}},
      status: ativo, fonte: "SVG pág 41-44"}
   # ---------------- SVG 690 V
-  - {familia: SVG, modelo: SVG/100-0.69, tamanho: K, tensao_v: [690], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 83.7, disjuntor_a: 125, cabo_mm2: 35,
-     montagens: {rack: {dim_mm: [540, 743, 250]}, parede: {dim_mm: [504, 252, 769]}}, max_paralelo: 8, status: ativo, conferir: true,
-     fonte: "SVG pág 45-48, 55", obs: "tabela de capacidade diz 120 kvar, elétrica diz SVG/100-0.69 – adotado 100 kvar até confirmar"}
+  - {familia: SVG, modelo: SVG/120-0.69, tamanho: K, tensao_v: [690], fios: [3P3W, 3P4W], kvar: 120, corrente_a: 100.4, disjuntor_a: 125, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [540, 743, 250], peso_kg: 64}, parede: {dim_mm: [504, 252, 769]}}, max_paralelo: 8, status: ativo,
+     preco: {valor: 2700, moeda: USD, data: "2026-12-18", fonte: "cotação CoePower 18/12/2026 (EXW, 3P4W 60 Hz rack)"},
+     fonte: "SVG pág 45-48, 55; cotação CoePower 18/12/2026: 120 kvar, 540 × 743 × 250 mm, 64 kg",
+     obs: "a cotação confirma 120 kvar (o manual também cita SVG/100-0.69); corrente = 120 kvar/(√3·690)"}
