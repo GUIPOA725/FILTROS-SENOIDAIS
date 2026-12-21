@@ -131,6 +131,10 @@ class PedidoAtivo:
     disj_qgbt_a: float = 0.0              # disjuntor de saída disponível no QGBT para o filtro (A); 0 = não informado
     tc_auxiliar: str = "auto"             # "auto" | "secundario_1a" (ex. 4000/5 → 800/1) | "mesma_relacao" | "intermediario"
     #                                       (TC menor + TC intermediário) | "nao" (só com confirmação do fabricante)
+    # v1.46.0 – projeto executivo (fsen/ativo_eletrico.py e esquema fsen/eplan/ativo_qet.py)
+    dist_qgbt_m: float = 20.0             # comprimento do alimentador QGBT → painel do filtro (m)
+    dist_tc_m: float = 30.0               # comprimento do cabo dos TC (barramento do QGBT → bornes do painel) (m)
+    bandeja_compartilhada: bool = True    # os alimentadores dos gabinetes na mesma bandeja (fator de agrupamento)
 
     def to_dict(self):
         return asdict(self)

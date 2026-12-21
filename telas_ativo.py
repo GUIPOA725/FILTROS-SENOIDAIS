@@ -250,6 +250,13 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                                  help="Com TC na entrada do QGBT e vários módulos, CoePower e Sinexcel pedem um 2º jogo de TC no alimentador do "
                                       "filtro, ligado em oposição: os módulos passam a ver só a carga. Secundário 1 A dá a mesma relação com TC "
                                       "de tamanho normal (4000/5 = 800/1). 'Sem' só com o modo mestre/escravo confirmado por escrito.")
+    c1, c2, c3b = st.columns(3)
+    p.dist_qgbt_m = c1.number_input("Comprimento do alimentador QGBT → painel (m)", 1.0, 500.0, float(getattr(p, "dist_qgbt_m", 20) or 20), 5.0,
+                                    key=f"at_dqg_{tipo}", help="Usado no cabo, na queda de tensão e no curto no gabinete (memória de cálculo elétrica).")
+    p.dist_tc_m = c2.number_input("Comprimento do cabo dos TC (m)", 1.0, 300.0, float(getattr(p, "dist_tc_m", 30) or 30), 5.0,
+                                  key=f"at_dtc_{tipo}", help="Do barramento do QGBT aos bornes -X1 do painel: define a seção do par e a carga (VA) do TC.")
+    p.bandeja_compartilhada = c3b.checkbox("Alimentadores na mesma bandeja", bool(getattr(p, "bandeja_compartilhada", True)),
+                                           key=f"at_band_{tipo}", help="Aplica o fator de agrupamento de todos os circuitos (IEC 60364-5-52 B.52.20).")
     c3.caption("Padrão CoePower (cotação 18/12/2026): gabinete 800 × 800 × 2200 IP20, IHM 7\" por gabinete, até 5 módulos de 400 V "
                "ou 4 de 690 V.")
 

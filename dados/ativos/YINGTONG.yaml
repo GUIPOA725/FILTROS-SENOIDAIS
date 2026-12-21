@@ -4,7 +4,7 @@
 # Rack: tabela 1-1 (pág 11, W×D×H). Parede: medidas lidas dos desenhos (pág 35-36), envelope com abas de fixação; peso da
 # versão de parede NÃO informado (deixado em branco).
 fabricante: YINGTONG
-revisao: "2026-12-16b"
+revisao: "2026-12-21"
 responsavel: "extraído do manual pela plataforma – conferir com a Yingtong antes da proposta"
 fonte: "YTPQC-APF-H100 400V Series User Manual V3.0"
 max_paralelo: 12                # pág 6: "Up to 12 sets can be connected in parallel"
@@ -24,6 +24,7 @@ notas:
   - "Harmônicas 2ª a 50ª ímpares (todas ou seletivas); pares só sob consulta (pág 6-7). FP ≥ 0,99; THDi ≤ 5 % e desequilíbrio ≤ 5 % com capacidade suficiente e ≥ 50 % de carga do módulo (pág 7)."
   - "Corrente de neutro não informada; cabo de neutro = 2 × seção da fase (pág 17)."
   - "Proteção recomendada: fusível ULTRARRÁPIDO por módulo – 32/50/80/100/125/160 A para 15/25/50/75/100/150 A (pág 17) – cadastrado como fusivel_a (não é disjuntor)."
+  - "Site ytelect.com (600A Active Harmonic Filter, consultado 21/12/2026): painel YTPQC-AHF/xxx-4-4LF de 150 a 600 A em 800×800×2200 mm (peso líquido 220/260/315/370/425/470 kg para 150/200/300/400/500/600 A) e 750 A em 1000×1000×2200 (525 kg); RAL 7035. DIVERGE do manual (800×800 só até 400 A) – conferir com a Yingtong; mesmo padrão de gabinete 800×800×2200 da CoePower."
   - "Gabinete de piso (pág 37-38): capacidade combinável de 50 a 500 A; 800×800×2200 mm até 400 A; 1000×1000×2200 mm até 500 A; IP30 (IP4X sob consulta). Sem tabela de modelos/peso – não cadastrado como módulo."
   - "Folga do rack: ≥ 100 mm na frente (entrada de ar) e ≥ 200 mm atrás (saída), ou furos na porta do mesmo tamanho, sem manta filtrante (pág 12-14). Ar entra pela frente e sai por trás."
   - "Módulo de 150 A aparece na tabela técnica (pág 11) e no desenho (pág 9), mas NÃO na lista de capacidades (pág 6-7: 15–100 A) nem nos desenhos de parede – conferir disponibilidade."

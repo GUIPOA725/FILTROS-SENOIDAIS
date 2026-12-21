@@ -136,6 +136,69 @@ def _def_propria(nome):
                 f'<names><name lang="pt">Relé de falta de fase</name><name lang="en">Phase failure relay</name></names>'
                 f'<kindInformations><kindInformation name="type" show="1">coil</kindInformation></kindInformations>'
                 f'<informations>FSEN</informations><description>{"".join(d)}</description></definition>')
+    # ---------------------------------------------------------------- v1.46.0: filtro ativo AHF/SVG
+    if nome == "ahf_mod":                   # módulo AHF/SVG (força): L1 L2 L3 em cima, PE à direita
+        d = [f'<rect x="-40" y="-20" width="110" height="56" {st}/>', f'<line x1="-40" y1="36" x2="70" y2="-20" {st}/>',
+             '<text x="-34" y="-6" size="9" text="~"/>', '<text x="56" y="30" size="9" text="="/>',
+             '<text x="-2" y="14" size="7" text="AHF"/>', '<input x="72" y="10" size="10" text="_" tagg="label"/>']
+        for x in (-20, 0, 20):
+            d.append(f'<line x1="{x}" y1="-30" x2="{x}" y2="-20" {st}/><terminal x="{x}" y="-30" orientation="n"/>')
+        d.append(f'<line x1="56" y1="-30" x2="56" y2="-20" {st}/><terminal x="56" y="-30" orientation="n"/>'
+                 '<text x="58" y="-23" size="5" text="PE"/>')
+        return (f'<definition type="element" width="130" height="80" hotspot_x="50" hotspot_y="35" link_type="simple" version="0.90">'
+                f'<names><name lang="pt">Módulo de filtro ativo (AHF/SVG)</name><name lang="en">Active filter module</name></names>'
+                f'<informations>FSEN</informations><description>{"".join(d)}</description></definition>')
+    if nome == "ct_in":                     # entrada de corrente (TC) de um módulo – uma fase
+        d = [f'<rect x="-20" y="-10" width="40" height="20" {st}/>', f'<circle x="-6" y="-6" diameter="12" {st}/>',
+             f'<line x1="-30" y1="0" x2="-20" y2="0" {st}/><line x1="20" y1="0" x2="30" y2="0" {st}/>',
+             '<input x="-20" y="-14" size="8" text="_" tagg="label"/>',
+             '<terminal x="-30" y="0" orientation="w"/><terminal x="30" y="0" orientation="e"/>']
+        return (f'<definition type="element" width="60" height="30" hotspot_x="30" hotspot_y="15" link_type="simple" version="0.90">'
+                f'<names><name lang="pt">Entrada de TC do módulo</name><name lang="en">Module CT input</name></names>'
+                f'<informations>FSEN</informations><description>{"".join(d)}</description></definition>')
+    if nome == "tc_sec":                    # secundário de TC (auxiliar) entre dois fios: S2 em cima, S1 embaixo (oposição)
+        d = [f'<circle x="-9" y="-9" diameter="18" {st}/>', f'<line x1="0" y1="-20" x2="0" y2="-9" {st}/>',
+             f'<line x1="0" y1="9" x2="0" y2="20" {st}/>', f'<circle x="4" y="10" diameter="3" {stf}/>',
+             '<input x="12" y="2" size="9" text="_" tagg="label"/>',
+             '<terminal x="0" y="-20" orientation="n"/><terminal x="0" y="20" orientation="s"/>']
+        return (f'<definition type="element" width="40" height="40" hotspot_x="20" hotspot_y="20" link_type="simple" version="0.90">'
+                f'<names><name lang="pt">Secundário de TC</name><name lang="en">CT secondary</name></names>'
+                f'<informations>FSEN</informations><description>{"".join(d)}</description></definition>')
+    if nome == "dps3":                      # protetor de surto 3P + PE
+        d = [f'<rect x="-28" y="-14" width="56" height="28" {st}/>', '<text x="-22" y="4" size="7" text="SPD"/>',
+             f'<polygon x1="10" y1="-8" x2="16" y2="0" x3="12" y3="0" x4="18" y4="8" closed="false" {st}/>',
+             '<input x="30" y="4" size="10" text="_" tagg="label"/>']
+        for x in (-20, 0, 20):
+            d.append(f'<line x1="{x}" y1="-24" x2="{x}" y2="-14" {st}/><terminal x="{x}" y="-24" orientation="n"/>')
+        d.append(f'<line x1="0" y1="14" x2="0" y2="24" {st}/><terminal x="0" y="24" orientation="s"/>')
+        return (f'<definition type="element" width="70" height="60" hotspot_x="35" hotspot_y="30" link_type="simple" version="0.90">'
+                f'<names><name lang="pt">Protetor contra surtos (DPS) 3P+PE</name><name lang="en">Surge protective device</name></names>'
+                f'<informations>FSEN</informations><description>{"".join(d)}</description></definition>')
+    if nome in ("fonte24", "ihm"):          # fonte 24 Vcc (L N → + −) / IHM (+ − em cima, A B G embaixo)
+        top = ("L", "N") if nome == "fonte24" else ("+", "−")
+        bot = ("+", "−") if nome == "fonte24" else ("A", "B", "G")
+        txt = "230 V~ / 24 V=" if nome == "fonte24" else 'IHM 7&quot;'
+        d = [f'<rect x="-30" y="-18" width="70" height="36" {st}/>', f'<text x="-26" y="3" size="6" text="{txt}"/>',
+             '<input x="44" y="4" size="10" text="_" tagg="label"/>']
+        for k, t in enumerate(top):
+            x = -20 + 20 * k
+            d.append(f'<line x1="{x}" y1="-28" x2="{x}" y2="-18" {st}/><terminal x="{x}" y="-28" orientation="n"/>'
+                     f'<text x="{x + 2}" y="-12" size="5" text="{t}"/>')
+        for k, t in enumerate(bot):
+            x = -20 + 20 * k
+            d.append(f'<line x1="{x}" y1="18" x2="{x}" y2="28" {st}/><terminal x="{x}" y="28" orientation="s"/>'
+                     f'<text x="{x + 2}" y="15" size="5" text="{t}"/>')
+        return (f'<definition type="element" width="90" height="60" hotspot_x="35" hotspot_y="30" link_type="simple" version="0.90">'
+                f'<names><name lang="pt">{"Fonte 24 Vcc" if nome == "fonte24" else "IHM"}</name><name lang="en">{nome}</name></names>'
+                f'<informations>FSEN</informations><description>{"".join(d)}</description></definition>')
+    if nome == "rs485":                     # porta RS485 de um equipamento (par blindado entra e sai)
+        d = [f'<rect x="-22" y="-12" width="44" height="24" {st}/>', '<text x="-18" y="3" size="5" text="RS485"/>',
+             f'<line x1="-32" y1="0" x2="-22" y2="0" {st}/><line x1="22" y1="0" x2="32" y2="0" {st}/>',
+             '<input x="-22" y="-16" size="8" text="_" tagg="label"/>',
+             '<terminal x="-32" y="0" orientation="w"/><terminal x="32" y="0" orientation="e"/>']
+        return (f'<definition type="element" width="70" height="30" hotspot_x="35" hotspot_y="15" link_type="simple" version="0.90">'
+                f'<names><name lang="pt">Porta RS485</name><name lang="en">RS485 port</name></names>'
+                f'<informations>FSEN</informations><description>{"".join(d)}</description></definition>')
     raise KeyError(nome)
 
 
@@ -201,6 +264,14 @@ NOMES_TERM = {
     "transfo_mono": {("n", 0): "H1", ("n", 1): "H2", ("s", 0): "X1", ("s", 1): "X2"},
     "inversor": {("s", 0): "U", ("s", 1): "V", ("s", 2): "W", ("s", 3): "PE"},
     "motor3": {("n", 0): "U", ("n", 1): "V", ("n", 2): "W", ("n", 3): "PE"},
+    "ahf_mod": {("n", 0): "L1", ("n", 1): "L2", ("n", 2): "L3", ("n", 3): "PE"},
+    "ct_in": {("w", 0): "S1", ("e", 0): "S2"},
+    "tc_sec": {("n", 0): "S2", ("s", 0): "S1"},
+    "dps3": {("n", 0): "L1", ("n", 1): "L2", ("n", 2): "L3", ("s", 0): "PE"},
+    "fonte24": {("n", 0): "L", ("n", 1): "N", ("s", 0): "+", ("s", 1): "-"},
+    "ihm": {("n", 0): "+", ("n", 1): "-", ("s", 0): "A", ("s", 1): "B", ("s", 2): "G"},
+    "rs485": {("w", 0): "IN", ("e", 0): "OUT"},
+    "tore1": {("n", 0): "P1", ("s", 0): "P2", ("e", 0): "S1", ("e", 1): "S2"},
 }
 
 
@@ -454,13 +525,18 @@ def primitivas_elemento(e):
         ys = [q[1] for o in out if o[0] in ("lin", "pol") for q in o[1]]
         xs += [o[1] - 2 for o in out if o[0] == "txt" and o[3] and not _PINO_TXT.match(str(o[3]).strip())]   # θ, M… fora do traço
         if xs:
-            if e.d.nome == "cap3":          # capacitores lado a lado: rótulo e dados embaixo do símbolo
+            if e.d.nome in ("cap3", "ahf_mod"):   # lado a lado: rótulo e dados embaixo do símbolo
                 out.append(("lbl", min(xs) + 2, max(ys) + 11, e.label, 8.0, 0))
                 if e.info.get("dados"):
                     out.append(("dad", min(xs) + 2, max(ys) + 19, e.info["dados"], 6.5, 0))
             elif e.d.nome == "borne_continuite":   # nº do borne à direita do fio, acima do círculo (não fica sobre o fio)
                 out.append(("lbl", (min(xs) + max(xs)) / 2 + 3, min(ys) + 2, e.label.split(":")[-1], 6.5, 0))
-            elif e.d.nome in ("reator3", "ctrl6", "ctrl12", "inversor", "motor3", "cabo3") or e.d.nome.startswith("ctrl") or e.d.nome == "rele_ff":
+            elif e.d.nome in ("ct_in", "rs485"):   # v1.46.0: rótulo acima da caixa (os fios entram pelos lados)
+                out.append(("lbl", min(xs), min(ys) - 4, e.label, 8.0, 0))
+                if e.info.get("dados"):
+                    out.append(("dad", min(xs), max(ys) + 9, e.info["dados"], 6.0, 0))
+            elif e.d.nome in ("reator3", "ctrl6", "ctrl12", "inversor", "motor3", "cabo3", "tc_sec", "dps3", "fonte24",
+                              "ihm") or e.d.nome.startswith("ctrl") or e.d.nome == "rele_ff":
                 out.append(("lbl", max(xs) + 4, (min(ys) + max(ys)) / 2 + 3, e.label, 10.0, 0))
                 if e.info.get("dados"):
                     out.append(("dad", max(xs) + 4, (min(ys) + max(ys)) / 2 + 12, e.info["dados"], 6.5, 0))

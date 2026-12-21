@@ -42,6 +42,9 @@ DICAS = {
     "Módulos por gabinete (máx.)": "Limite de módulos por gabinete 800 × 800 (CoePower: 5 em 400 V, 4 em 690 V). Divide por igual: 7 → 4 + 3.",
     "Disjuntores": "Por módulo + geral em cada gabinete (recomendado, um alimentador por gabinete), por módulo + um geral, ou só o geral de cada gabinete.",
     "Disjuntor disponível no QGBT (A, 0 = não sei)": "Saída reserva do QGBT do cliente para o filtro; confere se cada alimentador cabe (1,25 × corrente).",
+    "Comprimento do alimentador QGBT → painel (m)": "Comprimento do cabo de cada gabinete: entra no cabo (Iz), na queda de tensão (≤ 2 %) e no curto no barramento do gabinete.",
+    "Comprimento do cabo dos TC (m)": "Do QGBT aos bornes -X1: até 15 m par 2,5 mm², até 30 m 4 mm², acima 6 mm²; define a carga em VA do TC.",
+    "Alimentadores na mesma bandeja": "Marcado: fator de agrupamento com todos os cabos dos gabinetes juntos (IEC 60364-5-52 B.52.20 / NBR 5410 tab. 42).",
     "TC auxiliar (TC na rede + vários módulos)": "2º jogo de TC no alimentador do filtro, em oposição aos da entrada. Secundário 1 A (4000/5 = 800/1) é o padrão.",
     "Usar esta base da carga": "Aplica a base escolhida aos campos de carga; refaça o Dimensionar depois.",
     # v1.43.0 – filtro ativo e triagem dos arquivos (os widgets têm help= na linha seguinte)

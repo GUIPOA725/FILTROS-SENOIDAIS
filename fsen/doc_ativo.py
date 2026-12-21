@@ -132,8 +132,32 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
         secao_painel(d, ped, res, pn, num=9)
     if len(res.get("comparacao") or []) > 1:
         secao_comparacao(d, ped, res["comparacao"], num=10)
+    if res.get("eletrico"):
+        secao_eletrica(d, ped, res, res["eletrico"], num=11)
     d.save(arq)
     return arq
+
+
+def secao_eletrica(d, ped, res, calc, num=11):
+    """v1.46.0: memória de cálculo elétrica (curto, cabos, proteção, TC, ambiente, comando) – fsen/ativo_eletrico.py."""
+    d.add_heading(f"{num}. Memória de cálculo elétrica (projeto executivo)", 1)
+    d.add_paragraph(f"Local: {ped.projeto or ped.cliente or '–'} – ambiente {ped.amb_c:g} °C, altitude {ped.altitude_m:g} m, "
+                    f"{ped.tensao_v:g} V {ped.freq_hz:g} Hz. Normas IEC (NBR equivalente no Brasil): IEC 60909-0, IEC 60947-2, "
+                    "IEC 61439-1/2, IEC 60364-4-43/5-52/5-54, IEC 60287-1-1, IEC 61869-2. Premissas do fabricante dos módulos "
+                    "(manual e catálogo) respeitadas e verificadas pelas normas – vale o mais exigente.")
+    grupos = list(dict.fromkeys(i["grupo"] for i in calc["itens"]))
+    for g in grupos:
+        d.add_heading(g, 2)
+        _tab(d, ["Grandeza", "Valor", "Critério", "Norma", "Status"],
+             [(i["grandeza"], i["valor"], i["criterio"], i["norma"], i["status"]) for i in calc["itens"] if i["grupo"] == g],
+             [4, 4, 6, 4, 2])
+    esp = calc.get("espectro") or {}
+    if esp:
+        d.add_paragraph("Corrente do filtro por ordem harmônica usada no efeito pelicular dos cabos (IEC 60287-1-1): "
+                        + ", ".join(f"h{h} {v:.0f} A" for h, v in sorted(esp.items())) + ".")
+    d.add_paragraph("Esquema elétrico completo (força, comando, sinalização, laço de TC, comunicação, bornes, cabos, peças): "
+                    "05_Desenhos/Esquema_Eletrico – projeto QElectroTech (.qet) editável, PDF A3 e DXF (importável no EPLAN / "
+                    "AutoCAD Electrical).")
 
 
 def secao_composicao(d, ped, res, tab):
@@ -605,6 +629,12 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
         comp = []
         log(f"   (comparação entre fabricantes não gerada: {type(ex).__name__}: {ex})")
     res["comparacao"] = comp
+    if pn and res.get("escolha"):                   # v1.46.0: memória de cálculo elétrica (fonte única do esquema)
+        try:
+            from . import ativo_eletrico as AE
+            res["eletrico"] = AE.calcular(ped, res, pn)
+        except Exception as ex:
+            log(f"   (cálculos elétricos não feitos: {type(ex).__name__}: {ex})")
     fig = figura_espectro(res, os.path.join(sub["01_Engenharia"], "Espectro_antes_depois.png"))
     arqs["memorial"] = memorial(ped, res, os.path.join(sub["01_Engenharia"], f"Memorial_{cod}.docx"), fig, cat, pn)
     log("1/4 Memorial de cálculo")
@@ -636,9 +666,19 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
         except Exception as ex:
             import traceback
             log(f"   (desenhos não gerados: {type(ex).__name__}: {ex})\n{traceback.format_exc().strip().splitlines()[-3]}")
+        if pn.get("tipo") == "rack":                 # v1.46.0: esquema de força, comando e medição (mesmo motor do banco)
+            try:
+                from .eplan import ativo_qet as AQ
+                ge = AQ.gerar(ped, res, pn, os.path.join(sub["05_Desenhos"], "Esquema_Eletrico"), cod, f"FSEN v{versao}", log=log)
+                arqs.update(esquema_pdf=ge["pdf"], esquema_dxf=ge["dxf"], esquema_qet=ge["qet"], esquema_xlsx=ge["xlsx"],
+                            etiquetas_xlsx=ge["etq_xlsx"])
+            except Exception as ex:
+                import traceback
+                log(f"   (esquema elétrico não gerado: {type(ex).__name__}: {ex})\n{traceback.format_exc().strip().splitlines()[-3]}")
         arqs["et_painel"], arqs["lista_painel"] = et_painel(ped, res, pn, sub["04_Montadora"], cod, cat)
         anx = [arqs["et_painel"], arqs["lista_painel"]]
-        for k in ("painel_pdf", "painel_dxf", "unifilar_pdf", "painel3d_pdf", "painel2d_pdf", "painel2d_dxf"):
+        for k in ("painel_pdf", "painel_dxf", "unifilar_pdf", "painel3d_pdf", "painel2d_pdf", "painel2d_dxf", "esquema_pdf",
+                  "esquema_dxf", "esquema_qet", "esquema_xlsx", "etiquetas_xlsx"):
             if arqs.get(k):
                 shutil.copy(arqs[k], sub["04_Montadora"])
                 anx.append(arqs[k])
@@ -654,6 +694,10 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             if arqs.get(k):
                 shutil.copy(arqs[k], sub["02_Cliente"])
         log("4/4 Proposta ao cliente")
+        try:                                        # v1.46.0: projeto executivo num PDF só (para envio internacional)
+            arqs["executivo"] = projeto_executivo(ped, res, pn, pasta, cod, arqs, versao, log)
+        except Exception as ex:
+            log(f"   (projeto executivo não gerado: {type(ex).__name__}: {ex})")
     with open(os.path.join(pasta, "pedido_ativo.json"), "w", encoding="utf-8") as fh:
         json.dump(dict(tipo_filtro=ped.tipo, **ped.to_dict()), fh, ensure_ascii=False, indent=1)
     with open(os.path.join(sub["01_Engenharia"], "resultado_ativo.json"), "w", encoding="utf-8") as fh:
@@ -670,6 +714,69 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
         log(f"   (relatório consolidado não gerado: {type(ex).__name__}: {ex})")
     log(f"Projeto gravado em {pasta} ({(_dt.datetime.now() - t0).total_seconds():.0f} s)")
     return dict(pasta=pasta, memorial=arqs["memorial"], figura=fig, arquivos=arqs, painel=pn, codigo=cod)
+
+
+def projeto_executivo(ped, res, pn, pasta, cod, arqs, versao, log=print):
+    """PDF único na ordem de um projeto executivo: capa/índice + memorial (PDF) + esquema elétrico + unifilar + painel 2D cotado
+    + painel 3D + vistas. O memorial em .docx vira PDF pelo Word (ou LibreOffice); se não der, segue sem ele."""
+    from pypdf import PdfReader, PdfWriter
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    ordem = [("Memorial de cálculo (inclui a memória de cálculo elétrica)", None),
+             ("Esquema elétrico – força, comando, medição, comunicação, bornes, cabos e peças", arqs.get("esquema_pdf")),
+             ("Diagrama unifilar", arqs.get("unifilar_pdf")),
+             ("Painel – montagem 2D cotada", arqs.get("painel2d_pdf")),
+             ("Painel – 3D detalhado", arqs.get("painel3d_pdf")),
+             ("Painel – vistas e arranjo", arqs.get("painel_pdf"))]
+    try:
+        from .relatorio_final import _pdf as _docx_pdf
+        mem = _docx_pdf(arqs["memorial"], log)
+    except Exception:
+        mem = None
+    ordem[0] = (ordem[0][0], mem)
+    partes = [(t, a) for t, a in ordem if a and os.path.exists(a)]
+    saida = os.path.join(pasta, f"Projeto_Executivo_{cod}.pdf")
+    capa = saida + ".capa.pdf"
+    c = canvas.Canvas(capa, pagesize=A4)
+    W, H = A4
+    try:
+        from .marca import LOGO as _LOGO
+        c.drawImage(_LOGO, 40, H - 110, width=180, height=60, preserveAspectRatio=True, mask="auto")
+    except Exception:
+        pass
+    c.setFont("Helvetica-Bold", 20)
+    c.drawString(40, H - 170, "PROJETO EXECUTIVO")
+    c.setFont("Helvetica", 12)
+    for k, t in enumerate([titulo(ped) + f" – {cod}", f"Cliente: {ped.cliente or '–'}   Local: {ped.projeto or '–'}",
+                           f"{ped.tensao_v:g} V {ped.freq_hz:g} Hz · ambiente {ped.amb_c:g} °C · altitude {ped.altitude_m:g} m",
+                           f"Gerado por FSEN v{versao} – Electric Service em {_dt.datetime.now():%d/%m/%Y %H:%M}"]):
+        c.drawString(40, H - 200 - 18 * k, t.replace("–", "-"))
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(40, H - 300, "Conteúdo")
+    pag = 2
+    linhas = []
+    for t, a in partes:
+        n = len(PdfReader(a).pages)
+        linhas.append((t, pag, n))
+        pag += n
+    c.setFont("Helvetica", 10)
+    for k, (t, p, n) in enumerate(linhas):
+        c.drawString(50, H - 322 - 16 * k, t.replace("–", "-"))
+        c.drawRightString(W - 40, H - 322 - 16 * k, f"pág. {p} ({n} pág.)")
+    st = (res.get("eletrico") or {}).get("status", "–")
+    c.drawString(40, 90, f"Status da memória de cálculo elétrica: {st}. Arquivos editáveis na pasta do projeto: .qet (QElectroTech), "
+                         ".dxf (EPLAN/AutoCAD), .xlsx")
+    c.drawString(40, 74, "(listas de material, bornes, cabos e etiquetas), .docx (memorial, ET).")
+    c.save()
+    w = PdfWriter()
+    for a in [capa] + [a for _, a in partes]:
+        for p in PdfReader(a).pages:
+            w.add_page(p)
+    with open(saida, "wb") as fh:
+        w.write(fh)
+    os.remove(capa)
+    log(f"   Projeto executivo: {saida} ({pag - 1} páginas)")
+    return saida
 
 
 def _leitura_consolidado(ped, res, pn):
@@ -728,8 +835,10 @@ def _extras_consolidado(ped, res, pn):
 def resumo_md(ped, res, pn, cod):
     esc, nec = res["escolha"], res["necessidade"]
     L = [f"# {titulo(ped)} – {cod}", "", f"Cliente: {ped.cliente or '–'} – {ped.projeto or ''}", ""]
-    rep = [c for c in res["conferencias"] + (pn["verificacoes"] if pn else []) if c["resultado"] == "REPROVADO"]
-    at = [c for c in res["conferencias"] + (pn["verificacoes"] if pn else []) if c["resultado"] == "ATENÇÃO"]
+    el = [dict(item=f"{i['grupo']}: {i['grandeza']}", valor=i["valor"], limite=i["criterio"], resultado=i["status"])
+          for i in (res.get("eletrico") or {}).get("itens", [])]
+    rep = [c for c in res["conferencias"] + (pn["verificacoes"] if pn else []) + el if c["resultado"] == "REPROVADO"]
+    at = [c for c in res["conferencias"] + (pn["verificacoes"] if pn else []) + el if c["resultado"] == "ATENÇÃO"]
     L.append(f"**Status geral: {'REPROVADO' if rep else 'ATENÇÃO' if at else 'OK'}** – {len(rep)} reprovado(s), {len(at)} atenção")
     L += ["", f"- Necessário {nec['I_req']:.0f} A × margem {ped.margem:g} = {nec['I_proj']:.0f} A"]
     if esc:
@@ -740,4 +849,7 @@ def resumo_md(ped, res, pn, cod):
     L += ["", "| Item | Valor | Limite | Resultado |", "|---|---|---|---|"]
     for c in res["conferencias"] + (pn["verificacoes"] if pn else []):
         L.append(f"| {c['item']} | {c['valor']} | {c['limite']} | {c['resultado']} |".replace("\n", " "))
+    if el:
+        L += ["", "## Memória de cálculo elétrica", "", "| Item | Valor | Critério | Resultado |", "|---|---|---|---|"]
+        L += [f"| {c['item']} | {c['valor']} | {c['limite']} | {c['resultado']} |".replace("\n", " ") for c in el]
     return "\n".join(L) + "\n"
