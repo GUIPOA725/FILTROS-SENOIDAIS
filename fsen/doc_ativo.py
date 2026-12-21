@@ -440,7 +440,8 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
     """Pedido de cotação/confirmação ao fabricante dos módulos (texto em inglês – fabricantes asiáticos)."""
     esc, nec, cg = res["escolha"], res["necessidade"], res["carga"]
     m = esc["modulo"]
-    duv = [f"- {m['modelo']}: {m['obs']}" for m in [m] if m.get("obs")]
+    from .doc_mestre import traduzir as _trd          # e-mail em inglês: observação do catálogo traduzida (v1.48.1)
+    duv = [f"- {m['modelo']}: {_trd(m['obs'], 'en')}" for m in [m] if m.get("obs")]
     txt = [f"Dear {ped.fabricante} team,", "",
            f"Please quote and confirm the selection below (our ref. {cod}):", "",
            f"- Application: {'active harmonic filter (AHF)' if ped.tipo == 'ahf' else 'static var generator (SVG)'}, "
@@ -476,6 +477,23 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
                 "    dimensions per module (seaworthy packing);",
                 "13. Recommended spare parts (fans, control board, fuses) with prices; warranty start (shipment or commissioning);",
                 "14. Remote support for commissioning in Brazil (Modbus map, parameter list, firmware version)."]
+    med_thd = float(getattr(ped, "med_thdi_pct", 0) or 0)
+    if med_thd:
+        h5 = (getattr(ped, "harm_a", {}) or {}).get(5)
+        txt += ["", f"Field measurement ({getattr(ped, 'med_cargas_ligadas', 0) or '?'} of {getattr(ped, 'med_cargas_total', 0) or '?'} "
+                f"loads running): THDi {med_thd:g} %" + (f", h5 {h5:g} A" if h5 else "")
+                + f", THDv {getattr(ped, 'med_thdv_pct', 0):g} %. The load above is the platform design profile; the measurement "
+                "is the real behaviour of the drives."]
+    ehf = res.get("estudo_hf") or {}
+    if ehf.get("casos"):                              # v1.48.1: resultado do estudo ATP vai junto na consulta
+        txt += ["", "Results of our ATP-EMTP study (AHF switching with the 6-pulse drives and the transformer – report attached):"]
+        for c in ehf["casos"]:
+            w = c.get("com") or {}
+            txt.append(f"- {c['nome_en']}: harmonic current to compensate {c['I_necessaria']:.0f} A vs {c['I_ativa']:.0f} A active; "
+                       f"grid THDi {float((c.get('sem') or {}).get('THDi_rede_%', 0)):.0f} % -> {float(w.get('THDi_rede_%', 0)):.1f} % with AHF")
+        txt += ["Please review the module quantity for the design load and state your requirement for input reactors / DC chokes",
+                "on the drives. Our model assumes the switching frequency and output filter values listed in the report –",
+                "please send the real values so we can rerun the study."]
     if duv:
         txt += ["", "Items in your manual we need to confirm:"] + duv
     if ped.bancos_existentes:
@@ -717,6 +735,10 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             import traceback
             log(f"   (estudo de alta frequência no ATP não feito: {type(ex).__name__}: {ex})")
             log(traceback.format_exc()[-600:])
+        if res.get("estudo_hf"):                     # v1.48.1: consulta ao fabricante refeita com o resultado do ATP
+            arqs["email_fabricante"] = consulta_fabricante(ped, res, pn, sub["03_Fabricante"], cod, cat)
+            if arqs.get("estudo_hf_en"):
+                shutil.copy(arqs["estudo_hf_en"], sub["03_Fabricante"])
         # v1.47.0: DOCUMENTO MESTRE em inglês (fabricantes no exterior) e em português (montadora/cliente), mesmos dados,
         # com o resumo do unifilar do cliente, medições, folha de dados do fabricante, cálculos, painel, anexos e pontos de espera
         from . import doc_mestre as DM

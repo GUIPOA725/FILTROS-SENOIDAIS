@@ -1,6 +1,6 @@
 {
-"versao": "1.48.0",
-"gerado_em": "2026-12-21 17:30",
+"versao": "1.48.1",
+"gerado_em": "2026-12-21 17:54",
 "arquivos": {
 "ABRIR_FSEN.bat": "bf6bee2502b7d1ce9f886e3da40cd5aa6e1c59b5d1ed52ce008c397a04b61619",
 "INICIAR.bat": "4fa4033815487ec63ab3bfdc816fef360c24b513253f979066d46b86f285632a",
@@ -39,7 +39,7 @@
 "fsen/desenho_ativo.py": "cfffa10c13c7f2ed928dfe69f2e51359283a32d06bbd07bd3dc86968e9b54d65",
 "fsen/desenhos.py": "ef41edb66db5eead725a7110bd182a09ffe9ec91e766d88c0837ac78a20893b5",
 "fsen/dimensionamento.py": "43e3fd8ce9b37f759d2c66d08840e06da6654465d1427acd4a6d3534804ed3d2",
-"fsen/doc_ativo.py": "7f40d55c4e745dda990b23ade22d729b1d41165ce2d4e7b5a1c0f9128138a4ec",
+"fsen/doc_ativo.py": "cd564433aecdfed126932ac42fe56c7767075d57da232d375f3a37750050866b",
 "fsen/doc_banco.py": "72090ee6ab21d0dee9d3daa7368826d99f78a6e1f0614071b24e5cf6222d8176",
 "fsen/doc_indutor_fornecedor.py": "2170fddfc0a724dfc79737a2dc110d29fa7ade2a44d2266e4ee2c6091961c412",
 "fsen/doc_mestre.py": "157dd8fea9f84e8bd552ba077d68247559abe5fb87d70d02e498eec24cc8ef23",
