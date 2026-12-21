@@ -53,7 +53,8 @@ class RedeHF:
     n_drv: int = 4
     lac_pct: float = 0.0             # reator de entrada em % da base de cada inversor (0 = sem reator)
     ldc_pct: float = 0.0             # indutor CC em % equivalente (0 = sem)
-    C_dc_uf_kw: float = 10.0         # µF por kW do barramento CC (premissa)
+    C_dc_uf_kw: float = 40.0         # µF/kW do barramento CC – v1.48.9: calibrado em barra firme contra a literatura
+                                     # (THDi 100 % sem reator, 41 % com 3 %; ondulação ≈ 5 %). 10 µF/kW dava 74 % com reator.
     Cx_uf: float = 3.0               # µF por fase (estrela) do filtro EMC de CADA inversor (premissa)
     cabo_m: float = 30.0
     cabo_L_uh_m: float = 0.25        # por condutor
@@ -656,7 +657,8 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Transformador", f"{r.S_tr / 1e3:.0f} kVA, Z = {r.z_pct:g} %, X/R = {r.xr_tr:g}", "Z do projeto; X/R premissa típica"),
         ("Capacitância do trafo (BT)", f"{r.C_tr * 1e9:.0f} nF por fase", "premissa – pedir ao fabricante do trafo"),
         ("Inversores", f"{n_drv} × {P_proj / n_drv / 1e3:.0f} kW, ponte de diodos 6 pulsos", "dados do projeto (cargas)"),
-        ("Barramento CC dos inversores", f"{r.C_dc_uf_kw:g} µF/kW", "premissa típica – manual do inversor"),
+        ("Barramento CC dos inversores", f"{r.C_dc_uf_kw:g} µF/kW",
+         "calibrado em barra firme contra a literatura (ver 3.1) – confirmar no manual do inversor"),
         ("Capacitores EMC (X) de cada inversor", f"{r.Cx_uf:g} µF por fase", "premissa – manual do inversor (filtro RFI)"),
         ("Filtro ativo", f"{n_tot} × {md.get('modelo')} instalados ({n_res} reserva); simulados {n_at} em paralelo = {n_at * r.I_mod:.0f} A",
          "dimensionamento da plataforma; " + ("reserva incluída no estudo" if todos else "reserva fora do estudo (N+1)")),
@@ -731,8 +733,8 @@ def casos_padrao(base: Dict[str, Any]) -> List[Dict[str, Any]]:
                  r=dataclasses.replace(r, lac_pct=3, fs=r.fs / 2)),
             dict(id="P3c", nome="Projeto – reator 3 %, EMC dos inversores 10 µF", nome_en="Design – 3 % reactor, drive EMC capacitors 10 µF",
                  r=dataclasses.replace(r, lac_pct=3, Cx_uf=10.0)),
-            dict(id="P3d", nome="Projeto – reator 3 %, capacitor CC dos inversores 3× maior", nome_en="Design – 3 % reactor, drive DC capacitor 3× larger",
-                 r=dataclasses.replace(r, lac_pct=3, C_dc_uf_kw=3 * r.C_dc_uf_kw)),
+            dict(id="P3d", nome="Projeto – reator 3 %, capacitor CC dos inversores 2× menor", nome_en="Design – 3 % reactor, drive DC capacitor 2× smaller",
+                 r=dataclasses.replace(r, lac_pct=3, C_dc_uf_kw=r.C_dc_uf_kw / 2)),
             dict(id="P3v", nome="Projeto – reator 3 %, inversores chaveando a 4 kHz", nome_en="Design – 3 % reactor, drives switching at 4 kHz",
                  r=dataclasses.replace(r, lac_pct=3, fsw_inv=4000.0))]
     return out
@@ -745,6 +747,16 @@ def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.15) -> D
     base = premissas(ped, res, cat_fab)
     casos = casos or casos_padrao(base)
     os.makedirs(pasta, exist_ok=True)
+    # v1.48.9: calibração do modelo do inversor em barra firme (trafo 20× maior, sem AHF) contra a literatura
+    cal = {}
+    for lac in (0, 3):
+        rc = dataclasses.replace(base["r"], S_tr=base["r"].S_tr * 20, lac_pct=lac, ahf=False, v_fundo={})
+        o = caso_completo(rc, f"CAL{lac}", pasta, log, tmax=tmax)
+        cal[lac] = metricas(o["sem"], o["r"])["THDi_inv_%"]
+    cal["ok"] = 85 <= cal[0] <= 125 and 33 <= cal[3] <= 48
+    base["calib"] = cal
+    log(f"   ATP – calibração em barra firme: THDi sem reator {cal[0]:.0f} %, com 3 % {cal[3]:.0f} % "
+        f"({'dentro' if cal['ok'] else 'FORA'} da literatura)")
     hv = base.get("harm_v_med") or {}
     if hv and getattr(ped, "med_cargas_total", 0) and not getattr(ped, "med_cargas_ligadas", 0):
         # medição com as cargas desligadas = o próprio fundo da rede (IEC/TR 61000-3-6: método preferido)
@@ -958,6 +970,14 @@ def conclusoes(est, lang="pt") -> List[str]:
     out = []
     alvo = float((est.get("base") or {}).get("alvo_thd") or 8.0)
     cs = {c["id"]: c for c in est["casos"]}
+    cal = (est.get("base") or {}).get("calib") or {}
+    if cal:                                             # v1.48.9: o modelo do inversor confere com a literatura?
+        out.append(T(lang, f"{'✔' if cal['ok'] else '✖'} Calibração do modelo dos inversores em barra firme: THDi {cal[0]:.0f} % sem reator "
+                           f"(literatura 90–120 %) e {cal[3]:.0f} % com reator 3 % (literatura 35–45 %)"
+                           + ("." if cal["ok"] else " – FORA da literatura: o dimensionamento abaixo não é confiável; revisar o capacitor CC/reator."),
+                     f"{'✔' if cal['ok'] else '✖'} Drive model calibration on a stiff bus: THDi {cal[0]:.0f} % without reactor "
+                     f"(literature 90–120 %) and {cal[3]:.0f} % with 3 % reactor (literature 35–45 %)"
+                     + ("." if cal["ok"] else " – OUTSIDE the literature: the sizing below is not reliable; review DC capacitor/reactor.")))
     for c in est["casos"]:
         nm = c["nome"] if lang == "pt" else c["nome_en"]
         sobra = c["cap"] - c["I_nec"]
@@ -1367,15 +1387,22 @@ def validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
     thd_med = (est.get("base") or {}).get("thdi_med")
     tem_m = "M0" in cs or "M3" in cs                    # v1.48.6: sem medição → só literatura (sem colunas M)
 
+    cal = (est.get("base") or {}).get("calib") or {}
+
+    def cal_txt(lac):                                   # v1.48.9: barra firme (calibração) + com o trafo do projeto
+        if lac not in cal:
+            return ""
+        return T(lang, f"barra firme {cal[lac]:.0f} % · com trafo: ", f"stiff bus {cal[lac]:.0f} % · with transformer: ")
+
     def mp(lado, k, m, p):
         return (f"{m} {g(m, lado, k)} · " if tem_m else "") + f"{p} {g(p, lado, k)}"
     lin = [[T(lang, "Grandeza", "Quantity"), T(lang, "Literatura / campo", "Literature / field") if tem_m else T(lang, "Literatura", "Literature"),
             T(lang, "Modelo ATP", "ATP model"), T(lang, "Fonte", "Source")],
            [T(lang, "THDi 6 pulsos sem reator (rede rígida)", "6-pulse THDi, no reactor (stiff grid)"),
             "90–120 % (ABB); 101,5 % (Siemens)" if lang == "pt" else "90–120 % (ABB); 101.5 % (Siemens)",
-            mp('sem', 'THDi_inv_%', 'M0', 'P0'), "[1] [2]"],
+            cal_txt(0) + mp('sem', 'THDi_inv_%', 'M0', 'P0'), "[1] [2]"],
            [T(lang, "THDi 6 pulsos com reator 3 %", "6-pulse THDi, 3 % reactor"), "35–45 % (ABB, 3–5 %); 43,6 % (Siemens, 2–3 %)" if lang == "pt"
-            else "35–45 % (ABB, 3–5 %); 43.6 % (Siemens, 2–3 %)", mp('sem', 'THDi_inv_%', 'M3', 'P3'), "[1] [2]"],
+            else "35–45 % (ABB, 3–5 %); 43.6 % (Siemens, 2–3 %)", cal_txt(3) + mp('sem', 'THDi_inv_%', 'M3', 'P3'), "[1] [2]"],
            [T(lang, "THDi da rede com AHF (com reator)", "Grid THDi with AHF (with reactor)"), "4–7 % (ABB)",
             mp('com', 'THDi_rede_%', 'M3', 'P3'), "[2]"]]
     # v1.48.6: a literatura "sem reator" vale para rede rígida – o trafo já age como reator na base dos inversores

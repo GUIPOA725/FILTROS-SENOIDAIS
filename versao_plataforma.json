@@ -1,5 +1,5 @@
 {
- "versao": "1.48.8",
+ "versao": "1.48.9",
  "data": "2026-12-21",
- "resumo": "Estudo ATP: carregamento do filtro ativo (módulos instalados/reserva/simulados, % de carga, limitação, módulos necessários)"
+ "resumo": "Estudo ATP: capacitor CC dos inversores calibrado contra a literatura (40 µF/kW) e calibração automática em barra firme"
 }
