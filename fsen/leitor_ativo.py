@@ -30,6 +30,9 @@ Regras:
   deslocamento medido SEM o banco/filtro; corrente_fundamental_a = corrente de 60 Hz P95 (pior fase).
 - harm_corrente_a: corrente harmônica por ordem em AMPÈRES, P95 (ou máximo) da PIOR fase, ex. {"5": 180, "7": 110, "11": 50};
   se só houver %, use harm_corrente_pct (% da fundamental). dhti_carga_pct = THDi/TDD; dhtv_pct = THDv; harm_tensao_pct por ordem.
+- ATENÇÃO ao THDi: use o THDi COM CARGA (no momento de maior corrente, média em carga ou P95), NUNCA o pico "no momento de maior
+  distorção" – esse pico acontece com carga leve e, multiplicado pela corrente cheia, dobra o filtro. Leia o espectro nos
+  gráficos de barras do momento de maior corrente (% da fundamental) e converta em A com a corrente fundamental desse momento.
 - Desequilíbrio: corrente_seq_negativa_a se o relatório trouxer I2 (sequência negativa) em A; desequilibrio_corrente_pct se
   trouxer % de desequilíbrio de corrente; correntes_fase_a = [IA, IB, IC] RMS (P95) se houver as três.
 - corrente_neutro_a = corrente de neutro P95 (só 3 fios + neutro); fios = "3P4W" se houver neutro na barra, senão "3P3W".

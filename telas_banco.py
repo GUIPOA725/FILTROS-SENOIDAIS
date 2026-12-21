@@ -71,14 +71,14 @@ def _leitura(tipo, provedor, nome_ia):
     st.markdown("#### 1. Solicitação – cole o e-mail e solte os arquivos (igual ao filtro senoidal)")
     texto = st.text_area("E-mail / pedido do cliente", height=150, key="bc_email")
     arquivos = st.file_uploader("Anexos: pedido, unifilar, placa do trafo, fotos, relatório de QEE, medições (xlsx, csv, txt, pdf, docx, imagens)",
-                                accept_multiple_files=True, key="bc_anexos")
+                                accept_multiple_files=True, key="bc_anexos",
+                                help="Arquivos .zip são abertos; com vários relatórios de QEE ou transformadores, a plataforma "
+                                     "pergunta qual usar antes de ler.")
+    from telas_triagem import triagem
+    tri = triagem(arquivos, "bc")                           # v1.43.0: abre .zip e pergunta relatório base / trafo
     integ = _plataforma_estudos()
     if st.button("🔎 Ler solicitação e medições", type="primary", key="bc_ler"):
-        caminhos, tmp = [], tempfile.mkdtemp()
-        for f in arquivos or []:
-            c = os.path.join(tmp, f.name)
-            open(c, "wb").write(f.getbuffer())
-            caminhos.append(c)
+        caminhos = list(tri["caminhos"])
         if not caminhos and not texto.strip() and not (integ.get("qee") or integ.get("rede")):
             st.error("Cole o e-mail, anexe arquivos ou escolha a medição (QEE) / o estudo de proteção antes de ler.")
             return
@@ -89,8 +89,10 @@ def _leitura(tipo, provedor, nome_ia):
         dados_ia = {}
         if caminhos or texto.strip():
             with st.spinner(f"Lendo e-mail e {len(caminhos)} anexo(s) com {nome_ia}..."):
-                dados_ia = LB.ler(texto, caminhos, provedor)
-        evid, avisos_int = list(dados_ia.get("evidencias") or []), []
+                dados_ia = LB.ler((tri["nota"] + "\n\n" + texto) if tri["nota"] else texto, caminhos, provedor)
+            if tri["trafo_kva"]:                           # escolhido na triagem: vale sobre a leitura
+                dados_ia["trafo_kva"] = tri["trafo_kva"]
+        evid, avisos_int = list(tri["resumo"]) + list(dados_ia.get("evidencias") or []), []
         dq = dp = None
         if integ.get("qee"):
             dq, ev = IN.ler_qee(integ["qee"])

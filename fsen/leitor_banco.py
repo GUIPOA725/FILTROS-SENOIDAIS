@@ -36,6 +36,7 @@ Regras:
 - Medições: para harmônicas use o P95 (ou o máximo, se só houver máximo) das TRÊS fases, a pior fase. harm_tensao_pct em % da
   fundamental por ordem, ex. {"3": 0.8, "5": 4.2, "7": 2.1}; harm_corrente_a em ampères por ordem (ou harm_corrente_pct em %
   da fundamental se só houver %); dhti_carga_pct e dhtv_pct em %. corrente_fundamental_a = corrente de 60 Hz (P95).
+- THDi: use o valor COM CARGA (momento de maior corrente, média em carga ou P95), nunca o pico 'no momento de maior distorção' (acontece com carga leve); o espectro sai dos gráficos de barras do momento de maior corrente.
 - kw_carga = demanda ativa (P95 ou máxima) do ponto medido; fp_atual = fator de potência medido (sem o banco); fp_alvo
   padrão 0,95 se não informado (0,92 é o mínimo da ANEEL).
 - estagios_kvar: só se o cliente definiu os estágios (lista em kvar, ex. [25, 50, 50]). kvar_existente = banco já instalado.

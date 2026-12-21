@@ -23,6 +23,19 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    # v1.43.0 – filtro ativo e triagem dos arquivos (os widgets têm help= na linha seguinte)
+    "Arquivos: medição (xlsx, csv, txt), relatório de QEE, unifilar, placa do trafo, pedido (pdf, docx, imagens)": "Solte tudo o que recebeu, inclusive .zip: a "
+        "plataforma abre os .zip, separa os relatórios de QEE, os transformadores e os desenhos e pergunta qual usar antes de ler.",
+    "Composição dos módulos": "Tudo no mesmo módulo AHF ou AHF (harmônicas) + SVG (reativo/desequilíbrio). Automática compara as duas.",
+    "Prioridade quando faltar capacidade": "Qual função o módulo mantém quando a demanda passa da capacidade (harmônicas, reativo ou "
+        "desequilíbrio primeiro).",
+    "Custo do SVG por ampère (× AHF)": "Preço relativo do SVG por ampère comparado ao AHF, usado na escolha automática da composição.",
+    "Relatório de QEE do ponto de ligação (base do dimensionamento)": "O equipamento é dimensionado com os números deste relatório: escolha "
+        "a medição na barra onde ele será ligado (secundário do trafo, QGBT).",
+    "Relatórios de apoio (só referência, não somam com o ponto de ligação)": "Medições de cada carga e da entrada/PAC: vão para a IA só como "
+        "referência. Desmarque os que não têm relação com o ponto.",
+    "Transformador que alimenta o ponto de ligação": "Trafo da barra do equipamento: o kVA e a impedância entram no curto-circuito e na "
+        "IEEE 519. Sugestão: o citado no relatório base.",
     "Pesquisar componente, projeto ou painel": "Procura no catálogo da plataforma, na biblioteca do Drive, nas pastas de PROJETOS e nos "
                                                "painéis aprovados. Pesquise antes de cadastrar algo novo.",
     "Fonte dos dados (catálogo / página do fabricante)": "Obrigatório: de onde saíram o código e as medidas (link da página do produto ou "

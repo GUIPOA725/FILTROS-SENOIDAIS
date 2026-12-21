@@ -1,5 +1,5 @@
 {
- "versao": "1.42.1",
- "data": "2026-12-16",
- "resumo": "Filtro ativo: envio de e-mail, arquivos de medição, PDFs e imagens para preencher o dimensionamento"
+ "versao": "1.43.0",
+ "data": "2026-12-20",
+ "resumo": "Leitura dos arquivos: abre .zip e pergunta qual relatório de QEE e qual transformador usar"
 }

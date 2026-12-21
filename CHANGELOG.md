@@ -1,5 +1,14 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.43.0 – 20/12/2026 – Triagem dos arquivos antes da leitura (filtro ativo e bancos)
+- Arquivos .zip soltos na leitura são abertos (também .zip dentro de .zip), sem repetir o que já veio solto (comparação pelo conteúdo). Fotos de campo: as 12 primeiras vão para a IA.
+- Com vários relatórios de QEE, a tela mostra um quadro (ponto medido, período, I e P máximas, THDi, THDv, trafo) e PERGUNTA qual é o do ponto de ligação (sugere o da barra/trafo) e quais entram só como apoio; os desmarcados não vão à IA.
+- Com vários transformadores na planta, unifilar e relatórios, junta os nomes do mesmo trafo (TRF-0005 = Trafo 05) e PERGUNTA qual alimenta o ponto; o kVA escolhido vale sobre a leitura.
+- Folhas grandes de desenho (unifilar de CAD, texto em traços) vão também em imagem para a IA ler kVA, tensão e disjuntores.
+- As páginas de gráfico de harmônicas do relatório base (barras no momento de maior corrente) vão em imagem: a IA lê o espectro por ordem em vez de adotar um típico.
+- Correção (filtro ativo e bancos): a leitura usa o THDi COM CARGA, nunca o pico 'no momento de maior distorção' (acontece com carga leve e dobrava a corrente harmônica).
+- Caso real: Fraport POA (2 .zip, 6 relatórios de QEE, 5 trafos na planta).
+
 ## v1.42.1 – 16/12/2026 – Filtro ativo: envio dos arquivos recebidos
 - Nova seção '📎 Solicitação e medições' na tela do filtro ativo (como nos bancos): cole o e-mail e solte todos os arquivos (medição xlsx/csv/txt, relatório de QEE em PDF, unifilar, placa do trafo, docx, imagens) ou use a medição/estudo da Plataforma de Estudos → '🔎 Ler solicitação e medições'. Preenche P, FP, corrente por ordem harmônica, desequilíbrio (sequência negativa, % ou correntes por fase), neutro, ligação, trafo, banco existente, conversores a tiristor, sala, poeira e as funções (pedidas pelo cliente ou pela medição), com lacunas e a origem de cada número.
 - Correção (todos os tipos): planilha de medição com coluna verdadeiro/falso não quebra mais a leitura.

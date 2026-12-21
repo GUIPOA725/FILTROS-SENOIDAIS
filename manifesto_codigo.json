@@ -1,6 +1,6 @@
 {
-"versao": "1.42.1",
-"gerado_em": "2026-12-16 21:59",
+"versao": "1.43.0",
+"gerado_em": "2026-12-20 21:45",
 "arquivos": {
 "ABRIR_FSEN.bat": "bf6bee2502b7d1ce9f886e3da40cd5aa6e1c59b5d1ed52ce008c397a04b61619",
 "INICIAR.bat": "4fa4033815487ec63ab3bfdc816fef360c24b513253f979066d46b86f285632a",
@@ -10,7 +10,7 @@
 "fsen/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 "fsen/__main__.py": "dd8c6458aeee038ee49338cd19d054313e8f0d0bd62e764e8d12c63e8c116638",
 "fsen/agente.py": "3a84108e1b355a1e65381f6f06d604284cad51e406844a79d59dc2821cde4dcc",
-"fsen/ajuda.py": "5d741ce31349bd9cd79a80571fa699d2df644d0fe7714d7e2ff23fe7535b6912",
+"fsen/ajuda.py": "0bc2f98cbd485f2728a2f1041c6f86e263ac6c9cac23c28ee6b5bf6d1f6031c7",
 "fsen/alternativa_l.py": "9a829008064b62b7ad2a07f92ffe6b7676ec5733b93cd91b52f4284e739a3be0",
 "fsen/arco.py": "cf2eeb799479db68bfb7a7ebe8debdb1c9af1d85905a99d0fba6d7824839c474",
 "fsen/ativo.py": "a05816069950f953dc55349d51b7cafe094babe2842f3692353390b62da686b9",
@@ -65,8 +65,8 @@
 "fsen/ind_verificacao.py": "8bbdbb21858f05f62def62eb59217c288772bc800fb85330048a2fc619d28774",
 "fsen/integracao.py": "c85e768c974100e06fac1ae0df91e497d4c9af197c5928b2f227e6e0318195a5",
 "fsen/inversor_manual.py": "e45b7a6d306ca600dc664cb7bd6a613b9c50cc7aadcca8f5ef43155050d46539",
-"fsen/leitor_ativo.py": "7f27ade8740c2f6823d22002809bae0e91006f665390029ce84c777239e8b1a0",
-"fsen/leitor_banco.py": "6f943785091bc306efe471b7b9d4c130bb5c6e7fca7aaf41c0257a3d540ebfe1",
+"fsen/leitor_ativo.py": "8278c8f1b22ec1a9f60bf93c1adb143992daf159744ebad325dd4a5e2bae05b3",
+"fsen/leitor_banco.py": "8b4e16591b04d805a16e05c20119415b816c2ff44467a7d38758789edaf34dbb",
 "fsen/leitor_ia.py": "eaa7370506681826ca55e542e772332f5c80c7b20f508554aafd2fe7254a113d",
 "fsen/lista_material.py": "9d10c11682c107a813149177f83ee5dc0351fb1e969d5843e6f4f8953c7bfe26",
 "fsen/manuais_motor_cabo.py": "8e25d4c799528c06140e7a3e689069948ac81bb722f3ddb31f55bb942fe3970e",
@@ -99,6 +99,7 @@
 "fsen/spec_indutor.py": "d98071a0a213dba4fffe739a12daa0f6b741656faf0137d767e48d457a78e177",
 "fsen/termico.py": "b64930d22a9da42c9d2af9909084a31b2dbe710c092f555fdd08ce57e3674750",
 "fsen/transitorios.py": "da1c58e067258312c76c924af09007ba9efb03e01f2580a77f39ceed3a83d9e8",
+"fsen/triagem.py": "d76ef1b7fcdbf28656d16edd37d0ffe721663d7cb55f0157b209851c898674b7",
 "fsen/versao.py": "5b12c38aceddf659a9663a8e7bac4bcbd84a1a27a6a112028444f2f6cdea8e82",
 "fsen/vista_simulacao.py": "dec0f35ed28e713379781c95480528886c76271c95660130e5c7127c05c168d4",
 "gestao/gerar_memoria.py": "01e20b05b63f245784d1a2af47378c1f13544fd9d00c0a946aedc0f7f83948ed",
@@ -106,15 +107,16 @@
 "janela_fsen.py": "aa50e3d60a439f285a2db274a16da628b8d920c77c022bb548ee9ddce400eee0",
 "seletor.py": "2e9b42b88696bec0c46a531ab362b5643e489f007982311a614583f510cfda22",
 "telas_ajuste.py": "bcb2d7a0ca89cee513b84cf3cdb54dfc2ac89f5da754d2ee5f1be8c2706df3f2",
-"telas_ativo.py": "baadd80ee77f161c3319b23ad7485d1b2a0e530b92c68f3410bcccfaeb38d321",
-"telas_banco.py": "bcd7a1dc3096d3d282e4377a5ea7ce23e0f10f7ea7129341af5aec28f6264f21",
+"telas_ativo.py": "6e5eb1e653e8318f5a7e4d059e7025cec387005ae29aeb4028ac4545b4310da7",
+"telas_banco.py": "b75b274bb1f8d08c509f2ea0e1b5b54d03994117c4aa2dfa0609b3b0c0bb2808",
 "telas_conferencia.py": "2ff63d9ca0612def2d70d9e2e058ac8cb1a494280101be4cae76759c77196806",
 "telas_ia.py": "085e6e447b5848b809ea01a0a186bf4e0fbbb034efe0457b2b756e63cf28e65d",
+"telas_triagem.py": "8f7b12c1af581ad4946bf6538af6f96ca395e9b0abb11e560aa6c8f9a6bedff7",
 "validacao/casos_reais.py": "d350a6cdda32028abf3bb827caceb85c42589e52e6d3147183be83b1e10f28f9",
 "validacao/comparar_atp_reais.py": "8b110eef4f961264b0572ac9a8048e91cd4a5cfdf30a96ba4b97aad32ed5891b",
 "validacao/decks_reais.py": "93620cb969d1b45eff95e17f0a2a340773e884699810bfefb972e7420501d4bf",
 "validacao/medicoes_dranetz.py": "bba4774f3530466de4d356190b71da4b9e6b709a9c87aa2e15965d44b3b0b202",
 "validacao/relatorio.py": "2ddc4a1d139987421915540b14587d8e3514fb40d57b83fa7723d6824125b36b",
-"validacao/verificar_ajuda.py": "71404030084e270f996608991814a55698f6d6b9c908ab946e070d2b1a0ef0b1"
+"validacao/verificar_ajuda.py": "527ab0c7525e2e8c9e895db9daee678b54e5e5fe0f308bcebe279cb6330897e0"
 }
 }

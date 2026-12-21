@@ -36,7 +36,10 @@ def _leitura(tipo, p, provedor, nome_ia):
                                     accept_multiple_files=True, key=f"at_anexos_{tipo}",
                                     help="Exportações do Dranview/Fluke/analisador: séries longas viram média, P95 e máximo por coluna. "
                                          "A leitura pega P, FP, corrente por ordem harmônica, correntes por fase/sequência negativa, neutro, "
-                                         "trafo e banco existente.")
+                                         "trafo e banco existente. Arquivos .zip são abertos; com vários relatórios de QEE ou "
+                                         "transformadores, a plataforma pergunta qual usar antes de ler.")
+        from telas_triagem import triagem
+        tri = triagem(arquivos, f"at_{tipo}")              # v1.43.0: abre .zip e pergunta relatório base / trafo
         try:
             from telas_banco import _plataforma_estudos
             integ = _plataforma_estudos()
@@ -47,19 +50,17 @@ def _leitura(tipo, p, provedor, nome_ia):
             import os
             import tempfile
             from fsen import leitor_ativo as LA, integracao as IN
-            caminhos, tmp = [], tempfile.mkdtemp(prefix="fsen_ativo_")
-            for f in arquivos or []:
-                c = os.path.join(tmp, f.name)
-                open(c, "wb").write(f.getbuffer())
-                caminhos.append(c)
+            caminhos = list(tri["caminhos"])
             if not caminhos and not texto.strip() and not (integ.get("qee") or integ.get("rede")):
                 st.error("Cole o e-mail, solte os arquivos ou escolha a medição (QEE) / o estudo de proteção antes de ler.")
                 return
             dados_ia, evid, dq, dp = {}, [], None, None
             if caminhos or texto.strip():
                 with st.spinner(f"Lendo o e-mail e {len(caminhos)} arquivo(s) com {nome_ia}..."):
-                    dados_ia = LA.ler(texto, caminhos, provedor)
-                evid += list(dados_ia.get("evidencias") or [])
+                    dados_ia = LA.ler((tri["nota"] + "\n\n" + texto) if tri["nota"] else texto, caminhos, provedor)
+                if tri["trafo_kva"]:                       # escolhido na triagem: vale sobre a leitura
+                    dados_ia["trafo_kva"] = tri["trafo_kva"]
+                evid += list(tri["resumo"]) + list(dados_ia.get("evidencias") or [])
             if integ.get("qee"):
                 dq, ev = IN.ler_qee(integ["qee"])
                 dq, ev2 = IN.ponto_de_ligacao(dq, integ.get("no_ponto", True))
