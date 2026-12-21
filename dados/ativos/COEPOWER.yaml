@@ -10,6 +10,16 @@ faixa_tensao_pct: [-20, 15]     # AC400 (-20 %~+15 %) na maioria dos modelos
 faixa_temperatura_c: [-10, 40]  # AHF pág 7 / SVG pág 8 – sem regra de derating por temperatura no manual
 derating_altitude: {acima_de_m: 2000, pct_por_100m: 1.0, fonte: "AHF pág 7 / SVG pág 8"}
 perdas_pct: 3.0                 # ≤ 3 % da capacidade nominal a plena carga (todos os modelos)
+# v1.49.1 – regime térmico (fsen/termico_ativo.py). O manual NÃO declara: valor de fábrica do limite de corrente, temperatura de
+#           redução/desarme do IGBT, curva corrente × temperatura. Perguntar à CoePower por escrito.
+termico:
+  parametro_limite: "Current limit setting – tela P4 de fábrica, item 3 (AHF pág 77; SVG pág 82); Modbus reg. 51 'Total Current limit', 1 = 100 % (AHF pág 218; SVG pág 203)"
+  limite_fabrica_pct: null      # NÃO declarado no manual. Módulo da Electric veio limitado (≈ 80 %, relato do engenheiro) e foi liberado para 100 %
+  fonte_limite: "relato do engenheiro: veio de fábrica ≈ 80 % – confirmar com a CoePower"
+  t_alarme_c: 90                # FAQ: "IGBT rises to 90 ℃ quickly" = problema (pasta térmica) (AHF pág 202; SVG pág 302) – não é o limiar de desarme
+  fonte_alarme: "AHF pág 202 – limiar 'Temperature threshold' da tela P5 (pág 79) e Modbus 'Temperature protection Threshold 1/2' (pág 218) sem valor"
+  ponto_campo: {carga_pct: 94.6, t_igbt_c: 82.0, t_amb_c: 22, t_amb_medido: false, data: "2025-04-04 00:31",
+                fonte: "IHM do AHF/150-0.4-D no teste Ecoplan (modo reativo, saída 141 A/fase, Temp1 82 / Temp2 74 / Temp3 73 °C) – relatório 'Power Factor Correction Using AHF COEPOWER' pág 7; ambiente 22 °C é PREMISSA (sala, madrugada)"}
 grau_poluicao: 2                # AHF pág 7-8: grau de poluição 2 (GB 14048.1) – só pó NÃO condutivo; umidade < 95 % sem condensação
 umidade_max_pct: 95
 freq_chaveamento_khz: null      # ajustável no parâmetro de fábrica P5 (AHF pág 79, 118) – valor não declarado: pedir à CoePower

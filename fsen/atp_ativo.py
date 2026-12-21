@@ -645,13 +645,15 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     n_tot, n_res = int(esc["n"]), int(esc.get("n_reserva", 0) or 0)
     n_desl = int(esc.get("n_desligados", getattr(ped, "modulos_desligados", 0)) or 0)
     n_at = max(1, n_tot - n_desl)                  # v1.49.0: o ATP simula os módulos LIGADOS (escolha do engenheiro)
+    lim_pct = float(getattr(ped, "limite_corrente_pct", 0) or 0)       # v1.49.1: set point "Current limit" do módulo
     vfd = [c for c in (ped.cargas or []) if "vfd" in str(c.get("tipo", ""))]
     P_proj = sum(float(c.get("kw", 0)) * float(c.get("qtd", 1)) * float(c.get("fu", 1)) for c in vfd) * 1e3
     n_drv = int(sum(int(c.get("qtd", 1)) for c in vfd)) or 1
     fs_cat = (cat_fab or {}).get("freq_chaveamento_khz")
     r = RedeHF(V=float(ped.tensao_v), f1=float(ped.freq_hz), S_tr=float(ped.trafo_kva or 1000) * 1e3,
                z_pct=float(ped.trafo_z_pct or 6.0), P_drv=P_proj or float(ped.p_kw or 0) * 1e3, n_drv=n_drv,
-               n_mod=n_at, I_mod=float(md.get("corrente_a") or 100), fs=float(fs_cat or 20) * 1e3,
+               n_mod=n_at, I_mod=float(md.get("corrente_a") or 100) * (lim_pct / 100 if 0 < lim_pct < 100 else 1.0),
+               fs=float(fs_cat or 20) * 1e3,
                cabo_m=float(getattr(ped, "dist_qgbt_m", 0) or 30))
     lst = [
         ("Transformador", f"{r.S_tr / 1e3:.0f} kVA, Z = {r.z_pct:g} %, X/R = {r.xr_tr:g}", "Z do projeto; X/R premissa típica"),
@@ -693,7 +695,55 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                 h5_med=(float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None) if um else None,
                 reator_declarado=not any("sem_reator" in str(c.get("tipo", "")) for c in (ped.cargas or [])),
                 harm_v_med=hv_med, n_tot=n_tot, n_res=n_res, n_sim=n_at, n_desl=n_desl, I_mod=r.I_mod,
-                der=float(esc.get("derating", 1.0) or 1.0), sem_medicao=not um)
+                der=float(esc.get("derating", 1.0) or 1.0), sem_medicao=not um,
+                term_in=dict(cat=dict(termico=(cat_fab or {}).get("termico"), faixa_temperatura_c=(cat_fab or {}).get("faixa_temperatura_c"),
+                                      perdas_pct=(cat_fab or {}).get("perdas_pct"), derating_automatico=(cat_fab or {}).get("derating_automatico")),
+                             mod=md, V=float(ped.tensao_v), T_ar=float(ped.amb_c), lim=lim_pct or 100.0))
+
+
+def regime_termico(est) -> Dict[str, Any]:
+    """v1.49.1: regime térmico dos módulos no pior caso da sugestão (corrente necessária ÷ módulos ligados)."""
+    from . import termico_ativo as TM
+    ti = (est.get("base") or {}).get("term_in")
+    sg = sugestao(est)
+    if not ti or not sg or not ti["mod"].get("corrente_a"):
+        return {}
+    I_mod = sg["I"] / max(1, sg["n_sim"]) / 0.98
+    a = TM.analise(ti["cat"], ti["mod"], ti["V"], ti["T_ar"], ti["lim"], I_mod)
+    a.update(caso=sg["caso"], nome=sg["nome"], nome_en=sg["nome_en"], n_sim=sg["n_sim"], I_nec=sg["I"])
+    return a
+
+
+def graf_termico(a, arq, lang="pt"):
+    """v1.49.1: IGBT × carga (0–100 %) e corrente máxima × temperatura do ar, com o ponto de operação."""
+    plt = _plt()
+    fig, ax = plt.subplots(1, 2, figsize=(14, 5.5))
+    cs = [r["carga_pct"] for r in a["tabela"]]
+    cor = {"manual": "#2471a3", "campo": "#c0392b"}
+    nm = {"manual": T(lang, "calibrado pelo manual", "manual-calibrated"), "campo": T(lang, "calibrado pela medição no módulo", "calibrated by module measurement")}
+    for k in a["mods"]:
+        ax[0].plot(cs, [r["T_" + k] for r in a["tabela"]], "-o", color=cor[k], ms=3, label=nm[k])
+        ax[1].plot([c["T_ar"] for c in a["curva"]], [c["I_" + k] for c in a["curva"]], "-o", color=cor[k], ms=3, label=nm[k])
+    d = a["d"]
+    ax[0].axhline(d["T_lim"], color="#d35400", ls="--", lw=1, label=T(lang, f"limite IGBT {d['T_lim']:.0f} °C", f"IGBT limit {d['T_lim']:.0f} °C"))
+    ax[0].axvline(a["limite_pct"], color="#7f8c8d", ls=":", lw=1, label=T(lang, f"set point {a['limite_pct']:.0f} %", f"set point {a['limite_pct']:.0f} %"))
+    if a["op"]:
+        ax[0].plot([a["op"]["carga_pct"]], [a["op"]["T_igbt"]], "k*", ms=14, label=T(lang, "ponto de operação (pior caso)", "operating point (worst case)"))
+    ax[0].set_xlabel(T(lang, "Carga do módulo (% da corrente nominal)", "Module loading (% of rated current)"))
+    ax[0].set_ylabel(T(lang, f"Temperatura do IGBT (°C) – ar a {a['T_ar']:.0f} °C", f"IGBT temperature (°C) – air at {a['T_ar']:.0f} °C"))
+    ax[1].axhline(a["I_limite"], color="#7f8c8d", ls=":", lw=1, label=T(lang, "set point", "set point"))
+    ax[1].axvline(a["T_ar"], color="#7f8c8d", ls="--", lw=1, label=T(lang, "ar de projeto", "design air"))
+    ax[1].set_xlabel(T(lang, "Temperatura do ar na entrada do módulo (°C)", "Air temperature at module inlet (°C)"))
+    ax[1].set_ylabel(T(lang, f"Corrente máxima com IGBT ≤ {d['T_lim']:.0f} °C (A)", f"Max current with IGBT ≤ {d['T_lim']:.0f} °C (A)"))
+    for a_ in ax:
+        a_.grid(alpha=0.3)
+        a_.legend(fontsize=8)
+    fig.suptitle(T(lang, "Regime térmico do módulo – carga × temperatura", "Module thermal regime – loading × temperature"), fontsize=12)
+    fig.tight_layout()
+    _sem_cientifica(fig)
+    fig.savefig(arq, dpi=150)
+    plt.close(fig)
+    return arq
 
 
 # v1.49.0: fundo da rede "alto" para o pior caso sem medição – níveis de planejamento indicativos em MT da IEC/TR 61000-3-6
@@ -1016,6 +1066,21 @@ def conclusoes(est, lang="pt") -> List[str]:
             f"{sg['n_sim']} running, {sg['n_desl']} switched off → {sg['n_sim'] * sg['I_mod_ef']:.0f} A "
             + ("meets the worst case" if sg["atende"] else "does NOT meet the worst case")
             + (" and also with 1 module failed." if sg["falha"] else ("; with 1 module failed it does NOT." if sg["atende"] else "."))))
+    rt = regime_termico(est)
+    if rt and rt.get("op"):                             # v1.49.1: regime térmico no pior caso
+        o, d = rt["op"], rt["d"]
+        ok = o["T_igbt"] <= d["T_lim"] and not o["limitado"]
+        out.append(T(lang,
+            f"{'✔' if ok else '✖'} Térmica dos módulos (pior caso, ar a {rt['T_ar']:.0f} °C, set point {rt['limite_pct']:.0f} % = "
+            f"{rt['I_limite']:.0f} A): {o['I']:.0f} A por módulo = {o['carga_pct']:.0f} % → IGBT ≈ {o['T_igbt']:.0f} °C "
+            f"(limite {d['T_lim']:.0f} °C, {d['fonte_T_lim']}); corrente máxima nessa temperatura do ar ≈ {rt['I_max_T_ar']:.0f} A"
+            + ("; o set point CORTA a corrente necessária." if o["limitado"] else ".")
+            + f" De 80 % para 100 % o IGBT sobe ≈ {rt['dT_80_100']:.0f} °C.",
+            f"{'✔' if ok else '✖'} Module thermal regime (worst case, air at {rt['T_ar']:.0f} °C, set point {rt['limite_pct']:.0f} % = "
+            f"{rt['I_limite']:.0f} A): {o['I']:.0f} A per module = {o['carga_pct']:.0f} % → IGBT ≈ {o['T_igbt']:.0f} °C "
+            f"(limit {d['T_lim']:.0f} °C); maximum current at this air temperature ≈ {rt['I_max_T_ar']:.0f} A"
+            + ("; the set point CUTS the needed current." if o["limitado"] else ".")
+            + f" From 80 % to 100 % the IGBT rises ≈ {rt['dT_80_100']:.0f} °C."))
     cal = (est.get("base") or {}).get("calib") or {}
     if cal:                                             # v1.48.9: o modelo do inversor confere com a literatura?
         out.append(T(lang, f"{'✔' if cal['ok'] else '✖'} Calibração do modelo dos inversores em barra firme: THDi {cal[0]:.0f} % sem reator "
@@ -1362,6 +1427,49 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                "the needed harmonic current the control asked for (< 100 % = capacity-limited). Di/dt: the converter cannot follow "
                "the narrow pulses of rectifiers without reactors – more modules do not fix it. Modules needed = needed ÷ (module "
                "current × 0.98), plus the spare."), sS)]
+    rt = regime_termico(est)
+    if rt:                                              # v1.49.1: 3.3 regime térmico
+        d = rt["d"]
+        ks = list(rt["mods"])
+        nm = {"manual": T(lang, "IGBT – manual (°C)", "IGBT – manual (°C)"), "campo": T(lang, "IGBT – medição (°C)", "IGBT – measured cal. (°C)")}
+        lt = [[T(lang, "Carga (%)", "Loading (%)"), T(lang, "Corrente (A)", "Current (A)"), T(lang, "Perdas (W)", "Losses (W)")]
+              + [nm[k] for k in ks] + [T(lang, "Vida relativa a 80 %", "Life relative to 80 %")]]
+        for r_ in rt["tabela"]:
+            lt.append([f"{r_['carga_pct']:.0f}", f"{r_['I_a']:.0f}", f"{r_['perdas_w']:.0f}"] + [f"{r_['T_' + k]:.0f}" for k in ks]
+                      + [f"{r_['vida_rel']:.2f}"])
+        fontes = [[T(lang, "Dado", "Data"), T(lang, "Valor", "Value"), T(lang, "Origem", "Source")],
+                  [T(lang, "Parâmetro de limite de corrente", "Current limit parameter"), d["parametro"] or "–", T(lang, "manual", "manual")],
+                  [T(lang, "Limite de fábrica", "Factory limit"), f"{d['limite_fabrica']:g} %" if d["limite_fabrica"] else T(lang, "não declarado", "not stated"), d["fonte_limite"]],
+                  [T(lang, "Set point usado no estudo", "Set point used in the study"), f"{rt['limite_pct']:.0f} % = {rt['I_limite']:.0f} A", T(lang, "escolha do engenheiro", "engineer's choice")],
+                  [T(lang, "Perdas a plena carga", "Full-load losses"), f"{d['P_n']:.0f} W", d["fonte_perdas"]],
+                  [T(lang, "Ambiente máximo sem derating", "Max ambient without derating"), f"{d['Ta_max']:.0f} °C", T(lang, "manual", "manual")],
+                  [T(lang, "Limite do IGBT (redução/desarme)", "IGBT limit (derating/trip)"), f"{d['T_lim']:.0f} °C", d["fonte_T_lim"]],
+                  [T(lang, "Alarme / referência do manual", "Alarm / manual reference"), f"{d['t_alarme']:.0f} °C" if d["t_alarme"] else "–", d["fonte_alarme"] or "–"]]
+        if "campo" in rt["mods"]:
+            pc = rt["mods"]["campo"]["campo"]
+            fontes.append([T(lang, "Ponto medido no módulo", "Point measured on the module"),
+                           f"{pc['carga_pct']:.1f} % → IGBT {pc['T_igbt']:.0f} °C, ar {pc['T_amb']:.0f} °C" + (T(lang, " (ar = premissa)", " (air = assumption)") if pc.get("amb_premissa") else ""),
+                           f"{pc.get('data', '')} – {pc.get('fonte', '')}"])
+        fontes.append([T(lang, "Modelo usado (o mais quente)", "Model used (the hotter)"),
+                       T(lang, "medição no módulo" if rt["usado"] == "campo" else "manual", "module measurement" if rt["usado"] == "campo" else "manual"),
+                       f"Rth = {rt['mod']['Rth'] * 1000:.1f} K/kW"])
+        pt_ = graf_termico(rt, os.path.join(pasta_saida, f"ATP_termico_{suf}.png"), lang)
+        st += [Paragraph(T(lang, "3.3 Regime térmico dos módulos (carga × temperatura)", "3.3 Module thermal regime (loading × temperature)"), sH2),
+               Paragraph(T(lang,
+                   "Os fabricantes não publicam a curva carga × temperatura. O modelo usa as perdas declaradas, divididas em parcela "
+                   "fixa (ventiladores, controle, ferro), proporcional (chaveamento) e quadrática (condução) – 15 / 45 / 40 % (premissa "
+                   "típica de conversor IGBT) – e a resistência térmica calibrada: (a) pelo manual, admitindo que a 100 % no ambiente "
+                   "máximo o IGBT chega ao limite; (b) por um ponto medido na IHM do módulo real, quando existe. Vale o mais quente. "
+                   "A curva é convexa (cada 10 % de carga aquece mais que o anterior), não exponencial; exponencial é a perda de vida: "
+                   "capacitores eletrolíticos e ventiladores perdem cerca de metade da vida a cada 10 °C (Arrhenius).",
+                   "Manufacturers do not publish the loading × temperature curve. The model uses the stated losses, split into a fixed "
+                   "share (fans, control, iron), a proportional share (switching) and a quadratic share (conduction) – 15 / 45 / 40 % "
+                   "(typical IGBT converter assumption) – and a thermal resistance calibrated: (a) from the manual, assuming the IGBT "
+                   "reaches its limit at 100 % and maximum ambient; (b) from a point read on the real module's HMI, when available. The "
+                   "hotter one is used. The curve is convex (each 10 % of load heats more than the previous one), not exponential; what "
+                   "is exponential is the life loss: electrolytic capacitors and fans lose about half their life every 10 °C (Arrhenius)."), sS),
+               tab(fontes, [44, 46, 90]), Spacer(1, 2 * mm), Image(pt_, 180 * mm, 180 * mm * 5.5 / 14), Spacer(1, 2 * mm),
+               tab(lt, [18, 20, 20] + [30] * len(ks) + [30])]
     st += [Paragraph(T(lang, "4. Resultados por caso", "4. Results per case"), sH1)]
     cab = [T(lang, "Grandeza", "Quantity")] + [c["id"] for c in est["casos"]]
     lin = [cab, [T(lang, "Caso", "Case")] + [(c["nome"] if lang == "pt" else c["nome_en"]) for c in est["casos"]],

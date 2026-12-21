@@ -6,6 +6,10 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.49.1 – 2026-12-21
+- Novo campo Limite de corrente do módulo – set point (%): reduz a corrente útil de cada módulo no dimensionamento e no ATP.
+- Novo fsen/termico_ativo.py e seção 3.3 do estudo ATP: IGBT × carga 0–100 %, corrente máxima × temperatura do ar, ponto de operação no pior caso, vida relativa; modelo calibrado pelo manual e por ponto medido no módulo (CoePower 150 A: 94,6 % → IGBT 82 °C, teste Ecoplan 04/04/2025). Vale o mais quente.
+- Catálogo CoePower: bloco termico (parâmetro Current limit, pág. do manual, ponto de campo).
 ## v1.49.0 – 2026-12-21
 - Novos campos Total de módulos instalados (0 = a plataforma dimensiona) e Módulos desligados (reserva fria). O ATP simula só os ligados (substitui a opção Módulos no estudo ATP).
 - Estudo ATP: casos de pior caso P3z (Z do trafo 1 ponto menor) e P3h (fundo da rede nos níveis de planejamento de MT da IEC/TR 61000-3-6, só sem fundo medido). Sugestão da plataforma = maior corrente necessária entre os casos com reator → ligados + reserva; conclusão compara com a escolha do engenheiro e confere 1 módulo em falha.

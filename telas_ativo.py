@@ -231,6 +231,11 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                                                key=f"at_ndesl_{tipo}",
                                                help="Quantos ficam desligados, entrando só se outro falhar. 0 = todos ligados dividindo a "
                                                     "corrente. O estudo ATP simula só os ligados."))
+    p.limite_corrente_pct = float(st.number_input("Limite de corrente do módulo – set point (%)", 0.0, 100.0,
+                                                  float(getattr(p, "limite_corrente_pct", 0) or 0), 5.0, key=f"at_lim_{tipo}",
+                                                  help="Parâmetro 'Current limit' do módulo (CoePower: tela de fábrica P4 / Modbus 51). "
+                                                       "0 = 100 %. Reduz a corrente útil de cada módulo; o estudo ATP mostra a temperatura "
+                                                       "do IGBT nesse ponto."))
     _gv = int(getattr(p, "mod_por_gabinete", 0) or 0)
     p.mod_por_gabinete = c2.selectbox("Módulos por gabinete (máx.)", [0, 3, 4, 5, 6], index=[0, 3, 4, 5, 6].index(_gv) if _gv in (0, 3, 4, 5, 6) else 0,
                                       key=f"at_gab_{tipo}", format_func=lambda v: "automático (catálogo do fabricante)" if v == 0 else f"até {v}",

@@ -23,6 +23,8 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    "Limite de corrente do módulo – set point (%)": "Set point 'Current limit' do módulo (0 = 100 %). Ex.: 80 % num módulo de 150 A "
+        "= 120 A úteis. O estudo ATP (3.3) mostra a temperatura do IGBT, a corrente máxima × temperatura do ar e a origem de cada dado.",
     "Total de módulos instalados": "Sua escolha (0 = a plataforma dimensiona). O estudo ATP traz a sugestão da plataforma pelo pior "
         "caso e confere se a escolha atende, inclusive com 1 módulo em falha.",
     "Módulos desligados (reserva fria)": "Módulos que ficam desligados e só entram se outro falhar. 0 = todos ligados dividindo a "

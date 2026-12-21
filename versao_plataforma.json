@@ -1,5 +1,5 @@
 {
- "versao": "1.49.0",
+ "versao": "1.49.1",
  "data": "2026-12-21",
- "resumo": "Filtro ativo: o engenheiro escolhe total, ligados e desligados; estudo ATP dá a sugestão pelo pior caso (Z do trafo e fundo da rede)"
+ "resumo": "Filtro ativo: set point de limite de corrente do módulo e regime térmico (carga × temperatura) calibrado pelo manual e por medição no módulo real"
 }

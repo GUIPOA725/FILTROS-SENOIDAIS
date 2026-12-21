@@ -150,6 +150,7 @@ class PedidoAtivo:
     atp_modulos: str = "operacao"         # v1.48.8 (sem uso desde a v1.49.0 – o ATP simula os módulos LIGADOS)
     n_modulos_total: int = 0              # v1.49.0: escolha do engenheiro – total de módulos instalados (0 = dimensionamento da plataforma)
     modulos_desligados: int = 0           # v1.49.0: escolha do engenheiro – módulos desligados como reserva fria (0 = todos ligados)
+    limite_corrente_pct: float = 0.0      # v1.49.1: set point "Current limit" do módulo (% da nominal); 0 = 100 % (sem limite)
 
     def to_dict(self):
         return asdict(self)
@@ -293,7 +294,8 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
     opcoes = []
     for m in mods:
         der, notas = AC.derating(cat_fab, m, ped.amb_c, ped.altitude_m)
-        I_ef = float(m["corrente_a"]) * der
+        lim_pct = float(getattr(ped, "limite_corrente_pct", 0) or 0)        # v1.49.1: set point do módulo
+        I_ef = float(m["corrente_a"]) * der * (lim_pct / 100 if 0 < lim_pct < 100 else 1.0)
         nmax = int(m.get("max_paralelo") or cat_fab.get("max_paralelo") or 6)
         n_nec = max(1, math.ceil(I_proj / I_ef)) if I_ef else 0
         n_res = reserva_auto(n_nec) if int(getattr(ped, "modulos_reserva", -1)) < 0 else int(ped.modulos_reserva)
