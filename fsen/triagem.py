@@ -19,7 +19,8 @@ import zipfile
 
 EXT_IMAGEM = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".heic")
 MAX_ZIP_BYTES = 400 * 1024 * 1024        # descompactado, por arquivo .zip
-MAX_FOTOS_IA = 12                        # fotos de campo enviadas à IA (as demais ficam só listadas)
+MAX_FOTOS_IA = 24                        # fotos de campo enviadas à IA (v1.44.0: placas, inversores, medidor do painel e
+#                                          tela de supervisão entram na conferência da medição)
 
 
 # ---------------------------------------------------------------- números no formato brasileiro
@@ -114,10 +115,15 @@ def expandir(caminhos, destino, profundidade=2):
         if c.lower().endswith(".zip"):
             _abrir(c, 1)
     fotos = [c for c in saida if c.lower().endswith(EXT_IMAGEM)]
-    fora = fotos[MAX_FOTOS_IA:]
+    if len(fotos) > MAX_FOTOS_IA:                # espalhadas pela sequência: placas e telas costumam estar no fim
+        passo = len(fotos) / MAX_FOTOS_IA
+        usar = {fotos[int(i * passo)] for i in range(MAX_FOTOS_IA)} | {fotos[-1]}
+    else:
+        usar = set(fotos)
+    fora = [f for f in fotos if f not in usar]
     if fora:
-        notas.append(f"{len(fotos)} fotos: as {MAX_FOTOS_IA} primeiras vão para a IA; {len(fora)} ficam só listadas "
-                     "(fotos de campo não mudam o dimensionamento).")
+        notas.append(f"{len(fotos)} fotos: {len(fotos) - len(fora)} vão para a IA (espalhadas pela sequência); {len(fora)} ficam só "
+                     "listadas – fotografe placas e telas de medidor com nitidez.")
     saida = [c for c in saida if c not in fora]
     return saida, notas, fora
 

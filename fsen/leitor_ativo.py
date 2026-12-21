@@ -16,6 +16,10 @@ CAMPOS.update({
     "corrente_neutro_a": "number", "banco_existente_com_reator": "boolean", "thdi_alvo_pct": "number",
     "conversores_tiristor_kva": "number", "altitude_m": "number", "sala": "string", "poeira": "string",
     "funcoes_pedidas": "strings",
+    # v1.44.0 – conferência da medição e dados de placa
+    "tensao_medida_v": "number", "fp_real_relatorio": "number", "painel_v_linha_v": "number", "painel_corrente_a": "number",
+    "painel_kw": "number", "painel_thdi_pct": "number", "cargas_ligadas_medicao": "number", "cargas_pior_caso": "number",
+    "medicoes_dias_diferentes": "boolean", "cargas_placa": "cargas",
 })
 for _k in ("estagios_kvar", "nr", "ordens", "quantidade", "modulo_ou_painel", "tipo_pedido"):
     CAMPOS.pop(_k, None)
@@ -42,6 +46,19 @@ Regras:
 - conversores_tiristor_kva: motores CC, fornos de indução, retificadores a tiristor na barra (kVA somados).
 - trafo_kva, trafo_z_pct, scc_rede_mva; amb_c; altitude_m; sala ("climatizada"/"ventilada"); poeira ("limpa", "industrial",
   "pesada", "condutiva" – pó metálico/alumínio/carvão = condutiva). thdi_alvo_pct se o cliente pedir um TDD.
+- CONFERÊNCIA DA MEDIÇÃO (a plataforma confere se os números fecham – traga-os mesmo que pareçam errados, sem corrigir):
+  tensao_medida_v = tensão de LINHA média medida pelo analisador; fp_real_relatorio = FP total/verdadeiro do relatório;
+  dhti_carga_pct = THDi com carga; correntes_fase_a = [IA, IB, IC] no momento de maior corrente.
+- FOTOS do multimedidor fixo do painel (PM5300, PowerLogic, Kron, Embrasul fixo...): painel_v_linha_v (se a tela mostrar
+  fase-neutro, multiplique por 1,732), painel_corrente_a (média), painel_kw, painel_thdi_pct se houver tela de harmônicas.
+- Quantas cargas principais estavam ligadas na medição (cargas_ligadas_medicao: tela de supervisão, texto do relatório) e
+  quantas funcionam juntas no pior caso (cargas_pior_caso, pelo pedido do cliente ou pelo engenheiro); medicoes_dias_diferentes
+  = true se cada carga foi medida num dia diferente.
+- cargas_placa: lista das cargas pela PLACA / unifilar / fotos: [{"tipo": ..., "kw": ..., "qtd": ...}], tipo entre
+  "vfd6_sem_reator", "vfd6_com_reator", "vfd12", "afe", "cc_tiristor", "forno_inducao", "forno_inducao_12p", "motor_direto",
+  "linear". Inversor de 6 pulsos de grande porte (Vacon/Danfoss NX, ABB ACS880 padrão, WEG CFW11 com indutor) = "vfd6_com_reator";
+  "low harmonic"/regenerativo/AFE = "afe"; 12 ou 18 pulsos = "vfd12". kw = potência de entrada por unidade (placa do chiller/
+  inversor; se só houver medição por carga, use a demanda máxima de cada uma).
 """
 
 
@@ -52,6 +69,9 @@ def _ferramenta():
             props[k] = {"type": "array", "items": {"type": "number"}}
         elif v == "strings":
             props[k] = {"type": "array", "items": {"type": "string"}}
+        elif v == "cargas":
+            props[k] = {"type": "array", "items": {"type": "object", "properties": {
+                "tipo": {"type": "string"}, "kw": {"type": "number"}, "qtd": {"type": "number"}}}}
         elif v == "object":
             props[k] = {"type": "object", "additionalProperties": {"type": "number"}}
         else:
@@ -206,5 +226,31 @@ def aplicar(p, dados):
     p.corrigir_fp, p.compensar_deseq = fp, dq
     if dq and not di:
         lac.append("Desequilíbrio pedido, mas sem corrente medida – informe a sequência negativa em '2. Carga'.")
+    # v1.44.0 – números para a conferência da medição e cargas pela placa
+    for k, at in (("tensao_medida_v", "med_v_linha_v"), ("fp_real_relatorio", "med_fp_real"), ("dhti_carga_pct", "med_thdi_pct"),
+                  ("dhtv_pct", "med_thdv_pct"), ("painel_v_linha_v", "painel_v_linha_v"), ("painel_corrente_a", "painel_i_a"),
+                  ("painel_kw", "painel_p_kw"), ("painel_thdi_pct", "painel_thdi_pct")):
+        if f(k):
+            setattr(p, at, float(dados[k]))
+    if f("correntes_fase_a") and len(dados["correntes_fase_a"]) >= 3:
+        p.med_i_fases_a = [float(x) for x in dados["correntes_fase_a"][:3]]
+    if f("cargas_ligadas_medicao"):
+        p.med_cargas_ligadas = int(dados["cargas_ligadas_medicao"])
+    if f("cargas_pior_caso"):
+        p.med_cargas_total = int(dados["cargas_pior_caso"])
+    if dados.get("medicoes_dias_diferentes"):
+        p.med_dias_diferentes = True
+    from .ativo import ESPECTROS
+    cp = [dict(tipo=str(c.get("tipo")), kw=float(c.get("kw") or 0), qtd=float(c.get("qtd") or 1), fu=1.0)
+          for c in (dados.get("cargas_placa") or []) if isinstance(c, dict) and c.get("tipo") in ESPECTROS and c.get("kw")]
+    if cp:
+        p.cargas = cp
+        j.append("Cargas pela placa: " + "; ".join(f"{c['qtd']:g} × {c['kw']:g} kW ({ESPECTROS[c['tipo']]['nome']})" for c in cp) + ".")
+    if p.p_kw and (p.med_i_fases_a or p.med_fp_real or p.painel_p_kw or cp):
+        from . import ativo_medicao as AM
+        cf = AM.conferir(p)
+        if cf["nivel"] != "boa":
+            lac.append(f"Medição {cf['nivel'].upper()}: " + "; ".join(x["item"] for x in cf["achados"] if x["resultado"] != "OK")
+                       + f". Recomendado: {AM.CAMINHOS[cf['recomendado']]} – veja 'Conferência da medição × dados de placa'.")
     origem = {k: str(dados.get("_fonte") or "leitura") for k in ("p_kw", "fp_atual", "harm_a", "deseq_a", "trafo_kva") if True}
     return j, list(dict.fromkeys(lac)), origem

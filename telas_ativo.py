@@ -185,6 +185,8 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
         p.cargas = [dict(tipo=r.tipo, kw=float(r.kw or 0), qtd=float(r.qtd or 1), fu=float(r.fu or 1)) for r in df.itertuples() if r.tipo]
         st.caption(" · ".join(f"{k} = {v}" for k, v in TIPOS_CARGA.items()))
 
+    _conferencia_medicao(p, tipo, cat)
+
     st.subheader("3. Objetivo")
     c1, c2, c3, c4 = st.columns(4)
     if p.compensar_deseq and p.modo_carga != "medicao":
@@ -202,6 +204,14 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     p.painel_prof_max_mm = float(c2.selectbox("Profundidade máxima (mm)", [800, 600, 1000], index=[800, 600, 1000].index(int(p.painel_prof_max_mm)) if int(p.painel_prof_max_mm) in (800, 600, 1000) else 0, key=f"at_pprof_{tipo}", help="Limite da sala. A escolha dos módulos prefere os que cabem nessa profundidade (módulo + 150 mm)."))
     p.exaustao = c3.selectbox("Ventilação", ["frente_tras", "teto"], index=0 if p.exaustao != "teto" else 1, key=f"at_pexa_{tipo}", format_func=lambda v: "Ar frente → trás (portas perfuradas)" if v == "frente_tras" else "Exaustores no teto", help="Frente → trás usa os ventiladores dos próprios módulos (padrão dos fabricantes, exige 600 mm livres atrás). Teto: exaustores com filtro – cabem menos módulos por coluna.")
     p.entrada_cabos = c4.selectbox("Entrada dos cabos", ["baixo", "cima"], index=0 if p.entrada_cabos != "cima" else 1, key=f"at_pent_{tipo}", help="Por onde chegam os cabos de alimentação até o disjuntor geral.")
+
+    _tcs = ["auto", "rede", "carga"]
+    p.tc_posicao = st.selectbox("Posição dos TC", _tcs, index=_tcs.index(getattr(p, "tc_posicao", "auto")) if getattr(p, "tc_posicao", "auto") in _tcs else 0,
+                                key=f"at_tcpos_{tipo}", format_func=lambda v: {"auto": "automático (lado da rede)", "rede": "lado da rede – TC na entrada do trafo/QGBT",
+                                                                              "carga": "lado da carga – TC depois do ponto de ligação do filtro"}[v],
+                                help="Lado da rede: TC na entrada, filtro num disjuntor do mesmo barramento (retrofit comum). Com vários módulos a "
+                                     "CoePower pede, nesse caso, um 2º jogo de TC (mesma relação) na saída do filtro, em oposição – a plataforma inclui. "
+                                     "Lado da carga: o filtro fica ligado antes dos TC, que medem só as cargas.")
 
     st.subheader("5. Instalação e operação")
     st.caption("O que derruba um filtro ativo em campo: temperatura, poeira, ar, rede com notches e banco sem reator na barra.")
@@ -252,6 +262,85 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
             stt.update(label="Projeto gerado", state="complete")
         st.success(f"Pasta: {r['pasta']}")
         st.session_state[f"at_ult_{tipo}"] = r["pasta"]
+
+
+def _conferencia_medicao(p, tipo, cat):
+    """v1.44.0: confere a medição (P, V, I, FP, THDi, medidor do painel, cobertura) e compara com a placa; o engenheiro escolhe
+    a base da carga – medição, medição com o THDi corrigido ou placa – e a escolha vai para o memorial."""
+    from fsen import ativo_medicao as AM
+    tem = bool(p.med_i_fases_a or p.med_fp_real or p.painel_p_kw or (p.cargas and p.p_kw))
+    with st.expander("🔍 Conferência da medição × dados de placa (decide de onde vem a carga)", expanded=tem):
+        st.caption("Relatório de QEE pode vir errado (TC/alicate fora de posição, escala, THDi de carga leve, dias diferentes). "
+                   "A plataforma confere se os números fecham entre si, com o medidor fixo do painel e com a placa das cargas.")
+        c1, c2, c3, c4 = st.columns(4)
+        p.med_v_linha_v = c1.number_input("Tensão de linha medida (V)", 0.0, 1000.0, float(p.med_v_linha_v), key=f"at_mv_{tipo}",
+                                          help="Tensão de linha MÉDIA do analisador (relatório). 0 = não informada.")
+        p.med_fp_real = c2.number_input("FP verdadeiro do relatório", 0.0, 1.0, float(p.med_fp_real), key=f"at_mfp_{tipo}",
+                                        help="FP total (com harmônicas) que o relatório informa. Com THDi alto ele não pode ser alto: "
+                                             "FP ≤ FP deslocamento / √(1 + THDi²).")
+        p.med_thdi_pct = c3.number_input("THDi do relatório com carga (%)", 0.0, 300.0, float(p.med_thdi_pct), key=f"at_mthdi_{tipo}",
+                                         help="THDi no momento de maior corrente. 0 = calcula pelo espectro.")
+        p.med_thdv_pct = c4.number_input("THDv medido (%)", 0.0, 50.0, float(p.med_thdv_pct), key=f"at_mthdv_{tipo}",
+                                         help="Distorção de tensão de fundo – vale mesmo quando a carga vem da placa.")
+        c1, c2, c3, c4 = st.columns(4)
+        txt = c1.text_input("Correntes por fase IA / IB / IC (A)", " / ".join(f"{x:g}" for x in p.med_i_fases_a or []),
+                            key=f"at_mif_{tipo}", help="No momento de maior carga. Separe por '/'. Desvio > 10 % com carga trifásica "
+                                                       "equilibrada aponta TC/alicate errado.")
+        try:
+            p.med_i_fases_a = [float(x.replace(",", ".")) for x in txt.replace(";", "/").split("/") if x.strip()]
+        except ValueError:
+            st.warning("Correntes por fase: use números separados por '/'.")
+        p.med_cargas_ligadas = int(c2.number_input("Cargas ligadas na medição", 0, 100, int(p.med_cargas_ligadas), key=f"at_mlig_{tipo}",
+                                                   help="Ex.: 2 chillers ligados durante a medição. 0 = não informado."))
+        p.med_cargas_total = int(c3.number_input("Cargas no pior caso", 0, 100, int(p.med_cargas_total), key=f"at_mtot_{tipo}",
+                                                 help="Ex.: 4 chillers juntos. Maior que as ligadas → a medição é multiplicada."))
+        p.med_dias_diferentes = c4.checkbox("Cargas medidas em dias diferentes", bool(p.med_dias_diferentes), key=f"at_mdias_{tipo}",
+                                            help="Ex.: um relatório por chiller, cada um num dia – somar os picos superestima.")
+        st.caption("Multimedidor fixo do painel (foto da tela) – outro instrumento para conferir o analisador.")
+        c1, c2, c3, c4 = st.columns(4)
+        p.painel_v_linha_v = c1.number_input("Painel: tensão de linha (V)", 0.0, 1000.0, float(p.painel_v_linha_v), key=f"at_pv_{tipo}",
+                                             help="Se a tela mostrar fase-neutro (ex. 231 V), multiplique por 1,732.")
+        p.painel_i_a = c2.number_input("Painel: corrente média (A)", 0.0, 20000.0, float(p.painel_i_a), key=f"at_pi_{tipo}",
+                                       help="Corrente média das fases no multimedidor fixo.")
+        p.painel_p_kw = c3.number_input("Painel: potência ativa (kW)", 0.0, 100000.0, float(p.painel_p_kw), key=f"at_pp_{tipo}",
+                                        help="Potência ativa total no mesmo instante.")
+        p.painel_thdi_pct = c4.number_input("Painel: THDi (%)", 0.0, 300.0, float(p.painel_thdi_pct), key=f"at_pthdi_{tipo}",
+                                            help="Se a tela de harmônicas foi fotografada. 0 = calcula por P, V e I.")
+        if p.modo_carga == "medicao":
+            st.caption("Cargas pela placa (para conferir a medição e, se preciso, dimensionar por elas).")
+            df = pd.DataFrame(p.cargas or [], columns=["tipo", "kw", "qtd", "fu"])
+            df = st.data_editor(df, num_rows="dynamic", hide_index=True, key=f"at_cargasplaca_{tipo}",
+                                column_config={"tipo": st.column_config.SelectboxColumn("tipo", options=list(TIPOS_CARGA))})
+            p.cargas = [dict(tipo=r.tipo, kw=float(r.kw or 0), qtd=float(r.qtd or 1), fu=float(r.fu or 1)) for r in df.itertuples() if r.tipo]
+        conf = AM.conferir(p)
+        if not conf["achados"]:
+            st.caption("Sem dados suficientes para conferir (informe tensão, correntes por fase, FP, medidor do painel ou as cargas).")
+            return
+        cor = {"OK": "✅", "ATENÇÃO": "⚠️", "INCONSISTENTE": "❌"}
+        st.dataframe(pd.DataFrame([dict(r=cor.get(x["resultado"], ""), item=x["item"], valor=x["valor"], referencia=x["limite"],
+                                         por_que=x["ref"]) for x in conf["achados"]]), hide_index=True, use_container_width=True)
+        msg = f"Medição **{conf['nivel']}** – recomendado: **{AM.CAMINHOS[conf['recomendado']]}**. {conf['motivo']}."
+        (st.error if conf["nivel"] == "inconsistente" else st.warning if conf["nivel"] == "duvidosa" else st.success)(msg)
+        cams = AM.caminhos_possiveis(p, conf)
+        if len(cams) > 1:
+            st.dataframe(pd.DataFrame([{k: v for k, v in l.items() if k != "chave"} for l in AM.comparar_caminhos(p, cat, conf)]),
+                         hide_index=True, use_container_width=True)
+        if cams:
+            atual = p.base_carga if p.base_carga in cams else conf["recomendado"] if conf["recomendado"] in cams else cams[0]
+            esc = st.radio("Base da carga", cams, index=cams.index(atual), horizontal=True, key=f"at_base_{tipo}",
+                           format_func=lambda c: AM.CAMINHOS[c] + (" (recomendado)" if c == conf["recomendado"] else ""),
+                           help="Medição: usa o relatório como está. Corrigida: reescala o espectro para o THDi compatível com "
+                                "P, V, I e o medidor do painel. Placa: lista de cargas com o espectro típico do conversor; da medição "
+                                "fica a tensão e o THDv. A escolha e o motivo vão para o memorial.")
+            if st.button("Usar esta base da carga", key=f"at_usabase_{tipo}"):
+                n = AM.aplicar_caminho(p, esc, conf)
+                for k in ("modo_carga", "harm_a", "harm_a_medido", "origem_dados", "base_carga"):
+                    setattr(p, k, getattr(n, k))
+                for k in (f"at_modo_{tipo}", f"at_harm_{tipo}", f"at_cargas_{tipo}", f"at_cargasplaca_{tipo}"):
+                    st.session_state.pop(k, None)
+                st.session_state[f"at_ped_{tipo}"] = p
+                st.session_state.pop(f"at_comp_{tipo}", None)
+                st.rerun()
 
 
 def _composicao(comp):

@@ -123,7 +123,7 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
     for t in res["passivo"] or ["—"]:
         d.add_paragraph(t, style="List Bullet")
     d.add_heading("8. Premissas e pendências", 1)
-    for t in ["TC no lado da FONTE (malha fechada), abraçando toda a corrente da barra (carga + AHF/SVG).",
+    for t in [("TC: " + pn["tc"]["local"] + ".") if pn else "TC conforme o manual do fabricante (posição e relação).",
               "Banco de capacitores na mesma barra só dessintonizado (com reator); banco sem reator deve ser retirado ou trocado.",
               "Medição recomendada antes da compra: 7 dias, intervalos de 10 min, espectro até a 50ª (PRODIST Módulo 8 / IEC 61000-4-30).",
               "Dados dos módulos conforme o catálogo do fabricante na revisão indicada – conferir com o fabricante antes da proposta."]:
@@ -240,6 +240,87 @@ def planilha_comparacao(ped, linhas, arq):
     return arq
 
 
+def secao_montagem(d, ped, res, pn, num):
+    """v1.44.0 – montagem dos módulos, TC, comunicação, verificações antes de energizar e ensaios, pelo manual do fabricante
+    (catálogo: bloco 'montagem' e 'desenho_rack' do módulo) + boas práticas de painel de filtro ativo. Devolve o próximo número."""
+    from .documentos import _bullets
+    from . import painel_ativo as PA
+    esc = res["escolha"]
+    m = esc["modulo"]
+    mt = PA.montagem_fab(ped)
+    dr = m.get("desenho_rack") or {}
+    tc = pn["tc"]
+    c_man, c_rec = PA.cabo_modulo(ped, m)
+    tq = mt.get("torque_nm") or {}
+    d.add_heading(f"{num}. Montagem dos módulos (manual do fabricante e boas práticas)", 1)
+    L = []
+    if dr:
+        L.append(f"Módulo {m['modelo']} em rack: {dr['largura_mm']} mm de largura ({dr['largura_orelhas_mm']} mm com as orelhas), frente de "
+                 f"{dr['altura_frente_mm']} mm de altura, {dr['profundidade_mm']} mm de profundidade ({dr['profundidade_alcas_mm']} mm com as "
+                 f"alças). Fonte: {dr.get('fonte', 'desenho do fabricante')}.")
+        L.append(f"Fixação: placa frontal com recorte {dr['recorte_mm'][0]} × {dr['recorte_mm'][1]} mm por módulo e furação "
+                 f"{dr['furos_mm'][0]} × {dr['furos_mm'][1]} mm – {dr.get('fixacao', '')}. O peso fica nos suportes/cantoneiras laterais, "
+                 "não só na frente.")
+    L += [
+        "Ar " + (mt.get("ar") or "frente → trás pelos ventiladores dos módulos") + ". A placa frontal de montagem separa o ar frio "
+        "(frente) do quente (trás): vedar as frestas entre módulos e nas laterais para o ar quente não voltar para a frente.",
+        "Nada na frente das entradas nem atrás das saídas de ar dos módulos (cabos, canaletas, disjuntores). Disjuntores e "
+        "barramento no topo, entrada de cabos e barra PE embaixo.",
+        "Distância vertical entre módulos conforme o desenho do painel; módulos mais pesados embaixo.",
+    ]
+    if c_man:
+        L.append(f"Cabo de força disjuntor → módulo: {c_rec} mm² Cu 90 °C" + (f" (manual: {c_man:g} mm² e aumentar uma bitola pela "
+                 "corrente de alta frequência)" if c_rec != c_man else "") + "; cabos curtos, as três fases juntas, longe dos cabos de sinal.")
+    L.append(f"Disjuntor de cada módulo: {pn['protecao']['modulo']['In']} A (manual: " + (
+        f"{mt['disjuntor_fator'][0]:g} a {mt['disjuntor_fator'][1]:g} × In do módulo" if mt.get("disjuntor_fator") else "catálogo")
+        + "); disjuntor geral e barramento conforme o quadro do item 2.")
+    if tq:
+        L.append("Aperto dos terminais de força: " + ", ".join(f"{k} {v} N·m" for k, v in tq.items()) + "; marcar os parafusos "
+                 "após o aperto (verniz/caneta).")
+    L.append("PE de cada módulo direto à barra PE do painel; portas e estrutura com cordoalha. Ligação equipotencial com a malha "
+             "da subestação.")
+    if mt.get("armazenamento_max_meses"):
+        L.append(f"Módulos guardados até a montagem em local seco e na embalagem: no máximo {mt['armazenamento_max_meses']} meses "
+                 "(acima disso, pedir ao fabricante o procedimento de energização). Transportar sem inverter nem inclinar.")
+    _bullets(d, L)
+
+    num += 1
+    d.add_heading(f"{num}. TC, comunicação e endereços", 1)
+    L = [f"TC: {tc['qtd']} × {tc['relacao']} classe {tc['classe']} {tc['tipo']}, {tc['carga_va']} – {tc['local']}.",
+         "Ligação dos secundários: " + tc["serie"] + ". P1 voltado para a fonte; polaridade igual nas três fases.",
+         f"Cabo de sinal: {tc['cabo']}, em canaleta separada da força (≥ 200 mm ou canaleta metálica); blindagem aterrada só "
+         "de um lado (no painel do filtro).",
+         "Bornes seccionáveis com curto em cada TC: o secundário do TC NUNCA pode ficar aberto com carga."]
+    if tc.get("auxiliar"):
+        L.insert(1, f"TC AUXILIAR: {tc['qtd_aux']} × {tc['relacao']} (mesma relação dos principais) nos cabos de saída do painel do "
+                    "filtro, secundários ligados em OPOSIÇÃO aos principais – assim o filtro enxerga só a corrente da carga "
+                    "(manual: com vários módulos e TC do lado da rede). Pedir à CoePower o esquema de ligação assinado antes de montar.")
+    if mt.get("ihm"):
+        L.append(mt["ihm"] + ".")
+    if mt.get("contatos"):
+        L.append("Contatos secos " + mt["contatos"] + ".")
+    _bullets(d, L)
+    dip = mt.get("enderecos_dip_400v")
+    if dip and ped.tensao_v <= 480:
+        n_s = pn["tc"].get("n_por_sistema") or esc["n"]
+        _tab(d, ["Módulo", "Chave DIP (8421) ligada"], [(i + 1, dip[i] if i < len(dip) else "consultar o fabricante")
+                                                       for i in range(min(n_s, max(len(dip), n_s)))], [3, 6])
+        d.add_paragraph("Endereço não pode repetir no mesmo sistema (manual do fabricante). Colar esta tabela na porta.")
+
+    num += 1
+    d.add_heading(f"{num}. Antes de energizar, ensaios e entrega", 1)
+    L = list(mt.get("antes_de_energizar") or [])
+    if mt.get("inspecao"):
+        L.append(mt["inspecao"])
+    L += ["Ensaios de rotina IEC 61439-2 (cap. 11): inspeção visual e de fiação, continuidade do PE, torque, ensaio dielétrico "
+          "COM OS MÓDULOS DESCONECTADOS (eletrônica não suporta a tensão de ensaio) e resistência de isolamento.",
+          "Teste de polaridade dos TC (injeção ou bateria) e conferência da sequência de fases antes de ligar os módulos.",
+          "Entrega: diagrama as built, lista de material com marca/modelo, relatório de ensaios, fotos do interior e da "
+          "plaqueta dos TC."]
+    _bullets(d, L)
+    return num + 1
+
+
 def et_painel(ped, res, pn, pasta, cod, cat):
     """ET + lista de material para a montadora (o fabricante dos módulos fornece os módulos via Electric)."""
     from .doc_banco import _novo
@@ -267,8 +348,9 @@ def et_painel(ped, res, pn, pasta, cod, cat):
                  "Identificação por plaquetas conforme o diagrama; etiqueta de risco de arco na porta.",
                  "Cabos de sinal dos TC separados dos cabos de força (≥ 200 mm ou canaleta metálica).",
                  "Valores de disjuntor, barra e cabo são de referência: confirmar no catálogo da marca adotada e enviar para aprovação."])
+    num = secao_montagem(d, ped, res, pn, 5)                       # v1.44.0: montagem pelo manual do fabricante
     if (res.get("operacao") or {}).get("requisitos"):
-        d.add_heading("5. Instalação e operação (informar ao cliente)", 1)
+        d.add_heading(f"{num}. Instalação e operação (informar ao cliente)", 1)
         _bullets(d, res["operacao"]["requisitos"])
     arq = os.path.join(pasta, f"ET_Painel_{cod}.docx")
     d.save(arq)

@@ -106,6 +106,22 @@ class PedidoAtivo:
     # rede
     bancos_existentes: List[dict] = field(default_factory=list)   # [{kvar, reator: bool, fd_pct}]
     origem_dados: Dict[str, str] = field(default_factory=dict)
+    # v1.44.0 – conferência da medição (fsen/ativo_medicao.py): números do relatório e do medidor do painel
+    base_carga: str = "auto"              # "auto" | "medicao" | "medicao_corrigida" | "placa" (escolha do engenheiro)
+    med_v_linha_v: float = 0.0            # tensão de linha MÉDIA medida pelo analisador
+    med_i_fases_a: List[float] = field(default_factory=list)   # [IA, IB, IC] RMS no momento de maior carga
+    med_fp_real: float = 0.0              # FP verdadeiro (total) informado no relatório
+    med_thdi_pct: float = 0.0             # THDi com carga informado no relatório
+    med_thdv_pct: float = 0.0             # THDv medido (fundo da rede)
+    painel_v_linha_v: float = 0.0         # multimedidor fixo do painel (foto da tela): tensão de linha
+    painel_i_a: float = 0.0               # ... corrente média
+    painel_p_kw: float = 0.0              # ... potência ativa
+    painel_thdi_pct: float = 0.0          # ... THDi, se a tela mostrar
+    med_cargas_ligadas: int = 0           # cargas principais ligadas durante a medição (ex. 2 chillers)
+    med_cargas_total: int = 0             # cargas que funcionam juntas no pior caso (ex. 4 chillers)
+    med_dias_diferentes: bool = False     # cargas medidas em dias diferentes
+    harm_a_medido: Dict[int, float] = field(default_factory=dict)   # espectro original, quando o engenheiro usa o corrigido
+    tc_posicao: str = "auto"              # v1.44.0: "auto" | "carga" (TC depois do ponto de ligação) | "rede" (TC na entrada)
 
     def to_dict(self):
         return asdict(self)
@@ -117,6 +133,7 @@ class PedidoAtivo:
             if hasattr(p, k):
                 setattr(p, k, v)
         p.harm_a = {int(k): float(v) for k, v in (p.harm_a or {}).items()}
+        p.harm_a_medido = {int(k): float(v) for k, v in (p.harm_a_medido or {}).items()}
         return p
 
 
@@ -145,12 +162,15 @@ def carga(ped: PedidoAtivo):
         harm = {h: s ** (1 / _alpha(h)) for h, s in soma.items()}
         origem = "estimativa por lista de cargas (espectros típicos, soma IEC 61000-3-6)"
     else:
-        P = float(ped.p_kw)
+        from .ativo_medicao import _fator_cobertura
+        k = _fator_cobertura(ped)              # v1.44.0: medição com parte das cargas ligadas → pior caso
+        P = float(ped.p_kw) * k
         fp = min(max(float(ped.fp_atual), 0.1), 1.0)
         Q = P * math.tan(math.acos(fp))
-        harm = {int(h): float(a) for h, a in (ped.harm_a or {}).items() if float(a) > 0 and int(h) > 1}
+        harm = {int(h): float(a) * k for h, a in (ped.harm_a or {}).items() if float(a) > 0 and int(h) > 1}
         linhas = []
-        origem = "medição informada"
+        origem = "medição informada" + (f" × {k:.2f} (pior caso {ped.med_cargas_total} cargas; medição com "
+                                         f"{ped.med_cargas_ligadas})" if k > 1 else "")
     I1 = math.hypot(P, Q) * 1000 / (RAIZ3 * V) if V else 0.0
     Ih = math.sqrt(sum(a * a for a in harm.values()))
     return dict(P_kw=P, Q_kvar=Q, I1=I1, harm=dict(sorted(harm.items())), Ih=Ih, thdi=Ih / I1 * 100 if I1 else 0.0,
@@ -314,8 +334,10 @@ def conferencias(ped, cg, rd, nec, esc):
     I_tc = max(rd["I_trafo"], cg["I1"] * 1.1)
     prim = next((x for x in (100, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1500, 1600, 2000, 2500, 3000, 4000, 5000, 6000)
                  if x >= I_tc), math.ceil(I_tc / 1000) * 1000)
-    c("TC do AHF/SVG", f"{prim}/5 A, classe 1 (0,5 recomendado), no lado da FONTE (antes do ponto de ligação)",
-      f"primário ≥ corrente do trafo/barra ({I_tc:.0f} A)", True, "Manual do fabricante (malha fechada)", "INFO")
+    from .painel_ativo import _tc
+    tc = _tc(ped, dict(rede=rd, carga=cg, escolha=esc))
+    c("TC do AHF/SVG", f"{tc['relacao']} classe {tc['classe']} – {tc['posicao_txt']}" + (" + TC AUXILIAR" if tc["auxiliar"] else ""),
+      f"primário ≥ 1,2 × corrente do trafo/barra ({I_tc:.0f} A)", True, tc["ref"], "ATENÇÃO" if tc["auxiliar"] else "INFO")
     if ped.fios == "3P4W" and ped.i_neutro_a and esc:
         cap_n = 3 * esc["I_total"]
         c("Corrente de neutro", f"{ped.i_neutro_a:.0f} A", f"≤ {cap_n:.0f} A (3 × fase)", ped.i_neutro_a <= cap_n, "Catálogo (3P4W)")
@@ -331,6 +353,18 @@ def dimensionar(ped: PedidoAtivo, catalogo=None):
     opcoes = escolher_modulos(ped, cat_fab, nec["I_proj"]) if cat_fab else []
     esc = next((o for o in opcoes if o["cabe"]), None)
     conf = conferencias(ped, cg, rd, nec, esc)
+    from . import ativo_medicao as AM          # v1.44.0: conferência da medição e base da carga
+    med = AM.conferir(ped) if (ped.p_kw and (ped.harm_a or ped.med_i_fases_a or ped.med_fp_real)) else None
+    if med and ped.modo_carga == "medicao":
+        for x in med["achados"]:
+            conf.append(dict(x, item=x["item"] + (" – INCONSISTENTE" if x["resultado"] == "INCONSISTENTE" else ""),
+                             resultado="ATENÇÃO" if x["resultado"] == "INCONSISTENTE" else x["resultado"]))
+    if ped.origem_dados.get("base_carga") or med:
+        conf.append(dict(item="Base da carga", valor=ped.origem_dados.get("base_carga") or ("medição" if ped.modo_carga == "medicao"
+                                                                                             else "dados de placa"),
+                         limite=("recomendado: " + AM.CAMINHOS[med["recomendado"]] + " – " + med["motivo"]) if med else "",
+                         resultado="ATENÇÃO" if med and ped.modo_carga == "medicao" and med["recomendado"] != "medicao" else "INFO",
+                         ref="Conferência da medição (P, V, I, FP, THDi, medidor do painel, cobertura e placa)"))
     if esc:
         pe = esc["perdas_kw"] * 1000
         esc["vazao_m3h"] = 3.1 * pe / 10          # ar do painel: ΔT 10 K (mesmo critério do banco)
@@ -339,7 +373,7 @@ def dimensionar(ped: PedidoAtivo, catalogo=None):
         if esc["modulo"].get("conferir"):
             conf.append(dict(item=f"Dados do módulo {esc['modulo']['modelo']}", valor=esc["modulo"].get("obs", "marcado 'conferir'"),
                              limite="confirmar com o fabricante", resultado="ATENÇÃO", ref=esc["modulo"].get("fonte", "catálogo")))
-    res = dict(pedido=ped.to_dict(), carga=cg, rede=rd, necessidade=nec, opcoes=opcoes[:6], escolha=esc, conferencias=conf,
+    res = dict(pedido=ped.to_dict(), carga=cg, rede=rd, necessidade=nec, opcoes=opcoes[:6], escolha=esc, conferencias=conf, medicao=med,
                 catalogo=dict(fabricante=ped.fabricante, revisao=cat_fab.get("revisao"), origem=cat_fab.get("_origem"),
                               arquivo=cat_fab.get("_arquivo"), erros=cat_fab.get("_erros", []),
                               faixa_temperatura_c=cat_fab.get("faixa_temperatura_c"), tc=cat_fab.get("tc"), notas=cat_fab.get("notas") or [],

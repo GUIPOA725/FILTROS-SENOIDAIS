@@ -289,7 +289,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
     ax.add_patch(Circle((30, 88), 1.6, fill=False, lw=1.0))
     ax.add_patch(Circle((30, 88), 2.3, fill=False, lw=0.6))
     tc = pn["tc"]
-    ax.text(33.5, 88, f"TC {tc['relacao']} cl. {tc['classe']} (3×)\nlado da FONTE – sinal ao {ped.tipo.upper()}", fontsize=7.5, va="center")
+    ax.text(33.5, 88, f"TC {tc['relacao']} cl. {tc['classe']} (3×)\n{tc.get('posicao_txt', 'lado da rede')}" + (" + TC auxiliar" if tc.get("auxiliar") else "") + f" – sinal ao {ped.tipo.upper()}", fontsize=7.5, va="center")
     # barra
     ax.plot([8, 150], [80, 80], "k", lw=3)
     ax.text(9, 81.5, f"Barra {ped.projeto or 'QGBT'}  {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}  –  Icc {res['rede']['Isc_a'] / 1000:.1f} kA",

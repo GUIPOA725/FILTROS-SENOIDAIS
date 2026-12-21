@@ -23,6 +23,22 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    # v1.44.0 – conferência da medição × dados de placa (filtro ativo)
+    "Tensão de linha medida (V)": "Tensão de linha média do analisador; comparada com a nominal e com o medidor do painel.",
+    "FP verdadeiro do relatório": "FP total do relatório. Com THDi alto ele não pode ser alto: FP ≤ FP deslocamento / √(1 + THDi²).",
+    "THDi do relatório com carga (%)": "THDi no momento de maior corrente; conferido contra P, V, I e o medidor do painel.",
+    "THDv medido (%)": "Distorção de tensão de fundo da rede – vale mesmo quando a carga vem da placa.",
+    "Correntes por fase IA / IB / IC (A)": "Correntes no momento de maior carga; desvio > 10 % com carga trifásica aponta TC errado.",
+    "Cargas ligadas na medição": "Quantas cargas principais estavam ligadas durante a medição (ex.: 2 chillers).",
+    "Cargas no pior caso": "Quantas funcionam juntas no pior caso; se for maior, a medição é multiplicada.",
+    "Cargas medidas em dias diferentes": "Marque se cada carga foi medida num dia: somar picos de dias diferentes superestima.",
+    "Painel: tensão de linha (V)": "Multimedidor fixo do painel; se a tela mostrar fase-neutro, multiplique por 1,732.",
+    "Painel: corrente média (A)": "Corrente média no multimedidor fixo do painel, no mesmo instante da potência.",
+    "Painel: potência ativa (kW)": "Potência ativa total no multimedidor fixo do painel.",
+    "Painel: THDi (%)": "THDi na tela de harmônicas do multimedidor; 0 = calculado por P, V e I.",
+    "Base da carga": "Medição como está, medição com o THDi corrigido ou dados de placa; a escolha e o motivo vão ao memorial.",
+    "Posição dos TC": "Lado da rede (entrada do QGBT) ou da carga; com vários módulos do lado da rede entra um 2º jogo de TC em oposição.",
+    "Usar esta base da carga": "Aplica a base escolhida aos campos de carga; refaça o Dimensionar depois.",
     # v1.43.0 – filtro ativo e triagem dos arquivos (os widgets têm help= na linha seguinte)
     "Arquivos: medição (xlsx, csv, txt), relatório de QEE, unifilar, placa do trafo, pedido (pdf, docx, imagens)": "Solte tudo o que recebeu, inclusive .zip: a "
         "plataforma abre os .zip, separa os relatórios de QEE, os transformadores e os desenhos e pergunta qual usar antes de ler.",

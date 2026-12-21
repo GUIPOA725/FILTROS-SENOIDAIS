@@ -1,5 +1,11 @@
 # Registro de atualizações – Plataforma FSEN
 
+- Nova conferência da medição (AHF e SVG): confere se P, V, I, FP e THDi do relatório fecham entre si (FP ≤ FPdesl/√(1+THDi²); P/(√3·V·I) dá o THDi máximo possível), compara com o multimedidor fixo do painel, aponta desequilíbrio com carga trifásica (TC/alicate errado), tensão fora, cargas medidas em dias diferentes e parte das cargas ligadas (multiplica para o pior caso).
+- Compara medição × placa (lista de cargas com o tipo de conversor) e recomenda o caminho: medição, medição com o THDi corrigido ou placa. A tela mostra o resultado dos três caminhos; o engenheiro escolhe e a escolha vai para o memorial.
+- A leitura por IA traz das fotos as placas/inversores (tipo de conversor e kW), a tela do medidor do painel e quantas cargas estavam ligadas; até 24 fotos vão para a IA, espalhadas pela sequência.
+- ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
+- Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
+- Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
 ## v1.43.0 – 20/12/2026 – Triagem dos arquivos antes da leitura (filtro ativo e bancos)
 - Arquivos .zip soltos na leitura são abertos (também .zip dentro de .zip), sem repetir o que já veio solto (comparação pelo conteúdo). Fotos de campo: as 12 primeiras vão para a IA.
 - Com vários relatórios de QEE, a tela mostra um quadro (ponto medido, período, I e P máximas, THDi, THDv, trafo) e PERGUNTA qual é o do ponto de ligação (sugere o da barra/trafo) e quais entram só como apoio; os desmarcados não vão à IA.

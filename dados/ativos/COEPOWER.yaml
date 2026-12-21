@@ -2,7 +2,7 @@
 # Fontes: AHF User Manual 2504 V1.2 e SVG User Manual 2504 V1.3 (pasta 8 - FILTRO ATIVO\COEPOWER\manuais),
 #         Installation Guide V4.0 (2023-08). "pág" = página do PDF. conferir: true = dado conflitante/ausente no manual.
 fabricante: COEPOWER
-revisao: "2026-12-16b"
+revisao: "2026-12-20"
 responsavel: "extraído dos manuais pela plataforma – conferir com a CoePower antes da proposta"
 fonte: "AHF User Manual2504-V1.2; SVG User Manual2504-V1.3"
 max_paralelo: 6                 # NÃO declarado: exemplos do manual com 6 módulos em 400 V e 8 em 690/800 V (AHF pág 130-131)
@@ -16,6 +16,31 @@ freq_chaveamento_khz: null      # ajustável no parâmetro de fábrica P5 (AHF p
 manutencao: "inspeção diária (ventiladores, temperatura, CT, tensão) e periódica; encurtar o intervalo com calor, pó/pó metálico e corrosivos (AHF pág 190-198)"
 tc: {secundario_a: 5, classe: "0,5 split core", primario: "1,2 × corrente da barra", carga_va_por_modulo: 5,
      relacao: "150:5 a 6000:5 (AHF até 8000:5)", posicao: "lado carga (recomendado com vários módulos) ou lado rede", fonte: "AHF pág 50-52, 128"}
+# v1.44.0 – montagem em painel (o que a montadora precisa seguir). Fontes: AHF User Manual 2504 V1.2 (pág do PDF),
+#           Installation Guide V4.0 (2023-08) e desenho "150A rack mounted APF dimension V1.1".
+montagem:
+  ar: "frente → trás: entra pela frente do módulo, sai por trás; dutos de ventilação sem obstrução (AHF pág 49-50)"
+  filtro_ar_meses: 1            # "limpar ou trocar o filtro de ar 1 vez por mês" (AHF pág 3)
+  armazenamento_max_meses: 6    # embalagem padrão, local seco (AHF pág 6); -40 a +55 °C, UR 15-90 %
+  disjuntor_fator: [1.2, 1.5]   # disjuntor externo 1,2 a 1,5 × In do módulo (Installation Guide)
+  cabo_aumentar_uma_bitola: true   # corrente de alta frequência: aumentar uma bitola do cabo de força (AHF pág 46-47)
+  torque_nm: {M6: 5, M8: 6}     # terminais de força (AHF pág 52)
+  cabo_sinal_tc: "RVVSP par trançado blindado 2 × 2,5 mm² até 15 m; 2 × 4 mm² de 15 a 30 m (AHF pág 53)"
+  consumo_tc_va_por_modulo: 0.2 # consumo do módulo no circuito do TC (AHF pág 54); carga especificada: 5 VA por módulo (pág 52)
+  tc_multimodulo: carga         # vários módulos: TC do lado da CARGA; do lado da rede exige um 2º jogo de TC (AHF pág 129)
+  tc_auxiliar: "TC do lado da rede com vários módulos: 2º jogo de TC (mesma relação) nos cabos de saída do AHF, secundários ligados em oposição aos TC principais (AHF pág 129) – confirmar o esquema com a CoePower"
+  tc_serie: "secundários S1 → CT1/CT2/CT3 de cada módulo, saída CT1N/CT2N/CT3N para o módulo seguinte, retorno ao S2 (AHF pág 128-129)"
+  enderecos_dip_400v: ["4", "3", "3+4", "2", "2+4", "2+3"]   # chave DIP 8421 de cada módulo (AHF pág 130); endereço não pode repetir
+  ihm: "IHM central ligada aos módulos em cadeia RS485 (7A/8B, mão a mão); 24 Vcc da IHM tirado de UM módulo só, sem paralelar as fontes (AHF pág 128)"
+  contatos: "K1/K2/K3 + COM: em operação (NA), falha (NA) e falha (NF) – opcionais para supervisório (AHF pág 53)"
+  inspecao: "parafusos apertados, componentes fixos, dutos de ar livres, nenhuma ferramenta ou sobra dentro do painel (AHF pág 49-50)"
+  antes_de_energizar:
+    - "sequência de fases L1/L2/L3 igual nos módulos, na tensão e nos TC"
+    - "nenhum curto entre L1/L2/L3 no circuito de tensão"
+    - "circuito dos TC fechado (CT1/CT1N, CT2/CT2N, CT3/CT3N) – TC NUNCA aberto com carga; usar bornes de curto"
+    - "cabos com folga (sem tração), amarrados e identificados (cores ou anilhas)"
+    - "aterramento PE de cada módulo ligado antes de energizar"
+    - "esperar 10 min após desligar antes de mexer (capacitores do barramento CC)"
 notas:
   - "Modos de prioridade quando satura: 1 reativo, 2 harmônico, 3 desequilíbrio (AHF pág 66)."
   - "Com banco de capacitores na barra: informar o fabricante; o cabo do AHF/SVG não passa pelo TC do controlador do banco (AHF pág 127)."
@@ -33,7 +58,10 @@ modulos:
      obs: "manual traz tolerância -15 %/+25 % só para este modelo – conferir"}
   - {familia: AHF, modelo: AHF/150-0.4, tamanho: F, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [497, 507, 201]}, parede: {dim_mm: [463, 203, 609]}}, status: ativo,
-     fonte: "AHF pág 29-32, 52 (também tamanhos J e K/IP65)", obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I)"}
+     fonte: "AHF pág 29-32, 52 (também tamanhos J e K/IP65)", obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I)",
+     desenho_rack: {largura_mm: 500, largura_orelhas_mm: 540, altura_frente_mm: 219, profundidade_mm: 515, profundidade_alcas_mm: 551,
+                    recorte_mm: [508, 224], furos_mm: [526, 110], fixacao: "4 porcas flutuantes M6 (furo 9 × 9) na placa frontal; cantoneiras laterais com parafuso M4 × 8",
+                    fonte: "150A rack mounted APF dimension V1.1 – medidas diferentes do manual (496,7 × 506,8 × 201,4): confirmar a versão com a CoePower"}}
   - {familia: AHF, modelo: AHF/200-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 200, disjuntor_a: 250, cabo_mm2: 90,
      montagens: {rack: {dim_mm: [662, 688, 239]}, parede: {dim_mm: [692, 239, 678]}}, status: ativo, fonte: "AHF pág 33-37, 52"}
   # ---------------- AHF 220 V (v1.40.0 – mesmas caixas dos modelos de 400 V)

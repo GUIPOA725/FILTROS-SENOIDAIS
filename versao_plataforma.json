@@ -1,5 +1,5 @@
 {
- "versao": "1.43.0",
+ "versao": "1.44.0",
  "data": "2026-12-20",
- "resumo": "Leitura dos arquivos: abre .zip e pergunta qual relatório de QEE e qual transformador usar"
+ "resumo": "Filtro ativo: confere a medição e escolhe entre medição e placa; ET de montagem do painel pelo manual do fabricante"
 }

@@ -28,7 +28,7 @@ NOTCH_LIM = dict(especial=(10.0, 3.0, 16400), geral=(20.0, 5.0, 22800), dedicado
 
 POEIRA = {
     "limpa": dict(nome="limpa (sala elétrica fechada)", nivel="OK",
-                  req="Filtros de ar dos módulos: inspeção trimestral; limpeza do dissipador anual."),
+                  req="Filtros de ar dos módulos: limpeza ou troca MENSAL (CoePower AHF pág 3); limpeza do dissipador anual."),
     "industrial": dict(nome="industrial (pó comum)", nivel="ATENÇÃO",
                        req="Filtro de ar na entrada do painel (G3/G4) e limpeza/troca MENSAL (manual CoePower: filtro sujo reduz a "
                            "compensação e leva a sobretemperatura do IGBT). Preferir sala pressurizada com ar filtrado."),

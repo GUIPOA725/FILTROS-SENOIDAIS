@@ -268,16 +268,64 @@ def _armario(ped, res, esc, pr, w, d, h, n, peso_mod, peso_est, ver, chk, Icc_ka
                 ip=str(((esc["modulo"].get("montagens") or {}).get("armario") or {}).get("ip") or esc["modulo"].get("ip") or "conforme fabricante"))
 
 
+BITOLAS = (10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240)
+VA_PADRAO = (10, 15, 20, 30, 40, 45, 60, 80, 100)
+
+
+def montagem_fab(ped):
+    """Dados de montagem do catálogo do fabricante (v1.44.0) – {} se o catálogo não tiver."""
+    from . import ativo_catalogo as AC
+    try:
+        return dict(AC.carregar().get(ped.fabricante, {}).get("montagem") or {})
+    except Exception:
+        return {}
+
+
+def cabo_modulo(ped, m):
+    """Cabo de força disjuntor → módulo: o do manual e, se o fabricante pedir, uma bitola acima (corrente de alta frequência)."""
+    c = m.get("cabo_mm2")
+    if not c:
+        return None, None
+    up = montagem_fab(ped).get("cabo_aumentar_uma_bitola")
+    rec = next((b for b in BITOLAS if b > float(c)), c) if up else c
+    return c, rec
+
+
 def _tc(ped, res):
+    """TC do AHF/SVG pelo manual (v1.44.0): relação 1,2 × corrente da barra; com VÁRIOS módulos o fabricante pede TC do lado
+    da CARGA – do lado da rede (TC na entrada do QGBT, filtro ligado num disjuntor do mesmo barramento) exige um 2º jogo de TC,
+    da mesma relação, nos cabos de saída do filtro, com os secundários em oposição (CoePower AHF pág 129)."""
     rd, cg = res["rede"], res["carga"]
-    I_tc = max(rd["I_trafo"], cg["I1"] * 1.1)
-    prim = next((x for x in (150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1500, 1600, 2000, 2500, 3000, 4000, 5000, 6000)
-                 if x >= I_tc), 6000)
-    n_sis = (res.get("escolha") or {}).get("n_sistemas", 1)
-    return dict(relacao=f"{prim}/5 A", classe="0,5", qtd=3 * n_sis, tipo="janela ou núcleo partido",
-                carga_va=f"≥ {5 * (res['escolha']['n'] if res.get('escolha') else 1) + 5} VA",
-                local="no lado da FONTE da barra (entre o trafo e o ponto de ligação), abraçando carga + equipamento",
-                cabo="2 × 2,5 mm² blindado (até 15 m) / 2 × 4 mm² (15–30 m)")
+    esc = res.get("escolha") or {}
+    I_tc = max(rd["I_trafo"], cg["I1"] * 1.1) * 1.2
+    prim = next((x for x in (150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1500, 1600, 2000, 2500, 3000, 4000, 5000, 6000, 8000)
+                 if x >= I_tc), 8000)
+    n_sis = esc.get("n_sistemas", 1) or 1
+    n = int(esc.get("n") or 1)
+    n_sis_mod = math.ceil(n / n_sis)
+    mt = montagem_fab(ped)
+    pos = getattr(ped, "tc_posicao", "auto") or "auto"
+    multi = n_sis_mod > 1 and mt.get("tc_multimodulo") == "carga"
+    if pos == "auto":
+        pos = "rede"                       # retrofit típico: filtro num disjuntor reserva do QGBT, TC na entrada do trafo
+    aux = multi and pos == "rede"
+    va_cabo = 25 * 2 * 15 * 0.0087        # 5 A no laço de 15 m de 2,5 mm² (ida e volta)
+    va = 5 * n_sis_mod + va_cabo + 2
+    va_n = next((x for x in VA_PADRAO if x >= va), 100)
+    if pos == "carga":
+        txt = ("lado da CARGA: TC no barramento DEPOIS do ponto de ligação do filtro (o filtro ligado entre o trafo e os TC), "
+               "medindo só a corrente das cargas")
+    else:
+        txt = ("lado da REDE: TC na entrada do trafo/QGBT, medindo carga + filtro" + (
+            "; com vários módulos: 2º jogo de TC da MESMA relação nos cabos de saída do painel do filtro, secundários em oposição "
+            "aos principais (a soma vira a corrente da carga)" if aux else ""))
+    return dict(relacao=f"{prim}/5 A", classe="0,5", qtd=3 * n_sis, tipo="janela ou núcleo partido", carga_va=f"≥ {va_n} VA",
+                local=txt, posicao=pos, posicao_txt=("lado da carga" if pos == "carga" else "lado da rede"), auxiliar=aux,
+                qtd_aux=3 * n_sis if aux else 0, n_por_sistema=n_sis_mod,
+                cabo=mt.get("cabo_sinal_tc") or "2 × 2,5 mm² blindado (até 15 m) / 2 × 4 mm² (15–30 m)",
+                serie=mt.get("tc_serie") or "secundários em série por todos os módulos e retorno ao S2",
+                ref=("Manual do fabricante – vários módulos: TC do lado da carga, ou 2º jogo de TC do lado da rede (CoePower AHF "
+                     "pág 129)" if multi else "Manual do fabricante (malha fechada)"))
 
 
 def lista_material(ped, res, pn):
@@ -302,14 +350,38 @@ def lista_material(ped, res, pn):
     L.append((f"Disjuntor tripolar {pr['modulo']['In']} A MCCB Icu ≥ {pr['modulo']['Icu_ka']} kA (um por módulo)", esc["n"], "pç"))
     L.append((f"Barramento Cu {pr['barramento']['barra']} mm (fases" + (" + neutro" if ped.fios == "3P4W" else "") + "), Icw ≥ "
               f"{pr['barramento']['Icw_ka']} kA 1 s, isoladores e suportes", 1, "cj"))
-    if m.get("cabo_mm2"):
-        L.append((f"Cabo flexível {m['cabo_mm2']} mm² Cu 90 °C 0,6/1 kV disjuntor → módulo (fases" + (" + N" if ped.fios == "3P4W" else "")
-                  + " + PE)", esc["n"], "cj"))
+    c_man, c_rec = cabo_modulo(ped, m)
+    if c_man:
+        pe = next((x for x in BITOLAS if x >= (c_rec / 2 if c_rec > 35 else c_rec)), c_rec)
+        L.append((f"Cabo flexível {c_rec} mm² Cu 90 °C 0,6/1 kV disjuntor → módulo (fases" + (" + N" if ped.fios == "3P4W" else "")
+                  + f") + PE {pe} mm²" + (f" – manual pede {c_man:g} mm² e uma bitola acima pela corrente de alta frequência"
+                                          if c_rec != c_man else ""), esc["n"], "cj"))
+    mt = montagem_fab(ped)
+    dr = m.get("desenho_rack") or {}
+    if pn["tipo"] == "rack" and dr.get("recorte_mm"):
+        cols = sum(1 for c in pn["colunas"] if c.get("modulos"))
+        L.append((f"Placa frontal de montagem dos módulos, chapa 2 mm, com recorte {dr['recorte_mm'][0]} × {dr['recorte_mm'][1]} mm por "
+                  f"módulo e furação {dr['furos_mm'][0]} × {dr['furos_mm'][1]} mm ({dr.get('fixacao', '')}); separa o ar frio (frente) "
+                  "do quente (trás) – vedar as frestas", cols, "pç"))
     tc = pn["tc"]
-    L.append((f"TC {tc['relacao']} classe {tc['classe']} {tc['tipo']} – instalado no QGBT, lado da fonte", tc["qtd"], "pç"))
-    L.append((f"Cabo blindado de sinal dos TC ({tc['cabo']})", 1, "lote"))
-    L.append(("Bornes seccionáveis de curto-circuito para TC (6 pólos) + bornes de comando, RS485 e 24 Vcc", 1, "cj"))
+    L.append((f"TC {tc['relacao']} classe {tc['classe']} {tc['tipo']}, {tc['carga_va']} – {tc['posicao_txt']} (instalado no QGBT)",
+              tc["qtd"], "pç"))
+    if tc.get("auxiliar"):
+        L.append((f"TC AUXILIAR {tc['relacao']} classe {tc['classe']} {tc['tipo']} – nos cabos de saída do painel do filtro, "
+                  "secundários em oposição aos TC principais", tc["qtd_aux"], "pç"))
+    L.append((f"Cabo de sinal dos TC: {tc['cabo']}", 1, "lote"))
+    L.append(("Bornes seccionáveis de curto-circuito para TC (um por fase e por jogo de TC) + bornes de comando, RS485 e 24 Vcc", 1, "cj"))
+    if esc["n"] > 1 or mt.get("ihm"):
+        L.append(("Cabo RS485 par trançado blindado 2 × 0,75 mm² em cadeia módulo a módulo até a IHM + resistor de terminação 120 Ω", 1, "lote"))
+        L.append(("IHM central do fabricante (multi-módulo) com recorte na porta – CONFIRMAR se vem com os módulos", esc.get("n_sistemas", 1), "pç"))
+    L.append(("Termostato de alarme no compartimento traseiro (ar quente), ajuste 45 °C, contato seco para o supervisório", 1, "pç"))
+    if getattr(ped, "poeira", "limpa") != "limpa":
+        L.append(("Mantas filtrantes G3/G4 nas entradas de ar da porta frontal (troca mensal)", 1, "cj"))
+    if getattr(ped, "umidade_condensacao", False):
+        L.append(("Resistência de aquecimento + higrostato por coluna (anticondensação)", len(pn.get("colunas") or [1]), "cj"))
+    L.append(("DPS classe II (tipo 2) na entrada do painel, 3 polos, Uc ≥ 1,1 × tensão de fase", 1, "pç"))
     L.append(("Barra PE de cobre e cordoalhas de aterramento de portas e estrutura", 1, "cj"))
     L.append(("Placas de passagem de cabos (base) com prensa-cabos", 1, "cj"))
-    L.append(("Plaquetas de identificação, etiqueta de arco elétrico e diagrama na porta", 1, "cj"))
+    L.append(("Iluminação interna e tomada de serviço", 1, "cj"))
+    L.append(("Plaquetas de identificação, etiqueta de arco elétrico, diagrama na porta e tabela de endereços dos módulos", 1, "cj"))
     return L
