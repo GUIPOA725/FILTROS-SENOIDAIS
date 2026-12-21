@@ -1,5 +1,5 @@
 {
- "versao": "1.48.1",
+ "versao": "1.48.2",
  "data": "2026-12-21",
- "resumo": "Filtro ativo: consulta ao fabricante com a medição de campo e o resultado do estudo ATP; traduções EN completas"
+ "resumo": "Filtro ativo: 'Dados de placa' desliga a medição de campo em todo o estudo, inclusive no ATP"
 }

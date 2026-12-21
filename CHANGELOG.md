@@ -6,6 +6,9 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.48.2 – 2026-12-21
+- Base da carga: com 'Dados de placa' a medição de campo NÃO é usada em nada – carga, estudo ATP (sem casos de medição e sem validação por ela), consulta ao fabricante e documento mestre (a seção 5 registra que a medição foi descartada e o motivo, e pede nova medição classe A nos pontos de espera). Com 'Medição' ou 'Medição corrigida' ela entra em todo o estudo, inclusive no ATP. Antes, o estudo ATP usava a medição mesmo com a base 'Dados de placa'.
+- Novo campo 'Motivo da base da carga' (vai para o memorial e o documento mestre).
 ## v1.48.1 – 2026-12-21
 - Consulta ao fabricante dos módulos (e-mail em inglês): leva a medição de campo (THDi, h5, THDv) e o resultado do estudo ATP por caso (corrente harmônica necessária × ativa, THDi da rede com o AHF) e pede revisão da quantidade, a exigência de reator nos inversores e os valores reais de chaveamento e filtro de saída; o relatório ATP em inglês vai junto na pasta do fabricante. Observação do catálogo traduzida (não sai mais texto em português no e-mail).
 - Traduções revisadas das premissas do estudo ATP e dos títulos das folhas de detalhe do painel 2D.

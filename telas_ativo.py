@@ -456,10 +456,14 @@ def _conferencia_medicao(p, tipo, cat):
             esc = st.radio("Base da carga", cams, index=cams.index(atual), horizontal=True, key=f"at_base_{tipo}",
                            format_func=lambda c: AM.CAMINHOS[c] + (" (recomendado)" if c == conf["recomendado"] else ""),
                            help="Medição: usa o relatório como está. Corrigida: reescala o espectro para o THDi compatível com "
-                                "P, V, I e o medidor do painel. Placa: lista de cargas com o espectro típico do conversor; da medição "
-                                "fica a tensão e o THDv. A escolha e o motivo vão para o memorial.")
+                                "P, V, I e o medidor do painel. Placa: lista de cargas com o espectro típico do conversor e a medição de "
+                                "campo NÃO é usada em nada (carga, estudo ATP, validação, e-mail ao fabricante, documento mestre). "
+                                "Com medição, ela entra em todo o estudo, inclusive no ATP. A escolha e o motivo vão para o memorial.")
+            mot = st.text_input("Motivo da base da carga", "", key=f"at_motbase_{tipo}",
+                                help="Por que esta base foi escolhida (ex.: 'medição descartada – não representativa'). Vai para o "
+                                     "memorial e o documento mestre.")
             if st.button("Usar esta base da carga", key=f"at_usabase_{tipo}"):
-                n = AM.aplicar_caminho(p, esc, conf)
+                n = AM.aplicar_caminho(p, esc, conf, motivo=mot.strip() or None)
                 for k in ("modo_carga", "harm_a", "harm_a_medido", "origem_dados", "base_carga"):
                     setattr(p, k, getattr(n, k))
                 for k in (f"at_modo_{tipo}", f"at_harm_{tipo}", f"at_cargas_{tipo}", f"at_cargasplaca_{tipo}"):

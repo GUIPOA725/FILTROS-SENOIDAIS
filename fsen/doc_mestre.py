@@ -614,6 +614,15 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
     # ---------------- 5 medições
     st.append(PageBreak())
     st.append(P(T(L, "5. Medições de campo", "5. Field measurements"), sH1))
+    from .ativo_medicao import usa_medicao
+    um = usa_medicao(ped)                          # v1.48.2: 'Dados de placa' → medição descartada, não entra no projeto
+    if not um:
+        st.append(P(T(L, "A medição de campo NÃO foi usada neste projeto: a base da carga são os dados de placa (lista de cargas e "
+                         "tipo de conversor). Motivo: ", "The field measurement was NOT used in this design: the load basis is the "
+                         "nameplate data (load list and converter type). Reason: ")
+                    + traduzir((ped.origem_dados or {}).get("base_carga", ""), L), sN))
+        hp.append(T(L, "Medição: nova medição classe A (IEC 61000-4-30) com todas as cargas em operação antes de fabricar",
+                    "Measurement: new class A measurement (IEC 61000-4-30) with all loads running before manufacturing"))
     med = [[T(L, "Ponto de medição", "Measurement point"), _v(L, getattr(ped, "med_ponto", ""))],
            [T(L, "Período", "Period"), _v(L, getattr(ped, "med_periodo", ""))],
            [T(L, "Estatística das tabelas", "Statistic of the tables"), _v(L, getattr(ped, "med_estatistica", ""))],
@@ -628,14 +637,15 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
             f"{ped.med_cargas_ligadas} / {ped.med_cargas_total}" if ped.med_cargas_total else CONF[L]],
            [T(L, "Multimedidor do painel (V / I / P)", "Panel meter (V / I / P)"),
             f"{ped.painel_v_linha_v:.1f} V / {ped.painel_i_a:.0f} A / {ped.painel_p_kw:.0f} kW" if ped.painel_i_a else CONF[L]]]
-    st.append(tab([T(L, "Grandeza", "Parameter"), T(L, "Valor", "Value")], med, [80, 90]))
+    if um:
+        st.append(tab([T(L, "Grandeza", "Parameter"), T(L, "Valor", "Value")], med, [80, 90]))
     for x in ("med_ponto", "med_periodo", "med_estatistica"):
-        if not getattr(ped, x, ""):
+        if um and not getattr(ped, x, ""):
             hp.append(T(L, "Medição: ", "Measurement: ") + {"med_ponto": T(L, "ponto de medição", "measurement point"),
                                                            "med_periodo": T(L, "período", "period"),
                                                            "med_estatistica": T(L, "estatística (máx./P95/média)", "statistic (max/P95/average)")}[x])
     conf_m = (res.get("medicao") or {})
-    if conf_m.get("itens"):
+    if um and conf_m.get("itens"):
         st.append(P(T(L, "Conferência da medição (consistência física)", "Measurement cross-check (physical consistency)"), sH2))
         st.append(tab([T(L, "Item", "Item"), T(L, "Valor", "Value"), T(L, "Resultado", "Result")],
                       [[traduzir(i.get("item", ""), L), traduzir(i.get("valor", ""), L), traduzir(i.get("resultado", ""), L)]
@@ -643,15 +653,16 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
     st.append(P(T(L, "Espectro de corrente usado no projeto (por ordem)", "Current spectrum used for the design (per order)"), sH2))
     I1 = cg.get("I1") or 1
     harm_proj = cg.get("harm") or {}
-    harm_med = getattr(ped, "harm_a_medido", {}) or {}
-    hv = getattr(ped, "harm_v_pct", {}) or {}
-    ords = sorted(set(int(h) for h in list(harm_proj) + list(ped.harm_a or {}) + list(hv)))
+    harm_med = (getattr(ped, "harm_a_medido", {}) or {}) if um else {}
+    hv = (getattr(ped, "harm_v_pct", {}) or {}) if um else {}
+    harm_inf = (ped.harm_a or {}) if um else {}
+    ords = sorted(set(int(h) for h in list(harm_proj) + list(harm_inf) + list(hv)))
     comp = nec.get("comp") or {}
     resid = nec.get("harm_res") or {}
     lin = []
     for h in ords:
         Ih = float(harm_proj.get(h, harm_proj.get(str(h), 0)) or 0)
-        lin.append([str(h), f"{float((ped.harm_a or {}).get(h, 0) or 0):.0f}" if (ped.harm_a or {}).get(h) else "–",
+        lin.append([str(h), f"{float(harm_inf.get(h, 0) or 0):.0f}" if harm_inf.get(h) else "–",
                     f"{float(harm_med.get(h, 0)):.0f}" if harm_med.get(h) else "–",
                     f"{Ih:.0f}", f"{100 * Ih / I1:.1f}", f"{float(comp.get(h, 0) or 0):.0f}", f"{float(resid.get(h, 0) or 0):.0f}",
                     f"{float(hv[h]):.2f}" if h in hv else "–"])

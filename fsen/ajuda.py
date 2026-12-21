@@ -23,6 +23,8 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    "Motivo da base da carga": "Justificativa da base escolhida (medição, medição corrigida ou dados de placa). Com 'Dados de "
+        "placa' a medição de campo não entra em nada – nem no estudo ATP – e o documento mestre registra que foi descartada e por quê.",
     "Estudo de alta frequência no ATP": "Simulação no ATP-EMTP (mesmo programa do ATPDraw) do filtro ativo chaveando com os "
         "inversores e o transformador: verifica se o AHF dá conta do di/dt dos retificadores (com e sem reator de entrada), "
         "ressonâncias, ondulação de chaveamento nos capacitores EMC dos inversores, tensão de 2–150 kHz na barra e perdas no "

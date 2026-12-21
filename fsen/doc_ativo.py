@@ -477,7 +477,8 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
                 "    dimensions per module (seaworthy packing);",
                 "13. Recommended spare parts (fans, control board, fuses) with prices; warranty start (shipment or commissioning);",
                 "14. Remote support for commissioning in Brazil (Modbus map, parameter list, firmware version)."]
-    med_thd = float(getattr(ped, "med_thdi_pct", 0) or 0)
+    from .ativo_medicao import usa_medicao
+    med_thd = float(getattr(ped, "med_thdi_pct", 0) or 0) if usa_medicao(ped) else 0.0   # v1.48.2: 'Dados de placa' → não cita
     if med_thd:
         h5 = (getattr(ped, "harm_a", {}) or {}).get(5)
         txt += ["", f"Field measurement ({getattr(ped, 'med_cargas_ligadas', 0) or '?'} of {getattr(ped, 'med_cargas_total', 0) or '?'} "

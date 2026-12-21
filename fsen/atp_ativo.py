@@ -657,12 +657,17 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Capacitores Y do filtro RFI", f"{r.Cy_uf:g} µF por fase à terra, por inversor", "premissa – manual do inversor (RFI ligado, rede TN)"),
         ("Aterramento", "neutro do trafo aterrado (TN); retorno de modo comum pelo PE", "sistema da Fraport (TN-S) – confirmar"),
     ]
-    thd_med = float(getattr(ped, "med_thdi_pct", 0) or 0) or None          # medição de campo (não o perfil de carga)
+    from .ativo_medicao import usa_medicao
+    um = usa_medicao(ped)                          # v1.48.2: 'Dados de placa' → sem casos de medição e sem validação por ela
+    thd_med = (float(getattr(ped, "med_thdi_pct", 0) or 0) or None) if um else None
     lst.append(("Trafo em alta frequência", f"R em paralelo = {r.Rp_tr_fator:g} × X(60 Hz)", "premissa – amortecimento usual em estudos de harmônicas"))
-    return dict(r=r, premissas=lst, P_med=float(ped.p_kw or 0) * 1e3, n_med=int(getattr(ped, "med_cargas_ligadas", 0) or 0),
+    if not um:
+        lst.append(("Medição de campo", "não usada (base da carga = dados de placa)", "escolha do engenheiro"))
+    return dict(r=r, premissas=lst, P_med=float(ped.p_kw or 0) * 1e3 if um else 0.0,
+                n_med=int(getattr(ped, "med_cargas_ligadas", 0) or 0) if um else 0,
                 alvo_thd=float((res.get("necessidade") or {}).get("alvo_thd") or 8.0),
-                thdi_med=thd_med, thdv_med=float(getattr(ped, "med_thdv_pct", 0) or 0) or None,
-                h5_med=float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None)
+                thdi_med=thd_med, thdv_med=(float(getattr(ped, "med_thdv_pct", 0) or 0) or None) if um else None,
+                h5_med=(float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None) if um else None)
 
 
 def casos_padrao(base: Dict[str, Any]) -> List[Dict[str, Any]]:

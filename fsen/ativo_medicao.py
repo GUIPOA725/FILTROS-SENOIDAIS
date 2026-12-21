@@ -13,7 +13,7 @@ O que este módulo faz, sempre que a carga vem de medição:
 5. confere a cobertura: quantas cargas estavam ligadas e se foram medidas em dias diferentes;
 6. compara com a estimativa pelos dados de PLACA (lista de cargas com o tipo de conversor);
 e recomenda o caminho: "medicao" (usar como está), "medicao_corrigida" (espectro reescalado para o THDi compatível)
-ou "placa" (lista de cargas + espectro típico do conversor; da medição só a tensão e o THDv de fundo).
+ou "placa" (lista de cargas + espectro típico do conversor; a medição de campo não é usada em nada – v1.48.2).
 O engenheiro escolhe na tela; a escolha e o motivo vão para o memorial.
 """
 import copy
@@ -24,8 +24,14 @@ RAIZ3 = math.sqrt(3)
 CAMINHOS = {
     "medicao": "Medição como está",
     "medicao_corrigida": "Medição com o THDi corrigido (compatível com P, V e I)",
-    "placa": "Dados de placa (lista de cargas e tipo de conversor)",
+    "placa": "Dados de placa (lista de cargas e tipo de conversor) – a medição de campo não é usada",
 }
+
+
+def usa_medicao(ped) -> bool:
+    """v1.48.2: False quando o engenheiro escolheu 'Dados de placa' – aí a medição de campo não entra em NADA
+    (carga, estudo ATP, validação, consulta ao fabricante, documento mestre); fica só registrada como descartada."""
+    return str(getattr(ped, "base_carga", "auto") or "auto") != "placa"
 
 
 def _thd_de_fp(fp_desl, fp_real):
@@ -164,8 +170,8 @@ def conferir(ped):
     ordem = ("medidor do painel", "P, V e I do relatório", "FP do relatório")
     teto = next((t for o in ordem for n, t in tetos if n == o and t > 0), 0.0)
     if n_inc and ped.cargas:
-        rec, motivo = "placa", (f"{n_inc} inconsistência(s) física(s) na medição: dimensionar pela placa e usar da medição só a tensão "
-                                "e o THDv de fundo")
+        rec, motivo = "placa", (f"{n_inc} inconsistência(s) física(s) na medição: dimensionar pela placa – a medição "
+                                "de campo não é usada")
     elif n_inc and teto and thd_esp:
         rec, motivo = "medicao_corrigida", (f"{n_inc} inconsistência(s) na medição e sem lista de cargas: reescalar o espectro medido "
                                             f"para o THDi compatível ({teto:.0f} %) – informe as cargas pela placa para conferir")
@@ -178,14 +184,15 @@ def conferir(ped):
                 thdi_teto=teto, fator_cobertura=f, estimativa_placa=est, tem_medicao=bool(ped.p_kw and _harm_med(ped)))
 
 
-def aplicar_caminho(ped, caminho, conf=None):
-    """Pedido pronto para o caminho escolhido (cópia); grava a base e o motivo em origem_dados."""
+def aplicar_caminho(ped, caminho, conf=None, motivo=None):
+    """Pedido pronto para o caminho escolhido (cópia); grava a base e o motivo em origem_dados.
+    motivo: texto do engenheiro (ex. 'medição descartada – não representativa'); se vazio, usa o da conferência."""
     conf = conf or conferir(ped)
     p = copy.deepcopy(ped)
     p.base_carga = caminho
     if caminho == "placa":
         p.modo_carga = "estimativa"
-        p.origem_dados["base_carga"] = "dados de placa – " + conf["motivo"]
+        p.origem_dados["base_carga"] = "dados de placa, medição de campo não usada – " + (motivo or conf["motivo"])
     elif caminho == "medicao_corrigida" and conf["thdi_teto"] and conf["thdi_espectro"]:
         k = conf["thdi_teto"] / conf["thdi_espectro"]
         p.modo_carga = "medicao"
