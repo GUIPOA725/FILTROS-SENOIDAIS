@@ -746,5 +746,12 @@
 "recomendado: Dados de placa (lista de cargas e tipo de conversor) – a medição de campo não é usada – # inconsistência(s) física(s) na medição: dimensionar pela placa – a medição de campo não é usada": "recommended: nameplate data (load list and converter type) – the field measurement is not used – # physical inconsistency(ies) in the measurement: size by nameplate – the field measurement is not used",
 "TRAVA: medição com # inconsistência(s) física(s) – não usada sem justificativa do engenheiro": "LOCK: measurement with # physical inconsistency(ies) – not used without the engineer's justification",
 "dados de placa, medição de campo não usada – TRAVA: medição com # inconsistência(s) física(s) – não usada sem justificativa do engenheiro": "nameplate data, field measurement not used – LOCK: measurement with # physical inconsistency(ies) – not used without the engineer's justification",
-"Justificativa da medição": "Measurement justification"
+"Justificativa da medição": "Measurement justification",
+"Tensão harmônica de fundo – medido / carga / fundo (% U1)": "Background harmonic voltage – measured / load / background (% U1)",
+"Tensão harmônica de fundo (% U1)": "Background harmonic voltage (% U1)",
+"Tensão harmônica de fundo": "Background harmonic voltage",
+"rede senoidal (medição sem tensões por ordem)": "sinusoidal grid (measurement without per-order voltages)",
+"premissa – medir as tensões harmônicas por ordem": "assumption – measure the harmonic voltages per order",
+"medição aprovada com as cargas desligadas; ângulo #° – premissa": "approved measurement with the loads off; angle #° – assumption",
+"medição aprovada com carga; desconto da carga pela IEC/TR ### (α) – estimativa conservadora (ângulo não medido, #° – premissa); preferir medir com as cargas desligadas": "approved measurement with load; load contribution removed per IEC/TR ### (α) – conservative estimate (angle not measured, #° – assumption); prefer measuring with the loads off"
 }

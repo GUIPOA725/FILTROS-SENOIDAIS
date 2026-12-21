@@ -1,5 +1,5 @@
 {
- "versao": "1.48.4",
+ "versao": "1.48.5",
  "data": "2026-12-21",
- "resumo": "Filtro ativo: trava – medição inconsistente não entra no projeto; ATP cruza medição × placa × modelo"
+ "resumo": "Estudo ATP: tensão harmônica de fundo da rede como fonte (só com medição aprovada na trava)"
 }

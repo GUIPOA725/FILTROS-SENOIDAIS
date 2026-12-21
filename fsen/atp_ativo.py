@@ -89,6 +89,9 @@ class RedeHF:
     trafo_curto: bool = False
     fonte_amp: float = 1.0
     fonte_fase_graus: float = 0.0
+    # v1.48.5: tensão harmônica de FUNDO da rede {h: % da tensão de fase} na fonte (antes do trafo). Vazio = rede senoidal.
+    # Vem da medição (só se aprovada na trava), descontada a contribuição da própria carga (IEC/TR 61000-3-6, somatório α).
+    v_fundo: Dict[int, float] = dataclasses.field(default_factory=dict)
 
     # ---------------------------------------------------------------- derivados
     @property
@@ -313,6 +316,9 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     for k in FASES:
         # ATP tipo 14 = cosseno → seno de referência com −90°
         a(_fonte(14, f"SRC{k}", Vp * r.fonte_amp, r.f1, math.degrees(DEFAS[k]) + r.fonte_fase_graus - 90.0))
+        for h, pct in sorted((r.v_fundo or {}).items()):   # fundo da rede: fase 0° (premissa – ângulo não medido)
+            if pct > 0 and not r.trafo_curto:
+                a(_fonte(14, f"SRC{k}", Vp * pct / 100.0, r.f1 * h, h * math.degrees(DEFAS[k]) - 90.0))
     if usa_ahf:
         for k in FASES:
             a(f"60VAF{k}".ljust(60) + _f(-1.0, 10) + _f(100.0, 10))
@@ -587,7 +593,7 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
     t, D = p0["t"], p0["dados"]
     f, A, ph = espectro(t, _ser(D, "V:BUSA"), r.f1)
     Vp = r.V * math.sqrt(2 / 3)
-    rb = dataclasses.replace(r, ahf=False, trafo_curto=True, fonte_amp=A[2] / Vp, fonte_fase_graus=math.degrees(ph[2]))
+    rb = dataclasses.replace(r, ahf=False, trafo_curto=True, fonte_amp=A[2] / Vp, fonte_fase_graus=math.degrees(ph[2]), v_fundo={})
     pb, ab = rodar_caso(rb, nome + "_b", pasta, None, log, **kw)
     out["arquivos"].append(ab)
     ref = harm_referencia(pb, r)
@@ -663,12 +669,37 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     lst.append(("Trafo em alta frequência", f"R em paralelo = {r.Rp_tr_fator:g} × X(60 Hz)", "premissa – amortecimento usual em estudos de harmônicas"))
     if not um:
         lst.append(("Medição de campo", "não usada (base da carga = dados de placa)", "escolha do engenheiro"))
+    hv_med = {int(h): float(v) for h, v in ((getattr(ped, "harm_v_pct", {}) or {}) if um else {}).items() if float(v or 0) > 0}
+    if um and not hv_med:
+        lst.append(("Tensão harmônica de fundo", "rede senoidal (medição sem tensões por ordem)", "premissa – medir as tensões harmônicas por ordem"))
     return dict(r=r, premissas=lst, P_med=float(ped.p_kw or 0) * 1e3 if um else 0.0,
                 n_med=int(getattr(ped, "med_cargas_ligadas", 0) or 0) if um else 0,
                 alvo_thd=float((res.get("necessidade") or {}).get("alvo_thd") or 8.0),
                 thdi_med=thd_med, thdv_med=(float(getattr(ped, "med_thdv_pct", 0) or 0) or None) if um else None,
                 h5_med=(float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None) if um else None,
-                reator_declarado=not any("sem_reator" in str(c.get("tipo", "")) for c in (ped.cargas or [])))
+                reator_declarado=not any("sem_reator" in str(c.get("tipo", "")) for c in (ped.cargas or [])),
+                harm_v_med=hv_med)
+
+
+def alfa_iec(h: int) -> float:
+    """Expoente de somatório da IEC/TR 61000-3-6 (tabela 4): 1 (h < 5), 1,4 (5 ≤ h ≤ 10), 2 (h > 10)."""
+    return 1.0 if h < 5 else 1.4 if h <= 10 else 2.0
+
+
+def fundo_da_rede(hv_med: Dict[int, float], hv_carga: Dict[int, float]) -> Dict[int, float]:
+    """Fundo = medido 'descontado' da contribuição da carga (IEC/TR 61000-3-6): Vb = (Vm^α − Vc^α)^(1/α), ≥ 0."""
+    out = {}
+    for h, vm in hv_med.items():
+        a = alfa_iec(h)
+        vc = float(hv_carga.get(h, 0.0))
+        out[h] = round(float(max(vm ** a - vc ** a, 0.0) ** (1 / a)), 3)
+    return out
+
+
+def harm_tensao_barra(pl4, r: "RedeHF", hs) -> Dict[int, float]:
+    """Tensão harmônica de fase na barra (% da fundamental) por ordem."""
+    f, A, _ = espectro(pl4["t"], _ser(pl4["dados"], "V:BUSA"), r.f1)
+    return {h: 100.0 * A[2 * h] / A[2] for h in hs if 2 * h < len(A)}
 
 
 def casos_padrao(base: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -702,6 +733,30 @@ def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.15) -> D
     base = premissas(ped, res, cat_fab)
     casos = casos or casos_padrao(base)
     os.makedirs(pasta, exist_ok=True)
+    hv = base.get("harm_v_med") or {}
+    if hv and getattr(ped, "med_cargas_total", 0) and not getattr(ped, "med_cargas_ligadas", 0):
+        # medição com as cargas desligadas = o próprio fundo da rede (IEC/TR 61000-3-6: método preferido)
+        base["v_fundo"] = dict(hv)
+        base["premissas"].append(("Tensão harmônica de fundo (% U1)",
+                                  "; ".join(f"h{h}: {hv[h]:.2f}" for h in sorted(hv)), "medição aprovada com as cargas desligadas; ângulo 0° – premissa"))
+        for c in casos:
+            c["r"] = dataclasses.replace(c["r"], v_fundo=dict(hv))
+    elif hv:
+        # v1.48.5: fundo da rede a partir da medição APROVADA – roda a carga medida na configuração declarada, sem AHF e com
+        # rede senoidal, mede a contribuição dela na barra e desconta da medição (IEC/TR 61000-3-6)
+        cid = "M3" if base.get("reator_declarado", True) else "M0"
+        cm = next((c for c in casos if c["id"] == cid), None) or next((c for c in casos if c["id"].startswith("M")), casos[0])
+        log(f"   ATP – fundo da rede: contribuição da carga ({cm['id']}) na barra")
+        o = caso_completo(dataclasses.replace(cm["r"], ahf=False, v_fundo={}), "FUNDO", pasta, log, tmax=tmax)
+        hc = harm_tensao_barra(o["sem"], o["r"], hv)
+        vb = fundo_da_rede(hv, hc)
+        base["v_fundo"], base["v_carga_barra"] = vb, hc
+        base["premissas"].append(("Tensão harmônica de fundo – medido / carga / fundo (% U1)",
+                                  "; ".join(f"h{h}: {hv[h]:.2f} / {hc.get(h, 0):.2f} / {vb[h]:.2f}" for h in sorted(hv)),
+                                  "medição aprovada com carga; desconto da carga pela IEC/TR 61000-3-6 (α) – estimativa conservadora "
+                                  "(ângulo não medido, 0° – premissa); preferir medir com as cargas desligadas"))
+        for c in casos:
+            c["r"] = dataclasses.replace(c["r"], v_fundo=vb)
     for c in casos:
         log(f"   ATP alta frequência – caso {c['id']}: {c['nome']}")
         o = caso_completo(c["r"], c["id"], pasta, log, tmax=tmax)
