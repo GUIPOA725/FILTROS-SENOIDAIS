@@ -31,7 +31,7 @@ com o engenheiro; componente novo só vale para todos depois da aprovação dele
 Todo resultado tem coluna **Check**: ✔ APROVADO, ⚠ ATENÇÃO (perto do limite ou a confirmar), ✖ REPROVADO, INFO. A planilha
 Conferencia_Esquema_x_Painel_x_Lista confere esquema elétrico × painel 2D/3D × lista de material: tem que dar zero reprovado.
 
-_Gerado em 22/12/2026 15:19 – plataforma v1.49.7 – 174 requisitos registrados._
+_Gerado em 22/12/2026 17:43 – plataforma v1.49.8 – 178 requisitos registrados._
 
 ## Regras e decisões do engenheiro (registro de requisitos – palavras dele)
 Legenda: ! = crítico; situação: ATENDIDO / PARCIAL / PENDENTE.
@@ -47,6 +47,10 @@ Legenda: ! = crítico; situação: ATENDIDO / PARCIAL / PENDENTE.
 - REQ-ATV-008 ! [ATENDIDO] Inversores de campo (AHF/SVG e ATP): a plataforma tem as tecnologias de entrada do mercado (6 pulsos sem reator, reator CA, indutor CC, CA+CC, 12/18 pulsos, AFE com filtro LCL, filtro passivo – dados/inversores_tecnologias.yaml, com fonte ou PREMISSA) e os dados que compõem o inversor (µH/A do reator, indutor CC, capacitor CC, EMC, chaveamento, LCL); preenche AUTOMATICAMENTE pelas fotos/manual (leitor IA + decodificação do código de tipo da plaqueta); sem foto/plaqueta o engenheiro escolhe a tecnologia (pior caso: sem reator nem indutor).
 - REQ-ATV-009 ! [ATENDIDO] Qualquer inversor: a plataforma busca na internet o manual/catálogo do FABRICANTE pelo modelo/código de tipo (IA com busca na web – Claude Code ou API) e preenche a tecnologia de entrada, reator/indutor, capacitores, EMC, chaveamento e LCL; cada valor com URL e trecho do documento; o que não achar fica PREMISSA (nada estimado).
 - REQ-ATV-010 ! [ATENDIDO] Só medição, sem dados dos inversores (cargas mistas de várias potências, medição no secundário do trafo): o estudo ATP representa a carga pela corrente harmônica MEDIDA por ordem (fonte de corrente – IEEE 519 / IEC TR 61000-3-6) + fundamental R-L de P e FP medidos; ângulos medidos ou PREMISSA 6 pulsos; escolha na tela (automático/inversores/carga medida) e validação contra a própria medição.
+- REQ-ATV-011 ! [ATENDIDO] Pacotes por idioma TOTALMENTE separados (filtro ativo): PT_Portugues só em português (relatório consolidado sem nenhum arquivo da versão EN, consulta ao fabricante em português) e EN_English só em inglês (pastas e nomes de arquivo em inglês, e-mail ao fabricante em inglês, listas da montadora brasileira só no PT); textos ainda sem tradução revisada listados em textos_sem_traducao_EN.txt na raiz para conferência.
+- REQ-ATV-012 ! [ATENDIDO] Consulta ao fabricante dos módulos num ÚNICO e-mail com todas as dúvidas do projeto, junto com o pedido de cotação: seleção e quantidade, exigência de reator/indutor nos inversores, redundância N+1, derating com o ar a 40–50 °C e comportamento com falha do ar-condicionado, set point Current limit, perdas/vazão/peso, TCs (um conjunto de 3 TCs em série por todos os módulos de vários gabinetes, lado rede ou carga, 2º conjunto, carga VA, cabo), IHM mestre/escravo e Modbus, fusível interno e disjuntor geral único, corrente de energização, curto, alta frequência (chaveamento, LCL, 2–150 kHz), comercial e importação; versão EN (enviar) e PT (pacote PT).
+- REQ-ATV-013 ! [ATENDIDO] Calibração do modelo dos inversores em barra firme (ATP) sempre com os casos de referência da literatura – sem reator e com reator CA 3 % – sem herdar o indutor CC do inversor real (com indutor CC no caso real a calibração dava 37 %/34 % e saía FORA da literatura).
+- REQ-ATV-014 ! [ATENDIDO] Rodada do ATP que aborta (KILL no .lis) deve FALHAR – nunca aceitar pl4 truncado como resultado; ponte de diodos sem laço só de chaves fechadas (0,1 mΩ em série com os diodos superiores).
 
 ### BANCO
 - REQ-BCO-001 ! [ATENDIDO] Montante: reativo medido × folga Electric (crescimento + perdas do trafo + N-2), escolha do engenheiro; substituição de banco existente no MESMO porte.

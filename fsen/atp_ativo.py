@@ -259,6 +259,9 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                 a(_ramo(f"CY{k}", "", R=0.01, C=r.Cy_uf * 1e-6 * r.n_drv))     # capacitores Y (fase → PE)
             # RC de amortecimento dos diodos
             a(_ramo(f"RC{k}", "DCP", R=50.0, C=0.02e-6))
+            # v1.49.8: 0,1 mΩ em série com o diodo superior – com indutor CC a corrente não zera e, na comutação, os 4 diodos
+            # de dois braços conduzem juntos: sem isso o ATP vê um laço só de chaves (KILL 363). Perda < 0,05 %.
+            a(_ramo(f"RC{k}", f"DU{k}", R=1e-4))
             a(_ramo("DCN", f"RC{k}", R=50.0, C=0.02e-6))
         if r.Cx_uf > 0:
             a(_ramo("NCX", "", R=1e6))
@@ -316,7 +319,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             a(_medidor(f"AC{k}", f"CF{k}"))        # corrente do capacitor do filtro de saída
     if not med:
         for k in FASES:
-            a(("11" + _no(f"RC{k}") + _no("DCP")).ljust(79) + "0")
+            a(("11" + _no(f"DU{k}") + _no("DCP")).ljust(79) + "0")
             a(("11" + _no("DCN") + _no(f"RC{k}")).ljust(79) + "0")
         a("  DCP2  DCQ   " + _f(t_pre, 10) + _f(100.0, 10) + _f(0.0, 10))
     if igbt:
@@ -609,6 +612,14 @@ def rodar_caso(r: RedeHF, nome, pasta, ref=None, log=print, **kw):
     rr = rodar_atp(arq)
     if not rr["ok"]:
         raise RuntimeError(f"ATP falhou em {nome}: {rr['msg'][-800:]}")
+    try:                                            # v1.49.8: o ATP pode abortar no meio (KILL) e deixar o .pl4 incompleto
+        lis = open(rr["lis"], encoding="latin-1", errors="ignore").read()
+    except OSError:
+        lis = ""
+    import re as _re
+    mk = _re.search(r"KILL\s*=\s*(\d+)\.\s*(.{0,200})", lis, _re.S)
+    if mk:
+        raise RuntimeError(f"ATP abortou em {nome} (KILL {mk.group(1)}): {' '.join(mk.group(2).split())[:200]}")
     return ler_pl4(rr["pl4"]), arq
 
 
@@ -1044,7 +1055,7 @@ def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.15) -> D
     # v1.48.9: calibração do modelo do inversor em barra firme (trafo 20× maior, sem AHF) contra a literatura
     cal = {}
     for lac in (() if base.get("modo_med") else (0, 3)):
-        rc = dataclasses.replace(base["r"], S_tr=base["r"].S_tr * 20, lac_pct=lac, ahf=False, v_fundo={})
+        rc = dataclasses.replace(base["r"], S_tr=base["r"].S_tr * 20, lac_pct=lac, ldc_pct=0.0, ahf=False, v_fundo={})  # v1.49.8
         o = caso_completo(rc, f"CAL{lac}", pasta, log, tmax=tmax)
         cal[lac] = metricas(o["sem"], o["r"])["THDi_inv_%"]
     if cal:
@@ -1676,19 +1687,21 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
         for r_ in rt["tabela"]:
             lt.append([f"{r_['carga_pct']:.0f}", f"{r_['I_a']:.0f}", f"{r_['perdas_w']:.0f}"] + [f"{r_['T_' + k]:.0f}" for k in ks]
                       + [f"{r_['vida_rel']:.2f}"])
+        from .doc_mestre import traduzir as _tr_                   # v1.49.8: origem dos dados (catálogo, em PT) traduzida no EN
+        tr_ = lambda x: _tr_(x, lang) if isinstance(x, str) else x  # noqa: E731
         fontes = [[T(lang, "Dado", "Data"), T(lang, "Valor", "Value"), T(lang, "Origem", "Source")],
-                  [T(lang, "Parâmetro de limite de corrente", "Current limit parameter"), d["parametro"] or "–", T(lang, "manual", "manual")],
-                  [T(lang, "Limite de fábrica", "Factory limit"), f"{d['limite_fabrica']:g} %" if d["limite_fabrica"] else T(lang, "não declarado", "not stated"), d["fonte_limite"]],
+                  [T(lang, "Parâmetro de limite de corrente", "Current limit parameter"), tr_(d["parametro"] or "–"), T(lang, "manual", "manual")],
+                  [T(lang, "Limite de fábrica", "Factory limit"), f"{d['limite_fabrica']:g} %" if d["limite_fabrica"] else T(lang, "não declarado", "not stated"), tr_(d["fonte_limite"])],
                   [T(lang, "Set point usado no estudo", "Set point used in the study"), f"{rt['limite_pct']:.0f} % = {rt['I_limite']:.0f} A", T(lang, "escolha do engenheiro", "engineer's choice")],
-                  [T(lang, "Perdas a plena carga", "Full-load losses"), f"{d['P_n']:.0f} W", d["fonte_perdas"]],
+                  [T(lang, "Perdas a plena carga", "Full-load losses"), f"{d['P_n']:.0f} W", tr_(d["fonte_perdas"])],
                   [T(lang, "Ambiente máximo sem derating", "Max ambient without derating"), f"{d['Ta_max']:.0f} °C", T(lang, "manual", "manual")],
-                  [T(lang, "Limite do IGBT (redução/desarme)", "IGBT limit (derating/trip)"), f"{d['T_lim']:.0f} °C", d["fonte_T_lim"]],
-                  [T(lang, "Alarme / referência do manual", "Alarm / manual reference"), f"{d['t_alarme']:.0f} °C" if d["t_alarme"] else "–", d["fonte_alarme"] or "–"]]
+                  [T(lang, "Limite do IGBT (redução/desarme)", "IGBT limit (derating/trip)"), f"{d['T_lim']:.0f} °C", tr_(d["fonte_T_lim"])],
+                  [T(lang, "Alarme / referência do manual", "Alarm / manual reference"), f"{d['t_alarme']:.0f} °C" if d["t_alarme"] else "–", tr_(d["fonte_alarme"] or "–")]]
         if "campo" in rt["mods"]:
             pc = rt["mods"]["campo"]["campo"]
             fontes.append([T(lang, "Ponto medido no módulo", "Point measured on the module"),
                            f"{pc['carga_pct']:.1f} % → IGBT {pc['T_igbt']:.0f} °C, ar {pc['T_amb']:.0f} °C" + (T(lang, " (ar = premissa)", " (air = assumption)") if pc.get("amb_premissa") else ""),
-                           f"{pc.get('data', '')} – {pc.get('fonte', '')}"])
+                           f"{pc.get('data', '')} – {tr_(pc.get('fonte', ''))}"])
         fontes.append([T(lang, "Modelo usado (o mais quente)", "Model used (the hotter)"),
                        T(lang, "medição no módulo" if rt["usado"] == "campo" else "manual", "module measurement" if rt["usado"] == "campo" else "manual"),
                        f"Rth = {rt['mod']['Rth'] * 1000:.1f} K/kW"])
@@ -1735,7 +1748,7 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                        f"{rt['T_ext']:.0f} °C (input); ventilated room = outdoor + 5 °C; closed room without air conditioning = outdoor "
                        f"+ 10 °C; inside the panel +{rt['dT_painel']:.0f} °C up to the module inlet (assumptions – Schaffner shows the same "
                        "module loses 10 °C of margin inside the cabinet). Admissible current: the lower of the module thermal model (above) "
-                       f"and the European manufacturers' rule ({rt['regra_eu']['fonte']}). Above 50 °C no manufacturer guarantees operation. "
+                       f"and the European manufacturers' rule ({_tr_(rt['regra_eu']['fonte'], 'en')}). Above 50 °C no manufacturer guarantees operation. "
                        "The life of the DC-bus electrolytic capacitors and of the fans halves every +10 °C of air (Arrhenius; recommended "
                        "panel interior 35 °C – Rittal): reducing current protects the IGBT, not the capacitors – only cooler air does. "
                        "Chinese manufacturers generally publish no rule: Sinexcel derates by IGBT temperature while running (above 95 °C, "

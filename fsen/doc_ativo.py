@@ -447,81 +447,199 @@ def et_painel(ped, res, pn, pasta, cod, cat):
 
 
 def consulta_fabricante(ped, res, pn, pasta, cod, cat):
-    """Pedido de cotação/confirmação ao fabricante dos módulos (texto em inglês – fabricantes asiáticos)."""
+    """Consulta/cotação ao fabricante dos módulos. v1.49.8: duas versões separadas – Email_<fab>_<cod>_EN.txt (inglês, vai
+    ao fabricante, pacote EN) e Consulta_Fabricante_<cod>.txt (português, pacote PT). Todas as dúvidas do projeto num só
+    e-mail: seleção, térmica (sala a 40 °C), TCs (vários gabinetes), comunicação, proteção, alta frequência e importação."""
     esc, nec, cg = res["escolha"], res["necessidade"], res["carga"]
     m = esc["modulo"]
-    from .doc_mestre import traduzir as _trd          # e-mail em inglês: observação do catálogo traduzida (v1.48.1)
+    from .doc_mestre import traduzir as _trd
     import re as _re                                  # v1.49.7 (auditoria E2): observação interna (cliente, preço) não vai ao fabricante
-    duv = [f"- {m['modelo']}: {_trd(m['obs'], 'en')}" for m in [m]
-           if m.get("obs") and not _re.search(r"Electric|Ecoplan|client|preço|price|cotação|quotation", m["obs"], _re.I)]
     so_geral = not pn["protecao"].get("por_modulo", True)
     fsw = (res.get("catalogo") or {}).get("freq_chaveamento_khz")
-    txt = [f"Dear {ped.fabricante} team,", "",
-           f"Please quote and confirm the selection below (our ref. {cod}):", "",
-           f"- Application: {'active harmonic filter (AHF)' if ped.tipo == 'ahf' else 'static var generator (SVG)'}, "
-           f"{ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}, transformer {ped.trafo_kva:g} kVA Z {ped.trafo_z_pct:g} %",
-           f"- Load: {cg['P_kw']:.0f} kW, DPF {cg['fp_desl']:.2f}, THDi {cg['thdi']:.0f} %, harmonic current {cg['Ih']:.0f} A "
-           f"({', '.join(f'h{h} {a:.0f} A' for h, a in list(cg['harm'].items())[:8])})",
-           f"- Target: {'TDD ≤ ' + format(nec['alvo_thd'], 'g') + ' % (IEEE 519-2014)' if ped.tipo == 'ahf' else ''}"
-           f"{' and ' if ped.tipo == 'ahf' and nec['Q_comp'] else ''}{'PF ' + format(ped.fp_alvo, 'g') if nec['Q_comp'] else ''}",
-           f"- Required current {nec['I_req']:.0f} A x margin {ped.margem:g} = {nec['I_proj']:.0f} A",
-           f"- Proposed: {esc['n']} x {m['modelo']} ({ped.montagem} mount) = {esc['I_total']:.0f} A"
-           + (f" in {esc['n_sistemas']} independent systems" if esc.get("n_sistemas", 1) > 1 else ""),
-           f"- Ambient {ped.amb_c:g} °C, altitude {ped.altitude_m:g} m, installed in a cabinet {pn['dim_mm']['largura']:.0f} x "
-           f"{pn['dim_mm']['altura']:.0f} x {pn['dim_mm']['profundidade']:.0f} mm, air front-to-back", "",
-           "Please confirm / inform:",
-           "1. Module selection and quantity for the target above (or your recommendation);",
-           "2. Weight, cooling air flow (m³/h) and heat losses at full load of each module;",
-           "3. Maximum number of modules in parallel on one CT set; response time; harmonic order range;",
-           "4. Neutral current capability (3P4W) and reactive power capability of the AHF module;",
-           ("5. Internal fuse of each module (rating, type, I²t let-through) and written confirmation that ONE main MCCB per cabinet "
-            "(no breaker per module) is accepted for warranty; recommended cable per module; CT ratio/class and burden;" if so_geral else
-            "5. Recommended breaker and cable per module, CT ratio/class and burden;"),
-           "6. Price (FOB/CIF), lead time, warranty and certificates (CE / IEC 62477-1 / IEC 61000-6-2/-4)."]
-    if ped.montagem == "rack":                       # v1.48.0: módulos importados da China + montagem local no Brasil
-        txt += ["", "Supply scope: MODULES ONLY, shipped from China. The cabinet, breakers, busbars, CTs, wiring and assembly are",
-                "done locally in Brazil by our panel builder, following your manual and the attached master design document.",
-                "Please quote and inform:",
-                f"7. Unit price of the {m['modelo']} rack-mounted module, quantity {esc['n']} (incl. {esc.get('n_reserva', 0)} spare in operation), "
-                "EXW and FOB Chinese port; also CIF Brazil (sea and air) if possible;",
-                "8. Rack mounting kit (rails, brackets, screws): included or price; rack mounting drawing and 3D model (STEP);",
-                "9. Central HMI/monitor for the parallel system (price) and the communication/CT wiring diagram for several modules;",
-                f"10. Switching frequency (factory parameter P5{'; brochure: ' + format(fsw, 'g') + ' kHz' if fsw else ''}), 2- or 3-level topology, output filter values (L1, C, R, L2) and switching",
-                "    ripple injected into the grid – we simulated the AHF with the 6-pulse drives in ATP (report attached);",
-                "11. Requirement for input reactors / DC chokes on the 6-pulse drives (di/dt and notch limits for the AHF);",
-                "12. Import documents: commercial invoice, packing list, certificate of origin, HS code, net/gross weight and packing",
-                "    dimensions per module (seaworthy packing);",
-                "13. Recommended spare parts (fans, control board, fuses) with prices; warranty start (shipment or commissioning);",
-                "14. Remote support for commissioning in Brazil (Modbus map, parameter list, firmware version)."]
-    from .ativo_medicao import usa_medicao
-    med_thd = float(getattr(ped, "med_thdi_pct", 0) or 0) if usa_medicao(ped) else 0.0   # v1.48.2: 'Dados de placa' → não cita
-    if med_thd:
-        h5 = (getattr(ped, "harm_a", {}) or {}).get(5)
-        txt += ["", f"Field measurement ({getattr(ped, 'med_cargas_ligadas', 0) or '?'} of {getattr(ped, 'med_cargas_total', 0) or '?'} "
-                f"loads running): THDi {med_thd:g} %" + (f", h5 {h5:g} A" if h5 else "")
-                + f", THDv {getattr(ped, 'med_thdv_pct', 0):g} %. The load above is the platform design profile; the measurement "
-                "is the real behaviour of the drives."]
+    gabs = pn.get("gabinetes") or pn["protecao"].get("gabinetes") or [dict(n=esc["n"])]
+    n_gab = len(gabs)
+    tc = pn.get("tc") or {}
+    lado_rede = str(tc.get("posicao", "rede")) == "rede"
+    lim = float(getattr(ped, "limite_corrente_pct", 0) or 0)
     ehf = res.get("estudo_hf") or {}
-    if ehf.get("casos"):                              # v1.48.1: resultado do estudo ATP vai junto na consulta
-        txt += ["", "Results of our ATP-EMTP study (AHF switching with the 6-pulse drives and the transformer – report attached):"]
-        for c in ehf["casos"]:
-            w = c.get("com") or {}
-            txt.append(f"- {c['nome_en']}: harmonic current to compensate {c['I_necessaria']:.0f} A vs {c['I_ativa']:.0f} A active; "
-                       f"grid THDi {float((c.get('sem') or {}).get('THDi_rede_%', 0)):.0f} % -> {float(w.get('THDi_rede_%', 0)):.1f} % with AHF")
-        txt += ["Please review the module quantity for the design load and state your requirement for input reactors / DC chokes",
-                "on the drives. Our model assumes the switching frequency and output filter values listed in the report –",
-                "please send the real values so we can rerun the study."]
-    if duv:
-        txt += ["", "Items in your manual we need to confirm:"] + duv
-    if ped.bancos_existentes:
-        txt += ["", "There are capacitor banks on the same bus: " + ", ".join(f"{b.get('kvar', 0):g} kvar " + ("with detuning reactor" if b.get("reator") else "WITHOUT reactor")
-                                                                       for b in ped.bancos_existentes) + "."]
-    txt += ["", "Attached: master design document (English), single-line diagram, cabinet layout"
-            + (" and the ATP high-frequency study" if ped.montagem == "rack" else "") + ".", "", "Best regards,", "Electric Service – Engineering"]
+    from .ativo_medicao import usa_medicao
+    med_thd = float(getattr(ped, "med_thdi_pct", 0) or 0) if usa_medicao(ped) else 0.0
+    vaz = (pn.get("termica") or {}).get("vazao_fonte", "")
+
+    def texto(lg):
+        def L(pt, en):
+            return en if lg == "en" else pt
+        app = L("filtro ativo de harmônicas (AHF)", "active harmonic filter (AHF)") if ped.tipo == "ahf" else \
+            L("gerador estático de reativos (SVG)", "static var generator (SVG)")
+        alvo = (f"TDD ≤ {nec['alvo_thd']:g} % (IEEE 519-2014)" if ped.tipo == "ahf" else "") + \
+               ((L(" e ", " and ") if ped.tipo == "ahf" else "") + f"FP {ped.fp_alvo:g}" if nec["Q_comp"] else "")
+        arr = " + ".join(str(g.get("n", 0)) for g in gabs)
+        t = [L(f"Prezada equipe {ped.fabricante},", f"Dear {ped.fabricante} team,"), "",
+             L(f"Pedimos cotação e confirmação da seleção abaixo (nossa ref. {cod}). Juntamos num só e-mail todas as dúvidas "
+               "técnicas do projeto.",
+               f"Please quote and confirm the selection below (our ref. {cod}). We have put all our technical questions for this "
+               "project in this single e-mail."), "",
+             L("DADOS DO PROJETO", "PROJECT DATA"),
+             f"- {L('Aplicação', 'Application')}: {app}, {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}, "
+             f"{L('transformador', 'transformer')} {ped.trafo_kva:g} kVA Z {ped.trafo_z_pct:g} %",
+             f"- {L('Carga', 'Load')}: {cg['P_kw']:.0f} kW, {L('FP de deslocamento', 'DPF')} {cg['fp_desl']:.2f}, THDi {cg['thdi']:.0f} %, "
+             f"{L('corrente harmônica', 'harmonic current')} {cg['Ih']:.0f} A "
+             f"({', '.join(f'h{h} {a:.0f} A' for h, a in list(cg['harm'].items())[:8])})",
+             f"- {L('Meta', 'Target')}: {alvo}",
+             f"- {L('Corrente necessária', 'Required current')} {nec['I_req']:.0f} A × {L('margem', 'margin')} {ped.margem:g} = {nec['I_proj']:.0f} A",
+             f"- {L('Proposto', 'Proposed')}: {esc['n']} × {m['modelo']} ({L('montagem ' + ped.montagem, ped.montagem + ' mount')}) = {esc['I_total']:.0f} A, "
+             + L(f"em {n_gab} gabinete(s) ({arr} módulos) no mesmo transformador",
+                 f"in {n_gab} cabinet(s) ({arr} modules) on the same transformer"),
+             f"- {L('Painel (total)', 'Panel (total)')} {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × "
+             f"{pn['dim_mm']['profundidade']:.0f} mm, {L('ar de frente para trás', 'air front-to-back')}; "
+             f"{L('altitude', 'altitude')} {ped.altitude_m:g} m; {L('ar de projeto na entrada dos módulos', 'design air temperature at the module inlet')} "
+             f"{ped.amb_c:g} °C"]
+        if ehf.get("casos"):
+            t += ["", L("ESTUDO ATP-EMTP (AHF chaveando com os inversores de 6 pulsos e o trafo – relatório anexo)",
+                        "ATP-EMTP STUDY (AHF switching with the 6-pulse drives and the transformer – report attached)")]
+            for c in ehf["casos"]:
+                w = c.get("com") or {}
+                t.append(f"- {c['nome'] if lg == 'pt' else c['nome_en']}: "
+                         + L(f"corrente harmônica a compensar {c['I_necessaria']:.0f} A × {c['I_ativa']:.0f} A ativos; THDi da rede "
+                             f"{float((c.get('sem') or {}).get('THDi_rede_%', 0)):.0f} % → {float(w.get('THDi_rede_%', 0)):.1f} % com o AHF",
+                             f"harmonic current to compensate {c['I_necessaria']:.0f} A vs {c['I_ativa']:.0f} A active; grid THDi "
+                             f"{float((c.get('sem') or {}).get('THDi_rede_%', 0)):.0f} % -> {float(w.get('THDi_rede_%', 0)):.1f} % with the AHF"))
+        if med_thd:
+            h5 = (getattr(ped, "harm_a", {}) or {}).get(5)
+            t += ["", L(f"Medição de campo: THDi {med_thd:g} %", f"Field measurement: THDi {med_thd:g} %")
+                  + (f", h5 {h5:g} A" if h5 else "") + f", THDv {getattr(ped, 'med_thdv_pct', 0):g} %."]
+        if ped.bancos_existentes:
+            t += ["", L("Há bancos de capacitores na mesma barra: ", "There are capacitor banks on the same bus: ")
+                  + ", ".join(f"{b.get('kvar', 0):g} kvar " + (L("com reator de dessintonia", "with detuning reactor") if b.get("reator")
+                                                                 else L("SEM reator", "WITHOUT reactor")) for b in ped.bancos_existentes) + "."]
+        q = []                                         # (seção, [perguntas])
+        q.append((L("1. Seleção dos módulos", "1. Module selection"), [
+            L(f"Confirmar {esc['n']} × {m['modelo']} para a meta acima, ou a sua recomendação.",
+              f"Please confirm {esc['n']} × {m['modelo']} for the target above, or give your recommendation."),
+            L("Faixa de ordens compensadas, tempo de resposta e capacidade de reativos do módulo AHF.",
+              "Compensated harmonic order range, response time and reactive power capability of the AHF module."),
+            L("Inversores de 6 pulsos: exigência de reator CA de entrada ou indutor CC (impedância mínima, %), limite de di/dt / área "
+              "de notch; como o módulo se comporta com retificador SEM reator (no nosso estudo a corrente pedida pelo controle "
+              "satura o filtro).",
+              "6-pulse drives: requirement for an AC input reactor or DC choke (minimum impedance, %), di/dt / notch-area limit; "
+              "how the module behaves with a rectifier WITHOUT reactor (in our study the current requested by the control "
+              "saturates the filter)."),
+            L("Comportamento com inversores com filtro RFI (capacitores X/Y) na mesma barra; casos de referência.",
+              "Behaviour with drives fitted with RFI filters (X/Y capacitors) on the same bus; reference cases."),
+            L("Com um módulo em falha, os outros continuam compensando (redundância N+1)? A corrente se divide igualmente entre os módulos?",
+              "With one module failed, do the others keep compensating (N+1 redundancy)? Is the current shared equally between modules?")]))
+        q.append((L("2. Temperatura e ventilação", "2. Temperature and ventilation"), [
+            L("Curva de redução de corrente (derating) com a temperatura do ar: o módulo entrega 100 % com ar a 40 °C na entrada? "
+              "Quanto entrega a 45 °C e a 50 °C? Qual a temperatura máxima de operação?",
+              "Current derating curve versus air temperature: does the module deliver 100 % with 40 °C air at its inlet? How much "
+              "at 45 °C and at 50 °C? What is the maximum operating temperature?"),
+            L("Se o ar-condicionado da sala falhar e o ar chegar a 40–47 °C: o módulo reduz a corrente sozinho ou desliga? Em qual "
+              "temperatura do IGBT/dissipador (limiar de proteção e de rearme)?",
+              "If the room air conditioning fails and the air reaches 40–47 °C: does the module reduce its current by itself or trip? "
+              "At which IGBT/heatsink temperature (protection and reset thresholds)?"),
+            L("Valor de fábrica do parâmetro 'Current limit' (% da nominal) e se podemos ajustar para 100 %."
+              + (f" Usamos {lim:g} % no estudo." if lim else ""),
+              "Factory value of the 'Current limit' parameter (% of rated) and whether it can be set to 100 %."
+              + (f" We used {lim:g} % in the study." if lim else "")),
+            L(f"Perdas a plena carga e vazão de ar por módulo (usamos: {vaz}); confirmar para o {m['modelo']}.",
+              f"Full-load losses and air flow per module (we used: {_trd(vaz, 'en') if vaz else 'n/a'}); please confirm for the {m['modelo']}."),
+            L("Peso de cada módulo.", "Weight of each module.")]))
+        tc_rel = tc.get("relacao", "")
+        q.append((L("3. Transformadores de corrente (TC)", "3. Current transformers (CT)"), [
+            L(f"Um único conjunto de 3 TCs ({tc_rel}, classe {tc.get('classe', '')}) serve aos {esc['n']} módulos dos {n_gab} gabinetes, "
+              "com o laço do secundário passando em série por todos os módulos (S1 → S2), de um gabinete para o outro? Qual o número "
+              "máximo de módulos num mesmo laço?",
+              f"Does a single set of 3 CTs ({tc_rel}, class {tc.get('classe', '').replace(',', '.')}) serve all {esc['n']} modules of the "
+              f"{n_gab} cabinets, with the secondary loop running in series through every module (S1 -> S2), from one cabinet to the "
+              "other? What is the maximum number of modules in one loop?"),
+            L("Posição dos TCs para o AHF: lado da rede (entrada do trafo/QGBT, medindo carga + filtro) ou lado da carga? "
+              + ("Usamos o lado da rede. " if lado_rede else "Usamos o lado da carga. ")
+              + "No lado da rede o AHF precisa de um segundo conjunto de TCs na saída do filtro (ligado em oposição)?",
+              "CT position for the AHF: grid side (transformer/main switchboard incomer, measuring load + filter) or load side? "
+              + ("We used the grid side. " if lado_rede else "We used the load side. ")
+              + "On the grid side, does the AHF need a second CT set on the filter output (connected in opposition)?"),
+            L("Carga (VA) de cada módulo no laço do TC, relação e classe recomendadas, seção máxima/comprimento do cabo do secundário "
+              "entre os gabinetes; ajuste da relação e da polaridade pela IHM; a ordem de fases do TC precisa casar com a da tensão?",
+              "Burden (VA) of each module in the CT loop, recommended ratio and class, maximum secondary cable size/length between "
+              "cabinets; setting the ratio and polarity on the HMI; must the CT phase sequence match the voltage sequence?"),
+            L("Os TCs e os bornes de curto do TC vêm com os módulos ou compramos no Brasil?",
+              "Are the CTs and the CT shorting terminals supplied with the modules, or do we buy them in Brazil?")]))
+        q.append((L("4. Comunicação e IHM", "4. Communication and HMI"), [
+            L(f"Com {n_gab} gabinetes no mesmo trafo: uma IHM mestre controla todos os módulos (mestre/escravo)? Cabo, protocolo "
+              "(RS485/CAN/Modbus RTU/TCP), comprimento máximo e diagrama de ligação entre gabinetes.",
+              f"With {n_gab} cabinets on the same transformer: does one master HMI control all modules (master/slave)? Cable, protocol "
+              "(RS485/CAN/Modbus RTU/TCP), maximum length and the wiring diagram between cabinets."),
+            L("Mapa Modbus para o supervisório do cliente (alarmes, THD, corrente por módulo) e preço da IHM central.",
+              "Modbus map for the customer's BMS (alarms, THD, current per module) and price of the central HMI.")]))
+        q.append((L("5. Proteção e ligação de potência", "5. Protection and power connection"), [
+            (L("Fusível interno de cada módulo (corrente, tipo, I²t, capacidade de interrupção) e confirmação por escrito de que UM "
+               "disjuntor geral por gabinete (sem disjuntor por módulo) é aceito na garantia.",
+               "Internal fuse of each module (rating, type, I²t let-through, breaking capacity) and written confirmation that ONE main "
+               "breaker per cabinet (no breaker per module) is accepted for warranty.") if so_geral else
+             L("Disjuntor recomendado por módulo.", "Recommended breaker per module.")),
+            L("Cabo recomendado por módulo; corrente de energização (pré-carga do barramento CC) para ajustar o instantâneo do disjuntor geral.",
+              "Recommended cable per module; energizing inrush current (DC-bus pre-charge) to set the instantaneous trip of the main breaker."),
+            L("Suportabilidade de curto-circuito do módulo/fusível com Ik3 da ordem de 45–55 kA na barra.",
+              "Short-circuit withstand of the module/fuse with Ik3 of about 45–55 kA at the busbar.")]))
+        q.append((L("6. Alta frequência", "6. High frequency"), [
+            L(f"Frequência de chaveamento (parâmetro de fábrica{'; catálogo: ' + format(fsw, 'g') + ' kHz' if fsw else ''}), topologia 2 ou 3 "
+              "níveis, valores do filtro de saída (L1, C, R, L2), ressonância e ondulação injetada na rede – simulamos com valores "
+              "típicos e refazemos o estudo com os reais.",
+              f"Switching frequency (factory parameter{'; brochure: ' + format(fsw, 'g') + ' kHz' if fsw else ''}), 2- or 3-level topology, "
+              "output filter values (L1, C, R, L2), resonance and switching ripple injected into the grid – we simulated with typical "
+              "values and will rerun the study with the real ones."),
+            L("Os módulos em paralelo intercalam as portadoras? Relatório de ensaio de emissão conduzida 2–150 kHz (IEC 61000-6-4 / "
+              "IEC 61000-2-2 A1).",
+              "Do paralleled modules interleave their carriers? Conducted emission test report 2–150 kHz (IEC 61000-6-4 / "
+              "IEC 61000-2-2 A1).")]))
+        com = [L("Preço unitário, prazo, garantia (início no embarque ou no comissionamento) e certificados (CE / IEC 62477-1 / "
+                 "IEC 61000-6-2/-4).",
+                 "Unit price, lead time, warranty (starting at shipment or commissioning) and certificates (CE / IEC 62477-1 / "
+                 "IEC 61000-6-2/-4).")]
+        if ped.montagem == "rack":
+            com = [L(f"Escopo: SOMENTE OS MÓDULOS, da China. Gabinete, disjuntores, barramentos, TCs, fiação e montagem são feitos "
+                     "no Brasil pela nossa montadora, seguindo o seu manual e o documento mestre anexo.",
+                     "Supply scope: MODULES ONLY, shipped from China. The cabinet, breakers, busbars, CTs, wiring and assembly are done "
+                     "locally in Brazil by our panel builder, following your manual and the attached master design document."),
+                   L(f"Preço unitário do módulo {m['modelo']} em rack, quantidade {esc['n']}, EXW e FOB porto chinês; CIF Brasil (marítimo "
+                     "e aéreo) se possível.",
+                     f"Unit price of the {m['modelo']} rack-mounted module, quantity {esc['n']}, EXW and FOB Chinese port; also CIF Brazil "
+                     "(sea and air) if possible."),
+                   L("Kit de montagem em rack (trilhos, suportes, parafusos): incluso ou preço; desenho de montagem e modelo 3D (STEP).",
+                     "Rack mounting kit (rails, brackets, screws): included or price; rack mounting drawing and 3D model (STEP)."),
+                   L("Documentos de importação: fatura comercial, packing list, certificado de origem, código NCM/HS, pesos líquido/bruto e "
+                     "dimensões da embalagem por módulo (embalagem marítima).",
+                     "Import documents: commercial invoice, packing list, certificate of origin, HS code, net/gross weight and packing "
+                     "dimensions per module (seaworthy packing)."),
+                   L("Peças de reposição recomendadas (ventiladores, placa de controle, fusíveis) com preços; suporte remoto no "
+                     "comissionamento (lista de parâmetros, versão de firmware).",
+                     "Recommended spare parts (fans, control board, fuses) with prices; remote support for commissioning (parameter "
+                     "list, firmware version)."),
+                   L("Prazo de entrega, garantia (início no embarque ou no comissionamento) e certificados (CE / IEC 62477-1 / "
+                     "IEC 61000-6-2/-4).",
+                     "Lead time, warranty (starting at shipment or commissioning) and certificates (CE / IEC 62477-1 / "
+                     "IEC 61000-6-2/-4).")]
+        q.append((L("7. Comercial e importação", "7. Commercial and import"), com))
+        duv = [f"- {m['modelo']}: {(m['obs'] if lg == 'pt' else _trd(m['obs'], 'en'))}"
+               for m in [m] if m.get("obs") and not _re.search(r"Electric|Ecoplan|client|preço|price|cotação|quotation", m["obs"], _re.I)]
+        if duv:
+            q.append((L("8. Itens do manual a confirmar", "8. Items in your manual to confirm"), [d[2:] for d in duv]))
+        t += ["", L("POR FAVOR, CONFIRME / INFORME", "PLEASE CONFIRM / INFORM")]
+        for sec, itens in q:
+            t += ["", sec] + [f"   {chr(97 + i)}) {x}" for i, x in enumerate(itens)]
+        t += ["", L("Anexos: documento mestre (inglês), unifilar, layout do gabinete, esquema elétrico"
+                    + (" e o estudo ATP de alta frequência." if ehf.get("casos") else "."),
+                    "Attached: master design document, single-line diagram, cabinet layout, electrical schematic"
+                    + (" and the ATP high-frequency study." if ehf.get("casos") else ".")),
+              "", L("Atenciosamente,", "Best regards,"), L("Electric Service – Engenharia", "Electric Service – Engineering")]
+        return "\n".join(t)
+
     os.makedirs(pasta, exist_ok=True)
-    arq = os.path.join(pasta, f"Email_{ped.fabricante.title()}_{cod}.txt")
+    arq = os.path.join(pasta, f"Email_{ped.fabricante.title()}_{cod}_EN.txt")
     with open(arq, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(txt))
+        fh.write(texto("en"))
+    with open(os.path.join(pasta, f"Consulta_Fabricante_{cod}.txt"), "w", encoding="utf-8") as fh:
+        fh.write("Consulta ao fabricante – versão em português (o e-mail em inglês está no pacote EN_English)\n\n" + texto("pt"))
     return arq
 
 
@@ -831,7 +949,7 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
                 log(traceback.format_exc()[-800:])
         pend = DM.nao_traduzidos()
         if pend:                                     # conferência: texto que ficou em português na versão EN
-            arq_p = os.path.join(pasta, "05_Desenhos", "EN", "textos_sem_traducao.txt")
+            arq_p = os.path.join(pasta, "textos_sem_traducao_EN.txt")      # v1.49.8: conferência interna – fica na raiz
             os.makedirs(os.path.dirname(arq_p), exist_ok=True)
             with open(arq_p, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(pend))
@@ -852,7 +970,8 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
         arqs["consolidado"] = CONS.gerar(pasta, cod, f"{titulo(ped)} – {ped.tensao_v:g} V {ped.freq_hz:g} Hz",
                                          f"FSEN v{versao}", cliente=ped.cliente, projeto=ped.projeto or "",
                                          tipo=titulo(ped), leitura=_leitura_consolidado(ped, res, pn),
-                                         extras=_extras_consolidado(ped, res, pn), log=log)
+                                         extras=_extras_consolidado(ped, res, pn), log=log,
+                                         excluir=lambda a: _eh_en(os.path.relpath(a, pasta)))   # v1.49.8: sem nada em inglês
     except Exception as ex:
         log(f"   (relatório consolidado não gerado: {type(ex).__name__}: {ex})")
     try:                                            # v1.48.0: arquivos em inglês e em português em pastas separadas
@@ -918,31 +1037,71 @@ def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
     return out
 
 
+def _eh_en(rel):
+    """v1.49.8: arquivo da versão em inglês (pasta EN ou nome terminado em _EN)."""
+    partes = os.path.normpath(rel).split(os.sep)
+    return "EN" in partes[:-1] or os.path.splitext(partes[-1])[0].upper().endswith("_EN")
+
+
+# v1.49.8: nomes em inglês no pacote EN (pastas e arquivos) – o pacote EN não leva nada em português
+NOMES_EN = {"05_Desenhos": "05_Drawings", "01_Engenharia": "01_Engineering", "03_Fabricante": "03_Manufacturer",
+            "Estudo_ATP_Alta_Frequencia": "ATP_High_Frequency_Study", "vistas": "views"}
+ARQ_EN = [("Esquema_Eletrico_", "Electrical_Schematic_"), ("Etiquetas_", "Labels_"), ("esquema_folha_", "schematic_sheet_"),
+          ("Painel_2D_Montagem_", "Panel_2D_Assembly_"), ("Painel_3D_", "Panel_3D_"), ("Painel3D_", "Panel3D_"),
+          ("_placa_", "_plate_"), ("_aberto_", "_open_"), ("_fechado_", "_closed_"), ("_estrutura_", "_frame_"),
+          ("_frontal_", "_front_"), ("_traseira_", "_rear_"), ("_lateral_", "_side_"), ("ATP_ondas_", "ATP_waveforms_"),
+          ("ATP_impedancia", "ATP_impedance"), ("ATP_alta_freq_", "ATP_high_freq_"), ("ATP_harmonicas_", "ATP_harmonics_"),
+          ("ATP_espectro_", "ATP_spectrum_"), ("ATP_termico", "ATP_thermal"), ("Unifilar_cliente", "Customer_single_line"),
+          ("Espectro_documento_mestre", "Spectrum_master_document"), ("_f_", "_F_"), ("_t_", "_R_")]
+# listas da montadora (brasileira) e editáveis: só no pacote PT
+SO_PT_EN = (r"^Lista_.*\.xlsx$", r"^textos_sem_traducao", r"\.(qet|dxf|dwg|xlsx)$")   # editáveis: montadora (PT)
+
+
+def _nome_en(f):
+    import re as _re
+    for a, b in ARQ_EN:
+        if a in ("_f_", "_t_"):
+            if _re.match(r"^Panel3D_", f):
+                f = _re.sub(r"_(f|t)_(?=[A-Z])", lambda m: "_front_" if m.group(1) == "f" else "_back_", f)
+            continue
+        f = f.replace(a, b)
+    return f
+
+
 def separar_idiomas(pasta, arqs, log=print):
     """v1.48.0 – separa a pasta do projeto: EN_English (documento mestre, desenhos e estudos em inglês) e PT_Portugues
     (todo o resto, em português). Ficam na raiz só RESUMO.md e pedido_ativo.json. Devolve arqs com os caminhos novos."""
     import shutil
     en_dir, pt_dir = os.path.join(pasta, "EN_English"), os.path.join(pasta, "PT_Portugues")
-    nomes_en = {"05_Desenhos": "05_Drawings", "01_Engenharia": "01_Engineering", "Estudo_ATP_Alta_Frequencia": "ATP_High_Frequency_Study"}
-    mapa = {}
+    import re as _re
+    nomes_en = NOMES_EN
+    mapa, descarte = {}, []
     for raiz, dirs, fs in os.walk(pasta):
         rel = os.path.relpath(raiz, pasta)
         if rel.split(os.sep)[0] in ("EN_English", "PT_Portugues"):
             continue
         for f in fs:
-            if rel == "." and f in ("RESUMO.md", "pedido_ativo.json"):
+            if rel == "." and f in ("RESUMO.md", "pedido_ativo.json", "textos_sem_traducao_EN.txt"):
                 continue
             partes = [] if rel == "." else rel.split(os.sep)
             ehen = "EN" in partes or os.path.splitext(f)[0].upper().endswith("_EN")
             if ehen:
+                if any(_re.search(p, f) for p in SO_PT_EN):          # v1.49.8: cópia em português – fica só no PT
+                    descarte.append(os.path.join(raiz, f))
+                    continue
                 partes = [nomes_en.get(x, x) for x in partes if x != "EN"]
-                dest = os.path.join(en_dir, *partes, f)
+                dest = os.path.join(en_dir, *partes, _nome_en(f))
             else:
                 dest = os.path.join(pt_dir, *partes, f)
             mapa[os.path.normcase(os.path.abspath(os.path.join(raiz, f)))] = dest
     for orig, dest in mapa.items():
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         shutil.move(orig, dest)
+    for a in descarte:                                 # gerados agora pela própria plataforma (o PT tem o original)
+        try:
+            os.remove(a)
+        except OSError:
+            pass
     for raiz, dirs, fs in sorted(os.walk(pasta), key=lambda x: -len(x[0])):      # remove só as pastas que ficaram vazias
         if raiz != pasta and not os.listdir(raiz) and os.path.relpath(raiz, pasta).split(os.sep)[0] not in ("EN_English", "PT_Portugues"):
             os.rmdir(raiz)

@@ -392,7 +392,8 @@ def t_ativo_entregaveis(projs):
            "esquema elétrico": "PT_Portugues/04_Montadora/Esquema_Eletrico_*.pdf", "lista de material": "PT_Portugues/04_Montadora/Lista_Material_Painel_*.xlsx",
            "painel 3D": "PT_Portugues/04_Montadora/Painel_3D_*.pdf", "painel 2D": "PT_Portugues/04_Montadora/Painel_2D_Montagem_*.pdf",
            "ET do painel": "PT_Portugues/04_Montadora/ET_Painel_*.docx", "unifilar": "PT_Portugues/02_Cliente/Unifilar_*.pdf",
-           "proposta": "PT_Portugues/02_Cliente/Proposta_Tecnica_Comercial_*.docx", "e-mail fabricante": "PT_Portugues/03_Fabricante/Email_*.txt"}
+           "proposta": "PT_Portugues/02_Cliente/Proposta_Tecnica_Comercial_*.docx", "e-mail fabricante (EN)": "EN_English/03_Manufacturer/Email_*_EN.txt",
+           "consulta ao fabricante (PT)": "PT_Portugues/03_Fabricante/Consulta_Fabricante_*.txt"}   # v1.49.8 – idiomas separados
     ev, ok = [], True
     for p in ATIVOS:
         falta = [k for k, g in req.items() if not glob.glob(os.path.join(p, g))]

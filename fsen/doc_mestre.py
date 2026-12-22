@@ -845,10 +845,10 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                  "H – ATP high-frequency study (active filter × drives × transformer)"), arqs.get(f"estudo_hf_{L}"))]
     anexos = [a_ for a_ in anexos if a_[1] or a_[0][:1] == "A"]
     edit = T(L, "Editáveis na pasta do projeto: .qet (QElectroTech), .dxf/.dwg (AutoCAD/EPLAN), .xlsx (lista de material, bornes, cabos, "
-                "DE/PARA e etiquetas).", "Editable files in the project folder: .qet (QElectroTech), .dxf/.dwg (AutoCAD/EPLAN), .xlsx (bill of "
-                "materials, terminals, cables, cross-reference and labels).")
+                "DE/PARA e etiquetas).", "The editable files (.qet QElectroTech, .dxf/.dwg AutoCAD/EPLAN, .xlsx bill of materials, terminals, "
+                "cables, cross-reference and labels) stay with the local panel builder in Brazil; this English package has the PDFs.")
     st.append(tab([T(L, "Anexo", "Annex"), T(L, "Arquivo", "File")],
-                  [[t_, os.path.basename(a_) if a_ else (os.path.basename(png))] for t_, a_ in anexos], [110, 60]))
+                  [[t_, _nome_arq(a_, L) if a_ else (os.path.basename(png))] for t_, a_ in anexos], [110, 60]))
     st.append(P(edit, sS))
     st.append(P(T(L, "As designações IEC 81346 ficam iguais nas duas versões (desenhos, etiquetas e painel físico batem): "
                      "=ALIM alimentação, =FORCA força, =COMANDO comando, =MEDICAO medição, =COMUNICACAO comunicação, =GERAL geral, "
@@ -991,6 +991,15 @@ class traduzindo:
             setattr(cls, nome, o)
         self.orig = []
         return False
+
+
+def _nome_arq(a_, L):
+    """v1.49.8: nome do anexo como ele fica no pacote do idioma (EN: nomes em inglês)."""
+    b = os.path.basename(a_)
+    if L == "en":
+        from .doc_ativo import _nome_en
+        return _nome_en(b)
+    return b
 
 
 def desenhos_en(ped, res, pn, pasta, cod, versao, log=print):

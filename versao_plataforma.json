@@ -1,5 +1,5 @@
 {
- "versao": "1.49.6",
+ "versao": "1.49.8",
  "data": "2026-12-22",
- "resumo": "Filtro ativo: 1ª opção só disjuntor geral (2ª com disjuntor por módulo), curto com geral único (barramento, ramais, energia incidente) e catálogo CoePower pelos manuais AHF V1.5.3 / SVG V1.6.3"
+ "resumo": "Filtro ativo: indutor CC interno de 3 % como opção do inversor (Fraport), pacotes PT e EN totalmente separados, e-mail único ao fabricante com todas as dúvidas + pedido de orçamento; correção do ATP (KILL 363 com indutor CC e calibração)"
 }

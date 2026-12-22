@@ -452,7 +452,8 @@ def _conteudos(arqs):
 
 
 # ----------------------------------------------------------------------------------------------------- relatório
-def gerar(pasta, cod, titulo, versao, cliente="", projeto="", tipo="", leitura=None, painel=None, extras=None, log=print):
+def gerar(pasta, cod, titulo, versao, cliente="", projeto="", tipo="", leitura=None, painel=None, extras=None, log=print,
+          excluir=None):
     """Gera 00_RELATORIO_CONSOLIDADO_<cod>.pdf na raiz da pasta do projeto e devolve o caminho.
     leitura: dict(fonte, justificativa[list], observacoes, lacunas[list], evidencias[list]) – da tela de leitura por IA.
     painel: dict do gabinete (painel_gabinete.gabinete) quando houver.
@@ -460,6 +461,8 @@ def gerar(pasta, cod, titulo, versao, cliente="", projeto="", tipo="", leitura=N
     f, fb = _fonte()
     E = _estilos(f, fb)
     arqs = _listar(pasta)
+    if excluir:                                       # v1.49.8: ex.: filtro ativo – só os arquivos em português
+        arqs = [a for a in arqs if not excluir(a)]
     anexos = _anexos(arqs)
     figs = _figuras(arqs)
     conts = _conteudos(arqs)
