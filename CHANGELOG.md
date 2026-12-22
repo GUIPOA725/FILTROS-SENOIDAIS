@@ -6,6 +6,10 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.49.5 – 2026-12-21
+- Painel AHF/SVG: 1ª opção (padrão) = vertical – módulos empilhados, barramento vertical na faixa lateral traseira, ligação curta borne → barra, um disjuntor geral por painel (embaixo com cabos por baixo, em cima com cabos por cima); arranjo antigo vira 2ª opção.
+- Máximo de módulos por gabinete de cada fabricante nos catálogos (CoePower 5, Sinexcel 8, TDK 4, Yingtong 2, Comsys 3, Schaffner 5 × 60 A); se faltar, outro painel.
+- 3D: câmara traseira livre, portas furadas dos dois lados e também quando abertas; novas verificações (faixa do barramento, câmara traseira livre, geral × módulos).
 ## v1.49.4 – 2026-12-21
 - Estudo 3.4: sala climatizada / ventilada / fechada – ar no módulo, IGBT, corrente admissível (modelo do módulo e regra europeia), módulos necessários, vida dos capacitores, calor a retirar.
 - Conclusão com o ar máximo admissível na entrada dos módulos.

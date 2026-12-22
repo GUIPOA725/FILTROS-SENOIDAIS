@@ -1,5 +1,5 @@
 {
- "versao": "1.49.4",
+ "versao": "1.49.5",
  "data": "2026-12-21",
- "resumo": "Filtro ativo: sala do filtro (ar externo → sala → painel → módulo), regra europeia −3 %/°C, vida dos capacitores, condição térmica na proposta"
+ "resumo": "Filtro ativo: painel padrão vertical (módulos empilhados, barramento vertical traseiro, um disjuntor geral por painel), máximo de módulos por fabricante, portas abertas furadas"
 }

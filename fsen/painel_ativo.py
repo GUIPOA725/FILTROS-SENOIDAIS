@@ -139,13 +139,16 @@ def projetar(ped, res):
     # ---------- v1.45.0: GABINETES (padrão CoePower: 800 × 800 × 2200, disjuntor geral em cada um) – decisões com recomendação
     dec = decisoes(ped, res, esc)
     prot = dec["protecao"]["valor"]
-    so_geral = prot == "geral_gab"
+    so_geral = prot in ("geral_gab", "vertical_geral")
+    vert = prot == "vertical_geral"                 # v1.49.5: padrão vertical (módulos empilhados, barramento vertical traseiro)
     zona_geral = ZONA_GERAL_MCCB
     def cabe_alt(k, alt_):
         """Mesma geometria do desenho 3D: base 100 + zona de cabos + módulos + defletor/folga dos cabos + disjuntores dos módulos
         + barramento + geral + 60 mm do teto."""
         fil = 0 if so_geral else math.ceil(k / por_fileira)
         topo = 60 + ZONA_BARRA + zona_geral + (90 + dm[3] + 18 + FOLGA_CABOS + (fil - 1) * FILEIRA_DISJ if fil else FOLGA_CABOS) + 80
+        if vert:                                    # sem disjuntores nem cabos descendo: só barramento + geral + folga
+            topo = 60 + ZONA_BARRA + zona_geral + 100
         return k * (h + GAP_MOD) - GAP_MOD <= alt_ + 100 - topo - (100 + ZONA_BASE + 20)
     k_alt = next((k for k in range(n, 0, -1) if cabe_alt(k, alt)), 0)
     k_2200 = next((k for k in range(n, 0, -1) if cabe_alt(k, 2200)), 0)
@@ -162,7 +165,7 @@ def projetar(ped, res):
     n_gab = math.ceil(n / k_lim)
     base_, extra = divmod(n, n_gab)                 # distribui por igual, maiores primeiro (7 → 4 + 3)
     qtds = [base_ + (1 if j < extra else 0) for j in range(n_gab)]
-    por_gab_feed = prot in ("modulo_geral_gab", "geral_gab")
+    por_gab_feed = prot in ("modulo_geral_gab", "geral_gab", "vertical_geral")
     gabs, colunas, k_mod = [], [], 0
     for j, q in enumerate(qtds):
         I_g = q * In_mod
@@ -173,7 +176,7 @@ def projetar(ped, res):
         idx = list(range(k_mod, k_mod + q))
         cont = ([f"Disjuntor geral {gabs[-1]['geral']['tag']} {dgj[0]} A ({dgj[1]}) Icu {icu} kA"] if (por_gab_feed or j == 0) else
                 ["Acoplado ao gabinete 1 por barramento"])
-        cont += ["Barramento " + _barra(dgj[0])[0]] + ([] if so_geral else [f"{q} disjuntor(es) {dm[0]} A em {fil} fileira(s)"]) \
+        cont += ["Barramento " + _barra(dgj[0])[0] + (" + barramento vertical traseiro" if vert else "")] + ([] if so_geral else [f"{q} disjuntor(es) {dm[0]} A em {fil} fileira(s)"]) \
             + [f"{q} × {m['modelo']}", "IHM 7\" na porta"]
         colunas.append(dict(tipo="modulos", largura=larg, modulos=idx, fileiras=fil, gabinete=j + 1,
                             topo_mm=ZONA_BARRA + zona_geral + fil * FILEIRA_DISJ, conteudo=cont, geral=por_gab_feed or j == 0,
@@ -218,6 +221,11 @@ def projetar(ped, res):
     if not so_geral:
         chk("Proteção", f"MCCB {dm[0]} A por módulo + geral " + ("por gabinete (um alimentador cada)" if por_gab_feed else "único"),
             "seletividade: módulo abre antes do geral", dm[0] < min(g["geral"]["In"] for g in gabs), dec["protecao"]["motivo"])
+    elif vert:
+        chk("Proteção", "padrão vertical: um disjuntor geral por painel, módulos no barramento vertical traseiro (sem MCCB por módulo)",
+            "proteção individual = a interna do módulo (fusível – confirmar com o fabricante); para retirar um módulo abre-se o geral "
+            "do painel (o outro painel continua operando)", True,
+            "Gabinete Sinexcel Flexi / manual Ultra AHF V4.0 e cotação CoePower 18/12/2026 (1 MCCB por gabinete)", "ATENÇÃO")
     else:
         chk("Proteção", "só o geral de cada gabinete (sem MCCB por módulo)", "um módulo em falha desliga o gabinete inteiro", True,
             "Cotação CoePower 18/12/2026 (1 MCCB por gabinete)", "ATENÇÃO")
@@ -312,13 +320,15 @@ def projetar(ped, res):
                 arranjo=dict(pleno_frente=PLENO_FRENTE, camara_tras=prof - PLENO_FRENTE - d, duto_lat=DUTO_LAT, gap_mod=GAP_MOD,
                              zona_base=ZONA_BASE, zona_barra=ZONA_BARRA, fileira_disj=FILEIRA_DISJ, por_fileira=por_fileira,
                              disj_mod=dict(L=dm[2], A=dm[3]), disj_geral=dict(In=gq, tipo=_disj(gq)[1], L=_disj(gq)[2], A=_disj(gq)[3]), zona_geral=zona_geral,
-                             so_geral=so_geral, por_gab_feed=por_gab_feed, n_gabinetes=n_gab, qtds=qtds),
+                             so_geral=so_geral, por_gab_feed=por_gab_feed, n_gabinetes=n_gab, qtds=qtds, barramento_vertical=vert),
                 decisoes=dec, gabinetes=pr["gabinetes"],
                 protecao=pr, termica=term, peso_kg=round(peso), peso_estimado=peso_est, verificacoes=ver,
                 tc=tc_, ip="IP21 (portas perfuradas)" if exaustao != "teto" else "IP31 (exaustor com filtro)")
 
 
-PROTECOES = {"modulo_geral_gab": "MCCB por módulo + geral em cada gabinete (um alimentador por gabinete)",
+PROTECOES = {"vertical_geral": "padrão vertical: módulos empilhados, barramento vertical traseiro e um disjuntor geral por painel "
+                               "(um alimentador por painel; se faltar espaço, outro painel)",
+             "modulo_geral_gab": "MCCB por módulo + geral em cada gabinete (um alimentador por gabinete)",
              "modulo_geral_unico": "MCCB por módulo + um geral para o painel (gabinetes acoplados por barramento)",
              "geral_gab": "só o geral de cada gabinete, sem MCCB por módulo (como a cotação CoePower)"}
 
@@ -349,7 +359,7 @@ def decisoes(ped, res, esc):
     k_rec = k_cat or 6
     k_val = int(getattr(ped, "mod_por_gabinete", 0) or 0) or k_rec
     n_gab = math.ceil(n / max(1, k_val))
-    p_rec = "modulo_geral_gab" if n_gab > 1 else "modulo_geral_unico"
+    p_rec = "vertical_geral"                        # v1.49.5: padrão (decisão do engenheiro 21/12/2026); os outros são 2ª opção
     p_val = getattr(ped, "protecao_painel", "auto") or "auto"
     p_val = p_rec if p_val == "auto" or p_val not in PROTECOES else p_val
     return dict(
@@ -360,7 +370,10 @@ def decisoes(ped, res, esc):
                           motivo=(f"fabricante: até {k_cat} por gabinete 800 × 800 × 2200 (cotação/manual)" if k_cat else
                                   "padrão: até 6 por gabinete (CoePower recomenda ≤ 6)") + "; módulos divididos por igual entre os gabinetes"),
         protecao=dict(recomendado=p_rec, valor=p_val, texto=PROTECOES[p_val],
-                      motivo=("MCCB por módulo: tira um módulo para manutenção sem parar os outros e dá seletividade; geral por gabinete "
+                      motivo=("padrão vertical (gabinete Sinexcel/CoePower): cabos curtos módulo → barramento traseiro, câmara "
+                              "traseira livre para o ar quente, um disjuntor geral e um alimentador por painel; cada painel leva o "
+                              "máximo de módulos que o fabricante admite – se faltar, outro painel" if p_rec == "vertical_geral" else
+                              "MCCB por módulo: tira um módulo para manutenção sem parar os outros e dá seletividade; geral por gabinete "
                               "com alimentador próprio: um gabinete continua operando com o outro desligado e cada alimentador fica "
                               "menor (cabe em disjuntores reserva de 1000 A do QGBT)" if p_rec == "modulo_geral_gab" else
                               "MCCB por módulo + geral: manutenção de um módulo sem parar os outros")))

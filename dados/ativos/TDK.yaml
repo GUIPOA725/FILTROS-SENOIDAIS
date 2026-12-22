@@ -397,3 +397,8 @@ modulos:
      perdas_pct: 3.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, ip: IP20,
      montagens: {armario: {dim_mm: [800, 1000, 2200], peso_kg: 515, codigo: "B44066F3400S705 (3P3W) / B44066F4400S705 (3P4W)"}}, status: ativo, fonte: "pág 84",
      obs: "gabinete de piso com módulos de rack horizontais; TCs externos não inclusos"}
+
+# v1.49.5 – gabinete – levantamento dos manuais 21/12/2026
+montagem:
+  max_por_gabinete: {"400": 4}   # maior gabinete do catálogo 600 × 1000 × 2200 (600 A)
+  gabinete: {dim_mm: [600, 1000, 2200], ip: IP20, fonte: "TDK PFC Product Profile 2022 pág 79-80"}

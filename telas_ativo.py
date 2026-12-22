@@ -255,9 +255,10 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                                       key=f"at_gab_{tipo}", format_func=lambda v: "automático (catálogo do fabricante)" if v == 0 else f"até {v}",
                                       help="Limite por gabinete 800 × 800. Os módulos são divididos por igual (7 com máx. 5 → 4 + 3). "
                                            "A altura e a ventilação também limitam: a plataforma usa o menor e avisa.")
-    _pp = ["auto", "modulo_geral_gab", "modulo_geral_unico", "geral_gab"]
+    _pp = ["auto", "vertical_geral", "modulo_geral_gab", "modulo_geral_unico", "geral_gab"]
     p.protecao_painel = c3.selectbox("Disjuntores", _pp, index=_pp.index(getattr(p, "protecao_painel", "auto")) if getattr(p, "protecao_painel", "auto") in _pp else 0,
-                                     key=f"at_prot_{tipo}", format_func=lambda v: {"auto": "automático",
+                                     key=f"at_prot_{tipo}", format_func=lambda v: {"auto": "automático (padrão vertical)",
+                                                                                   "vertical_geral": "1ª opção – vertical: barramento traseiro + um geral por painel",
                                                                                    "modulo_geral_gab": "por módulo + geral em cada gabinete (alimentador por gabinete)",
                                                                                    "modulo_geral_unico": "por módulo + um geral (gabinetes acoplados)",
                                                                                    "geral_gab": "só o geral de cada gabinete"}[v],

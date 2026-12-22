@@ -117,3 +117,9 @@ modulos:
   - {familia: AHF, modelo: "ADF P200", tensao_v: [208, 220, 380, 400, 440], fios: [3P3W], corrente_a: 120,
      status: ativo, conferir: true, fonte: "BR pág 13, 21",
      obs: "120 A; compacto de parede, também instalável no P300; supra-harmônicas até 5 kHz; faixa 208–440 V do quadro pág 21 (achatado); fios não informados (adotado 3P3W); sem medidas/peso"}
+
+# v1.49.5 – gabinete – levantamento dos manuais 21/12/2026 (P300 é gabinete completo, não rack)
+montagem:
+  max_por_gabinete: {"400": 3}   # 3 power processors por gabinete 800 × 610 × 2155
+  gabinete: {dim_mm: [800, 610, 2155], ip: IP20, disjuntor: "fusível NH000 250 A aR por power processor",
+             fonte: "ADF P300 HW Manual pág 14-15, 24, 28"}

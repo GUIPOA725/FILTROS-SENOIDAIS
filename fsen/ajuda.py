@@ -78,7 +78,7 @@ DICAS = {
     "Posição dos TC": "Lado da rede (entrada do QGBT) ou da carga; com vários módulos do lado da rede entra um 2º jogo de TC em oposição.",
     "Módulos reserva (N+1)": "Módulos a mais além dos necessários; todos dividem a corrente e, se um parar, os outros cobrem. Automático: 1 a partir de 3 módulos.",
     "Módulos por gabinete (máx.)": "Limite de módulos por gabinete 800 × 800 (CoePower: 5 em 400 V, 4 em 690 V). Divide por igual: 7 → 4 + 3.",
-    "Disjuntores": "Por módulo + geral em cada gabinete (recomendado, um alimentador por gabinete), por módulo + um geral, ou só o geral de cada gabinete.",
+    "Disjuntores": "1ª opção (padrão): vertical – módulos empilhados, barramento vertical traseiro e um disjuntor geral por painel (cada painel com o máximo de módulos do fabricante; se faltar, outro painel). 2ª opção: por módulo + geral em cada gabinete; ou por módulo + um geral; ou só o geral sem barramento vertical.",
     "Disjuntor disponível no QGBT (A, 0 = não sei)": "Saída reserva do QGBT do cliente para o filtro; confere se cada alimentador cabe (1,25 × corrente).",
     "Comprimento do alimentador QGBT → painel (m)": "Comprimento do cabo de cada gabinete: entra no cabo (Iz), na queda de tensão (≤ 2 %) e no curto no barramento do gabinete.",
     "Comprimento do cabo dos TC (m)": "Do QGBT aos bornes -X1: até 15 m par 2,5 mm², até 30 m 4 mm², acima 6 mm²; define a carga em VA do TC.",

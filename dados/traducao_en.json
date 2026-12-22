@@ -768,5 +768,14 @@
 "? × # A existentes": "? × # A existing",
 "NBR # / fabricante (disjuntor #–# × In do filtro)": "NBR # / manufacturer (breaker #–# × filter In)",
 "Módulos ligados / desligados (reserva fria)": "Modules running / switched off (cold standby)",
-"Os desligados entram só se um ligado falhar": "Switched-off modules start only if a running one fails"
+"Os desligados entram só se um ligado falhar": "Switched-off modules start only if a running one fails",
+"Câmara traseira livre": "Rear chamber free",
+"coluna #: espaço ao lado do módulo para o barramento vertical (um lado) e a canaleta de sinal (outro lado)": "column #: space beside the module for the vertical busbar (one side) and the signal duct (other side)",
+"nenhum cabo atrás da saída de ar dos módulos: barramento na faixa lateral, ligação curta borne traseiro → barr": "no cable behind the module air outlets: busbar in the side strip, short link rear terminal → bus",
+"nenhum cabo atrás da saída de ar dos módulos: barramento na faixa lateral, ligação curta borne traseiro → barra": "no cable behind the module air outlets: busbar in the side strip, short link rear terminal → busbar",
+"Faixa lateral do barramento": "Busbar side strip",
+"Geral × módulos": "Main breaker × modules",
+"folga entre o disjuntor geral (embaixo) e o módulo mais baixo": "clearance between the main breaker (bottom) and the lowest module",
+"barramento vertical de um lado, TC/RS4# na canaleta do outro lado do módulo (> # mm)": "vertical busbar on one side, CT/RS4# in the duct on the other side of the module (> # mm)",
+"livre": "free"
 }

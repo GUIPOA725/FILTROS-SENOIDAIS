@@ -118,3 +118,10 @@ modulos:
      montagens: {armario: {dim_mm: [600, 600, 2328], peso_kg: 400}}, status: ativo, conferir: true,
      fonte: "MAN pág 22-24, 27, 29, 61; DS pág 3, 5",
      obs: "Perdas <5700 W plena / <5000 W típica. Vazão 1450 (fórmula) × máx. 1400 m³/h – conferir. Altura conflitante (2328/2270/2265 mm)"}
+
+# v1.49.5 – gabinete – levantamento dos manuais 21/12/2026 (não há módulo de 150 A: só 60 A)
+montagem:
+  max_por_gabinete: {"400": 5}   # 5 × 60 A = 300 A por gabinete 600 × 600 × 2270
+  gabinete: {dim_mm: [600, 600, 2270], ip: IP54, disjuntor: "fusível gG 100 A por módulo",
+             ventilacao: "canal traseiro ≥ 70 mm; entrada ≥ 450 cm² por módulo; máx. 1400 m³/h por gabinete",
+             fonte: "Ecosine Active Sync Datasheet pág 3; Manual pág 43-44, 48"}

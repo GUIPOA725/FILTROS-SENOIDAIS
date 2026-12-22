@@ -55,3 +55,9 @@ modulos:
      montagens: {rack: {dim_mm: [565, 570, 280], peso_kg: 57}}, status: ativo, conferir: true,
      fonte: "pág 9, 11, 14, 17",
      obs: "150 A só na tabela técnica e no desenho do rack; lista de capacidades (pág 6-7) vai até 100 A; peso 57 kg (só 2 kg a mais que o de 100 A) – conferir"}
+
+# v1.49.5 – gabinete – levantamento dos manuais 21/12/2026
+montagem:
+  max_por_gabinete: {"400": 2}   # 800 × 800 × 2200 até 400 A (1000 × 1000 × 2200 até 500 A → 3)
+  gabinete: {dim_mm: [800, 800, 2200], ip: IP30, disjuntor: "fusível rápido 160 A por módulo; geral não descrito",
+             fonte: "YTPQC-APF H100 400V pág 11, 14, 17, 38"}

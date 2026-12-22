@@ -1049,6 +1049,7 @@ def _portas_abertas(pl, m, lado):
         pin = [(xh + dx * fr, y0 + dy * fr, BASE + 120), (xh + dx * (1 - fr), y0 + dy * (1 - fr), BASE + 120),
                (xh + dx * (1 - fr), y0 + dy * (1 - fr), H - 120), (xh + dx * fr, y0 + dy * fr, H - 120)]
         pl.add_mesh(pv.PolyData(pin, faces=[4, 0, 1, 2, 3]), color="#a3a8ac")
+        _furos_porta_aberta(pl, m, i, lado, xh, y0, dx, dy, Lc)          # v1.49.5: só quando o modelo traz "furos_porta" (filtro ativo)
         import numpy as np                                               # cordoalha de aterramento estrutura → porta (REQ-PNL-031)
         zc_ = BASE + 172
         xup = min(max(x0 - PERFIL / 2, 0), m["W"] - PERFIL) + PERFIL / 2 if lado == "f" else min(max(x0 - PERFIL / 2, 0), m["W"] - PERFIL) + PERFIL / 2
@@ -1058,6 +1059,36 @@ def _portas_abertas(pl, m, lado):
         pts = np.array(_arred([(xup, ys, zc_), (xup, (ys + y0) / 2, zc_ - 25), pd_], 8))
         pl.add_mesh(pv.lines_from_points(pts).tube(radius=4, n_sides=8), color="#bdbdbd")
         pl.add_mesh(pv.Sphere(radius=9, center=pd_), color="#9e9e9e")
+
+
+def _furos_porta_aberta(pl, m, i, lado, xh, y0, dx, dy, Lc):
+    """v1.49.5 – faixas perfuradas desenhadas na porta ABERTA (dos dois lados), nas mesmas posições da porta fechada.
+    Só para modelos que trazem m["furos_porta"] (painel do filtro ativo); os outros painéis não mudam."""
+    fx = [f for f in (m.get("furos_porta") or []) if f["col"] == i and f["lado"] == lado]
+    if not fx:
+        return
+    import numpy as np
+    import pyvista as pv
+    L = Lc - 8
+    n_ = np.array([-dy, dx]) / max(1e-9, math.hypot(dx, dy))
+    for f in fx:
+        t0, t1 = sorted((abs(f["x0"] - xh) / L, abs(f["x1"] - xh) / L))
+        for s in (-3.0, 3.0):                                          # face de fora e face de dentro
+            P = lambda t, z: (xh + dx * t + n_[0] * s, y0 + dy * t + n_[1] * s, z)   # noqa: E731
+            q = [P(t0, f["z0"]), P(t1, f["z0"]), P(t1, f["z1"]), P(t0, f["z1"])]
+            pl.add_mesh(pv.PolyData(q, faces=[4, 0, 1, 2, 3]), color="#5f656a")
+            pts, lin = [], []
+            larg = (t1 - t0) * L
+            for k in range(1, int(larg // 30)):
+                t = t0 + k * 30 / L
+                pts += [P(t, f["z0"]), P(t, f["z1"])]
+                lin += [2, len(pts) - 2, len(pts) - 1]
+            for k in range(1, int((f["z1"] - f["z0"]) // 30)):
+                z = f["z0"] + k * 30
+                pts += [P(t0, z), P(t1, z)]
+                lin += [2, len(pts) - 2, len(pts) - 1]
+            if pts:
+                pl.add_mesh(pv.PolyData(np.array(pts, dtype=float), lines=np.array(lin)), color="#cfd3d1", line_width=3)
 
 
 def _cotas(pl, m):
