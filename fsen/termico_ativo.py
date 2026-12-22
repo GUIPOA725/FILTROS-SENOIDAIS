@@ -24,6 +24,12 @@ K_PERDAS = (0.15, 0.45, 0.40)      # premissa típica de conversor IGBT 2–3 n�
 ALFA_R = 0.004                     # 1/°C – aumento da resistência com a temperatura (cobre e silício)
 T_LIM_PADRAO = 85.0                # °C – premissa quando o manual não declara (Sinexcel declara 85 °C)
 VIDA_DOBRA_C = 10.0                # °C – regra de Arrhenius para eletrolíticos/ventiladores
+# v1.49.4 – sala → painel → módulo (premissas declaradas no relatório)
+DT_SALA = {"ventilada": 5.0, "fechada": 10.0}   # °C acima do ar externo: ventilação forçada / sala fechada sem climatização
+DT_PAINEL_PADRAO = 5.0             # °C do ar da sala à entrada dos módulos (painel com fluxo frente→trás vedado); Schaffner mostra até 10
+T_REF_VIDA = 35.0                  # °C – interior de painel recomendado (Rittal); referência da vida relativa dos capacitores
+REGRA_EU = dict(acima_c=40.0, pct_por_c=3.0, max_c=50.0,
+                fonte="Schaffner Ecosine Sync e Danfoss AAF007: 100 % até 40 °C, −3 %/°C até 50 °C (manuais); ABB −3,5 %/°C; AccuSine −2 %/°C")
 
 
 def dados(cat_fab: Dict[str, Any], m: Dict[str, Any], tensao_v: float) -> Dict[str, Any]:
@@ -106,6 +112,53 @@ def analise(cat_fab, m, tensao_v, T_ar, limite_pct=None, I_por_modulo=None) -> D
     return dict(d=d, mods=mods, usado=usado, mod=mod, limite_pct=lim, I_limite=d["I_n"] * lim / 100, T_ar=T_ar, tabela=tab,
                 curva=curva, op=op, I_max_T_ar=d["I_n"] * min(carga_max(T_ar, d, mod), 1.0),
                 dT_80_100=t_igbt(1.0, T_ar, d, mod) - t_igbt(0.8, T_ar, d, mod))
+
+
+def fator_europeu(T_ar: float) -> float:
+    """Redução linear dos fabricantes europeus (corrente admissível ÷ nominal) pela temperatura do ar de entrada."""
+    r = REGRA_EU
+    if T_ar <= r["acima_c"]:
+        return 1.0
+    if T_ar > r["max_c"]:
+        return 0.0
+    return 1 - r["pct_por_c"] / 100 * (T_ar - r["acima_c"])
+
+
+def vida_ar(T_ar: float) -> float:
+    """Vida relativa dos capacitores eletrolíticos e ventiladores pelo ar (1 = 35 °C); metade a cada +10 °C (Arrhenius)."""
+    return 2 ** ((T_REF_VIDA - T_ar) / VIDA_DOBRA_C)
+
+
+def t_ar_max(L: float, d: Dict[str, Any], mod: Dict[str, Any]) -> float:
+    """Maior temperatura do ar na entrada do módulo em que, na carga L, o IGBT fica no limite."""
+    lo, hi = -20.0, 80.0
+    if t_igbt(L, lo, d, mod) > d["T_lim"]:
+        return lo
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if t_igbt(L, mid, d, mod) <= d["T_lim"] else (lo, mid)
+    return lo
+
+
+def cenarios(a: Dict[str, Any], I_nec: float, n_sim: int, T_ext: float, T_clim: float, dT_painel: float) -> List[Dict[str, Any]]:
+    """Sala climatizada / ventilada / fechada: ar no módulo, IGBT, corrente admissível (modelo do módulo e regra europeia),
+    módulos ligados necessários, vida dos capacitores e calor a retirar da sala."""
+    d, mod = a["d"], a["mod"]
+    I_n = d["I_n"]
+    L = min(I_nec / max(1, n_sim) / 0.98 / I_n, 1.0)
+    out = []
+    for sala, T_sala in (("climatizada", T_clim), ("ventilada", T_ext + DT_SALA["ventilada"]), ("fechada", T_ext + DT_SALA["fechada"])):
+        T_ar = T_sala + dT_painel
+        I_mod = I_n * min(carga_max(T_ar, d, mod), 1.0)
+        f_eu = fator_europeu(T_ar)
+        I_adm = min(I_mod, I_n * f_eu)
+        n_nec = math.ceil(I_nec / (I_adm * 0.98)) if I_adm > 1 else None
+        T_i = t_igbt(L, T_ar, d, mod)
+        P = n_sim * _perdas(L, d["P_n"], T_i - 25)
+        out.append(dict(sala=sala, T_sala=T_sala, T_ar=T_ar, carga_pct=100 * L, T_igbt=T_i, I_mod=I_mod, f_eu=f_eu,
+                        I_eu=I_n * f_eu, I_adm=I_adm, n_nec=n_nec, vida=vida_ar(T_ar), P_kw=P / 1000,
+                        ok=T_i <= d["T_lim"] and T_ar <= REGRA_EU["max_c"] and (n_nec is not None and n_nec <= n_sim)))
+    return out
 
 
 def modelo_campo(d: Dict[str, Any], carga_pct: float, T_igbt_med: float, T_amb: float) -> Dict[str, Any]:

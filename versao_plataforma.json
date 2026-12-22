@@ -1,5 +1,5 @@
 {
- "versao": "1.49.3",
+ "versao": "1.49.4",
  "data": "2026-12-21",
- "resumo": "Correção: painel 3D do filtro ativo (variável do disjuntor reserva sobrescrevia o desenho do módulo); traduções EN dos textos novos"
+ "resumo": "Filtro ativo: sala do filtro (ar externo → sala → painel → módulo), regra europeia −3 %/°C, vida dos capacitores, condição térmica na proposta"
 }

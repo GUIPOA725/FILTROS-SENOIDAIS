@@ -698,7 +698,11 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                 der=float(esc.get("derating", 1.0) or 1.0), sem_medicao=not um,
                 term_in=dict(cat=dict(termico=(cat_fab or {}).get("termico"), faixa_temperatura_c=(cat_fab or {}).get("faixa_temperatura_c"),
                                       perdas_pct=(cat_fab or {}).get("perdas_pct"), derating_automatico=(cat_fab or {}).get("derating_automatico")),
-                             mod=md, V=float(ped.tensao_v), T_ar=float(ped.amb_c), lim=lim_pct or 100.0))
+                             mod=md, V=float(ped.tensao_v), T_ar=float(ped.amb_c), lim=lim_pct or 100.0,
+                             T_ext=float(getattr(ped, "temp_externa_max_c", 38.0) or 38.0),
+                             T_clim=float(ped.amb_c) - float(getattr(ped, "dT_painel_c", 5.0) or 0.0)
+                             if (getattr(ped, "sala", "climatizada") or "climatizada") == "climatizada" else 25.0,
+                             dT_painel=float(getattr(ped, "dT_painel_c", 5.0) or 0.0)))
 
 
 def regime_termico(est) -> Dict[str, Any]:
@@ -711,6 +715,15 @@ def regime_termico(est) -> Dict[str, Any]:
     I_mod = sg["I"] / max(1, sg["n_sim"]) / 0.98
     a = TM.analise(ti["cat"], ti["mod"], ti["V"], ti["T_ar"], ti["lim"], I_mod)
     a.update(caso=sg["caso"], nome=sg["nome"], nome_en=sg["nome_en"], n_sim=sg["n_sim"], I_nec=sg["I"])
+    # v1.49.4: caso de projeto (reator 3 %) × pior caso; ar máximo admissível; cenários de sala
+    pj = next((c for c in est["casos"] if c["id"] == "P3"), None)
+    I_pj = pj["I_nec"] if pj else sg["I"]
+    In = a["d"]["I_n"]
+    L_pj, L_pc = min(I_pj / max(1, sg["n_sim"]) / 0.98 / In, 1.0), min(I_mod / In, 1.0)
+    a.update(I_proj=I_pj, carga_proj=100 * L_pj, T_ar_max_proj=TM.t_ar_max(L_pj, a["d"], a["mod"]),
+             T_ar_max=TM.t_ar_max(L_pc, a["d"], a["mod"]), T_ext=ti.get("T_ext", 38.0), dT_painel=ti.get("dT_painel", 5.0),
+             T_clim=ti.get("T_clim", 25.0), regra_eu=TM.REGRA_EU, vida_T_ar=TM.vida_ar(ti["T_ar"]),
+             cenarios=TM.cenarios(a, I_pj, sg["n_sim"], ti.get("T_ext", 38.0), ti.get("T_clim", 25.0), ti.get("dT_painel", 5.0)))
     return a
 
 
@@ -1081,6 +1094,27 @@ def conclusoes(est, lang="pt") -> List[str]:
             f"(limit {d['T_lim']:.0f} °C); maximum current at this air temperature ≈ {rt['I_max_T_ar']:.0f} A"
             + ("; the set point CUTS the needed current." if o["limitado"] else ".")
             + f" From 80 % to 100 % the IGBT rises ≈ {rt['dT_80_100']:.0f} °C."))
+    if rt and rt.get("cenarios"):                       # v1.49.4: sala → painel → módulo
+        cz = {c_["sala"]: c_ for c_ in rt["cenarios"]}
+        okc = all(c_["ok"] for c_ in rt["cenarios"] if c_["sala"] == "climatizada")
+        sal = lambda c_, l_: (f"{c_['T_sala']:.0f} °C → módulo {c_['T_ar']:.0f} °C → IGBT {c_['T_igbt']:.0f} °C, "   # noqa: E731
+                              + (f"{c_['n_nec']} módulos ligados necessários" if c_["n_nec"] else ("nenhuma quantidade atende" if l_ == "pt" else "no quantity works"))
+                              if l_ == "pt" else
+                              f"{c_['T_sala']:.0f} °C → module {c_['T_ar']:.0f} °C → IGBT {c_['T_igbt']:.0f} °C, "
+                              + (f"{c_['n_nec']} running modules needed" if c_["n_nec"] else "no quantity works"))
+        out.append(T(lang,
+            f"{'✔' if okc else '✖'} Sala do filtro (caso de projeto {rt['I_proj']:.0f} A, {rt['n_sim']} módulos ligados a "
+            f"{rt['carga_proj']:.0f} %; painel +{rt['dT_painel']:.0f} °C): o ar na entrada dos módulos pode chegar a no máximo "
+            f"{rt['T_ar_max_proj']:.0f} °C (pior caso {rt['T_ar_max']:.0f} °C), ou seja, sala até ≈ {rt['T_ar_max_proj'] - rt['dT_painel']:.0f} °C. "
+            f"Climatizada {sal(cz['climatizada'], 'pt')}; ventilada (ar externo {rt['T_ext']:.0f} + 5 °C) {sal(cz['ventilada'], 'pt')}; "
+            f"fechada sem climatização (+10 °C) {sal(cz['fechada'], 'pt')}. Capacitores e ventiladores: vida ≈ {cz['climatizada']['vida']:.1f} / "
+            f"{cz['ventilada']['vida']:.1f} / {cz['fechada']['vida']:.1f} × a de 35 °C – mais módulos não recuperam essa vida, só ar mais frio.",
+            f"{'✔' if okc else '✖'} Filter room (design case {rt['I_proj']:.0f} A, {rt['n_sim']} running modules at "
+            f"{rt['carga_proj']:.0f} %; panel +{rt['dT_painel']:.0f} °C): the air at the module inlet may reach at most "
+            f"{rt['T_ar_max_proj']:.0f} °C (worst case {rt['T_ar_max']:.0f} °C), i.e. room up to ≈ {rt['T_ar_max_proj'] - rt['dT_painel']:.0f} °C. "
+            f"Air-conditioned {sal(cz['climatizada'], 'en')}; ventilated (outdoor {rt['T_ext']:.0f} + 5 °C) {sal(cz['ventilada'], 'en')}; "
+            f"closed, not conditioned (+10 °C) {sal(cz['fechada'], 'en')}. Capacitors and fans: life ≈ {cz['climatizada']['vida']:.1f} / "
+            f"{cz['ventilada']['vida']:.1f} / {cz['fechada']['vida']:.1f} × that at 35 °C – more modules do not recover this life, only cooler air."))
     cal = (est.get("base") or {}).get("calib") or {}
     if cal:                                             # v1.48.9: o modelo do inversor confere com a literatura?
         out.append(T(lang, f"{'✔' if cal['ok'] else '✖'} Calibração do modelo dos inversores em barra firme: THDi {cal[0]:.0f} % sem reator "
@@ -1470,6 +1504,45 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                    "is exponential is the life loss: electrolytic capacitors and fans lose about half their life every 10 °C (Arrhenius)."), sS),
                tab(fontes, [44, 46, 90]), Spacer(1, 2 * mm), Image(pt_, 180 * mm, 180 * mm * 5.5 / 14), Spacer(1, 2 * mm),
                tab(lt, [18, 20, 20] + [30] * len(ks) + [30])]
+        if rt.get("cenarios"):                          # v1.49.4: 3.4 sala → painel → módulo
+            nsl = {"climatizada": T(lang, "climatizada", "air-conditioned"), "ventilada": T(lang, "ventilada (ar externo + 5 °C)", "ventilated (outdoor + 5 °C)"),
+                   "fechada": T(lang, "fechada, sem climatização (ar externo + 10 °C)", "closed, not conditioned (outdoor + 10 °C)")}
+            lc = [[T(lang, "Sala", "Room"), T(lang, "Ar da sala (°C)", "Room air (°C)"), T(lang, "Ar no módulo (°C)", "Module inlet (°C)"),
+                   T(lang, "IGBT (°C)", "IGBT (°C)"), T(lang, "I adm. modelo (A)", "Adm. I model (A)"), T(lang, "I adm. regra europeia (A)", "Adm. I European rule (A)"),
+                   T(lang, "Módulos ligados necessários", "Running modules needed"), T(lang, "Vida capacitores (× 35 °C)", "Capacitor life (× 35 °C)"),
+                   T(lang, "Calor a retirar (kW)", "Heat to remove (kW)")]]
+            for c_ in rt["cenarios"]:
+                lc.append([nsl[c_["sala"]], f"{c_['T_sala']:.0f}", f"{c_['T_ar']:.0f}", f"{c_['T_igbt']:.0f}", f"{c_['I_mod']:.0f}",
+                           f"{c_['I_eu']:.0f}", str(c_["n_nec"]) if c_["n_nec"] else T(lang, "nenhuma", "none"), f"{c_['vida']:.2f}", f"{c_['P_kw']:.1f}"])
+            st += [Paragraph(T(lang, "3.4 Sala do filtro: ar externo → sala → painel → módulo", "3.4 Filter room: outdoor air → room → panel → module"), sH2),
+                   Paragraph(T(lang,
+                       f"O que vale para o módulo é o ar que entra nele, não o ar da sala. Cadeia usada: ar externo de projeto "
+                       f"{rt['T_ext']:.0f} °C (informado); sala ventilada = ar externo + 5 °C; sala fechada sem climatização = ar externo "
+                       f"+ 10 °C; dentro do painel +{rt['dT_painel']:.0f} °C até a entrada dos módulos (premissas – a Schaffner mostra que "
+                       "o mesmo módulo perde 10 °C de folga dentro do gabinete). Corrente admissível: o menor valor entre o modelo térmico "
+                       f"do módulo (acima) e a regra dos fabricantes europeus ({rt['regra_eu']['fonte']}). Acima de 50 °C nenhum fabricante "
+                       "garante operação. A vida dos capacitores eletrolíticos do barramento CC e dos ventiladores cai pela metade a cada "
+                       "+10 °C de ar (Arrhenius; interior de painel recomendado 35 °C – Rittal): reduzir a corrente protege o IGBT, mas não "
+                       "os capacitores – só ar mais frio protege. Os chineses, em geral, não publicam regra: a Sinexcel reduz a corrente pela "
+                       "temperatura do IGBT com o equipamento já operando (acima de 95 °C, −10 % a cada 10 min até 50 %; desarme a 100 °C); "
+                       "a CoePower não publica regra nem limiares.",
+                       f"What matters to the module is the air entering it, not the room air. Chain used: outdoor design air "
+                       f"{rt['T_ext']:.0f} °C (input); ventilated room = outdoor + 5 °C; closed room without air conditioning = outdoor "
+                       f"+ 10 °C; inside the panel +{rt['dT_painel']:.0f} °C up to the module inlet (assumptions – Schaffner shows the same "
+                       "module loses 10 °C of margin inside the cabinet). Admissible current: the lower of the module thermal model (above) "
+                       f"and the European manufacturers' rule ({rt['regra_eu']['fonte']}). Above 50 °C no manufacturer guarantees operation. "
+                       "The life of the DC-bus electrolytic capacitors and of the fans halves every +10 °C of air (Arrhenius; recommended "
+                       "panel interior 35 °C – Rittal): reducing current protects the IGBT, not the capacitors – only cooler air does. "
+                       "Chinese manufacturers generally publish no rule: Sinexcel derates by IGBT temperature while running (above 95 °C, "
+                       "−10 % every 10 min down to 50 %; trip at 100 °C); CoePower publishes neither rule nor thresholds."), sS),
+                   tab(lc, [34, 16, 17, 14, 18, 20, 22, 20, 19]),
+                   Paragraph(T(lang,
+                       f"Caso de projeto {rt['I_proj']:.0f} A com {rt['n_sim']} módulos ligados ({rt['carga_proj']:.0f} %): ar máximo na "
+                       f"entrada dos módulos {rt['T_ar_max_proj']:.0f} °C (pior caso {rt['T_ar_max']:.0f} °C). Módulos necessários = "
+                       "corrente do caso de projeto ÷ (corrente admissível × 0,98), sem reserva.",
+                       f"Design case {rt['I_proj']:.0f} A with {rt['n_sim']} running modules ({rt['carga_proj']:.0f} %): maximum air at "
+                       f"the module inlet {rt['T_ar_max_proj']:.0f} °C (worst case {rt['T_ar_max']:.0f} °C). Modules needed = design-case "
+                       "current ÷ (admissible current × 0.98), without spare."), sS)]
     st += [Paragraph(T(lang, "4. Resultados por caso", "4. Results per case"), sH1)]
     cab = [T(lang, "Grandeza", "Quantity")] + [c["id"] for c in est["casos"]]
     lin = [cab, [T(lang, "Caso", "Case")] + [(c["nome"] if lang == "pt" else c["nome_en"]) for c in est["casos"]],

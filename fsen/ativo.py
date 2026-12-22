@@ -91,6 +91,7 @@ class PedidoAtivo:
     temp_falha_ac_c: float = 0.0          # sala climatizada SEM o ar-condicionado (0 = ar externo + 7 K)
     ac_redundante: bool = True            # ar-condicionado N+1
     outras_perdas_sala_kw: float = 0.0    # outros equipamentos que aquecem a mesma sala
+    dT_painel_c: float = 5.0              # v1.49.4: ar da sala → entrada dos módulos dentro do painel (premissa 5 °C; Schaffner até 10)
     poeira: str = "industrial"            # "limpa" | "industrial" | "pesada" | "condutiva"
     umidade_condensacao: bool = False
     notches: str = "auto"                 # "auto" (pelas cargas a tiristor) | "sim" | "nao"

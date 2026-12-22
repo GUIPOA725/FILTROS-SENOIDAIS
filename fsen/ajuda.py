@@ -32,6 +32,7 @@ DICAS = {
     "Janela para intervenção no QGBT": "Horário liberado pelo cliente para desligar o QGBT (ex. 22 h às 4 h). Vai para a proposta.",
     "Proposta em 2 etapas (medição + orientativa)": "Etapa 1 firme: medição classe A 7 dias + estudo; Etapa 2: filtro orientativo, "
         "confirmado após a medição. Use quando não há medição confiável.",
+    "Aquecimento do ar dentro do painel (°C)": "Diferença entre o ar da sala e o ar que entra nos módulos dentro do painel (premissa 5 °C; até 10 °C com recirculação). O estudo usa para a sala climatizada, ventilada e fechada.",
     "Garantia (meses)": "Garantia ofertada (equipamento, instalação e desempenho harmônico – nunca redução de consumo).",
     "Relatórios na garantia": "Ex. 'trimestrais' – relatórios de funcionamento com os dados do medidor durante a garantia.",
     "Limite de corrente do módulo – set point (%)": "Set point 'Current limit' do módulo (0 = 100 %). Ex.: 80 % num módulo de 150 A "

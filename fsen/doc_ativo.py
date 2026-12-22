@@ -586,13 +586,35 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
                     "correntes harmônicas e, com isso, parte das perdas por harmônicas no transformador e nos cabos; mas tem perdas "
                     f"próprias (até {pn['termica']['perdas_w']['total'] / 1000:.1f} kW a plena carga, conforme fabricante), em geral "
                     "maiores que essa redução. O balanço de energia tende a ser nulo ou levemente positivo (aumento de consumo).")
+    tm = (res.get("estudo_hf") or {}).get("termico")
+    if tm:                                                     # v1.49.4: condição térmica calculada no estudo
+        cz = {c_["sala"]: c_ for c_ in tm["cenarios"]}
+        Ts = tm["T_ar_max_proj"] - tm["dT_painel"]
+        d.add_heading("CONDIÇÃO TÉRMICA DA SALA DO FILTRO", 2)
+        d.add_paragraph(
+            f"Com {tm['n_sim']} módulos ligados, a corrente harmônica de projeto ({tm['I_proj']:.0f} A) carrega cada módulo a "
+            f"{tm['carga_proj']:.0f} % da nominal. Pelo regime térmico calculado no estudo (modelo calibrado em medição de campo de "
+            f"módulo do mesmo fabricante), o ar na entrada dos módulos deve ficar em até {tm['T_ar_max_proj']:.0f} °C para o IGBT "
+            f"não passar de {tm['T_lim']:.0f} °C – sala do filtro até ≈ {Ts:.0f} °C, com o painel ventilado conforme o fabricante.")
+        v_, f_ = cz["ventilada"], cz["fechada"]
+        _bullets(d, [
+            f"Sala climatizada (por conta do cliente, ou item opcional): calor a retirar ≈ {cz['climatizada']['P_kw']:.0f} kW dos "
+            "módulos, mais os demais equipamentos da sala; ar-condicionado redundante (N+1) e alarme de temperatura;",
+            f"Sala só ventilada: com ar externo de {tm['T_ext']:.0f} °C o ar chega aos módulos a ≈ {v_['T_ar']:.0f} °C – "
+            + (f"seriam necessários {v_['n_nec']} módulos ligados;" if v_["n_nec"] else "nenhuma quantidade de módulos atende;"),
+            f"Sala fechada sem climatização: ar nos módulos ≈ {f_['T_ar']:.0f} °C – "
+            + ("acima de 50 °C, nenhum fabricante garante a operação;" if f_["T_ar"] > 50 else
+               (f"seriam necessários {f_['n_nec']} módulos ligados;" if f_["n_nec"] else "nenhuma quantidade de módulos atende;")),
+            "Acima da temperatura admissível o módulo reduz a corrente ou desarma por proteção própria e a filtragem cai; a vida dos "
+            "capacitores e ventiladores cai pela metade a cada 10 °C de ar acima de 35 °C – a garantia de desempenho vale com a sala "
+            "na condição acima."])
     op = res.get("operacao") or {}
     if op.get("requisitos"):                        # v1.41.0: condições do local que o cliente precisa garantir
         a, v = op.get("ar_condicionado"), op.get("ventilacao_sala")
-        sala = (f"sala climatizada a {ped.amb_c:g} °C com ar-condicionado de {a['kw']:.1f} kW ({a['tr']:.1f} TR), {a['unidades']}" if a
+        sala = (f"sala climatizada (ar na entrada dos módulos ≤ {ped.amb_c:g} °C) com ar-condicionado de {a['kw']:.1f} kW ({a['tr']:.1f} TR), {a['unidades']}" if a
                 else f"sala ventilada com {v['m3h']:.0f} m³/h de ar filtrado" if v else "sala dentro da faixa de temperatura do fabricante")
         d.add_paragraph("Condições do local (por conta do cliente) para a garantia de desempenho:")
-        _bullets(d, [f"{sala.capitalize()} – o equipamento entrega a corrente nominal até a temperatura do fabricante; acima disso "
+        _bullets(d, [f"{sala[:1].upper() + sala[1:]} – o equipamento entrega a corrente nominal até a temperatura do fabricante; acima disso "
                      "limita a corrente ou desarma;",
                      "Ar sem pó condutivo (metálico, carvão) e sem condensação; plano de limpeza dos filtros de ar;",
                      "Banco de capacitores na mesma barra somente dessintonizado (com reator);",
@@ -777,6 +799,7 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             log(traceback.format_exc()[-600:])
         if res.get("estudo_hf"):                     # v1.48.1: consulta ao fabricante refeita com o resultado do ATP
             arqs["email_fabricante"] = consulta_fabricante(ped, res, pn, sub["03_Fabricante"], cod, cat)
+            arqs["proposta"] = proposta(ped, res, pn, sub["02_Cliente"], cod, cat, fig)   # v1.49.4: com a sugestão e a térmica do ATP
             if arqs.get("estudo_hf_en"):
                 shutil.copy(arqs["estudo_hf_en"], sub["03_Fabricante"])
         # v1.47.0: DOCUMENTO MESTRE em inglês (fabricantes no exterior) e em português (montadora/cliente), mesmos dados,
@@ -861,6 +884,14 @@ def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
         casos=[dict(id=c["id"], nome=c["nome"], nome_en=c["nome_en"], I_necessaria=c["I_nec"], I_ativa=c["cap"],
                     limite=c["lim"], sem=c["sem"], com=c["com"]) for c in est["casos"]],
         sugestao=HF.sugestao(est))
+    try:                                                # v1.49.4: condição térmica da sala para a proposta
+        rt_ = HF.regime_termico(est)
+        if rt_.get("cenarios"):
+            res["estudo_hf"]["termico"] = {k: rt_[k] for k in ("I_proj", "carga_proj", "T_ar_max_proj", "T_ar_max", "T_ext", "dT_painel",
+                                                               "n_sim", "cenarios")}
+            res["estudo_hf"]["termico"]["T_lim"] = rt_["d"]["T_lim"]
+    except Exception as ex:                             # noqa: BLE001
+        log(f"   (resumo térmico não gerado: {type(ex).__name__}: {ex})")
     sg = res["estudo_hf"]["sugestao"]
     if sg:
         log(f"   Módulos – sugestão do ATP (pior caso {sg['caso']}, {sg['I']:.0f} A): {sg['n_lig']} ligados + {sg['n_res']} reserva; "

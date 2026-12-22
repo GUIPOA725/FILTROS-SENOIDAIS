@@ -6,6 +6,11 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.49.4 – 2026-12-21
+- Estudo 3.4: sala climatizada / ventilada / fechada – ar no módulo, IGBT, corrente admissível (modelo do módulo e regra europeia), módulos necessários, vida dos capacitores, calor a retirar.
+- Conclusão com o ar máximo admissível na entrada dos módulos.
+- Proposta: CONDIÇÃO TÉRMICA DA SALA DO FILTRO; proposta regravada depois do estudo ATP; correção de maiúsculas nas condições do local.
+- Novo campo: aquecimento do ar dentro do painel (°C).
 ## v1.49.3 – 2026-12-21
 - Correção da v1.49.2: o painel 3D/2D não era gerado quando o disjuntor reserva do QGBT era informado.
 - Traduções EN: acionamento das cargas, disjuntor reserva, módulos ligados/desligados.
