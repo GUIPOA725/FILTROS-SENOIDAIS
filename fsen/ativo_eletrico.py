@@ -31,6 +31,24 @@ FCT_XLPE = {25: 1.04, 30: 1.00, 35: 0.96, 40: 0.91, 45: 0.87, 50: 0.82, 55: 0.76
 FCA_BANDEJA = {1: 1.00, 2: 0.88, 3: 0.82, 4: 0.77, 5: 0.75, 6: 0.73, 7: 0.73, 8: 0.72, 9: 0.72}
 METODOS = {"F": "bandeja perfurada / leito, cabos unipolares em trifólio (método F)"}
 N_ICM = ((50, 2.2), (20, 2.1), (10, 2.0), (6, 1.7), (0, 1.5))   # IEC 60947-2 tab. 2: n = Icm/Icu
+# v1.49.6 – painel com UM disjuntor geral (sem disjuntor por módulo): suportabilidade ao curto de barramento, ramais e arco.
+# Tempo de eliminação pelo disparo instantâneo (tempos típicos de abertura usados com a IEEE 1584-2018): disjuntor caixa moldada BT 1,5 ciclo; disjuntor aberto
+# (ACB) 3 ciclos. Só vale se a corrente de falta (inclusive a de ARCO) passar do ajuste Ii – a tolerância do disparo é ± 20 %
+# (IEC 60947-2 §8.3.3.1.2), por isso Ii ≤ I_arco_reduzida / 1,2.
+CICLOS_GERAL = {"MCCB": 1.5, "ACB": 3.0}
+TOL_II = 1.2
+# Barra de cobre nu (IEC 60364-5-54 Anexo A: k = 226·√ln((234,5 + θf)/(234,5 + θi)) para Cu; θi 90 °C em regime,
+# θf 200 °C = máximo recomendado para Cu nu durante o curto (IEC 60865-1 §6)
+K_CU_NU = 226 * math.sqrt(math.log((234.5 + 200) / (234.5 + 90)))
+# Esforço eletrodinâmico (IEC 60865-1 §5.2–5.4): F = μ0/2π·(√3/2)·ip²·l/a (fase central, trifásico); σ = Vσ·Vr·β·F·l/(8·Z)
+# β = 0,73 (viga contínua, ≥ 3 vãos), Vσ·Vr = 1 (sem religamento), limite q·Rp0,2 com q = 1,5 (seção retangular).
+# Rp0,2 do cobre: PREMISSA 180 N/mm² (Cu-ETP R240 meio-duro, EN 13601) – confirmar com o fornecedor da barra.
+BETA_VIGA = 0.73
+Q_RET = 1.5
+RP02_CU = 180.0
+ALFA_APOIO = 1.1          # força no apoio intermediário (IEC 60865-1 §5.4, viga contínua)
+VAO_ISOL_MM = 300.0       # isoladores do barramento vertical a cada 300 mm (= desenho 3D, painel3d_ativo)
+PASSO_FASES_MM = {3: 30.0, 4: 24.0}   # centro a centro das barras verticais (= desenho 3D); faces largas voltadas uma para a outra
 
 
 def _tab(t, x):
@@ -227,7 +245,8 @@ def calcular(ped, res, pn):
     s_mod = max(c_rec or 0, s90)
     kh_m = fator_harmonicas(s_mod, esp, f1)
     Iz_m = iz90(s_mod)
-    it("Ramal do módulo", "Cabo disjuntor → módulo", f"{s_mod:g} mm² Cu flexível HEPR 90 °C (manual {c_man or '–'} mm²"
+    so_geral = ((pn.get("decisoes") or {}).get("protecao") or {}).get("valor") in ("vertical_geral", "geral_gab")
+    it("Ramal do módulo", "Cabo barramento → módulo" if so_geral else "Cabo disjuntor → módulo", f"{s_mod:g} mm² Cu flexível HEPR 90 °C (manual {c_man or '–'} mm²"
        + (", + uma bitola pela alta frequência)" if c_rec and c_rec != c_man else ")"),
        f"Iz {Iz_m:.0f} A (espaçado, ar interno {T_int:g} °C, FCT {_tab(FCT_XLPE, T_int):.2f}, ÷ kh {kh_m:.2f}) ≥ 1,25 × {In_mod:g} A",
        "NBR IEC 61439-1 Anexo H + IEC 60364-5-52 (90 °C); manual do fabricante", Iz_m >= 1.25 * In_mod * 0.999)
@@ -235,13 +254,15 @@ def calcular(ped, res, pn):
     s_cc_m = max(x["Ik_gab_ka"] for x in out_g) * 1000 * math.sqrt(T_CURTO_S) / K_CU_XLPE
     it("Ramal do módulo", "Curto no cabo do módulo", f"S ≥ {s_cc_m:.0f} mm²", f"{s_mod:g} mm² instalado", "IEC 60364-4-43 §434.5.2",
        s_mod >= s_cc_m * 0.999 or s_cc_m <= s_mod, None if s_mod >= s_cc_m else "ATENÇÃO")
-    fd = PA.montagem_fab(ped).get("disjuntor_fator")
-    it("Proteção", "Disjuntor de cada módulo", f"{pr['modulo']['In']} A MCCB",
-       (f"{fd[0]:g}–{fd[1]:g} × {In_mod:g} A (manual)" if fd else "≥ 1,25 × In do módulo") + "; disparo térmico a 50 °C ≥ In do módulo",
-       "manual do fabricante; IEC 60947-2", pr["modulo"]["In"] * 0.9 >= In_mod)
-    it("Proteção", "Seletividade módulo × geral", f"{pr['modulo']['In']} A → {pr['geral']['In']} A",
-       "In geral ≥ 2 × In módulo e tabela de seletividade do fabricante do disjuntor (mesma marca)", "IEC 60947-2 Anexo A",
-       pr["geral"]["In"] >= 2 * pr["modulo"]["In"], "ATENÇÃO" if pr["geral"]["In"] < 2 * pr["modulo"]["In"] else None)
+    sc = curto_geral_unico(ped, pn, out_g, kp, In_mod, s_mod, it) if so_geral else None
+    if not so_geral:
+        fd = PA.montagem_fab(ped).get("disjuntor_fator")
+        it("Proteção", "Disjuntor de cada módulo", f"{pr['modulo']['In']} A MCCB",
+           (f"{fd[0]:g}–{fd[1]:g} × {In_mod:g} A (manual)" if fd else "≥ 1,25 × In do módulo") + "; disparo térmico a 50 °C ≥ In do módulo",
+           "manual do fabricante; IEC 60947-2", pr["modulo"]["In"] * 0.9 >= In_mod)
+        it("Proteção", "Seletividade módulo × geral", f"{pr['modulo']['In']} A → {pr['geral']['In']} A",
+           "In geral ≥ 2 × In módulo e tabela de seletividade do fabricante do disjuntor (mesma marca)", "IEC 60947-2 Anexo A",
+           pr["geral"]["In"] >= 2 * pr["modulo"]["In"], "ATENÇÃO" if pr["geral"]["In"] < 2 * pr["modulo"]["In"] else None)
     # ------------------------------------------------------------ TC
     tc = pn["tc"]
     Ltc = float(getattr(ped, "dist_tc_m", 0) or 30)
@@ -278,6 +299,103 @@ def calcular(ped, res, pn):
     it("Comando", "Proteção do comando", "fusíveis 3 × 2 A gG (primário e medição de tensão), disjuntor 2P 4 A curva C (230 V)",
        "seletivo com o geral; seção 1,5 mm² protegida", "IEC 60269 / IEC 60898")
     st_ = [x["status"] for x in itens]
+    if sc:
+        curto["geral_unico"] = sc
     return dict(itens=itens, gabinetes=out_g, curto=curto, tc=dict(secao=s_tc, L=Ltc, va=round(va, 1), va_n=va_n, n_laco=n_laco),
                 ramal=dict(secao=s_mod, kh=round(kh_m, 2), Iz=round(Iz_m)), comando=comando, espectro=esp,
                 status="REPROVADO" if "REPROVADO" in st_ else "ATENÇÃO" if "ATENÇÃO" in st_ else "OK")
+
+
+def _barra_mm(txt):
+    """'60 × 10' → (n barras, largura, espessura); '2 × 100 × 10' → (2, 100, 10)."""
+    v = [float(x) for x in str(txt).replace("x", "×").split("×")]
+    return (int(v[0]), v[1], v[2]) if len(v) == 3 else (1, v[0], v[1])
+
+
+def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it):
+    """v1.49.6 – painel protegido por UM disjuntor geral (sem disjuntor por módulo): tudo o que fica a jusante dele – barramento,
+    ramais dos módulos – tem de suportar o curto até o geral abrir, e a energia incidente sai do tempo do geral.
+    Normas: NBR IEC 61439-1 §10.11 (suportabilidade ao curto do conjunto); IEC 60865-1 (esforços térmico e eletrodinâmico);
+    IEC 60364-4-43 §433.3 / §434 e NBR 5410 equivalente (omissão da proteção de sobrecarga e proteção do ramal pelo
+    dispositivo a montante); IEEE 1584-2018 (arco); NR-10 10.4.12."""
+    from . import arco as AR
+    pr = pn["protecao"]
+    tipo = str(pr["geral"].get("tipo") or "MCCB")
+    t_g = CICLOS_GERAL.get(tipo, 3.0) / float(ped.freq_hz or 60)
+    Ik = max(g.get("Ik_gab_ka") or 0 for g in gabs) or 1.0
+    ip = kp * math.sqrt(2) * Ik
+    G = "Curto – disjuntor geral único"
+    it(G, "Proteção dos ramais dos módulos", f"um disjuntor geral {pr['geral']['In']} A {tipo} por painel, sem disjuntor por módulo",
+       "sobrecarga: o módulo limita a própria corrente (limite de corrente da IHM) – ramal não sobrecarregável; curto: protegido pelo "
+       "geral a montante, ramal curto (≤ 3 m), sem risco de curto na instalação (cabo isolado, fixado, longe de material combustível)",
+       "IEC 60364-4-43 §433.3.1 b) e §434.2.1 (NBR 5410 equivalente); NBR IEC 61439-1 §8.6.4", st="OK")
+    it(G, "Tempo de eliminação pelo geral", f"{t_g * 1000:.0f} ms ({CICLOS_GERAL.get(tipo, 3.0):g} ciclos, {tipo} disparo instantâneo)",
+       "vale se a corrente de falta passar do ajuste Ii (ver energia incidente); confirmar com a curva do disjuntor escolhido",
+       "IEEE 1584-2018 (tempos típicos de abertura de disjuntores BT)", st="OK")
+    # ---- ramal do módulo: I²t até o geral abrir (sem limitação de corrente – pior caso)
+    s_cc = Ik * 1000 * math.sqrt(t_g) / K_CU_XLPE
+    i2t_adm = (K_CU_XLPE * s_mod) ** 2                    # A²s que o ramal instalado suporta
+    s_sug = next((x for x in SECOES if x >= s_cc), SECOES[-1])
+    ok_r = s_mod >= s_cc
+    it(G, "Ramal barramento → módulo: curto (adiabático)", f"S ≥ {s_cc:.0f} mm² sem limitação (instalado {s_mod:g} mm², suporta "
+       f"I²t {i2t_adm / 1e6:.2f} × 10⁶ A²s)",
+       f"Ik {Ik:.1f} kA durante {t_g * 1000:.0f} ms, k {K_CU_XLPE}" + ("" if ok_r else
+       f" – ATENDE se o geral for LIMITADOR com I²t deixado passar ≤ {i2t_adm / 1e6:.2f} × 10⁶ A²s em {Ik:.1f} kA (curva do fabricante "
+       f"do disjuntor); senão: ramal de {s_sug} mm² (se o borne do módulo aceitar) ou a 2ª opção (disjuntor por módulo)"),
+       "IEC 60364-4-43 §434.5.2 (NBR 5410 equivalente)", ok_r, None if ok_r else "ATENÇÃO")
+    # ---- barramento: esforço térmico
+    nb, b, e = _barra_mm(pr["barramento"]["barra"])
+    S = nb * b * e
+    s_min = Ik * 1000 * math.sqrt(t_g) / K_CU_NU
+    icw_1s = S * K_CU_NU / 1000
+    it(G, "Barramento: esforço térmico", f"{pr['barramento']['barra']} mm = {S:.0f} mm² ≥ {s_min:.0f} mm²",
+       f"Ik {Ik:.1f} kA durante {t_g * 1000:.0f} ms (geral); k {K_CU_NU:.0f} Cu nu 90 → 200 °C; a barra sozinha aguenta {icw_1s:.0f} kA 1 s",
+       "IEC 60865-1 §6; NBR IEC 61439-1 §10.11", S >= s_min)
+    # ---- barramento: esforço eletrodinâmico (crista ip SEM limitação – pior caso)
+    nf = 4 if ped.fios == "3P4W" else 3
+    a = PASSO_FASES_MM[nf] / 1000
+    l = VAO_ISOL_MM / 1000
+    Z = nb * b * e ** 2 / 6 * 1e-9                       # m³ – força no sentido da espessura (faces largas voltadas)
+    sig_lim = Q_RET * RP02_CU * 1e6                       # Pa
+    k_f = 2e-7 * math.sqrt(3) / 2 * l / a                 # F = k_f · ip²
+    F = k_f * (ip * 1000) ** 2
+    sig = BETA_VIGA * F * l / (8 * Z)
+    ip_adm = math.sqrt(sig_lim * 8 * Z / (BETA_VIGA * l) / k_f) / 1000
+    a_nec = a * (ip / ip_adm) ** 2 * 1000 if ip > ip_adm else a * 1000
+    ok_din = sig <= sig_lim
+    it(G, "Barramento: esforço eletrodinâmico", f"σ {sig / 1e6:.0f} N/mm² (limite {sig_lim / 1e6:.0f}); crista admissível ip {ip_adm:.0f} kA",
+       f"ip presumida {ip:.0f} kA (κ {kp:.2f}); fases a {a * 1000:.0f} mm, isoladores a cada {l * 1000:.0f} mm, barra {pr['barramento']['barra']} mm"
+       + ("" if ok_din else f" – REQUER: geral LIMITADOR com corrente de crista deixada passar ≤ {ip_adm:.0f} kA na Icc de {Ik:.1f} kA "
+          f"(curva de limitação do fabricante do disjuntor = curto condicional), OU fases a ≥ {a_nec:.0f} mm / isoladores mais próximos"),
+       "IEC 60865-1 §5.4 (β 0,73, q 1,5, Rp0,2 180 N/mm² PREMISSA); NBR IEC 61439-1 §10.11", ok_din, None if ok_din else "ATENÇÃO")
+    F_ap = ALFA_APOIO * F
+    it(G, "Isoladores do barramento", f"força no apoio ≈ {F_ap / 1000:.1f} kN (com ip {ip:.0f} kA)",
+       "isolador com resistência à flexão acima disso (o fator dinâmico Vf da IEC 60865-1 pode elevar até 2,7 ×); com o geral limitador a força "
+       "cai com o quadrado da crista deixada passar", "IEC 60865-1 §5.4.4; catálogo do isolador", st="ATENÇÃO" if not ok_din else "OK")
+    # ---- energia incidente (IEEE 1584-2018): lado de linha (proteção do cliente) × lado de carga (geral do painel)
+    dim = pn.get("dim_mm") or {}
+    larg = max((c.get("largura") or 800 for c in pn.get("colunas") or []), default=800)
+    geo = dict(altura_mm=float(dim.get("altura") or 2200), largura_mm=float(larg), profundidade_mm=float(dim.get("profundidade") or 800))
+    V = float(ped.tensao_v) / 1000
+    Ibf = min(max(Ik, 0.5), 106.0)
+    t_m = float(getattr(ped, "t_protecao_montante_ms", 0) or 500.0)
+    linha = AR.calcular(V, Ibf, t_m, **geo)
+    carga = AR.calcular(V, Ibf, t_g * 1000, **geo)
+    i_red = min(c["I_arc_kA"] for c in carga["casos"])
+    ii_max = i_red / TOL_II
+    st_l = "OK" if linha["E"] <= 1.2 else ("ATENÇÃO" if linha["E"] <= AR.LIMITE_LADO_LINHA_CAL else "REPROVADO")
+    st_c = "OK" if carga["E"] <= 1.2 else ("ATENÇÃO" if carga["E"] <= 8 else "REPROVADO")
+    it(G, "Energia incidente – lado de linha do geral", f"{linha['E']:.1f} cal/cm² a 455 mm, fronteira {linha['AFB_mm'] / 1000:.2f} m",
+       f"eliminada pela proteção do CLIENTE ({t_m:.0f} ms" + ("" if getattr(ped, "t_protecao_montante_ms", 0) else " – adotado, não informado")
+       + "); terminais de entrada com tampa + IPXXB e intervenção só com o alimentador desligado e bloqueado a montante",
+       "IEEE 1584-2018; NR-10 10.4.12, 10.5, 10.6.1", st=st_l)
+    it(G, "Energia incidente – barramento e módulos (lado de carga)", f"{carga['E']:.2f} cal/cm² a 455 mm ({AR.categoria(carga['E'])})",
+       f"eliminada pelo geral em {t_g * 1000:.0f} ms; sem o geral no painel seria {linha['E']:.1f} cal/cm²",
+       "IEEE 1584-2018; NR-10 10.6.5", st=st_c)
+    it(G, "Ajuste do instantâneo do geral (Ii)", f"Ii ≤ {ii_max:.1f} kA",
+       f"corrente de arco reduzida {i_red:.1f} kA ÷ 1,2 (tolerância ± 20 % do disparo): o arco tem de cair no instantâneo, senão o "
+       f"tempo vira o do disparo temporizado e a energia sobe", "IEEE 1584-2018 §4.10; IEC 60947-2 §8.3.3.1.2",
+       st="OK" if ii_max >= 10 * float(pr["geral"]["In"]) / 1000 else "ATENÇÃO")
+    return dict(t_geral_ms=round(t_g * 1000), Ik_ka=round(Ik, 1), ip_ka=round(ip, 1), ip_adm_ka=round(ip_adm, 1), sigma_mpa=round(sig / 1e6),
+                F_apoio_kn=round(F_ap / 1000, 1), s_ramal_min=round(s_cc), s_barra_min=round(s_min), E_linha=round(linha["E"], 2),
+                E_carga=round(carga["E"], 2), Ii_max_ka=round(ii_max, 1), t_montante_ms=t_m, i2t_ramal_adm=round(i2t_adm), ramal_ok=ok_r)

@@ -1,5 +1,5 @@
 {
- "versao": "1.49.5",
- "data": "2026-12-21",
- "resumo": "Filtro ativo: painel padrão vertical (módulos empilhados, barramento vertical traseiro, um disjuntor geral por painel), máximo de módulos por fabricante, portas abertas furadas"
+ "versao": "1.49.6",
+ "data": "2026-12-22",
+ "resumo": "Filtro ativo: 1ª opção só disjuntor geral (2ª com disjuntor por módulo), curto com geral único (barramento, ramais, energia incidente) e catálogo CoePower pelos manuais AHF V1.5.3 / SVG V1.6.3"
 }

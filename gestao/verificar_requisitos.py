@@ -34,7 +34,11 @@ def _ler(rel):
 
 def _pdf_txt(arq):
     try:
-        return subprocess.run(["pdftotext", arq, "-"], capture_output=True, text=True, timeout=120).stdout
+        out = subprocess.run(["pdftotext", "-enc", "UTF-8", arq, "-"], capture_output=True, text=True, encoding="utf-8",
+                             errors="ignore", timeout=120).stdout
+        if out:
+            return out
+        raise OSError("pdftotext sem saída")
     except Exception:
         try:
             from pypdf import PdfReader
@@ -366,6 +370,69 @@ def t_compila_python_311(projs):
     return (not ruins), ("todos os .py compilam no Python 3.11" if not ruins else "NÃO compilam no 3.11: " + ", ".join(ruins))
 
 
+# ---- filtro ativo (AHF/SVG): equipamento diferente, testes próprios (v1.49.6, pedido do engenheiro 22/12/2026:
+# "cada um precisa dos seus módulos, são equipamentos totalmente diferentes"). Os testes de banco/senoidal acima
+# recebem só projetos de banco/senoidal; projeto com pedido_ativo.json vai só para estes.
+ATIVOS = []
+
+
+def _eh_ativo(p):
+    return os.path.exists(os.path.join(p, "pedido_ativo.json"))
+
+
+def _ativos_ou_nada():
+    return ATIVOS or None
+
+
+def t_ativo_entregaveis(projs):
+    if not _ativos_ou_nada():
+        return None, "sem projeto de filtro ativo para conferir"
+    req = {"pedido": "pedido_ativo.json", "consolidado": "PT_Portugues/00_RELATORIO_CONSOLIDADO_*.pdf",
+           "documento mestre PT": "PT_Portugues/Documento_Mestre_*_PT.pdf", "documento mestre EN": "EN_English/Master_Design_Document_*_EN.pdf",
+           "esquema elétrico": "PT_Portugues/04_Montadora/Esquema_Eletrico_*.pdf", "lista de material": "PT_Portugues/04_Montadora/Lista_Material_Painel_*.xlsx",
+           "painel 3D": "PT_Portugues/04_Montadora/Painel_3D_*.pdf", "painel 2D": "PT_Portugues/04_Montadora/Painel_2D_Montagem_*.pdf",
+           "ET do painel": "PT_Portugues/04_Montadora/ET_Painel_*.docx", "unifilar": "PT_Portugues/02_Cliente/Unifilar_*.pdf",
+           "proposta": "PT_Portugues/02_Cliente/Proposta_Tecnica_Comercial_*.docx", "e-mail fabricante": "PT_Portugues/03_Fabricante/Email_*.txt"}
+    ev, ok = [], True
+    for p in ATIVOS:
+        falta = [k for k, g in req.items() if not glob.glob(os.path.join(p, g))]
+        ok &= not falta
+        ev.append(f"{os.path.basename(p)}: " + ("todos os entregáveis" if not falta else "FALTA " + ", ".join(falta)))
+    return ok, "; ".join(ev)
+
+
+def t_ativo_protecao_geral(projs):
+    """1ª opção = só disjuntor geral: sem -Q por módulo no esquema/lista e com o curto do geral único no documento mestre."""
+    if not _ativos_ou_nada():
+        return None, "sem projeto de filtro ativo para conferir"
+    ev, ok = [], True
+    for p in ATIVOS:
+        ped = json.load(open(os.path.join(p, "pedido_ativo.json"), encoding="utf-8"))
+        prot = ped.get("protecao_painel", "auto")
+        if prot not in ("auto", "vertical_geral", "geral_gab"):
+            ev.append(f"{os.path.basename(p)}: opção {prot} (disjuntor por módulo) – não se aplica"); continue
+        esq = glob.glob(os.path.join(p, "PT_Portugues", "04_Montadora", "Esquema_Eletrico_*.pdf"))
+        dm = glob.glob(os.path.join(p, "PT_Portugues", "Documento_Mestre_*_PT.pdf"))
+        q_mod = bool(esq) and bool(re.search(r"-Q\d+\.\d+", _pdf_txt(esq[0])))
+        curto = bool(dm) and "disjuntor geral único" in _pdf_txt(dm[0])
+        ok &= (not q_mod) and curto and bool(esq)
+        ev.append(f"{os.path.basename(p)}: esquema {'COM -Q por módulo' if q_mod else 'sem -Q por módulo'}, "
+                  f"curto do geral único {'na memória' if curto else 'FALTA'}")
+    return ok, "; ".join(ev)
+
+
+def t_ativo_traducao(projs):
+    if not _ativos_ou_nada():
+        return None, "sem projeto de filtro ativo para conferir"
+    ev, ok = [], True
+    for p in ATIVOS:
+        f = glob.glob(os.path.join(p, "EN_English", "**", "textos_sem_traducao.txt"), recursive=True)
+        n = sum(1 for x in f for l in open(x, encoding="utf-8", errors="ignore") if l.strip())
+        ok &= n == 0
+        ev.append(f"{os.path.basename(p)}: {n} texto(s) sem tradução")
+    return ok, "; ".join(ev)
+
+
 TESTES = {k[2:]: v for k, v in globals().items() if k.startswith("t_")}
 
 
@@ -478,17 +545,21 @@ def main(argv):
         if a == "--saida":
             saida = next(it)
         elif os.path.isdir(a):
-            projs.append(os.path.abspath(a))
+            (ATIVOS if _eh_ativo(a) else projs).append(os.path.abspath(a))
     versao = json.load(open(os.path.join(RAIZ, "versao_plataforma.json"), encoding="utf-8"))["versao"]
     reg, out = avaliar(projs)
     ant, dif = comparar(out)
     arq, crit_rep, cc, pend = planilha(out, dif, versao, saida)
-    regred = [d[0] for d in dif if d[1] == "REGREDIU" and any(o["id"] == d[0] and o.get("critico") for o in out)]
+    # v1.49.6: teste que só ficou "sem projeto para conferir" (ex.: teste de banco/senoidal numa publicação conferida com projeto
+    # de filtro ativo) não é regressão – não houve o que conferir
+    sem_proj = {o["id"] for o in out if o["resultado"] is None and str(o["evidencia"]).startswith("sem projeto")}
+    regred = [d[0] for d in dif if d[1] == "REGREDIU" and d[0] not in sem_proj and any(o["id"] == d[0] and o.get("critico") for o in out)]
     json.dump({o["id"]: o["check"] for o in out}, open(os.path.join(G, "ultima_verificacao.json"), "w", encoding="utf-8"), indent=1)
     from datetime import datetime
     lin = (f"\n## Revisão – v{versao} – {datetime.now():%Y-%m-%d %H:%M}\n"
            f"- Requisitos: {len(out)} | APROVADO {cc.get('APROVADO', 0)} | ATENÇÃO {cc.get('ATENÇÃO', 0)} | REPROVADO {cc.get('REPROVADO', 0)}\n"
-           f"- Projetos conferidos: {', '.join(os.path.basename(p) for p in projs) or 'nenhum'}\n"
+           f"- Projetos conferidos: {', '.join(os.path.basename(p) for p in projs + ATIVOS) or 'nenhum'}"
+           + (f" (filtro ativo: {', '.join(os.path.basename(p) for p in ATIVOS)} – testes próprios; testes de banco/senoidal sem projeto)" if ATIVOS and not projs else "") + "\n"
            f"- Mudanças: " + ("; ".join(f"{d[0]} {d[1]} ({d[2]}→{d[3]})" for d in dif if d[1] != 'NOVO') or "nenhuma") + "\n"
            f"- Críticos que diziam ATENDIDO e falharam (bloqueiam): {', '.join(crit_rep) or 'nenhum'} | regredidos: {', '.join(regred) or 'nenhum'}\n"
            f"- Críticos pendentes conhecidos (prioridade): {', '.join(pend) or 'nenhum'}\n"

@@ -1,11 +1,13 @@
-# CoePower – AHF e SVG (v1.38.0). Atualize esta revisão no Drive: PlataformaFILTROS\CATALOGO_ATIVOS\COEPOWER.yaml
+# CoePower – AHF e SVG (v1.38.0; v1.49.6 = manuais 2603). Atualize esta revisão no Drive: PlataformaFILTROS\CATALOGO_ATIVOS\COEPOWER.yaml
 # Fontes: AHF User Manual 2504 V1.2 e SVG User Manual 2504 V1.3 (pasta 8 - FILTRO ATIVO\COEPOWER\manuais),
+#         v1.49.6: AHF User Manual 2603 V1.5.3 e SVG User Manual 2603 V1.6.3 + e-mail CoePower 22/12/2026 (Wayne)
+#         (BIBLIOTECA\FILTRO_ATIVO\COEPOWER_resposta_2026-12-22). Páginas antigas citadas abaixo = V1.2.
 #         Installation Guide V4.0 (2023-08). "pág" = página do PDF. conferir: true = dado conflitante/ausente no manual.
 fabricante: COEPOWER
-revisao: "2026-12-21"
+revisao: "2026-12-22"
 responsavel: "extraído dos manuais pela plataforma – conferir com a CoePower antes da proposta"
-fonte: "AHF User Manual2504-V1.2; SVG User Manual2504-V1.3"
-max_paralelo: 6                 # NÃO declarado: exemplos do manual com 6 módulos em 400 V e 8 em 690/800 V (AHF pág 130-131)
+fonte: "AHF User Manual2603-V1.5.3; SVG User Manual2603-V1.6.3; AHF 2504-V1.2; SVG 2504-V1.3"
+max_paralelo: 8                 # IHM 7" BZ8: "one controller can control up to 8 modules" (AHF V1.5.3 pág 149; SVG V1.6.3); brochura: paralelo ilimitado
 faixa_tensao_pct: [-20, 15]     # AC400 (-20 %~+15 %) na maioria dos modelos
 faixa_temperatura_c: [-10, 40]  # AHF pág 7 / SVG pág 8 – sem regra de derating por temperatura no manual
 derating_altitude: {acima_de_m: 2000, pct_por_100m: 1.0, fonte: "AHF pág 7 / SVG pág 8"}
@@ -24,8 +26,8 @@ grau_poluicao: 2                # AHF pág 7-8: grau de poluição 2 (GB 14048.1
 umidade_max_pct: 95
 freq_chaveamento_khz: null      # ajustável no parâmetro de fábrica P5 (AHF pág 79, 118) – valor não declarado: pedir à CoePower
 manutencao: "inspeção diária (ventiladores, temperatura, CT, tensão) e periódica; encurtar o intervalo com calor, pó/pó metálico e corrosivos (AHF pág 190-198)"
-tc: {secundario_a: 5, classe: "0,5 split core", primario: "1,2 × corrente da barra", carga_va_por_modulo: 5,
-     relacao: "150:5 a 6000:5 (AHF até 8000:5)", posicao: "lado carga (recomendado com vários módulos) ou lado rede", fonte: "AHF pág 50-52, 128"}
+tc: {secundario_a: 5, classe: "0,5 split core", primario: "1,2 × corrente da barra", carga_va_por_modulo: 0.8,
+     relacao: "150:5 a 6000:5 (AHF até 8000:5)", posicao: "lado carga ou lado rede (parâmetro 0/1 na IHM)", fonte: "AHF V1.5.3 pág 68-74; e-mail Wayne 22/12/2026"}
 # v1.44.0 – montagem em painel (o que a montadora precisa seguir). Fontes: AHF User Manual 2504 V1.2 (pág do PDF),
 #           Installation Guide V4.0 (2023-08) e desenho "150A rack mounted APF dimension V1.1".
 montagem:
@@ -36,9 +38,14 @@ montagem:
   cabo_aumentar_uma_bitola: true   # corrente de alta frequência: aumentar uma bitola do cabo de força (AHF pág 46-47)
   torque_nm: {M6: 5, M8: 6}     # terminais de força (AHF pág 52)
   cabo_sinal_tc: "RVVSP par trançado blindado 2 × 2,5 mm² até 15 m; 2 × 4 mm² de 15 a 30 m (AHF pág 53)"
-  consumo_tc_va_por_modulo: 0.2 # consumo do módulo no circuito do TC (AHF pág 54); carga especificada: 5 VA por módulo (pág 52)
-  tc_multimodulo: carga         # vários módulos: TC do lado da CARGA; do lado da rede exige um 2º jogo de TC (AHF pág 129)
-  tc_auxiliar: "TC do lado da rede com vários módulos: 2º jogo de TC (mesma relação) nos cabos de saída do AHF, secundários ligados em oposição aos TC principais (AHF pág 129) – confirmar o esquema com a CoePower"
+  consumo_tc_va_por_modulo: 0.8 # "about 0.8VA" (AHF V1.5.3 pág 70, item 3.4; e-mail Wayne 22/12/2026). V1.2 dizia 0,2 VA
+  tc_multimodulo: rede_ou_carga # V1.5.3 Fig. 4-4/4-6: um jogo de TC (rede ou carga) passando por todos os módulos de todos os gabinetes;
+                                # e-mail Wayne 22/12/2026: "One sets CT is enough"; SVG sem 2º jogo. (V1.2 pág 129 pedia 2º jogo no lado da rede)
+  tc_ref: "CoePower AHF User Manual 2603 V1.5.3 pág 69-75 (Fig. 4-3, 4-4, 4-6) e e-mail técnico de 22/12/2026: um jogo de TC, lado da rede ou da carga, em série por todos os módulos"
+  tc_auxiliar: "não usado desde a V1.5.3 (só um jogo de TC); a V1.2 pág 129 mostrava 2º jogo em oposição com TC na rede"
+  multi_gabinete: "IHM mestre-escravo por Modbus TCP ou RTU, distância até ~50 m (e-mail Wayne 22/12/2026); borne de TC vem com o gabinete, TC sob pedido"
+  vazao_modulo_cfm: {"AHF/150-0.4": 760, "SVG/100-0.4": 760, "SVG/120-0.69": 760}   # 4 × 190 CFM (brochura IGBT; e-mail Flavia 22/12/2026)
+  vazao_gabinete_fator: 0.7     # vazão do gabinete = 0,7 × soma dos módulos (e-mail Flavia 22/12/2026; a Sinexcel pede 1,5×: conflito)
   # v1.45.0 – cotação CoePower de 18/12/2026 (Flavia Feng, SVG rack, opções 1 e 2): gabinete "free standing" IP20
   #   800 × 800 × 2200 com IHM 7", 1 MCCB por gabinete (630 A p/ 4 × 100 kvar; 1000 A p/ 5 × 100 kvar) e acessórios = US$ 3.200 EXW;
   #   máx. 5 módulos de 400 V (caixa 540 × 551 × 219) e 4 de 690 V (540 × 743 × 250) por gabinete ("adequate cooling")
@@ -47,7 +54,7 @@ montagem:
              preco: {valor: 3200, moeda: USD, data: "2026-12-18", fonte: "cotação CoePower 18/12/2026 (EXW, gabinete + MCCB + IHM + acessórios)"}}
   tc_serie: "secundários S1 → CT1/CT2/CT3 de cada módulo, saída CT1N/CT2N/CT3N para o módulo seguinte, retorno ao S2 (AHF pág 128-129)"
   enderecos_dip_400v: ["4", "3", "3+4", "2", "2+4", "2+3"]   # chave DIP 8421 de cada módulo (AHF pág 130); endereço não pode repetir
-  ihm: "IHM central ligada aos módulos em cadeia RS485 (7A/8B, mão a mão); 24 Vcc da IHM tirado de UM módulo só, sem paralelar as fontes (AHF pág 128)"
+  ihm: "IHM 7 pol. (até 8 módulos) ligada aos módulos em cadeia RS485 (7A/8B, mão a mão); 24 Vcc da IHM tirado de UM módulo só, sem paralelar as fontes (AHF V1.5.3 pág 149, 154)"
   contatos: "K1/K2/K3 + COM: em operação (NA), falha (NA) e falha (NF) – opcionais para supervisório (AHF pág 53)"
   inspecao: "parafusos apertados, componentes fixos, dutos de ar livres, nenhuma ferramenta ou sobra dentro do painel (AHF pág 49-50)"
   antes_de_energizar:

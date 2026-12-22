@@ -328,9 +328,14 @@ def projetar(ped, res):
 
 PROTECOES = {"vertical_geral": "padrão vertical: módulos empilhados, barramento vertical traseiro e um disjuntor geral por painel "
                                "(um alimentador por painel; se faltar espaço, outro painel)",
-             "modulo_geral_gab": "MCCB por módulo + geral em cada gabinete (um alimentador por gabinete)",
-             "modulo_geral_unico": "MCCB por módulo + um geral para o painel (gabinetes acoplados por barramento)",
-             "geral_gab": "só o geral de cada gabinete, sem MCCB por módulo (como a cotação CoePower)"}
+             "modulo_geral_gab": "2ª opção – arranjo anterior: MCCB por módulo + geral em cada gabinete (um alimentador por gabinete) – "
+                                 "para o cliente que pede disjuntor por módulo",
+             "modulo_geral_unico": "MCCB por módulo + um geral para o painel (gabinetes acoplados por barramento) – projetos antigos",
+             "geral_gab": "só o geral de cada gabinete, sem barramento vertical – projetos antigos"}
+# v1.49.6 (decisão do engenheiro 22/12/2026): 1ª opção = vertical SÓ com disjuntor geral ("fica ruim usar um DJ por módulo com
+# muitos módulos, e como eles têm fusível interno não preciso de DJ para cada módulo"); 2ª opção = o arranjo anterior com DJ por
+# módulo + DJ geral ("tem cliente que pode pedir DJ por módulo também"). Na tela só essas duas; "modulo_geral_unico" e
+# "geral_gab" ficam só para abrir projetos antigos. Curto a jusante do geral único: fsen/ativo_eletrico.curto_geral_unico.
 
 
 def _max_gab_catalogo(mt, V, familia):
@@ -372,7 +377,9 @@ def decisoes(ped, res, esc):
         protecao=dict(recomendado=p_rec, valor=p_val, texto=PROTECOES[p_val],
                       motivo=("padrão vertical (gabinete Sinexcel/CoePower): cabos curtos módulo → barramento traseiro, câmara "
                               "traseira livre para o ar quente, um disjuntor geral e um alimentador por painel; cada painel leva o "
-                              "máximo de módulos que o fabricante admite – se faltar, outro painel" if p_rec == "vertical_geral" else
+                              "máximo de módulos que o fabricante admite – se faltar, outro painel; sem disjuntor por módulo (os "
+                              "módulos têm fusível interno; ramais protegidos contra curto pelo geral – ver memória de cálculo)"
+                              if p_rec == "vertical_geral" else
                               "MCCB por módulo: tira um módulo para manutenção sem parar os outros e dá seletividade; geral por gabinete "
                               "com alimentador próprio: um gabinete continua operando com o outro desligado e cada alimentador fica "
                               "menor (cabe em disjuntores reserva de 1000 A do QGBT)" if p_rec == "modulo_geral_gab" else
@@ -456,7 +463,7 @@ TC_AUX = {"secundario_1a": "secundário 1 A com a relação equivalente (ex. 400
 def _tc(ped, res, n_alim=1, I_alim=None):
     """TC do AHF/SVG pelo manual (v1.44.0/v1.45.0): relação 1,2 × corrente da barra; com VÁRIOS módulos o fabricante pede TC do
     lado da CARGA – do lado da rede (TC na entrada do QGBT, filtro ligado num disjuntor do mesmo barramento) exige um 2º jogo de
-    TC no(s) alimentador(es) do filtro, com os secundários em oposição (CoePower AHF pág 129; Sinexcel apêndice VII). O TC
+    TC no(s) alimentador(es) do filtro, com os secundários em oposição (Sinexcel apêndice VII; CoePower só até o manual V1.2 – desde a V1.5.3 um jogo basta). O TC
     auxiliar precisa dar a MESMA corrente secundária para a mesma corrente primária: secundário 1 A com relação ÷ 5
     (4000/5 ≡ 800/1, tamanho normal), mesma relação, ou TC menor + intermediário."""
     rd, cg = res["rede"], res["carga"]
@@ -489,7 +496,8 @@ def _tc(ped, res, n_alim=1, I_alim=None):
             rel_aux = f"{p2}/5 A"
             interm = f"5/{5 * p2 / prim:.3g} A (relação {prim / p2:.3g}:1)"
     va_cabo = 25 * 2 * 15 * 0.0087        # 5 A no laço de 15 m de 2,5 mm² (ida e volta)
-    va = 5 * n + va_cabo + 2
+    va_mod = float(mt.get("consumo_tc_va_por_modulo") or 5)   # v1.49.6: consumo declarado pelo fabricante (CoePower 0,8 VA); sem dado, 5 VA
+    va = va_mod * n + va_cabo + 2
     va_n = next((x for x in VA_PADRAO if x >= va), 100)
     if pos == "carga":
         txt = ("lado da CARGA: TC no barramento DEPOIS do ponto de ligação do filtro (o filtro ligado entre o trafo e os TC), "
@@ -511,8 +519,8 @@ def _tc(ped, res, n_alim=1, I_alim=None):
                 sem_aux_pendente=precisa and not aux,
                 cabo=mt.get("cabo_sinal_tc") or "2 × 2,5 mm² blindado (até 15 m) / 2 × 4 mm² (15–30 m)",
                 serie=mt.get("tc_serie") or "secundários em série por todos os módulos e retorno ao S2",
-                ref=("Manual do fabricante – vários módulos: TC do lado da carga, ou 2º jogo de TC do lado da rede (CoePower AHF "
-                     "pág 129; Sinexcel Ultra AHF apêndice VII)" if multi else "Manual do fabricante (malha fechada)"))
+                ref=("Manual do fabricante – vários módulos: TC do lado da carga, ou 2º jogo de TC do lado da rede (Sinexcel Ultra "
+                     "AHF apêndice VII)" if multi else (mt.get("tc_ref") or "Manual do fabricante (malha fechada)")))
 
 
 def lista_material(ped, res, pn):

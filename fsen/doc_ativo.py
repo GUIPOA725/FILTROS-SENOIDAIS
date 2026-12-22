@@ -309,7 +309,9 @@ def secao_montagem(d, ped, res, pn, num):
         L.append(f"Placa frontal de montagem (chapa 2 mm) a {(pn.get('arranjo') or {}).get('pleno_frente', 120)} mm da porta, da base até "
                  "acima do último módulo, com o recorte e a furação do fabricante por módulo; defletor horizontal entre o topo da placa e "
                  "a placa dos disjuntores. Topo de cada gabinete (de cima para baixo): disjuntor geral MCCB com manopla na porta, "
-                 "barramento e a fileira de disjuntores dos módulos, numa placa recuada; trilho com DPS, fusíveis de comando e bornes "
+                 + ("barramento (sem disjuntor por módulo – ramais curtos do barramento a cada módulo, protegidos contra curto pelo "
+                    "geral; os módulos têm fusível interno), numa placa recuada; " if not pn["protecao"].get("por_modulo", True) else
+                    "barramento e a fileira de disjuntores dos módulos, numa placa recuada; ") + "trilho com DPS, fusíveis de comando e bornes "
                  "de TC/RS485 ao lado do geral; "
                  "atrás, canaleta vertical de FORÇA de um lado e de SINAL do outro; barra PE embaixo, atrás.")
         L.append("Desenhos de montagem: Painel_3D (7 folhas: fechado, portas abertas, topo com o caminho do ar, estrutura, placa "
@@ -329,11 +331,17 @@ def secao_montagem(d, ped, res, pn, num):
         "Distância vertical entre módulos conforme o desenho do painel; módulos mais pesados embaixo.",
     ]
     if c_man:
-        L.append(f"Cabo de força disjuntor → módulo: {c_rec} mm² Cu 90 °C" + (f" (manual: {c_man:g} mm² e aumentar uma bitola pela "
+        L.append(("Cabo de força barramento → módulo" if not pn["protecao"].get("por_modulo", True) else "Cabo de força disjuntor → módulo")
+                 + f": {c_rec} mm² Cu 90 °C" + (f" (manual: {c_man:g} mm² e aumentar uma bitola pela "
                  "corrente de alta frequência)" if c_rec != c_man else "") + "; cabos curtos, as três fases juntas, longe dos cabos de sinal.")
-    L.append(f"Disjuntor de cada módulo: {pn['protecao']['modulo']['In']} A (manual: " + (
-        f"{mt['disjuntor_fator'][0]:g} a {mt['disjuntor_fator'][1]:g} × In do módulo" if mt.get("disjuntor_fator") else "catálogo")
-        + "); disjuntor geral e barramento conforme o quadro do item 2.")
+    if pn["protecao"].get("por_modulo", True):
+        L.append(f"Disjuntor de cada módulo: {pn['protecao']['modulo']['In']} A (manual: " + (
+            f"{mt['disjuntor_fator'][0]:g} a {mt['disjuntor_fator'][1]:g} × In do módulo" if mt.get("disjuntor_fator") else "catálogo")
+            + "); disjuntor geral e barramento conforme o quadro do item 2.")
+    else:
+        L.append("Sem disjuntor por módulo: um disjuntor geral por painel (módulos com fusível interno). Ramais do barramento aos "
+                 "módulos curtos (≤ 3 m), isolados e fixados, longe de material combustível; suportabilidade ao curto do barramento, "
+                 "dos ramais e energia incidente na memória de cálculo (grupo 'Curto – disjuntor geral único').")
     if tq:
         L.append("Aperto dos terminais de força: " + ", ".join(f"{k} {v} N·m" for k, v in tq.items()) + "; marcar os parafusos "
                  "após o aperto (verniz/caneta).")
@@ -651,7 +659,8 @@ def _email_montadora(ped, res, pn, cod, anexos):
         f"Solicitamos cotação de montagem do painel {ped.tipo.upper()} {cod} ({ped.cliente or 'cliente'}):",
         f"- {esc['n']} × {esc['modulo']['modelo']} ({ped.fabricante}) – módulos fornecidos pela Electric;",
         f"- painel {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm, {len(pn['colunas'])} coluna(s), "
-        f"disjuntor geral {pn['protecao']['geral']['In']} A, {esc['n']} disjuntores de {pn['protecao']['modulo']['In']} A, Icu ≥ {pn['protecao']['geral']['Icu_ka']} kA;",
+        f"disjuntor geral {pn['protecao']['geral']['In']} A" + (f", {esc['n']} disjuntores de {pn['protecao']['modulo']['In']} A"
+        if pn["protecao"].get("por_modulo", True) else " (sem disjuntor por módulo)") + f", Icu ≥ {pn['protecao']['geral']['Icu_ka']} kA;",
         f"- {pn['tc']['qtd']} TC {pn['tc']['relacao']} classe {pn['tc']['classe']} núcleo partido.", "",
         "Anexos: " + ", ".join(os.path.basename(a) for a in anexos), "",
         "Favor informar preço, prazo e eventuais alterações de marca/modelo para aprovação.", "", "Atenciosamente,", "Electric Service – Engenharia"])

@@ -842,7 +842,7 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
     for i, cc in enumerate(m["colunas"]):
         for j, im in enumerate(cc.get("modulos") or []):
             pos_ = im % esc
-            vals = (f"-U{im + 1}", f"+C{i + 1}", f"{j + 1}ª de cima", f"-Q{im + 1}", dips[pos_] if pos_ < len(dips) else "a definir",
+            vals = (f"-U{im + 1}", f"+C{i + 1}", f"{j + 1}ª de cima", "geral" if not pn["protecao"].get("por_modulo", True) else f"-Q{im + 1}", dips[pos_] if pos_ < len(dips) else "a definir",
                     f"{im // esc + 1}")
             for xx, t in zip(xcol, vals):
                 c.drawString(xx, ty2 - (9 + 3.6 * r) * mm, t)

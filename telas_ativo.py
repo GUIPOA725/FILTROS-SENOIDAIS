@@ -255,16 +255,15 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                                       key=f"at_gab_{tipo}", format_func=lambda v: "automático (catálogo do fabricante)" if v == 0 else f"até {v}",
                                       help="Limite por gabinete 800 × 800. Os módulos são divididos por igual (7 com máx. 5 → 4 + 3). "
                                            "A altura e a ventilação também limitam: a plataforma usa o menor e avisa.")
-    _pp = ["auto", "vertical_geral", "modulo_geral_gab", "modulo_geral_unico", "geral_gab"]
+    _pp = ["auto", "vertical_geral", "modulo_geral_gab"]   # v1.49.6: 1ª só geral; 2ª DJ por módulo + geral (cliente que pede)
     p.protecao_painel = c3.selectbox("Disjuntores", _pp, index=_pp.index(getattr(p, "protecao_painel", "auto")) if getattr(p, "protecao_painel", "auto") in _pp else 0,
                                      key=f"at_prot_{tipo}", format_func=lambda v: {"auto": "automático (padrão vertical)",
                                                                                    "vertical_geral": "1ª opção – vertical: barramento traseiro + um geral por painel",
-                                                                                   "modulo_geral_gab": "por módulo + geral em cada gabinete (alimentador por gabinete)",
-                                                                                   "modulo_geral_unico": "por módulo + um geral (gabinetes acoplados)",
-                                                                                   "geral_gab": "só o geral de cada gabinete"}[v],
-                                     help="Por módulo + geral por gabinete: tira um módulo sem parar os outros e um gabinete opera com o outro "
-                                          "desligado (um alimentador do QGBT para cada). Só geral: como a cotação CoePower – mais barato, mas "
-                                          "um módulo em falha desliga o gabinete.")
+                                                                                   "modulo_geral_gab": "2ª opção – arranjo anterior: disjuntor por módulo + geral por gabinete"}.get(v, v),
+                                     help="1ª opção (padrão): UM disjuntor geral por painel, sem disjuntor por módulo (módulos com fusível "
+                                          "interno); a memória de cálculo confere o curto no barramento, nos ramais dos módulos e a energia "
+                                          "incidente com o geral único. 2ª opção: arranjo anterior com disjuntor por módulo + geral em cada "
+                                          "gabinete – quando o cliente pede disjuntor por módulo.")
     c1, c2, c3 = st.columns(3)
     p.disj_qgbt_a = c1.number_input("Disjuntor disponível no QGBT (A, 0 = não sei)", 0.0, 6300.0, float(getattr(p, "disj_qgbt_a", 0) or 0), 50.0,
                                     key=f"at_qgbt_{tipo}", help="Saída reserva do QGBT que vai alimentar o filtro (do unifilar do cliente). "

@@ -187,12 +187,16 @@ def construir(ped, res, pn, calc, cod, versao, P):
                 pe_x.append((200, dps.term("s")))
             for k_, i in enumerate(grp):
                 x = xs_m[k_]
-                tq = f"-Q{jj}.{i + 1}"
-                qm = ff.el("disjonct-m_3f", x, 300, tq, inf(tq, f"{pr['modulo']['In']} A"))
                 u = ff.el("ahf_mod", x, 470, tags_mod[i], inf(tags_mod[i], f"{m['corrente_a']:g} A" + (" (reserva N+1)" if (jj == ng and i == n - 1 and esc.get("n_reserva")) else "")))
-                for k in range(3):
-                    ff.fio(bus[(k, x + 20 * (k - 1))].term("n"), qm.term("n", k), potencia=True, marca="PT", secao=s_mod)
-                    ff.fio(qm.term("s", k), u.term("n", k), potencia=True, marca="PT", secao=s_mod)
+                if pr.get("por_modulo", True):
+                    tq = f"-Q{jj}.{i + 1}"
+                    qm = ff.el("disjonct-m_3f", x, 300, tq, inf(tq, f"{pr['modulo']['In']} A"))
+                    for k in range(3):
+                        ff.fio(bus[(k, x + 20 * (k - 1))].term("n"), qm.term("n", k), potencia=True, marca="PT", secao=s_mod)
+                        ff.fio(qm.term("s", k), u.term("n", k), potencia=True, marca="PT", secao=s_mod)
+                else:                       # v1.49.6: sem disjuntor por módulo – ramal direto do barramento (fusível interno do módulo)
+                    for k in range(3):
+                        ff.fio(bus[(k, x + 20 * (k - 1))].term("n"), u.term("n", k), potencia=True, marca="PT", secao=s_mod)
                 pe_x.append((x + 56, u.term("n", 3)))
             xs_pe = sorted({x for x, _ in pe_x})
             prev, nos_pe = None, {}
@@ -271,9 +275,10 @@ def construir(ped, res, pn, calc, cod, versao, P):
         fs.texto(40, 280, "operando: contato 13-14 de cada módulo (em paralelo)", 6, "#555555")
         jf = []
         bt = fs.el("thermostat_01", xf[0], 150, f"-B{jj}1", inf(f"-B{jj}1", "50 °C"))
+        n_sd = n if pr.get("por_modulo", True) else 0          # v1.49.6: sem disjuntor por módulo, sem contato SD por módulo
         lst = [bt] + [fs.el("con_simple", xf[1 + i], 150, f"-Q{jj}.{i + 1}", dict(contato="SD 91-94", dados="disparo"), chave="sd")
-                      for i in range(n)] + \
-              [fs.el("con_simple", xf[1 + n + i], 150, tags_mod[i], dict(contato="23-24", dados="falha"), chave="flt") for i in range(n)]
+                      for i in range(n_sd)] + \
+              [fs.el("con_simple", xf[1 + n_sd + i], 150, tags_mod[i], dict(contato="23-24", dados="falha"), chave="flt") for i in range(n)]
         for x, ct in zip(xf, lst):
             fs.fio(rL[x].term("n"), ct.term("n"), marca="VM", secao="1,5")
             nd = fs.no(x, 230)
@@ -432,8 +437,9 @@ def dispositivos(ped, res, pn, calc, cod, versao):
         P.dispositivo(f"-X{jj}3", "Bornes de passagem 2,5 mm² (alarme BMS)", "Phoenix (equiv.)", "", 2, grupo=grp)
         P.dispositivo(f"-X{jj}4", "Bornes de passagem 2,5 mm² (Modbus BMS: A, B, GND)", "Phoenix (equiv.)", "", 3, grupo=grp)
         for i in range(g["n"]):
-            P.dispositivo(f"-Q{jj}.{i + 1}", f"Disjuntor caixa moldada 3P {pr['modulo']['In']} A, Icu ≥ {pr['modulo']['Icu_ka']} kA, contato SD",
-                          "ABB/Schneider/WEG", "", 1, grupo=grp)
+            if pr.get("por_modulo", True):
+                P.dispositivo(f"-Q{jj}.{i + 1}", f"Disjuntor caixa moldada 3P {pr['modulo']['In']} A, Icu ≥ {pr['modulo']['Icu_ka']} kA, contato SD",
+                              "ABB/Schneider/WEG", "", 1, grupo=grp)
             P.dispositivo(f"-U{jj}.{i + 1}", f"Módulo {m.get('familia', 'AHF')} {ped.fabricante} {m['modelo']} {m['corrente_a']:g} A em rack"
                           + (" (reserva N+1)" if (jj == len(gabs) and i == g["n"] - 1 and esc.get("n_reserva")) else ""),
                           ped.fabricante, m["modelo"], 1, grupo=grp)
@@ -508,7 +514,8 @@ def gerar(ped, res, pn, pasta, cod, versao, log=print):
         funcoes.update({g["geral"]["tag"]: f"GERAL GABINETE {jj}", f"-S{jj}0": "EMERGÊNCIA", f"-H{jj}1": "PAINEL ENERGIZADO",
                         f"-H{jj}2": "FILTRO OPERANDO", f"-H{jj}3": "FALHA", f"-A{jj}1": "IHM DO FILTRO"})
         for i in range(g["n"]):
-            funcoes[f"-Q{jj}.{i + 1}"] = f"MÓDULO {jj}.{i + 1}"
+            if pn["protecao"].get("por_modulo", True):
+                funcoes[f"-Q{jj}.{i + 1}"] = f"MÓDULO {jj}.{i + 1}"
             funcoes[f"-U{jj}.{i + 1}"] = f"MÓDULO {jj}.{i + 1}"
     et = ET.gerar(Q, pasta, cod, cabos_externos=[dict(tag=c["id"], de=c["de"], para=c["para"], formacao=f"{c['secao']} mm² – {c['tipo']}",
                                                       funcao=c["funcao"]) for c in P.cabos],

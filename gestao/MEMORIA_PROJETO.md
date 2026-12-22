@@ -31,10 +31,17 @@ com o engenheiro; componente novo só vale para todos depois da aprovação dele
 Todo resultado tem coluna **Check**: ✔ APROVADO, ⚠ ATENÇÃO (perto do limite ou a confirmar), ✖ REPROVADO, INFO. A planilha
 Conferencia_Esquema_x_Painel_x_Lista confere esquema elétrico × painel 2D/3D × lista de material: tem que dar zero reprovado.
 
-_Gerado em 26/11/2026 22:58 – plataforma v1.36.2 – 163 requisitos registrados._
+_Gerado em 22/12/2026 11:31 – plataforma v1.49.6 – 169 requisitos registrados._
 
 ## Regras e decisões do engenheiro (registro de requisitos – palavras dele)
 Legenda: ! = crítico; situação: ATENDIDO / PARCIAL / PENDENTE.
+
+### ATIVO
+- REQ-ATV-001 ! [ATENDIDO] Catálogo CoePower pelos manuais novos (AHF 2603 V1.5.3, SVG 2603 V1.6.3) e pela resposta técnica de 22/12/2026: "Atualizar e publicar". — nota: IHM 7" até 8 módulos (máx. em paralelo 6 → 8); TC 0,8 VA/módulo; um jogo de TC (rede ou carga) por todos os módulos, sem TC auxiliar; vários gabinetes = IHM mestre-escravo Modbus até ~50 m; vazão 4 × 190 CFM/módulo, gabi
+- REQ-ATV-002 ! [ATENDIDO] "Vc consegue adicionar tb o cálculo de curto suportabilidade dos barramentos cabos e energia tudo que envolve a parte de força sendo protegida por um único DJ geral de entrada, isso nos dá segurança na plataforma e ela já faz isso de forma automática conforme a normas NBR iec" — nota: Ramais (IEC 60364-4-43 §433.3/§434, adiabático com I²t admissível), barramento térmico (IEC 60364-5-54 Anexo A, k 122) e eletrodinâmico (IEC 60865-1 §5.4, Rp0,2 180 N/mm² PREMISSA), isoladores, energia incidente IEEE 158
+- REQ-ATV-003 [ATENDIDO] "Eu também não quero ficar o tempo inteiro perguntando… quero juntar tudo, no caso da Fraport, num e-mail só" – perguntas ao fabricante juntas num único e-mail com o pedido de cotação.
+- REQ-ATV-004 ! [ATENDIDO] "Cada um precisa dos seus módulos, são equipamentos totalmente diferentes… por mais que tenham alguma similaridade, são projetos diferentes" – a verificação antes de publicar confere o filtro ativo com testes próprios, não com os de banco/senoidal. — nota: Testes: ativo_entregaveis (consolidado, documento mestre PT/EN, esquema, lista, 3D, 2D, ET, unifilar, proposta, e-mail ao fabricante), ativo_protecao_geral (1ª opção sem -Q por módulo + curto do geral único na memória), 
+- REQ-ATV-005 ! [ATENDIDO] Versão EN do projeto de filtro ativo completa: nenhum texto sem tradução revisada.
 
 ### BANCO
 - REQ-BCO-001 ! [ATENDIDO] Montante: reativo medido × folga Electric (crescimento + perdas do trafo + N-2), escolha do engenheiro; substituição de banco existente no MESMO porte.
@@ -147,6 +154,7 @@ Legenda: ! = crítico; situação: ATENDIDO / PARCIAL / PENDENTE.
 - REQ-PNL-031 ! [ATENDIDO] Ponto de aterramento de todos os componentes metálicos (norma exige) e barra de aterramento PE visível no 2D e 3D. — nota: NBR IEC 61439-1 8.4.3
 - REQ-PNL-032 [PENDENTE] Melhorou muito mas pode ficar melhor, mais realista e mais natural – vale para o 2D e o 3D.
 - REQ-PNL-033 ! [ATENDIDO] Exaustão forçada calculada pelo calor produzido (IEC 60890) e com componentes REAIS: exaustor e grelha de saída com filtro de catálogo (código, vazão real com filtro, consumo, recorte); mesma vazão/modelo no cálculo, esquema, lista, 3D e no trafo de comando (consumo real). — nota: achado: cálculo 4×850 m³/h, mas esquema/lista diziam ≥230 m³/h e trafo considerava 45 VA/exaustor
+- REQ-PNL-034 ! [ATENDIDO] Painel AHF/SVG: "mas me parece que o fabricante dos modulos só usa dj geral não por modulos" – um disjuntor geral por painel, sem disjuntor por módulo; módulos empilhados; se faltar espaço, outro painel (lista completa em BIBLIOTECA\FILTRO_ATIVO\LISTA_PEDIDOS_PAINEL_AHF_SVG.md). — nota: Cotação CoePower 18/12 (1 MCCB por gabinete), desenho Cabinet Diagram2 V1.1 e vídeos Sinexcel/CoePower: só disjuntor geral. Conflito: manual CoePower AHF V1.5.3 Fig. 4-6 ainda mostra MCCB 200 A por módulo + 500 A por gab
 
 ### PUBLICACAO
 - REQ-PUB-001 ! [ATENDIDO] Toda versão: commit+push no GitHub GUIPOA725/FILTROS-SENOIDAIS, zip em PROGRAMAS, arquivos em PROGRAMAS\FSEN_v1.7.1, CHANGELOG em ATUALIZACOES-MELHORIAS, cópia em %LOCALAPPDATA%\FSEN\programa.
@@ -266,10 +274,10 @@ Legenda: ! = crítico; situação: ATENDIDO / PARCIAL / PENDENTE.
 - **Adendo de verificação da auditoria externa – A&W FSEN-LC-268A-440V, pacote v1.32.3 (26/11/2026 15:46)**: 6 resolvidos (pico/THD fonte única, PTC, mercado like-for-like, otimização com a final, RTM classe H), 11 parciais, 2 não tratados (garantia, NCM). | Bloqueios: derating do ACS580 a 4 kHz, aceite dos 268 A, THD de baixa ordem com metade do amortecimento. | Resíduos: IEC 60831 no memorial tab.9, 'Q equivalente 4' na tabela de critérios, 'Isat ≥ 500 A' no RTM, e-mail sem THD total e sem condição 268 A; rótulo '(por fase)' nos 3,7 m de cabo é o total das 3 fases.
 
 ## Últimas versões (resumo do CHANGELOG)
-- **v1.36.2 – 26/11/2026 – primeira abertura rápida em computador novo**: A cópia local é feita a partir do pacote .zip da versão (um arquivo só, baixa rápido do Google Drive); a cópia arquivo por arquivo fica só como reserv
-- **v1.36.1 – 26/11/2026 – correção ao abrir em computador novo**: Se a cópia local do programa ficou incompleta (Google Drive ainda baixando), a plataforma agora percebe, copia de novo ou abre direto da pasta do Driv
-- **v1.36.0 – 26/11/2026 – filtro aberto em base é o padrão**: Quando o cliente não pede grau de proteção nem armário, o filtro senoidal sai ABERTO (IP00) em base de montagem, para o painel dele – é o preço princi Se o cliente pedir IP (ex.: IP54), instalação ao tempo ou armário próprio, sai em caixa; o aberto fica como opção. Novo campo "Forma de fornecimento" na tela para escolher manualmente.
-- **v1.35.0 – 26/11/2026 – filtro senoidal aberto em base de montagem**: Como fazem TDK, Block, Danfoss e MTE nessa faixa de corrente, a plataforma gera também o filtro ABERTO (IP00) sobre uma base metálica, para o cliente  Projeto da base para o montador: desenho A3 (PDF e DXF) com toda a furação, notas de fabricação e torques, e ET da base. Guia de instalação para o cliente: onde instalar, posição, folgas, perdas a dissipar, ar de ventilação, temperatura e aterramento, com as fontes dos f A proposta mostra as duas formas com preço: (A) aberto em base e (B) em caixa própria; o pedido de cotação da montadora pede as duas.
+- **v1.49.5 – 2026-12-21**: Painel AHF/SVG: 1ª opção (padrão) = vertical – módulos empilhados, barramento vertical na faixa lateral traseira, ligação curta borne → barra, um disj Máximo de módulos por gabinete de cada fabricante nos catálogos (CoePower 5, Sinexcel 8, TDK 4, Yingtong 2, Comsys 3, Schaffner 5 × 60 A); se faltar,  3D: câmara traseira livre, portas furadas dos dois lados e também quando abertas; novas verificações (faixa do barramento, câmara traseira livre, gera
+- **v1.49.4 – 2026-12-21**: Estudo 3.4: sala climatizada / ventilada / fechada – ar no módulo, IGBT, corrente admissível (modelo do módulo e regra europeia), módulos necessários, Conclusão com o ar máximo admissível na entrada dos módulos. Proposta: CONDIÇÃO TÉRMICA DA SALA DO FILTRO; proposta regravada depois do estudo ATP; correção de maiúsculas nas condições do local. Novo campo: aquecimento do ar dentro do painel (°C).
+- **v1.49.3 – 2026-12-21**: Correção da v1.49.2: o painel 3D/2D não era gerado quando o disjuntor reserva do QGBT era informado. Traduções EN: acionamento das cargas, disjuntor reserva, módulos ligados/desligados.
+- **v1.49.2 – 2026-12-21**: Novos campos: acionamento das cargas (ponto de espera se não confirmado; alerta se retificador ativo), disjuntor reserva do QGBT e quantidade (conferê Proposta: Etapa 1 firme (medição classe A 7 dias, dados brutos, identificação do acionamento, revisão do estudo) + Etapa 2 orientativa; seção Consumo  Correção: total de módulos escolhido pelo engenheiro só vale para módulos que atendem a necessidade (antes podia escolher módulo pequeno).
 
 ## Histórico literal
 As conversas completas do engenheiro com a IA estão em gestao/conversas/ (no programa e no Drive em ATUALIZACOES-MELHORIAS\GESTAO\conversas). Consulte lá quando precisar da frase exata.

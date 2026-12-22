@@ -128,9 +128,8 @@ class PedidoAtivo:
     # v1.45.0 – decisões de montagem do painel rack: "auto"/-1/0 = a plataforma recomenda; o engenheiro pode trocar
     modulos_reserva: int = -1             # módulos a mais (N+1); -1 = automático (1 reserva a partir de 3 módulos)
     mod_por_gabinete: int = 0             # máx. de módulos por gabinete; 0 = automático (catálogo do fabricante / altura)
-    protecao_painel: str = "auto"         # "auto" | "modulo_geral_gab" (MCCB por módulo + geral por gabinete, um alimentador
-    #                                       por gabinete) | "modulo_geral_unico" (MCCB por módulo + 1 geral, gabinetes acoplados)
-    #                                       | "geral_gab" (só o geral de cada gabinete – como a cotação CoePower)
+    protecao_painel: str = "auto"         # v1.49.6: "auto" = "vertical_geral" (1ª: só disjuntor geral) | "modulo_geral_gab" (2ª: arranjo
+    #                                       anterior, MCCB por módulo + geral por gabinete); "modulo_geral_unico"/"geral_gab" só p/ projetos antigos
     disj_qgbt_a: float = 0.0              # disjuntor de saída disponível no QGBT para o filtro (A); 0 = não informado
     tc_auxiliar: str = "auto"             # "auto" | "secundario_1a" (ex. 4000/5 → 800/1) | "mesma_relacao" | "intermediario"
     #                                       (TC menor + TC intermediário) | "nao" (só com confirmação do fabricante)
