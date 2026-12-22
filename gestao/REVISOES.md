@@ -561,3 +561,11 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
 - Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
 - Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023
 - Decisão: pode publicar
+
+## Revisão – v1.49.9 – 2026-12-22 19:24
+- Requisitos: 179 | APROVADO 109 | ATENÇÃO 49 | REPROVADO 21
+- Projetos conferidos: AHF-1200A-380V_20261222_1916 (filtro ativo: AHF-1200A-380V_20261222_1916 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023
+- Decisão: pode publicar

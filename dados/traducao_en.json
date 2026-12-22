@@ -388,7 +388,7 @@
 "Endereço DIP": "DIP address",
 "Engenharia – Porto Alegre/RS": "Engineering – Porto Alegre/RS, Brazil",
 "Equipamento": "Equipment",
-"Escala ≈ #:#. Cotas verticais à esquerda = altura de montagem de cada fileira a partir do piso.": "Scale ≈ #:#. Vertical dimensions on the left = mounting height of each row above floor level.",
+"Escala ≈ #:#. Cotas verticais à esquerda = altura de montagem de cada fileira a partir do piso.": "Scale ≈ #:#. Vertical dimensions on the left = mounting height of each row above floor.",
 "FALHA": "FAULT",
 "FILTRO OPERANDO": "FILTER RUNNING",
 "FRAPORT\nAHF Trafo # CAG POA - # chillers\nDesenho: Painel AHF-#A-#V\nFSEN dev – Electric Service\nMedidas em mm – orientativo para cotação": "FRAPORT\nAHF Trafo # CAG POA - # chillers\nDrawing: Panel AHF-#A-#V\nFSEN dev – Electric Service\nDimensions in mm – indicative for quotation",
@@ -939,5 +939,8 @@
 "# × # kW, ponte de diodos # pulsos": "# × # kW, #-pulse diode bridge",
 "-PE barra de terra": "-PE earth bar",
 "Barra AHF": "AHF busbar",
-"Siemens, Harmonics in power systems – whitepaper, tab. # (# pulsos # V, SCR #–#).": "Siemens, Harmonics in power systems – whitepaper, tab. # (#-pulse # V, SCR #–#)."
+"Siemens, Harmonics in power systems – whitepaper, tab. # (# pulsos # V, SCR #–#).": "Siemens, Harmonics in power systems – whitepaper, tab. # (#-pulse # V, SCR #–#).",
+"Escala ≈ #:# – janela X #–# mm, altura #–# mm a partir do piso": "Scale ≈ #:# – window X #–# mm, height #–# mm above floor",
+"Entrada # × # mm²/fase por BAIXO": "Feeder # × # mm²/phase from BELOW",
+"Feeder # × # mm²/fase per BAIXO": "Feeder # × # mm²/phase from BELOW"
 }

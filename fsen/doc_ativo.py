@@ -996,6 +996,12 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
         arqs = separar_idiomas(pasta, arqs, log)
     except Exception as ex:
         log(f"   (separação EN/PT não feita: {type(ex).__name__}: {ex})")
+    from . import pacote_fabricante as PF                # v1.49.9: PDF único ao fabricante (revisão + orçamento), EN e PT
+    for lg in ("en", "pt"):
+        try:
+            arqs[f"pacote_fabricante_{lg}"] = PF.gerar(pasta, cod, ped, f"v{versao}", log, lang=lg)
+        except Exception as ex:
+            log(f"   (PDF único ao fabricante {lg} não gerado: {type(ex).__name__}: {ex})")
     log(f"Projeto gravado em {pasta} ({(_dt.datetime.now() - t0).total_seconds():.0f} s)")
     return dict(pasta=pasta, memorial=arqs["memorial"], figura=fig, arquivos=arqs, painel=pn, codigo=cod)
 

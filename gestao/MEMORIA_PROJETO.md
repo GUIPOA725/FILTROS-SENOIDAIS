@@ -31,7 +31,7 @@ com o engenheiro; componente novo só vale para todos depois da aprovação dele
 Todo resultado tem coluna **Check**: ✔ APROVADO, ⚠ ATENÇÃO (perto do limite ou a confirmar), ✖ REPROVADO, INFO. A planilha
 Conferencia_Esquema_x_Painel_x_Lista confere esquema elétrico × painel 2D/3D × lista de material: tem que dar zero reprovado.
 
-_Gerado em 22/12/2026 18:58 – plataforma v1.49.8 – 178 requisitos registrados._
+_Gerado em 22/12/2026 19:24 – plataforma v1.49.9 – 179 requisitos registrados._
 
 ## Regras e decisões do engenheiro (registro de requisitos – palavras dele)
 Legenda: ! = crítico; situação: ATENDIDO / PARCIAL / PENDENTE.
@@ -51,6 +51,7 @@ Legenda: ! = crítico; situação: ATENDIDO / PARCIAL / PENDENTE.
 - REQ-ATV-012 ! [ATENDIDO] Consulta ao fabricante dos módulos num ÚNICO e-mail com todas as dúvidas do projeto, junto com o pedido de cotação: seleção e quantidade, exigência de reator/indutor nos inversores, redundância N+1, derating com o ar a 40–50 °C e comportamento com falha do ar-condicionado, set point Current limit, perdas/vazão/peso, TCs (um conjunto de 3 TCs em série por todos os módulos de vários gabinetes, lado rede ou carga, 2º conjunto, carga VA, cabo), IHM mestre/escravo e Modbus, fusível interno e disjuntor geral único, corrente de energização, curto, alta frequência (chaveamento, LCL, 2–150 kHz), comercial e importação; versão EN (enviar) e PT (pacote PT).
 - REQ-ATV-013 ! [ATENDIDO] Calibração do modelo dos inversores em barra firme (ATP) sempre com os casos de referência da literatura – sem reator e com reator CA 3 % – sem herdar o indutor CC do inversor real (com indutor CC no caso real a calibração dava 37 %/34 % e saía FORA da literatura).
 - REQ-ATV-014 ! [ATENDIDO] Rodada do ATP que aborta (KILL no .lis) deve FALHAR – nunca aceitar pl4 truncado como resultado; ponte de diodos sem laço só de chaves fechadas (0,1 mΩ em série com os diodos superiores).
+- REQ-ATV-015 [ATENDIDO] "Não tenho um documento geral em pdf para enviar à CoePower… eles precisam analisar o que simulei, considerei, o painel, para um orçamento" + "faz em PT também" – PDF único ao fabricante (parte A: o que pedimos, conteúdo, resumo do projeto e todas as perguntas; parte B: documento mestre completo com marcadores por seção e anexo), em inglês no pacote EN e em português no pacote PT.
 
 ### BANCO
 - REQ-BCO-001 ! [ATENDIDO] Montante: reativo medido × folga Electric (crescimento + perdas do trafo + N-2), escolha do engenheiro; substituição de banco existente no MESMO porte.
