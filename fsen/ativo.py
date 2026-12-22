@@ -52,6 +52,7 @@ IEEE519_I = [  # (Isc/IL até, [h<11, 11–17, 17–23, 23–35, 35–50], TDD)
 class PedidoAtivo:
     cliente: str = ""
     projeto: str = ""
+    destino_entrega: str = ""             # v1.49.9: local de entrega dos módulos (cidade/obra) – vai no pedido de cotação ao fabricante
     tipo: str = "ahf"                     # "ahf" (harmônicas + reativo + deseq.) | "svg" (reativo + desequilíbrio) –
     # v1.41.1: uma tela só ("Filtro ativo – AHF/SVG"); o tipo sai das funções marcadas (harmônicas → AHF)
     tensao_v: float = 380.0

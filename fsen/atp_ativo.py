@@ -674,7 +674,10 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
 
 # ================================================================================================ estudo do projeto
 def T(lang, pt, en):
-    return en if lang == "en" else pt
+    if lang != "en":
+        return pt
+    from .doc_mestre import neutro_en                # v1.49.9: sem outros fabricantes no pacote EN
+    return neutro_en(en)
 
 
 def tecnologias_inversor() -> Dict[str, Any]:

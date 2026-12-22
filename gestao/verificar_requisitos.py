@@ -399,6 +399,18 @@ def t_ativo_entregaveis(projs):
     ev, ok = [], True
     for p in ATIVOS:
         falta = [k for k, g in req.items() if not glob.glob(os.path.join(p, g))]
+        pac = glob.glob(os.path.join(p, "EN_English", "00_Review_and_RFQ_*_EN.pdf"))     # v1.49.9 (REQ-ATV-016): neutro ao fabricante
+        if pac:
+            try:
+                import pymupdf, re as _re
+                from fsen.doc_mestre import FABRICANTES_FILTRO
+                fab = json.load(open(os.path.join(p, "pedido_ativo.json"), encoding="utf-8")).get("fabricante", "")
+                tx = " ".join(pg.get_text() for pg in pymupdf.open(pac[0])).lower()
+                outros = [f for f in FABRICANTES_FILTRO if _re.sub(r"\W", "", f).lower() != _re.sub(r"\W", "", fab).lower() and f.lower() in tx]
+                if outros:
+                    falta.append("PDF ao fabricante cita outro fabricante (" + ", ".join(outros) + ")")
+            except Exception as ex:                     # noqa: BLE001
+                falta.append(f"neutralidade não conferida ({type(ex).__name__})")
         ok &= not falta
         ev.append(f"{os.path.basename(p)}: " + ("todos os entregáveis" if not falta else "FALTA " + ", ".join(falta)))
     return ok, "; ".join(ev)

@@ -158,7 +158,56 @@ def _rx(s):
     return None
 
 
+# v1.49.9 – o pacote EN vai ao fabricante escolhido na plataforma: nenhum OUTRO fabricante de filtro ativo é citado nele.
+FAB_ALVO = ""            # definido por doc_ativo.gerar (ped.fabricante); vazio = sem neutralização (senoidal, banco)
+FABRICANTES_FILTRO = ["CoePower", "Sinexcel", "Schaffner", "Ecosine", "AccuSine", "Danfoss AAF", "VLT Active Filter", "Comsys",
+                      "Merus", "Elspec", "Yingtong", "Aktif", "Mirus", "ABB PQF"]
+_NEUTRO = [   # frases conhecidas → texto genérico (EN e PT que sobra sem tradução)
+    (r"\(assumptions – Schaffner shows the same module loses (\d+) °C of margin inside the cabinet\)",
+     r"(assumptions – published manufacturer data show a module can lose \1 °C of margin inside the cabinet)"),
+    (r"Chinese manufacturers generally publish no rule: Sinexcel derates by IGBT temperature while running \(([^)]*)\); "
+     r"CoePower publishes neither rule nor thresholds\.",
+     r"Many rack-module manufacturers publish no derating rule; some reduce the current by IGBT temperature while running (for example \1). Please send us your rule and thresholds."),
+    (r"Schaffner Ecosine Sync (?:and|e) Danfoss AAF007: (100 % (?:up to|até) 40 °C), −3 %/°C (?:up to|até) 50 °C \((?:manuals|manuais)\); "
+     r"ABB −3[.,]5 %/°C; AccuSine −2 %/°C", r"active-filter manufacturers' manuals: \1, then −2 to −3.5 %/°C up to 50 °C"),
+    (r"assumption \(Sinexcel states (\d+) °C\)", r"assumption (typical published IGBT limit \1 °C)"),
+    (r"min\. 3 % AC reactor or DC choke on all loads \(AccuSine\); “AC coils” on diode loads \(Danfoss AAF\)",
+     "min. 3 % AC reactor or DC choke on all loads; “AC coils” on diode-rectifier loads (active-filter manufacturers' manuals)"),
+    (r"Schneider Electric, AccuSine PCSn Installation Manual PHA57270-03, p\. 14; AccuSine PCS\+ NHA41798-02, p\. 14\.",
+     "Active-filter installation manuals (two market products) – minimum 3 % AC reactor or DC choke on the loads."),
+    (r"Danfoss, VLT Active Filter AAF006 Operating Instructions MG90V302, p\. 4–5\.",
+     "Active-filter operating instructions (market product) – AC coils on diode-rectifier loads."),
+    (r"manual Sinexcel V4\.0 anexo VI / Schaffner \(canal traseiro livre\)",
+     "rack-module manufacturers' manuals (rear channel kept free)"),
+]
+
+
+def neutro_en(s):
+    """Tira do texto EN os fabricantes de filtro ativo que NÃO são o escolhido no projeto (FAB_ALVO)."""
+    if not FAB_ALVO or not s or not isinstance(s, str):
+        return s
+    for rx, rp in _NEUTRO:
+        s = re.sub(rx, rp, s)
+    alvo = re.sub(r"\W", "", FAB_ALVO).lower()
+    for f in FABRICANTES_FILTRO:
+        if re.sub(r"\W", "", f).lower() != alvo and f.lower() in s.lower():
+            s = re.sub(re.escape(f), "manufacturer", s, flags=re.I)
+    return s
+
+
 def traduzir(txt, lang="en"):
+    if lang != "en" or not txt:
+        return txt
+    s = _traduzir(txt, lang)
+    if FAB_ALVO and isinstance(s, str):
+        n = neutro_en(s)
+        if n != s:
+            _SAIDAS.add(n)
+        return n
+    return s
+
+
+def _traduzir(txt, lang="en"):
     """Texto dos cálculos (PT) → EN: 1º tradução revisada de dados/traducao_en.json (modelo com '#' no lugar dos números,
     números reinseridos na ordem); 2º glossário técnico (palavra inteira) – o que sobrar em português é listado."""
     if lang != "en" or not txt:

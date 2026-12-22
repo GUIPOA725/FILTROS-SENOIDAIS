@@ -191,8 +191,10 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en"):
             T("Confirmar a seleção dos módulos ou dar a sua recomendação.", "Confirm the module selection, or give your recommendation."),
             T("Cotar SÓ OS MÓDULOS (gabinete, disjuntores, barramentos, TC, fiação e montagem são feitos no Brasil pela nossa montadora).",
               "Quote the MODULES ONLY (cabinet, breakers, busbars, CTs, wiring and assembly are made in Brazil by our panel builder)."),
-            T("Responder as perguntas da seção 4 – estão todas aqui para que uma resposta feche o projeto.",
-              "Answer the questions in section 4 – we put all of them here so that one reply closes the design."))]
+            T("Responder as perguntas da seção 4 – estão todas aqui para que uma resposta feche o projeto. Para o ORÇAMENTO bastam "
+              "a 1a (seleção) e a seção 7 (comercial); as demais podem vir depois, para o projeto executivo.",
+              "Answer the questions in section 4 – we put all of them here so that one reply closes the design. For the QUOTATION "
+              "only question 1a (selection) and section 7 (commercial) are needed; the others may follow for the detailed design."))]
         h.append(Paragraph(T("2. Conteúdo", "2. Contents"), E["h1"]))
         lin = [[T("Parte / seção", "Part / section"), T("Página", "Page")],
                [T("Parte A – pedido de revisão e perguntas", "Part A – review request and questions"), "1"]]
@@ -263,6 +265,13 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en"):
     out.set_metadata({"title": f"{titulo} – {cod}", "author": "Electric Service", "subject": "Design review and RFQ"})
     out.save(saida, garbage=4, deflate=True)
     out.close()
+    if lang == "en":                                            # o PDF vai ao fabricante escolhido: nenhum outro citado
+        from . import doc_mestre as DM
+        alvo = re.sub(r"\W", "", fab_cod).lower()
+        txt_ = " ".join(p_.get_text() for p_ in pymupdf.open(saida))
+        outros = sorted({f for f in DM.FABRICANTES_FILTRO if re.sub(r"\W", "", f).lower() != alvo and f.lower() in txt_.lower()})
+        log(f"   ATENÇÃO: o PDF ao fabricante cita outro(s) fabricante(s): {', '.join(outros)}" if outros else
+            f"   PDF ao fabricante neutro: nenhum outro fabricante de filtro citado (só {fab})")
     os.remove(tmp)
     log(f"   PDF único para o fabricante ({lang.upper()}): {nome} – {pymupdf.open(saida).page_count} páginas, "
         f"{os.path.getsize(saida) / 1e6:.1f} MB (parte A {nA} págs. + mestre; {len(secoes)} seções, {len(anexos)} anexos marcados)")

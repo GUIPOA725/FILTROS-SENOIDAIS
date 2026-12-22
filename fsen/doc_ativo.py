@@ -490,6 +490,11 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
              f"- {L('Proposto', 'Proposed')}: {esc['n']} × {m['modelo']} ({L('montagem ' + ped.montagem, ped.montagem + ' mount')}) = {esc['I_total']:.0f} A, "
              + L(f"em {n_gab} gabinete(s) ({arr} módulos) no mesmo transformador",
                  f"in {n_gab} cabinet(s) ({arr} modules) on the same transformer"),
+             f"- {L('Dimensionar para', 'Size for')}: {esc.get('n_necessario', esc['n'])} {L('módulos ligados', 'modules running')} + "
+             f"{esc.get('n_reserva', 0)} {L('reserva', 'spare')} – "
+             + (L(f"caso pior do {esc['fonte_n_necessario']}", "worst case of the " + _re.sub(r"^estudo ATP caso (\S+) \((\d+) A\)$",
+                  r"ATP study, case \1 (\2 A)", esc['fonte_n_necessario'])) if str(esc.get('fonte_n_necessario') or '').startswith('estudo ATP')
+                else L("projeto espectral", "spectral design")),
              f"- {L('Painel (total)', 'Panel (total)')} {pn['dim_mm']['largura']:.0f} × {pn['dim_mm']['altura']:.0f} × "
              f"{pn['dim_mm']['profundidade']:.0f} mm, {L('ar de frente para trás', 'air front-to-back')}; "
              f"{L('altitude', 'altitude')} {ped.altitude_m:g} m; {L('ar de projeto na entrada dos módulos', 'design air temperature at the module inlet')} "
@@ -614,9 +619,10 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
                      "Supply scope: MODULES ONLY, shipped from China. The cabinet, breakers, busbars, CTs, wiring and assembly are done "
                      "locally in Brazil by our panel builder, following your manual and the attached master design document."),
                    L(f"Preço unitário do módulo {m['modelo']} em rack, quantidade {esc['n']}, EXW e FOB porto chinês; CIF Brasil (marítimo "
-                     "e aéreo) se possível.",
+                     f"e aéreo) se possível – destino final: {getattr(ped, 'destino_entrega', '') or 'a informar'} (indique o porto/aeroporto).",
                      f"Unit price of the {m['modelo']} rack-mounted module, quantity {esc['n']}, EXW and FOB Chinese port; also CIF Brazil "
-                     "(sea and air) if possible."),
+                     f"(sea and air) if possible – final destination: {getattr(ped, 'destino_entrega', '') or 'to be informed'} "
+                     "(please state the port/airport)."),
                    L("Kit de montagem em rack (trilhos, suportes, parafusos): incluso ou preço; desenho de montagem e modelo 3D (STEP).",
                      "Rack mounting kit (rails, brackets, screws): included or price; rack mounting drawing and 3D model (STEP)."),
                    L("Documentos de importação: fatura comercial, packing list, certificado de origem, código NCM/HS, pesos líquido/bruto e "
@@ -843,6 +849,16 @@ def gerar_composto(ped, comp, pasta_base, cat=None, log=print):
 
 
 def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
+    """v1.49.9: o pacote EN vai ao fabricante escolhido (ped.fabricante) – nenhum outro fabricante de filtro é citado nele."""
+    from . import doc_mestre as _DM
+    _DM.FAB_ALVO = str(getattr(ped, "fabricante", "") or "")
+    try:
+        return _gerar(ped, res, pasta_base, cat, log, pasta_destino)
+    finally:
+        _DM.FAB_ALVO = ""
+
+
+def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
     """Pasta do projeto completa: memorial, desenhos (painel PDF/PNG/DXF e unifilar), ET da montadora, consulta ao fabricante,
     proposta, JSON e RESUMO. Nomes curtos (v1.37.1)."""
     import shutil
