@@ -150,6 +150,10 @@ def construir(ped, res, pn, calc, cod, versao, P):
     for jj, g in enumerate(gabs, start=1):
         alim_de[jj] = jj if g.get("cabo") else 1
     mod_tags = []
+    from .. import painel_ativo as _PA
+    bm = _PA.montagem_fab(ped).get("bornes_modulo") or {}          # v1.49.7 (auditoria C2/C3): nomes reais dos bornes do módulo
+    b_run = dict(zip(("13", "14"), bm.get("operando") or ("13", "14")))
+    b_flt = dict(zip(("13", "14"), bm.get("falha") or ("23", "24")))
     for jj, g in enumerate(gabs, start=1):
         n = g["n"]
         q0 = g["geral"]["tag"]
@@ -163,27 +167,35 @@ def construir(ped, res, pn, calc, cod, versao, P):
             xs_m = [430 + 125 * k for k in range(len(grp))]
             taps = {(k, x + 20 * (k - 1)) for x in xs_m for k in range(3)}
             if gi == 0:
-                taps |= {(k, 80 + 20 * (k - 1)) for k in range(3)} | {(k, 200 + 20 * (k - 1)) for k in range(3)} | \
-                        {(k, 330 + 20 * (k - 1)) for k in range(3)}
+                taps |= {(k, 80 + 20 * (k - 1)) for k in range(3)} | {(k, 200 + 20 * (k - 1)) for k in range(3)}
             bus = _bus(ff, ys, taps, nomes)
             pe_x = []
             if gi == 0:
                 a = alim_de[jj]
                 q = ff.el("disjonct-m_3f", 80, 100, q0, inf(q0, f"{g['geral']['In']} A Icu {pr['geral']['Icu_ka']} kA + MN"))
+                fu = ff.el("sectionneur_3_fusibles", 330, 100, f"-F{jj}2", inf(f"-F{jj}2", "3 × 2 A gG"))
                 for k in range(3):
-                    ff.fio(ff.no(60 + 20 * k, 40, pot=f"ALIM{a}-L{k + 1}").term("n"), q.term("n", k), potencia=True, marca="PT")
+                    na = ff.no(60 + 20 * k, 40, pot=f"ALIM{a}-L{k + 1}")
+                    ff.fio(na.term("n"), q.term("n", k), potencia=True, marca="PT")
                     ff.fio(q.term("s", k), bus[(k, 60 + 20 * k)].term("n"), potencia=True, marca="PT")
+                    # v1.49.7 (auditoria B3): comando tirado ANTES do geral – a bobina de mínima precisa de tensão para o geral fechar
+                    nl = ff.no(310 + 20 * k, 58 - 6 * k)
+                    ff.fio(na.term("n"), nl.term("n"), marca="VM", secao="2,5")
+                    ff.fio(nl.term("n"), fu.term("n", k), marca="VM", secao="2,5")
+                    nn = ff.no(310 + 20 * k, 165, pot=f"CMD{jj}-L{k + 1}")
+                    ff.fio(fu.term("s", k), nn.term("n"), marca="VM", secao="1,5")
+                ff.texto(380, 90, "comando e bobina de mínima alimentados ANTES do geral: continuam energizados com o geral aberto –", 5.5, "#c62828")
+                ff.texto(380, 100, "placa de advertência na porta e nos bornes (IEC 60204-1 §5.3.5, circuitos excetuados)", 5.5, "#c62828")
+                ff.texto(380, 150, "→ comando (L3: reserva / medição de tensão)", 6, "#00a000")
                 ff.texto(4, 24, f"← alimentador -W1{a} (folha ALIM)", 6.5, "#00a000")
                 npe = ff.no(150, 40, pot=f"ALIM{a}-PE")
                 pe_x.append((150, npe))
-                dps = ff.el("dps3", 200, 300, f"-F{jj}1", inf(f"-F{jj}1"))
-                fu = ff.el("sectionneur_3_fusibles", 330, 300, f"-F{jj}2", inf(f"-F{jj}2", "3 × 2 A gG"))
+                # v1.49.7 (auditoria B4): DPS com fusível de retaguarda (IEC 61643-12) – o cabo de 16 mm² fica protegido
+                fd = ff.el("sectionneur_3_fusibles", 200, 290, f"-F{jj}4", inf(f"-F{jj}4", "gG – máx. do fabricante do DPS"))
+                dps = ff.el("dps3", 200, 420, f"-F{jj}1", inf(f"-F{jj}1"))
                 for k in range(3):
-                    ff.fio(bus[(k, 180 + 20 * k)].term("n"), dps.term("n", k), marca="PT", secao="16", potencia=True)
-                    ff.fio(bus[(k, 310 + 20 * k)].term("n"), fu.term("n", k), marca="VM", secao="2,5")
-                    nn = ff.no(310 + 20 * k, 380, pot=f"CMD{jj}-L{k + 1}")
-                    ff.fio(fu.term("s", k), nn.term("n"), marca="VM", secao="1,5")
-                ff.texto(292, 396, "→ comando (L3: reserva / medição de tensão)", 6, "#00a000")
+                    ff.fio(bus[(k, 180 + 20 * k)].term("n"), fd.term("n", k), marca="PT", secao="16", potencia=True)
+                    ff.fio(fd.term("s", k), dps.term("n", k), marca="PT", secao="16", potencia=True)
                 pe_x.append((200, dps.term("s")))
             for k_, i in enumerate(grp):
                 x = xs_m[k_]
@@ -210,8 +222,10 @@ def construir(ped, res, pn, calc, cod, versao, P):
             for x, t in pe_x:
                 tt = t.term("n") if hasattr(t, "term") else t
                 ff.fio(tt, nos_pe[x].term("n"), cor=PE_COR, marca="VD/AM", secao=_pe_de(s_mod) if x > 400 else "", potencia=True)
-            ff.texto(430, 580, f"Ramal: {s_mod} mm² Cu flexível 90 °C (PE {_pe_de(s_mod)} mm²) · MCCB {pr['modulo']['In']} A Icu {pr['modulo']['Icu_ka']} kA · "
-                               f"Ik3 no barramento {g.get('Ik_gab_ka', '–')} kA", 6.5, "#555555")
+            ff.texto(430, 580, f"Ramal: {s_mod} mm² Cu flexível 90 °C (PE {_pe_de(s_mod)} mm²) · "
+                               + (f"MCCB {pr['modulo']['In']} A Icu {pr['modulo']['Icu_ka']} kA · " if pr.get("por_modulo", True) else
+                                  f"sem disjuntor por módulo (fusível interno; curto protegido pelo geral {q0}) · ")
+                               + f"Ik3 no barramento {g.get('Ik_gab_ka', '–')} kA", 6.5, "#555555")
         # ---------------- comando
         fc = Q.folio(f"Comando – gabinete {jj}", f"COMANDO{jj}")
         n1 = fc.no(60, 40, pot=f"CMD{jj}-L1")
@@ -254,13 +268,15 @@ def construir(ped, res, pn, calc, cod, versao, P):
         xr = [60 + sp * i for i in range(n)]
         xh2 = xr[-1] + 60
         x0f = xh2 + 70
-        xf = [x0f + sp * i for i in range(1 + 2 * n)]
+        n_sd = n if pr.get("por_modulo", True) else 0          # v1.49.6: sem disjuntor por módulo, sem contato SD por módulo
+        xf = [x0f + sp * i for i in range(2 + n_sd + n)]          # v1.49.7: + contato SD do geral (desarme do geral = falha)
         xh3, xk1, xc = xf[-1] + 50, xf[-1] + 110, xf[-1] + 170
         rL = _trilho(fs, 40, xr + xf + [xh2, xh3, xk1, xc, 30, W_PX - 20], f"L230-{jj}", "L 230 V", "VM")
         rN = _trilho(fs, 620, [xh2, xh3, xk1, 30, W_PX - 20], f"N230-{jj}", "N 230 V", "AZ")
         jr = []
         for i, x in enumerate(xr):
-            ct = fs.el("con_simple", x, 150, tags_mod[i], dict(contato="13-14", dados="operando"), chave="run")
+            ct = fs.el("con_simple", x, 150, tags_mod[i], dict(contato="-".join(b_run.values()), dados="operando"), chave="run")
+            ct.bornes = b_run
             fs.fio(rL[x].term("n"), ct.term("n"), marca="VM", secao="1,5")
             nd = fs.no(x, 230)
             fs.fio(ct.term("s"), nd.term("n"), marca="VM", secao="1,5")
@@ -272,13 +288,19 @@ def construir(ped, res, pn, calc, cod, versao, P):
         h2 = fs.el("lampe2", xh2, 400, f"-H{jj}2", inf(f"-H{jj}2"))
         fs.fio(ndh2.term("n"), h2.term("n"), marca="VM", secao="1,5", num=f"{jj}10")
         fs.fio(h2.term("s"), rN[xh2].term("n"), marca="AZ", secao="1,5")
-        fs.texto(40, 280, "operando: contato 13-14 de cada módulo (em paralelo)", 6, "#555555")
+        fs.texto(40, 280, f"operando: contato {'-'.join(b_run.values())} de cada módulo (em paralelo)", 6, "#555555")
         jf = []
         bt = fs.el("thermostat_01", xf[0], 150, f"-B{jj}1", inf(f"-B{jj}1", "50 °C"))
-        n_sd = n if pr.get("por_modulo", True) else 0          # v1.49.6: sem disjuntor por módulo, sem contato SD por módulo
-        lst = [bt] + [fs.el("con_simple", xf[1 + i], 150, f"-Q{jj}.{i + 1}", dict(contato="SD 91-94", dados="disparo"), chave="sd")
-                      for i in range(n_sd)] + \
-              [fs.el("con_simple", xf[1 + n_sd + i], 150, tags_mod[i], dict(contato="23-24", dados="falha"), chave="flt") for i in range(n)]
+        sd0 = fs.el("con_simple", xf[1], 150, q0, dict(contato="SD 91-94", dados="disparo do geral"), chave="sd0")
+        sd0.bornes = {"13": "91", "14": "94"}
+        lst = [bt, sd0] + [fs.el("con_simple", xf[2 + i], 150, f"-Q{jj}.{i + 1}", dict(contato="SD 91-94", dados="disparo"), chave="sd")
+                           for i in range(n_sd)] + \
+              [fs.el("con_simple", xf[2 + n_sd + i], 150, tags_mod[i], dict(contato="-".join(b_flt.values()), dados="falha"), chave="flt")
+               for i in range(n)]
+        for ct in lst[2:2 + n_sd]:
+            ct.bornes = {"13": "91", "14": "94"}
+        for ct in lst[2 + n_sd:]:
+            ct.bornes = b_flt
         for x, ct in zip(xf, lst):
             fs.fio(rL[x].term("n"), ct.term("n"), marca="VM", secao="1,5")
             nd = fs.no(x, 230)
@@ -294,7 +316,8 @@ def construir(ped, res, pn, calc, cod, versao, P):
         k1 = fs.el("bobine3", xk1, 400, f"-K{jj}1", inf(f"-K{jj}1"))
         fs.fio(ndk.term("n"), k1.term("n"), marca="VM", secao="1,5", num=f"{jj}20")
         fs.fio(k1.term("s"), rN[xk1].term("n"), marca="AZ", secao="1,5")
-        fs.texto(x0f - 10, 280, "falha: termostato 50 °C, disparo dos MCCB (SD) e falha dos módulos (23-24), em paralelo", 6, "#555555")
+        fs.texto(x0f - 10, 280, "falha: termostato 50 °C, disparo do geral (SD)" + (", dos MCCB dos módulos (SD)" if n_sd else "")
+                 + f" e falha dos módulos ({'-'.join(b_flt.values())}), em paralelo", 6, "#555555")
         kc = fs.el("con_simple", xc, 400, f"-K{jj}1", dict(contato="13-14", dados="alarme BMS"), chave="aux")
         Q.ligar(kc, k1)
         x31 = fs.el("borne_continuite", xc, 320, f"-X{jj}3:1", inf(f"-X{jj}3"))
@@ -342,6 +365,8 @@ def construir(ped, res, pn, calc, cod, versao, P):
             for i, (jj, tg) in enumerate(ch):
                 x = xk + 40 + step * i
                 ci_ = fm.el("ct_in", x, yf, tg, dict(designation="Entrada de TC do módulo", dados=f"I{'abc'[p]} S1→S2"), chave=f"ct{p}")
+                ci_.bornes = dict(zip(("S1", "S2"), (bm.get("ct") or [])[p] if len(bm.get("ct") or []) > p
+                                      else (f"S1-L{p + 1}", f"S2-L{p + 1}")))
                 fm.fio(prev_f, ci_.term("w"), marca="PT", secao=s_tc)
                 prev_f = ci_.term("e")
             if ci < len(chunks) - 1:
@@ -421,8 +446,10 @@ def dispositivos(ped, res, pn, calc, cod, versao):
                       "", 1, grupo=grp)
         P.dispositivo(f"-F{jj}1", f"DPS classe II 3P+PE {V:g} V, In 20 kA, Imax 40 kA, Up ≤ 1,8 kV (IEC 61643-11)", "Phoenix/Clamper (equiv.)",
                       "", 1, grupo=grp)
-        P.dispositivo(f"-F{jj}2", "Seccionador-fusível 3P 10×38 com fusíveis 2 A gG (comando e medição de tensão)", "WEG/Schneider (equiv.)",
-                      "", 1, grupo=grp)
+        P.dispositivo(f"-F{jj}4", "Seccionador-fusível 3P com fusíveis gG de retaguarda do DPS, no valor MÁXIMO indicado pelo fabricante "
+                                  "do DPS (IEC 61643-12)", "WEG/Schneider (equiv.)", "", 1, grupo=grp)
+        P.dispositivo(f"-F{jj}2", "Seccionador-fusível 3P 10×38 com fusíveis 2 A gG (comando e medição de tensão), ligado ANTES do geral",
+                      "WEG/Schneider (equiv.)", "", 1, grupo=grp)
         P.dispositivo(f"-T{jj}1", f"Transformador de comando {V:g}/230 V {calc['comando']['trafo_va']} VA isolador", "Rasatronic/Wise",
                       "", 1, grupo=grp)
         P.dispositivo(f"-F{jj}3", f"Disjuntor 2P {calc['comando']['dj_sec_a']} A curva C (230 V comando)", "WEG/Schneider (equiv.)", "", 1, grupo=grp)
@@ -462,11 +489,13 @@ def dispositivos(ped, res, pn, calc, cod, versao):
                                     secao="2,5", n_cond=6, comp_m=calc["tc"]["L"], funcao="Secundários dos TC auxiliares"))
         P.cabos.append(dict(id=f"-W5{jj}", de=f"-X{jj}3/-X{jj}4", para="BMS do cliente", tipo="blindado 0,6/1 kV", secao="1,5 / 0,5",
                             n_cond=5, comp_m=50.0, funcao="alarme + Modbus (comprimento a confirmar)"))
-    P.cabos.append(dict(id="-W2", de="-T1…T3 (QGBT)", para="-X1 (painel)", tipo="par trançado blindado (RVVSP)", secao=f"{calc['tc']['secao']:g}",
+    P.cabos.append(dict(id="-W20", de="-T1…T3 (QGBT)", para="-X1 (painel)", tipo="par trançado blindado (RVVSP)", secao=f"{calc['tc']['secao']:g}",
                         n_cond=6, comp_m=calc["tc"]["L"], funcao=f"Secundários dos TC principais – carga {calc['tc']['va']} VA"))
     if len(gabs) > 1:
-        P.cabos.append(dict(id="-W4", de="gabinete 1", para="gabinete 2…", tipo="par trançado blindado", secao=f"{calc['tc']['secao']:g}",
+        P.cabos.append(dict(id="-W21", de="gabinete 1", para="gabinete 2…", tipo="par trançado blindado", secao=f"{calc['tc']['secao']:g}",
                             n_cond=6, comp_m=3.0, funcao="laço de TC entre gabinetes"))
+        P.cabos.append(dict(id="-W22", de="-PE1", para="-PE2…", tipo="cabo Cu verde-amarelo 0,6/1 kV", secao=_pe_de(calc["ramal"]["secao"]),
+                            n_cond=1, comp_m=3.0, funcao="equipotencialização das barras PE dos gabinetes (IEC 61439-1 §8.4.3.2)"))
     return P
 
 

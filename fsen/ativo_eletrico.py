@@ -121,7 +121,7 @@ def icm(icu):
     return n * icu
 
 
-def cabo_campo(I_B, In_prot, L_m, V, T_amb, espectro, f1, n_circ_bandeja=1, dU_max=2.0, cosphi=0.2, Ik_ka=0.0):
+def cabo_campo(I_B, In_prot, L_m, V, T_amb, espectro, f1, n_circ_bandeja=1, dU_max=2.0, cosphi=0.2, Ik_ka=0.0, t_cc_s=T_CURTO_S):
     """Alimentador QGBT → gabinete: menor (n paralelos × seção ≤ 240) que passa em TODOS os critérios."""
     fct = _tab(FCT_XLPE, T_amb)
     for npar in range(1, 7):
@@ -139,11 +139,11 @@ def cabo_campo(I_B, In_prot, L_m, V, T_amb, espectro, f1, n_circ_bandeja=1, dU_m
             dU = RAIZ3 * I_B * (R * cosphi + X * sinphi) / V * 100
             if dU > dU_max:
                 continue
-            s_cc = Ik_ka * 1000 * math.sqrt(T_CURTO_S) / K_CU_XLPE / npar
+            s_cc = Ik_ka * 1000 * math.sqrt(t_cc_s) / K_CU_XLPE / npar
             if s < s_cc:
                 continue
             st_ = npar * s                                          # IEC 60364-5-54 tab. 54.2 pela seção TOTAL da fase
-            spe_req = max(st_ if st_ <= 16 else 16 if st_ <= 35 else st_ / 2, Ik_ka * 1000 * math.sqrt(T_CURTO_S) / 176)
+            spe_req = max(st_ if st_ <= 16 else 16 if st_ <= 35 else st_ / 2, Ik_ka * 1000 * math.sqrt(t_cc_s) / 176)
             n_pe = 1 if spe_req <= 240 else 2
             spe = min((x for x in SECOES if x >= spe_req / n_pe), default=240)
             return dict(paralelos=npar, secao=s, Iz=round(Iz), I0=IZ_F_TRIFOLIO[s], FCT=fct, FCA=fca, kh=round(kh, 3),
@@ -184,21 +184,27 @@ def calcular(ped, res, pn):
     T_int = 55.0
     # ------------------------------------------------------------ curto-circuito
     rd = res["rede"]
-    Ik = rd["Isc_a"] / 1000
-    X_s = rd["X_ohm"]
-    R_X = 0.15 if ped.trafo_kva >= 1000 else 0.25                    # trafo de distribuição (IEC 60909-0 tab. típica)
-    R_s = R_X * X_s
+    if "Ik_iec_a" not in rd:                                          # resultado antigo (sem a IEC 60909): recalcula
+        from . import ativo as _A
+        rd = dict(rd, **_A.ik_iec60909(ped))
+    c_max = rd["c_max"]                                               # v1.49.7 (auditoria B1): IEC 60909-0 com c e KT
+    Ik = rd["Ik_iec_a"] / 1000
+    X_s, R_s = rd["X_iec_ohm"], rd["R_iec_ohm"]
+    R_X = rd["R_X_iec"]
     kp = kappa(R_X)
     ip = kp * math.sqrt(2) * Ik
     icu = pr["geral"]["Icu_ka"]
-    curto = dict(Ik_ka=round(Ik, 1), kappa=round(kp, 2), ip_ka=round(ip, 1), Icu_ka=icu, Icm_ka=round(icm(icu), 1))
-    it("Curto-circuito", "Ik3 na barra do QGBT", f"{Ik:.1f} kA (κ {kp:.2f}, ip {ip:.0f} kA)",
-       f"trafo {ped.trafo_kva:g} kVA Z {ped.trafo_z_pct:g} %, rede " + (f"{ped.scc_rede_mva:g} MVA" if ped.scc_rede_mva else "barramento infinito (pior caso)"), "IEC 60909-0")
+    curto = dict(Ik_ka=round(Ik, 1), kappa=round(kp, 2), ip_ka=round(ip, 1), Icu_ka=icu, Icm_ka=round(icm(icu), 1),
+                 Isc_ieee_ka=round(rd["Isc_a"] / 1000, 1), c_max=c_max, KT=rd["KT"])
+    it("Curto-circuito", "Ik3 máximo na barra do QGBT", f"{Ik:.1f} kA (κ {kp:.2f}, ip {ip:.0f} kA)",
+       f"c_max {c_max:g} × Un, trafo {ped.trafo_kva:g} kVA uk {ped.trafo_z_pct:g} % com KT {rd['KT']:.3f}, R/X {R_X:.2f} (PREMISSA sem a placa), rede "
+       + (f"{ped.scc_rede_mva:g} MVA" if ped.scc_rede_mva else "barramento infinito (pior caso)")
+       + f"; sem c e KT seria {rd['Isc_a'] / 1000:.1f} kA (valor da razão Isc/IL da IEEE 519)", "IEC 60909-0:2016 §6.2, §6.3.3, tab. 1")
     it("Curto-circuito", "Disjuntores: Icu / Icm", f"{icu} kA / {icm(icu):.0f} kA", f"Icu ≥ {Ik:.1f} kA e Icm ≥ ip {ip:.0f} kA",
        "IEC 60947-2 §4.3.6, tab. 2", icu >= Ik and icm(icu) >= ip)
     it("Curto-circuito", "Barramento: Icw 1 s / Ipk", f"{pr['barramento']['Icw_ka']} kA / {icm(pr['barramento']['Icw_ka']):.0f} kA",
        f"≥ {Ik:.1f} kA / ≥ {ip:.0f} kA (ou curto condicional atrás do geral limitador)", "IEC 61439-1 §5.3, §10.11",
-       pr["barramento"]["Icw_ka"] >= Ik)
+       pr["barramento"]["Icw_ka"] >= Ik and icm(pr["barramento"]["Icw_ka"]) >= ip)
     # ------------------------------------------------------------ alimentadores por gabinete
     esp = espectro_filtro(res, getattr(ped, "tipo", "ahf"))
     L = float(getattr(ped, "dist_qgbt_m", 0) or 20)
@@ -206,6 +212,10 @@ def calcular(ped, res, pn):
                                                                                          tag="-Q0"), alimentador=True)]
     feeds = [g for g in gabs if g.get("alimentador")] or gabs[:1]
     n_circ = len(feeds) if getattr(ped, "bandeja_compartilhada", True) else 1
+    # v1.49.7 (auditoria B5): o alimentador é protegido pelo disjuntor EXISTENTE do QGBT (não pelo geral limitador do painel):
+    # tempo de eliminação = o informado no pedido; sem ele, o mesmo 500 ms adotado no cálculo do arco do lado de linha
+    t_inf = float(getattr(ped, "t_protecao_montante_ms", 0) or 0)
+    t_feed = (t_inf or 500.0) / 1000
     out_g = []
     for j, g in enumerate(gabs):
         if not g.get("alimentador") and j > 0:
@@ -215,9 +225,9 @@ def calcular(ped, res, pn):
         In_g = g["geral"]["In"]
         In_qgbt = float(getattr(ped, "disj_qgbt_a", 0) or 0)
         Ir_qgbt = In_g if not In_qgbt else min(In_qgbt, max(In_g, I_B * 1.25))
-        c = cabo_campo(I_B, max(In_g, Ir_qgbt), L, V, max(T, 30), esp, f1, n_circ, Ik_ka=Ik)
+        c = cabo_campo(I_B, max(In_g, Ir_qgbt), L, V, max(T, 30), esp, f1, n_circ, Ik_ka=Ik, t_cc_s=t_feed)
         Zr, Zx = R_s + c["R_ohm"], X_s + c["X_ohm"]
-        Ik_g = V / (RAIZ3 * math.hypot(Zr, Zx)) / 1000
+        Ik_g = c_max * V / (RAIZ3 * math.hypot(Zr, Zx)) / 1000
         tag = g["geral"]["tag"]
         it("Alimentador", f"{tag}: corrente de projeto IB", f"{I_B:.0f} A ({g['n']} × {In_mod:g} A RMS)",
            "corrente nominal RMS dos módulos (harmônicas incluídas)", "manual do fabricante")
@@ -227,7 +237,10 @@ def calcular(ped, res, pn):
         it("Alimentador", f"{tag}: queda de tensão", f"{_f(c['dU_pct'], 2)} %", "≤ 2 % no alimentador do filtro (critério Electric)",
            "IEC 60364-5-52 §525 / NBR 5410 §6.2.7", c["dU_pct"] <= 2)
         it("Alimentador", f"{tag}: curto no cabo (adiabático)", f"S ≥ {c['S_cc_min']} mm² por condutor",
-           f"Ik {Ik:.1f} kA, t {T_CURTO_S} s, k {K_CU_XLPE}", "IEC 60364-4-43 §434.5.2", c["secao"] >= c["S_cc_min"])
+           f"Ik {Ik:.1f} kA ÷ {c['paralelos']} condutores em paralelo, t {t_feed * 1000:.0f} ms (disjuntor do QGBT"
+       + ("" if t_inf else " – tempo ADOTADO, não informado: confirmar a curva/ajuste do disjuntor existente") + f"), k {K_CU_XLPE}",
+       "IEC 60364-4-43 §434.5.2 (NBR 5410 §5.3.5.5.2)", c["secao"] >= c["S_cc_min"],
+       None if (c["secao"] < c["S_cc_min"] or t_inf) else "ATENÇÃO")
         it("Alimentador", f"{tag}: coordenação", f"IB {I_B:.0f} ≤ In {max(In_g, Ir_qgbt):.0f} ≤ Iz {c['Iz']} A; I2 = 1,3·In ≤ 1,45·Iz",
            "proteção do cabo pelo disjuntor do QGBT (ajuste Ir)", "IEC 60364-4-43 §433.1",
            I_B <= max(In_g, Ir_qgbt) <= c["Iz"] and 1.3 * max(In_g, Ir_qgbt) <= 1.45 * c["Iz"])
@@ -245,7 +258,8 @@ def calcular(ped, res, pn):
     s_mod = max(c_rec or 0, s90)
     kh_m = fator_harmonicas(s_mod, esp, f1)
     Iz_m = iz90(s_mod)
-    so_geral = ((pn.get("decisoes") or {}).get("protecao") or {}).get("valor") in ("vertical_geral", "geral_gab")
+    so_geral = not pr.get("por_modulo", True) or \
+        ((pn.get("decisoes") or {}).get("protecao") or {}).get("valor") in ("vertical_geral", "geral_gab")
     it("Ramal do módulo", "Cabo barramento → módulo" if so_geral else "Cabo disjuntor → módulo", f"{s_mod:g} mm² Cu flexível HEPR 90 °C (manual {c_man or '–'} mm²"
        + (", + uma bitola pela alta frequência)" if c_rec and c_rec != c_man else ")"),
        f"Iz {Iz_m:.0f} A (espaçado, ar interno {T_int:g} °C, FCT {_tab(FCT_XLPE, T_int):.2f}, ÷ kh {kh_m:.2f}) ≥ 1,25 × {In_mod:g} A",
@@ -298,6 +312,14 @@ def calcular(ped, res, pn):
        f"carga {P_cmd} W + bobina de abertura {P_mx} VA momentânea (≤ 3 × Sn)", "IEC 61558-2-2; IEC 60204-1 §7.2.4 (prática)")
     it("Comando", "Proteção do comando", "fusíveis 3 × 2 A gG (primário e medição de tensão), disjuntor 2P 4 A curva C (230 V)",
        "seletivo com o geral; seção 1,5 mm² protegida", "IEC 60269 / IEC 60898")
+    if sc:                                          # v1.49.7 (auditoria B2): o Icw do catálogo só vale se o cálculo do barramento passar
+        for x in itens:
+            if x["grandeza"] == "Barramento: Icw 1 s / Ipk":
+                x["valor"] += f" (valor de catálogo); verificado: barra aguenta {sc['icw_1s_ka']:.0f} kA 1 s e crista {sc['ip_adm_ka']:.0f} kA"
+                if sc["ip_adm_ka"] < sc["ip_ka"] or sc["icw_1s_ka"] < Ik:
+                    x["status"] = "ATENÇÃO" if x["status"] == "OK" else x["status"]
+                    x["criterio"] += (" – a verificação do barramento (grupo 'Curto – disjuntor geral único') NÃO atinge o valor de "
+                                      "catálogo: vale o curto condicional atrás do geral limitador (IEC 61439-1 §10.11.4) ou reforçar a barra")
     st_ = [x["status"] for x in itens]
     if sc:
         curto["geral_unico"] = sc
@@ -397,5 +419,6 @@ def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it):
        f"tempo vira o do disparo temporizado e a energia sobe", "IEEE 1584-2018 §4.10; IEC 60947-2 §8.3.3.1.2",
        st="OK" if ii_max >= 10 * float(pr["geral"]["In"]) / 1000 else "ATENÇÃO")
     return dict(t_geral_ms=round(t_g * 1000), Ik_ka=round(Ik, 1), ip_ka=round(ip, 1), ip_adm_ka=round(ip_adm, 1), sigma_mpa=round(sig / 1e6),
+                icw_1s_ka=round(icw_1s, 1),
                 F_apoio_kn=round(F_ap / 1000, 1), s_ramal_min=round(s_cc), s_barra_min=round(s_min), E_linha=round(linha["E"], 2),
                 E_carga=round(carga["E"], 2), Ii_max_ka=round(ii_max, 1), t_montante_ms=t_m, i2t_ramal_adm=round(i2t_adm), ramal_ok=ok_r)

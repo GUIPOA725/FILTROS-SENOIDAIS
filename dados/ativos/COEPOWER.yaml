@@ -4,7 +4,7 @@
 #         (BIBLIOTECA\FILTRO_ATIVO\COEPOWER_resposta_2026-12-22). Páginas antigas citadas abaixo = V1.2.
 #         Installation Guide V4.0 (2023-08). "pág" = página do PDF. conferir: true = dado conflitante/ausente no manual.
 fabricante: COEPOWER
-revisao: "2026-12-22"
+revisao: "2026-12-22b"   # v1.49.7: manual V1.5.3 tamanho G, 20 kHz, bornes do módulo
 responsavel: "extraído dos manuais pela plataforma – conferir com a CoePower antes da proposta"
 fonte: "AHF User Manual2603-V1.5.3; SVG User Manual2603-V1.6.3; AHF 2504-V1.2; SVG 2504-V1.3"
 max_paralelo: 8                 # IHM 7" BZ8: "one controller can control up to 8 modules" (AHF V1.5.3 pág 149; SVG V1.6.3); brochura: paralelo ilimitado
@@ -24,7 +24,8 @@ termico:
                 fonte: "IHM do AHF/150-0.4-D no teste Ecoplan (modo reativo, saída 141 A/fase, Temp1 82 / Temp2 74 / Temp3 73 °C) – relatório 'Power Factor Correction Using AHF COEPOWER' pág 7; ambiente 22 °C é PREMISSA (sala, madrugada)"}
 grau_poluicao: 2                # AHF pág 7-8: grau de poluição 2 (GB 14048.1) – só pó NÃO condutivo; umidade < 95 % sem condensação
 umidade_max_pct: 95
-freq_chaveamento_khz: null      # ajustável no parâmetro de fábrica P5 (AHF pág 79, 118) – valor não declarado: pedir à CoePower
+freq_chaveamento_khz: 20        # v1.49.7: brochura AHF/SVG IGBT "IGBT Switching Frequency 20kHz" (ajustável no parâmetro de fábrica P5)
+tempo_resposta_ms: 10           # v1.49.7 brochura: "Full Response Time <10ms" (resposta instantânea 50 us)
 manutencao: "inspeção diária (ventiladores, temperatura, CT, tensão) e periódica; encurtar o intervalo com calor, pó/pó metálico e corrosivos (AHF pág 190-198)"
 tc: {secundario_a: 5, classe: "0,5 split core", primario: "1,2 × corrente da barra", carga_va_por_modulo: 0.8,
      relacao: "150:5 a 6000:5 (AHF até 8000:5)", posicao: "lado carga ou lado rede (parâmetro 0/1 na IHM)", fonte: "AHF V1.5.3 pág 68-74; e-mail Wayne 22/12/2026"}
@@ -56,6 +57,9 @@ montagem:
   enderecos_dip_400v: ["4", "3", "3+4", "2", "2+4", "2+3"]   # chave DIP 8421 de cada módulo (AHF pág 130); endereço não pode repetir
   ihm: "IHM 7 pol. (até 8 módulos) ligada aos módulos em cadeia RS485 (7A/8B, mão a mão); 24 Vcc da IHM tirado de UM módulo só, sem paralelar as fontes (AHF V1.5.3 pág 149, 154)"
   contatos: "K1/K2/K3 + COM: em operação (NA), falha (NA) e falha (NF) – opcionais para supervisório (AHF pág 53)"
+  # v1.49.7 – nomes dos bornes do módulo para o esquema (AHF User Manual 2603 V1.5.3 Fig. 4-2 e tabela de bornes pág 59-68)
+  bornes_modulo: {ct: [[CT1, CT1N], [CT2, CT2N], [CT3, CT3N]], operando: [COM, K1], falha: [COM, K2], v24: ["24V", GND],
+                  fonte: "AHF User Manual 2603 V1.5.3 Fig. 4-2: K1 = em operação NA, K2 = falha NA, K3 = falha NF, COM comum; CTx entra, CTxN sai"}
   inspecao: "parafusos apertados, componentes fixos, dutos de ar livres, nenhuma ferramenta ou sobra dentro do painel (AHF pág 49-50)"
   antes_de_energizar:
     - "sequência de fases L1/L2/L3 igual nos módulos, na tensão e nos TC"
@@ -79,13 +83,13 @@ modulos:
   - {familia: AHF, modelo: AHF/100-0.4, tamanho: E, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, disjuntor_a: 150, cabo_mm2: 35,
      montagens: {rack: {dim_mm: [601, 655, 228]}, parede: {dim_mm: [504, 192, 584]}}, status: ativo, fonte: "AHF pág 25-28, 52",
      obs: "manual traz tolerância -15 %/+25 % só para este modelo – conferir"}
-  - {familia: AHF, modelo: AHF/150-0.4, tamanho: F, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
-     montagens: {rack: {dim_mm: [497, 507, 201], peso_kg: 42}, parede: {dim_mm: [463, 203, 609]}}, status: ativo,
-     fonte: "AHF pág 29-32, 52 (também tamanhos J e K/IP65); peso: cotação 18/12/2026 do SVG 100 kvar, mesma caixa 540 × 551 × 219",
+  - {familia: AHF, modelo: AHF/150-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
+     montagens: {rack: {dim_mm: [540, 551, 219], peso_kg: 42}, parede: {dim_mm: [503, 222, 609]}}, status: ativo,
+     fonte: "v1.49.7: AHF User Manual 2603 V1.5.3 §2.2.8 tamanho G (rack 540 × 551 × 219) e brochura AHF/SVG IGBT (42 kg, 4 × 190 CFM); a V1.2 dava tamanho F 497 × 507 × 201",
      obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I); preço do AHF 150 A: pedir (cotação 12/2026 só tem SVG)",
      desenho_rack: {largura_mm: 500, largura_orelhas_mm: 540, altura_frente_mm: 219, profundidade_mm: 515, profundidade_alcas_mm: 551,
                     recorte_mm: [508, 224], furos_mm: [526, 110], fixacao: "4 porcas flutuantes M6 (furo 9 × 9) na placa frontal; cantoneiras laterais com parafuso M4 × 8",
-                    fonte: "150A rack mounted APF dimension V1.1 – medidas diferentes do manual (496,7 × 506,8 × 201,4): confirmar a versão com a CoePower"}}
+                    fonte: "150A rack mounted APF dimension V1.1 – confere com o manual V1.5.3 tamanho G (540 × 551 × 219)"}}
   - {familia: AHF, modelo: AHF/200-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 200, disjuntor_a: 250, cabo_mm2: 90,
      montagens: {rack: {dim_mm: [662, 688, 239]}, parede: {dim_mm: [692, 239, 678]}}, status: ativo, fonte: "AHF pág 33-37, 52"}
   # ---------------- AHF 220 V (v1.40.0 – mesmas caixas dos modelos de 400 V)

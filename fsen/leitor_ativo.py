@@ -12,6 +12,7 @@ from . import leitor_banco as LB
 
 CAMPOS = dict(LB.CAMPOS)
 CAMPOS.update({
+    "harm_corrente_ang_graus": "object", "medicao_ponto": "string",
     "fios": "string", "correntes_fase_a": "array", "corrente_seq_negativa_a": "number", "desequilibrio_corrente_pct": "number",
     "corrente_neutro_a": "number", "banco_existente_com_reator": "boolean", "thdi_alvo_pct": "number",
     "conversores_tiristor_kva": "number", "altitude_m": "number", "sala": "string", "poeira": "string",
@@ -20,6 +21,10 @@ CAMPOS.update({
     "tensao_medida_v": "number", "fp_real_relatorio": "number", "painel_v_linha_v": "number", "painel_corrente_a": "number",
     "painel_kw": "number", "painel_thdi_pct": "number", "cargas_ligadas_medicao": "number", "cargas_pior_caso": "number",
     "medicoes_dias_diferentes": "boolean", "cargas_placa": "cargas",
+    # v1.49.7 (REQ-ATV-008) – inversor de campo pelas FOTOS (plaqueta, teclado, gabinete) e pelo manual
+    "inversor_modelo": "string", "inversor_codigo_tipo": "string", "inversor_entrada": "string",
+    "inversor_reator_uh": "number", "inversor_reator_a": "number", "inversor_indutor_cc_pct": "number",
+    "inversor_chaveamento_khz": "number", "inversor_fonte": "string",
 })
 for _k in ("estagios_kvar", "nr", "ordens", "quantidade", "modulo_ou_painel", "tipo_pedido"):
     CAMPOS.pop(_k, None)
@@ -32,6 +37,8 @@ Regras:
 - Use só o que está escrito ou medido; não invente. Ausentes: omita e liste em `lacunas` com a premissa sugerida.
 - Medição no ponto onde o equipamento será ligado, pior caso: kw_carga = demanda ativa P95 (ou máxima); fp_atual = FP de
   deslocamento medido SEM o banco/filtro; corrente_fundamental_a = corrente de 60 Hz P95 (pior fase).
+- harm_corrente_ang_graus: ÂNGULO de fase de cada harmônica de corrente (graus, fase A), SÓ se o relatório do analisador trouxer, ex. {"5": 175}.
+- medicao_ponto: onde a medição foi feita (ex. 'secundário do trafo', 'entrada do QGBT', 'alimentador do chiller').
 - harm_corrente_a: corrente harmônica por ordem em AMPÈRES, P95 (ou máximo) da PIOR fase, ex. {"5": 180, "7": 110, "11": 50};
   se só houver %, use harm_corrente_pct (% da fundamental). dhti_carga_pct = THDi/TDD; dhtv_pct = THDv; harm_tensao_pct por ordem.
 - ATENÇÃO ao THDi: use o THDi COM CARGA (no momento de maior corrente, média em carga ou P95), NUNCA o pico "no momento de maior
@@ -59,6 +66,13 @@ Regras:
   "linear". Inversor de 6 pulsos de grande porte (Vacon/Danfoss NX, ABB ACS880 padrão, WEG CFW11 com indutor) = "vfd6_com_reator";
   "low harmonic"/regenerativo/AFE = "afe"; 12 ou 18 pulsos = "vfd12". kw = potência de entrada por unidade (placa do chiller/
   inversor; se só houver medição por carga, use a demanda máxima de cada uma).
+- INVERSOR DE CAMPO (fotos da plaqueta/etiqueta lateral, do teclado, do gabinete; manual): inversor_modelo (fabricante e família,
+  ex. "VACON NX refrigerado a líquido", "Danfoss VLT FC102"); inversor_codigo_tipo = código de tipo COMPLETO como está na
+  plaqueta (ex. "NXP 0520 5 A 0 N 1 YWV A1A20000E3"), sem completar o que não for legível; inversor_entrada entre "sem",
+  "reator_ca", "indutor_cc", "ca_cc", "12p", "18p", "afe", "passivo" SÓ se estiver escrito/visível (reator CA visto no painel,
+  indutor CC citado no manual, filtro LCL de AFE visto); inversor_reator_uh / inversor_reator_a da placa do reator;
+  inversor_indutor_cc_pct; inversor_chaveamento_khz se aparecer no teclado/parâmetro; inversor_fonte = foto/arquivo de cada dado.
+  Se a plaqueta não aparecer nas fotos, NÃO deduza a tecnologia: liste em lacunas "foto da plaqueta do inversor".
 """
 
 
@@ -125,9 +139,39 @@ def ler(texto, anexos=None, provedor=None):
 _ESPECTRO_6P = {5: 1.0, 7: 0.62, 11: 0.28, 13: 0.18, 17: 0.10, 19: 0.07}
 
 
+def aplicar_inversor(p, dados):
+    """v1.49.7: dados do inversor de campo lidos das fotos/manual → PedidoAtivo; devolve as lacunas do inversor."""
+    from . import atp_ativo as HF
+    f = lambda k: dados.get(k) not in (None, "", [], {})          # noqa: E731
+    lac = []
+    if f("inversor_modelo"):
+        p.drv_modelo = str(dados["inversor_modelo"])
+    if f("inversor_codigo_tipo"):
+        p.drv_codigo = str(dados["inversor_codigo_tipo"])
+    tec = HF.tecnologias_inversor().get("tecnologias") or {}
+    dc = HF.decodificar_codigo(getattr(p, "drv_codigo", ""))
+    if f("inversor_entrada") and str(dados["inversor_entrada"]) in tec:
+        p.drv_entrada = str(dados["inversor_entrada"])
+    elif dc.get("entrada") in tec:
+        p.drv_entrada = dc["entrada"]
+    for k, at in (("inversor_reator_uh", "drv_l_uh"), ("inversor_reator_a", "drv_l_a"), ("inversor_indutor_cc_pct", "drv_ldc_pct"),
+                  ("inversor_chaveamento_khz", "drv_fsw_khz")):
+        if f(k):
+            setattr(p, at, float(dados[k]))
+    if f("inversor_fonte"):
+        p.drv_fonte = str(dados["inversor_fonte"])
+    if str(getattr(p, "drv_entrada", "auto") or "auto") == "auto":
+        lac.append("Inversor de campo: tecnologia de entrada não identificada (foto da plaqueta / manual) – escolha na tela "
+                   "'Inversores de campo' ou use o pior caso (6 pulsos sem reator nem indutor)")
+    if not float(getattr(p, "drv_fsw_khz", 0) or 0):
+        lac.append("Inversor de campo: chaveamento não informado – premissa 2 kHz (parâmetro do inversor)")
+    return lac
+
+
 def aplicar(p, dados):
     """Dados lidos → PedidoAtivo (modo medição). Devolve (justificativa, lacunas, origem{campo: texto})."""
     j, lac = [], list(dados.get("lacunas") or [])
+    lac += aplicar_inversor(p, dados)                              # v1.49.7
     f = lambda k: dados.get(k) not in (None, "", [], {})          # noqa: E731
     for k, at in (("cliente", "cliente"), ("projeto", "projeto"), ("local_instalacao", "projeto")):
         if f(k) and not getattr(p, at):
@@ -167,6 +211,12 @@ def aplicar(p, dados):
         p.harm_a = {int(h): round(float(v), 1) for h, v in sorted(hi.items())}
         j.append("Harmônicas de corrente (A): " + ", ".join(f"h{h} {v:.0f}" if v >= 10 else f"h{h} {v:.2g}".replace(".", ",")
                                                          for h, v in sorted(hi.items())[:10]) + ".")
+    ang = LB._num_dict(dados.get("harm_corrente_ang_graus"))      # v1.49.7 (REQ-ATV-010): ângulos medidos, se houver
+    if ang:
+        p.harm_ang_graus = {int(h): float(v) for h, v in ang.items()}
+        j.append("Ângulos das harmônicas de corrente lidos da medição (estudo ATP com carga medida).")
+    if f("medicao_ponto"):
+        j.append(f"Ponto da medição: {dados['medicao_ponto']}.")
     # desequilíbrio
     di = 0.0
     if f("corrente_seq_negativa_a"):

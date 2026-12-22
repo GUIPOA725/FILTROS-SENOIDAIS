@@ -285,6 +285,7 @@ class Elemento:
             folio.proj.prox_t += 1
             self.tid.append(folio.proj.prox_t)
         self.links = []
+        self.bornes = {}            # v1.49.7: {nome do símbolo: nome real do borne} (ex.: contato 13-14 → COM/K1 do fabricante)
 
     def _rot(self, x, y):
         for _ in range(self.ori % 4):
@@ -305,7 +306,8 @@ class Elemento:
         o = self.d.terms[i][2]
         mesmos = sorted((tx if o in "ns" else ty, j) for j, (tx, ty, oj) in enumerate(self.d.terms) if oj == o)
         k0 = [j for _, j in mesmos].index(i)
-        return (self.tid[i], self.x + rx, self.y + ry, self, NOMES_TERM.get(self.d.nome, {}).get((o, k0), ""))
+        nm = NOMES_TERM.get(self.d.nome, {}).get((o, k0), "")
+        return (self.tid[i], self.x + rx, self.y + ry, self, self.bornes.get(nm, nm))
 
 
 class Folio:

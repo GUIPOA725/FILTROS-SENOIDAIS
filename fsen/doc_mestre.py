@@ -711,10 +711,20 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
               "Confirm the selection meets the spectrum and target above at the site temperature and altitude."),
             T(L, f"Confirmar se os {esc.get('n', 0)} módulos podem operar num único laço de TC ou em {esc.get('n_sistemas', 1)} sistemas; coeficiente de compensação e endereços.",
               f"Confirm whether the {esc.get('n', 0)} modules can run on a single CT loop or as {esc.get('n_sistemas', 1)} systems; compensation coefficient and addressing."),
-            T(L, "Confirmar o esquema dos TC auxiliares (relação, oposição de polaridade) e a carga máxima em VA da entrada de TC do módulo.",
-              "Confirm the auxiliary CT scheme (ratio, opposite polarity) and the maximum VA burden of the module CT input."),
-            T(L, "Informar vazão de ar, perdas e peso reais do módulo; recomendação de disjuntor/fusível por módulo e seção de cabo.",
-              "State actual module airflow, losses and weight; recommended breaker/fuse per module and cable size."),
+            (T(L, "Confirmar o esquema dos TC auxiliares (relação, oposição de polaridade) e a carga máxima em VA da entrada de TC do módulo.",
+               "Confirm the auxiliary CT scheme (ratio, opposite polarity) and the maximum VA burden of the module CT input.")
+             if tcd.get("auxiliar") else      # v1.49.7 (auditoria E1): sem TC auxiliar – um jogo de TC passando por todos os módulos
+             T(L, "Confirmar o laço único de TC passando por todos os módulos (" + traduzir(tcd.get("posicao_txt", ""), L)
+               + ") e a carga máxima em VA do laço.",
+               "Confirm the single CT loop through all modules (" + traduzir(tcd.get("posicao_txt", ""), "en")
+               + ") and the maximum VA burden of the loop.")),
+            (T(L, "Informar vazão de ar, perdas e peso reais do módulo; fusível interno do módulo (corrente, tipo, I²t) e aceite de UM "
+                  "disjuntor geral por gabinete sem disjuntor por módulo; seção de cabo.",
+               "State actual module airflow, losses and weight; internal fuse of the module (rating, type, I²t) and acceptance of ONE "
+               "main breaker per cabinet with no breaker per module; cable size.")
+             if not (pn.get("protecao") or {}).get("por_modulo", True) else
+             T(L, "Informar vazão de ar, perdas e peso reais do módulo; recomendação de disjuntor/fusível por módulo e seção de cabo.",
+               "State actual module airflow, losses and weight; recommended breaker/fuse per module and cable size.")),
             T(L, "Informar a posição dos bornes de sinal do módulo e o torque dos bornes de força.",
               "State the position of the module signal terminals and the torque of the power terminals.")]
     st.append(P(T(L, "Perguntas ao fabricante", "Questions to the manufacturer"), sH2))

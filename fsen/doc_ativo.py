@@ -75,7 +75,9 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
     d.add_heading("2. Carga e rede", 1)
     tab([("Potência ativa", f"{_f(cg['P_kw'], 0)} kW"), ("Reativo", f"{_f(cg['Q_kvar'], 0)} kvar (FP desl. {_f(cg['fp_desl'], 3)})"),
          ("Corrente fundamental IL", f"{_f(cg['I1'], 0)} A"), ("Corrente harmônica total", f"{_f(cg['Ih'], 0)} A (THDi {_f(cg['thdi'])} %)"),
-         ("Curto-circuito na barra", f"{_f(rd['Isc_a'] / 1000, 1)} kA ({_f(rd['Scc_mva'], 1)} MVA)"),
+         ("Curto-circuito na barra", f"{_f(rd['Isc_a'] / 1000, 1)} kA ({_f(rd['Scc_mva'], 1)} MVA) – base da razão Isc/IL"
+          + (f"; Ik3 máximo IEC 60909 (c {rd['c_max']:g}, KT {rd['KT']:.3f}) {_f(rd['Ik_iec_a'] / 1000, 1)} kA para a suportabilidade"
+             if rd.get("Ik_iec_a") else "")),
          ("Isc / IL", f"{_f(nec['isc_il'], 0)} → TDD máx. {nec['tdd_lim']:g} % (IEEE 519-2014)")], ["Grandeza", "Valor"])
     if cg["harm"]:
         tab([(h, _f(a, 1), _f(a / max(cg['I1'], 1e-6) * 100), _f(nec["harm_res"].get(h, 0), 1)) for h, a in cg["harm"].items()],
@@ -449,7 +451,11 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
     esc, nec, cg = res["escolha"], res["necessidade"], res["carga"]
     m = esc["modulo"]
     from .doc_mestre import traduzir as _trd          # e-mail em inglês: observação do catálogo traduzida (v1.48.1)
-    duv = [f"- {m['modelo']}: {_trd(m['obs'], 'en')}" for m in [m] if m.get("obs")]
+    import re as _re                                  # v1.49.7 (auditoria E2): observação interna (cliente, preço) não vai ao fabricante
+    duv = [f"- {m['modelo']}: {_trd(m['obs'], 'en')}" for m in [m]
+           if m.get("obs") and not _re.search(r"Electric|Ecoplan|client|preço|price|cotação|quotation", m["obs"], _re.I)]
+    so_geral = not pn["protecao"].get("por_modulo", True)
+    fsw = (res.get("catalogo") or {}).get("freq_chaveamento_khz")
     txt = [f"Dear {ped.fabricante} team,", "",
            f"Please quote and confirm the selection below (our ref. {cod}):", "",
            f"- Application: {'active harmonic filter (AHF)' if ped.tipo == 'ahf' else 'static var generator (SVG)'}, "
@@ -468,7 +474,9 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
            "2. Weight, cooling air flow (m³/h) and heat losses at full load of each module;",
            "3. Maximum number of modules in parallel on one CT set; response time; harmonic order range;",
            "4. Neutral current capability (3P4W) and reactive power capability of the AHF module;",
-           "5. Recommended breaker and cable per module, CT ratio/class and burden;",
+           ("5. Internal fuse of each module (rating, type, I²t let-through) and written confirmation that ONE main MCCB per cabinet "
+            "(no breaker per module) is accepted for warranty; recommended cable per module; CT ratio/class and burden;" if so_geral else
+            "5. Recommended breaker and cable per module, CT ratio/class and burden;"),
            "6. Price (FOB/CIF), lead time, warranty and certificates (CE / IEC 62477-1 / IEC 61000-6-2/-4)."]
     if ped.montagem == "rack":                       # v1.48.0: módulos importados da China + montagem local no Brasil
         txt += ["", "Supply scope: MODULES ONLY, shipped from China. The cabinet, breakers, busbars, CTs, wiring and assembly are",
@@ -478,7 +486,7 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
                 "EXW and FOB Chinese port; also CIF Brazil (sea and air) if possible;",
                 "8. Rack mounting kit (rails, brackets, screws): included or price; rack mounting drawing and 3D model (STEP);",
                 "9. Central HMI/monitor for the parallel system (price) and the communication/CT wiring diagram for several modules;",
-                "10. Switching frequency (factory parameter P5), 2- or 3-level topology, output filter values (L1, C, R, L2) and switching",
+                f"10. Switching frequency (factory parameter P5{'; brochure: ' + format(fsw, 'g') + ' kHz' if fsw else ''}), 2- or 3-level topology, output filter values (L1, C, R, L2) and switching",
                 "    ripple injected into the grid – we simulated the AHF with the 6-pulse drives in ATP (report attached);",
                 "11. Requirement for input reactors / DC chokes on the 6-pulse drives (di/dt and notch limits for the AHF);",
                 "12. Import documents: commercial invoice, packing list, certificate of origin, HS code, net/gross weight and packing",
@@ -862,8 +870,9 @@ def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
     vfd = [c for c in (ped.cargas or []) if "vfd" in str(c.get("tipo", ""))]
     if modo == "nao" or "ahf" not in str(ped.tipo) or not res.get("escolha"):
         return {}
-    if not vfd:
-        log("   (estudo de alta frequência: sem inversores nas cargas – não se aplica)")
+    from .ativo_medicao import usa_medicao
+    if not vfd and not HF.modelo_carga(ped, usa_medicao(ped))["med"]:     # v1.49.7: carga medida (cargas mistas) também roda
+        log("   (estudo de alta frequência: sem inversores nas cargas nem carga medida por ordem – não se aplica)")
         return {}
     if not HF.achar_tpbig():
         log("   ⚠ estudo de alta frequência: ATP (tpbig.exe) não encontrado neste PC – estudo não feito")

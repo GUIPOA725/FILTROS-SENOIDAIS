@@ -241,6 +241,102 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
         index=_ac.index(getattr(p, "acionamento_cargas", "desconhecido")) if getattr(p, "acionamento_cargas", "desconhecido") in _ac else 0,
         key=f"at_acion_{tipo}", format_func=lambda v: {"desconhecido": "não confirmado (ponto de espera)", "6p": "6 pulsos sem indutor",
                                                       "6p_indutor": "6 pulsos com indutor CC / reator", "afe": "retificador ativo / baixa harmônica"}[v])
+    # v1.49.7 (REQ-ATV-010): só a medição (cargas mistas, medição no secundário do trafo) → a carga do ATP é a corrente medida
+    _mc = ["auto", "inversores", "medicao"]
+    p.atp_modelo_carga = st.selectbox("Modelo da carga no estudo ATP", _mc,
+        index=_mc.index(getattr(p, "atp_modelo_carga", "auto")) if getattr(p, "atp_modelo_carga", "auto") in _mc else 0,
+        key=f"at_modcarga_{tipo}",
+        format_func=lambda v: {"auto": "automático (medição se não houver inversores cadastrados)",
+                               "inversores": "inversores (ponte de diodos com os dados do inversor)",
+                               "medicao": "carga medida – cargas mistas (corrente harmônica medida, ex.: secundário do trafo)"}[v],
+        help="Cargas mistas de várias potências sem dados de cada equipamento: a carga entra no ATP como a corrente harmônica MEDIDA "
+             "por ordem (fonte de corrente – IEEE 519 / IEC TR 61000-3-6) + a fundamental R-L da potência e FP medidos. Os ângulos, se o "
+             "analisador não registrou, viram PREMISSA (6 pulsos). Exige a medição usada no projeto com o espectro por ordem.")
+    from fsen import atp_ativo as _HFm
+    _mm = _HFm.modelo_carga(p, bool(getattr(p, "usar_medicao", True)))
+    if p.atp_modelo_carga == "medicao" and not _mm["pode"]:
+        st.warning("Carga medida pedida, mas falta a medição usada no projeto com potência e corrente harmônica por ordem – o ATP usa os inversores.")
+    elif _mm["med"]:
+        st.info(f"ATP com a carga MEDIDA: {_mm['P'] / 1e3:.0f} kW, FP {_mm['fp']:.2f}, THDi {_mm['thdi']:.1f} % "
+                f"(h{min(_mm['fontes'])}–h{max(_mm['fontes'])}); ângulos {'medidos' if _mm['ang_med'] else 'PREMISSA 6 pulsos'}.")
+    # v1.49.7 (REQ-ATV-007): inversor REAL de campo – é o caso padrão do estudo ATP; os demais casos são opcionais
+    with st.expander("Inversores de campo – dados reais para o estudo ATP", expanded=False):
+        st.caption("O estudo ATP roda por padrão UM caso: o inversor real (entrada e chaveamento pelo manual/plaqueta), o AHF "
+                   "escolhido na frequência do catálogo e o trafo/unifilar de campo. O que ficar em branco vira PREMISSA no relatório.")
+        p.drv_modelo = st.text_input("Modelo do inversor (plaqueta / código)", getattr(p, "drv_modelo", "") or "", key=f"at_drvm_{tipo}",
+                                     help="Ex.: VACON NXP 0520 5 refrigerado a líquido; Danfoss FC102 P400T4. Foto da plaqueta.")
+        from fsen import atp_ativo as _HF
+        _tec = (_HF.tecnologias_inversor().get("tecnologias") or {})
+        # v1.49.7 (REQ-ATV-009): busca o manual/catálogo do fabricante na internet e preenche os campos (com URL e trecho)
+        if st.button("Buscar manual do inversor na internet", key=f"at_drvweb_{tipo}",
+                     help="A IA da plataforma (Claude com busca na web) procura o manual/catálogo do FABRICANTE pelo modelo e pelo código "
+                          "de tipo e preenche a tecnologia de entrada, reator/indutor, capacitores e chaveamento – cada valor com a URL e o "
+                          "trecho do documento. O que não achar continua como PREMISSA. Leva de 1 a 5 min."):
+            from fsen import inversor_web as _IW
+            try:
+                with st.spinner("Pesquisando o manual do fabricante…"):
+                    _kw = max([float(c.get("kw", 0)) for c in (p.cargas or []) if "vfd" in str(c.get("tipo", ""))] or [0])
+                    _d = _IW.buscar(getattr(p, "drv_modelo", ""), getattr(p, "drv_codigo", ""), p.tensao_v, _kw or None)
+                    _pre, _lac = _IW.aplicar(p, _d)
+                st.session_state[f"at_drvweb_res_{tipo}"] = _d
+                st.success("Preenchido pelo manual: " + (", ".join(_pre) or "nada com fonte – escolha a tecnologia abaixo"))
+                for _l in _lac + list(_d.get("observacoes") or []):
+                    st.caption("• " + str(_l))
+            except Exception as _e:
+                st.error(f"Busca não concluída: {type(_e).__name__}: {_e}")
+        _wr = st.session_state.get(f"at_drvweb_res_{tipo}")
+        if _wr and _wr.get("fontes"):
+            with st.expander("Fontes da busca (manual do fabricante)"):
+                for _f in _wr["fontes"]:
+                    st.markdown(f"- **{_f.get('campo')}** – [{_f.get('url')}]({_f.get('url')}) – “{_f.get('trecho', '')}”")
+
+        p.drv_codigo = st.text_input("Código de tipo da plaqueta (se houver)", getattr(p, "drv_codigo", "") or "", key=f"at_drvc_{tipo}",
+                                     help="Ex.: VACON NX refrigerado a líquido 'NXP 0520 5 A 0 N 1 YWV …' – a plataforma decodifica a "
+                                          "alimentação (S/Y com reator, N sem, T/W/U 12 pulsos, 2 = AFE; manual §3.1) e o reator da tabela.")
+        _dc = _HF.decodificar_codigo(p.drv_codigo)
+        if p.drv_codigo and _dc:
+            st.success(f"Código decodificado: {_tec.get(_dc.get('entrada'), {}).get('nome', _dc.get('entrada'))}"
+                       + (f", reator {_dc['L_uh']:g} µH / {_dc['I_L']:g} A" if _dc.get("L_uh") else "") + f" ({_dc['familia']})")
+        elif p.drv_codigo:
+            st.warning("Código não reconhecido (família sem regra cadastrada) – escolha a tecnologia abaixo.")
+        _de = ["auto"] + list(_tec)
+        d1, d2, d3, d4 = st.columns(4)
+        p.drv_entrada = d1.selectbox("Tecnologia de entrada do inversor", _de,
+                                     index=_de.index(getattr(p, "drv_entrada", "auto")) if getattr(p, "drv_entrada", "auto") in _de else 0,
+                                     key=f"at_drve_{tipo}",
+                                     format_func=lambda v: "pelo código / acionamento (premissa)" if v == "auto"
+                                     else _tec[v]["nome"] + ("" if _tec[v].get("simula_atp") else " – não simulada no ATP"),
+                                     help="Como diz o MANUAL/plaqueta. Sem informação, escolha o PIOR caso (6 pulsos sem reator nem indutor). "
+                                          "THDi típico de cada tecnologia: " + "; ".join(f"{v['nome']}: {v.get('thdi_tipico', '')}" for v in _tec.values()))
+        p.drv_l_uh = float(d2.number_input("Reator CA (µH/fase)", 0.0, 100000.0, float(getattr(p, "drv_l_uh", 0) or 0), key=f"at_drvl_{tipo}",
+                                           help="Tabela do manual (ex.: VACON CHK-0520 = 65 µH a 400–480 V). Com a corrente, a plataforma calcula o %."))
+        p.drv_l_a = float(d3.number_input("Reator CA: corrente (A)", 0.0, 10000.0, float(getattr(p, "drv_l_a", 0) or 0), key=f"at_drva_{tipo}"))
+        p.drv_l_pct = float(d4.number_input("ou reator CA (%)", 0.0, 20.0, float(getattr(p, "drv_l_pct", 0) or 0), 0.5, key=f"at_drvp_{tipo}",
+                                            help="Usado se µH/A estiverem em branco. 0 = premissa da tecnologia (3 %)."))
+        e1, e2, e3 = st.columns(3)
+        p.drv_ldc_pct = float(e1.number_input("Indutor CC (% equivalente)", 0.0, 20.0, float(getattr(p, "drv_ldc_pct", 0) or 0), 0.5, key=f"at_drvd_{tipo}",
+                                              help="Danfoss VLT, por exemplo, tem indutor CC embutido – valor no manual. 0 = premissa 3 %."))
+        p.drv_cdc_uf_kw = float(e2.number_input("Capacitor CC (µF/kW)", 0.0, 1000.0, float(getattr(p, "drv_cdc_uf_kw", 0) or 0), key=f"at_drvcc_{tipo}",
+                                                help="Capacitância do barramento CC ÷ potência. 0 = calibrado em barra firme (40 µF/kW)."))
+        p.drv_cx_uf = float(e3.number_input("Capacitores EMC X (µF/fase)", 0.0, 100.0, float(getattr(p, "drv_cx_uf", 0) or 0), key=f"at_drvx_{tipo}",
+                                            help="Filtro RFI de cada inversor. 0 = premissa 3 µF."))
+        if p.drv_entrada == "afe":
+            f1_, f2_, f3_ = st.columns(3)
+            p.drv_lcl_l1_uh = float(f1_.number_input("LCL: L lado conversor (µH)", 0.0, 100000.0, float(getattr(p, "drv_lcl_l1_uh", 0) or 0), key=f"at_lcl1_{tipo}"))
+            p.drv_lcl_c_uf = float(f2_.number_input("LCL: C (µF/fase)", 0.0, 10000.0, float(getattr(p, "drv_lcl_c_uf", 0) or 0), key=f"at_lclc_{tipo}"))
+            p.drv_lcl_l2_uh = float(f3_.number_input("LCL: L lado rede (µH)", 0.0, 100000.0, float(getattr(p, "drv_lcl_l2_uh", 0) or 0), key=f"at_lcl2_{tipo}"))
+            st.info("AFE: o modelo ATP da plataforma é ponte de diodos – o caso real não é simulado; os dados do LCL vão para o memorial "
+                    "e para a consulta ao fabricante (ressonância do LCL × filtro ativo).")
+        d5, d6 = st.columns([1, 3])
+        p.drv_fsw_khz = float(d5.number_input("Chaveamento do inversor (kHz)", 0.0, 20.0, float(getattr(p, "drv_fsw_khz", 0) or 0), 0.1, key=f"at_drvf_{tipo}",
+                                              help="Parâmetro do inversor (ex.: VACON NX_5 ≥ 0072: 3,6 kHz de fábrica). 0 = premissa 2 kHz."))
+        p.drv_fonte = d6.text_input("Fonte dos dados do inversor", getattr(p, "drv_fonte", "") or "", key=f"at_drvs_{tipo}",
+                                    help="Manual, tabela e página; foto da plaqueta. Vai para a tabela de premissas do relatório ATP.")
+        _op = list(_HF.CASOS_EXTRA)
+        p.atp_casos_extra = st.multiselect("Casos extras do ATP (opcional)", _op,
+                                           default=[x for x in (getattr(p, "atp_casos_extra", None) or []) if x in _op], key=f"at_atpx_{tipo}",
+                                           format_func=lambda v: f"{v} – {_HF.CASOS_EXTRA[v][0]}",
+                                           help="Cada caso soma cerca de 2 min. Os casos de sensibilidade partem do caso real.")
     c6, c7 = st.columns(2)
     p.disj_reserva_a = float(c6.number_input("Disjuntor reserva do QGBT (A)", 0.0, 6300.0, float(getattr(p, "disj_reserva_a", 0) or 0), 50.0, key=f"at_dres_{tipo}"))
     p.n_disj_reserva = int(c7.number_input("Quantidade de disjuntores reserva", 0, 10, int(getattr(p, "n_disj_reserva", 0) or 0), key=f"at_ndres_{tipo}"))

@@ -1,0 +1,146 @@
+# v1.49.7 (REQ-ATV-008) – tecnologias de entrada dos inversores (cargas não lineares) para o filtro ativo AHF/SVG e o estudo ATP.
+# Regra: valor sem fonte é PREMISSA e aparece assim no relatório. Preencher pelo manual/plaqueta do inversor sempre que houver.
+# simula_atp: o modelo ATP da plataforma é ponte de diodos de 6 pulsos (reator CA e/ou indutor CC opcionais); o resto ainda não.
+revisao: "2026-12-22"
+tecnologias:
+  sem:
+    nome: "6 pulsos – sem reator CA e sem indutor CC"
+    nome_en: "6-pulse – no AC reactor and no DC choke"
+    simula_atp: true
+    lac_pct: 0
+    ldc_pct: 0
+    thdi_tipico: "90–120 % (rede rígida)"
+    fonte: "ABB Technical Guide No. 6 (harmônicas); Siemens – THDi 101,5 % (refs [1] [2] do estudo ATP)"
+  reator_ca:
+    nome: "6 pulsos – reator CA de entrada"
+    nome_en: "6-pulse – AC input reactor"
+    simula_atp: true
+    lac_pct: 3          # PREMISSA quando o manual não der µH/A ou %
+    ldc_pct: 0
+    thdi_tipico: "35–45 % (reator 3–5 %)"
+    fonte: "ABB Technical Guide No. 6; Siemens 43,6 % (2–3 %) – refs [1] [2]"
+  indutor_cc:
+    nome: "6 pulsos – indutor CC no barramento"
+    nome_en: "6-pulse – DC-link choke"
+    simula_atp: true
+    lac_pct: 0
+    ldc_pct: 3          # PREMISSA (% equivalente) quando o manual não der o valor
+    thdi_tipico: "35–45 %"
+    fonte: "ABB Technical Guide No. 6 – refs [1] [2]"
+  ca_cc:
+    nome: "6 pulsos – reator CA e indutor CC"
+    nome_en: "6-pulse – AC reactor and DC choke"
+    simula_atp: true
+    lac_pct: 3
+    ldc_pct: 3
+    thdi_tipico: "≈ 30–40 % (PREMISSA)"
+    fonte: "PREMISSA – soma das duas indutâncias; confirmar no manual do inversor"
+  12p:
+    nome: "12 pulsos (trafo defasador ou reatores)"
+    nome_en: "12-pulse (phase-shifting transformer or reactors)"
+    simula_atp: false
+    thdi_tipico: "≈ 10–15 % (PREMISSA típica)"
+    fonte: "PREMISSA – confirmar no manual do inversor / trafo defasador"
+  18p:
+    nome: "18 pulsos"
+    nome_en: "18-pulse"
+    simula_atp: false
+    thdi_tipico: "≈ 5–8 % (PREMISSA típica)"
+    fonte: "PREMISSA – confirmar no manual do inversor"
+  afe:
+    nome: "Retificador ativo (AFE) com filtro LCL"
+    nome_en: "Active front end (AFE) with LCL filter"
+    simula_atp: false
+    thdi_tipico: "≤ 5 % (fabricante)"
+    fonte: "VACON NX Liquid-Cooled manual (Danfoss AQ319735084634) – AFE = unidade + filtro LCL + pré-carga; dados do LCL pelo fabricante"
+  passivo:
+    nome: "6 pulsos + filtro harmônico passivo"
+    nome_en: "6-pulse + passive harmonic filter"
+    simula_atp: false
+    thdi_tipico: "5–10 % (conforme o filtro)"
+    fonte: "fabricante do filtro passivo"
+# Famílias com regra de identificação documentada (código de tipo na plaqueta)
+familias:
+  vacon_nx_liquido:
+    nome: "VACON NX refrigerado a líquido (Danfoss)"
+    fonte: "Manual VACON NX Liquid-Cooled Drives, Danfoss AQ319735084634en-000801, §3.1 (código de tipo) e §5.4 (reatores)"
+    exemplo: "NXP 0000 5 A 0 N 1 YWV A1A20000E3 – a 1ª letra do grupo de 3 após o freio é a alimentação"
+    alimentacao: {S: reator_ca, Y: reator_ca, N: sem, T: 12p, W: 12p, U: 12p, "2": afe, I: inversor_cc}
+    chaveamento_fabrica_khz: "NX_5 até 0061: 10; NX_5 a partir de 0072: 3,6; NX_6/NX_8: 1,5"
+    reatores_uh: {"0261": 139, "0400": 90, "0520": 65, "0650": 51, "0750": 45, "0820": 39, "1030": 30, "1150": 26}   # 400–480 V, Tab. 26/28
+# v1.49.7 (REQ-ATV-009): dados de ENTRADA publicados pelos fabricantes (pesquisa 22/12/2026) – cada item com documento e trecho.
+# "não publicado" = procurado e não achado (vira PREMISSA). "a confirmar" = cópia de revenda/trecho de busca, não o site oficial.
+# A busca na internet da plataforma (fsen/inversor_web.py) recebe esta tabela como ponto de partida e confirma no documento.
+catalogo_fabricantes:
+  danfoss_fc102_fc302:
+    nome: "Danfoss VLT FC 102 / FC 302"
+    entrada: indutor_cc
+    trecho: "this intermediate section always uses DC coils, also known as DC line reactors"
+    espectro: "I5 38 %, I7 20 %, I11 10 %, I13 8 %; THC 42 % (≤ 90 kW) / 40 % (> 90 kW), RSCE ≥ 120"
+    chaveamento: "plena carga contínua 1,5–2 kHz (380–480 V, potências altas); padrão do 14-01 não publicado"
+    identificacao: "código FC-102PxxxT4E21H1…: pos. 8–10 potência, 11–12 tensão, 16–17 filtro RFI; o indutor CC não é codificado (sempre existe)"
+    fonte: "Design Guide FC 102 1,1–90 kW AJ299549559248en – https://assets.danfoss.com/documents/352887/AJ299549559248en-001901.pdf; HPD SG 'UK 4 %'"
+  abb_acs580_ach580:
+    nome: "ABB ACS580 / ACH580 (-01)"
+    entrada: indutor_cc
+    trecho: "As standard, built-in second generation swinging choke"
+    espectro: "THDi do modelo não publicado (atende IEC 61000-3-12); -31/-34 = ULH (AFE) THDi < 3 %"
+    chaveamento: "parâmetros 97.01/97.02; padrão não publicado"
+    identificacao: "ACx580-01 = 6 pulsos com indutor; -31/-34 = AFE (ultra baixa harmônica)"
+    fonte: "ACS580 flyer 3AUA0000089905 RevJ – https://library.e.abb.com/public/cfe7712c40c1466fa9d15b96aa469e18/ACS580_flyer_3AUA0000089905_RevJ_EN.pdf"
+  abb_acs880_01:
+    nome: "ABB ACS880-01"
+    entrada: indutor_cc
+    trecho: "no EMC filter, DC choke"
+    espectro: "não publicado no manual"
+    chaveamento: "parâmetro 97.09; padrão não publicado"
+    identificacao: "ACS880-01-xxxx-3/5/7 + códigos; filtro EMC +E200/+E201/+E202; -11 regenerativo, -31 ULH (AFE)"
+    fonte: "ACS880-01 HW manual 3AUA0000078093 Rev V – https://library.e.abb.com/public/0bac1275fc4d4228b00d195737643433/EN_ACS880-01_HW_V.pdf (literatura antiga cita reator CA – conferir a revisão)"
+  schneider_atv630_930:
+    nome: "Schneider Altivar Process ATV630 / ATV930"
+    entrada: indutor_cc
+    trecho: "All Altivar Process Drives come standard with DC chokes."
+    espectro: "THDi < 48 % de 80 a 100 % da carga (IEC 61000-3-12)"
+    chaveamento: "4 kHz (ATV630D30N4); 2,5 kHz (ATV630C22N4 e D45S6) – depende do tamanho"
+    identificacao: "sufixo MN (tamanhos 7/7A/7B) = SEM indutor CC → reator de linha 5 % obrigatório; N4 = 400/480 V com filtro C2"
+    fonte: "FAQ FA304857 – https://www.se.com/ae/en/faqs/FA304857/; folhas de dados (cópias de revenda – a confirmar)"
+  weg_cfw11:
+    nome: "WEG CFW11"
+    entrada: indutor_cc
+    trecho: "inverters (up to frame G) are equipped with a DC link inductor"
+    espectro: "guia WEG: com indutor CC 30–40 %; sem indutor 81,5 %"
+    chaveamento: "5 kHz (A–D); 2,5 kHz (E); 2 kHz (F, G, H)"
+    identificacao: "tamanho H: reator de linha obrigatório; campo 9 do código = filtro RFI (FA/NF)"
+    fonte: "brochure 50019076 – https://static.weg.net/medias/downloadcenter/h6e/hb9/WEG-CFW11-brochure-50019076-en.pdf; guia 50096026"
+  weg_cfw500:
+    nome: "WEG CFW500"
+    entrada: sem
+    trecho: "have no DC link inductors"
+    espectro: "guia WEG: sem indutor CC 81,5 %"
+    chaveamento: "5 kHz padrão (a confirmar – folha de revenda)"
+    identificacao: "tamanho F em diante tem indutor CC (indutor_cc)"
+    fonte: "guia WEG 50096026 – https://static.weg.net/medias/downloadcenter/h7f/ha9/WEG-solutions-for-harmonic-mitigation-in-inverter-applications-50096026-en.pdf"
+  siemens_g120x:
+    nome: "Siemens SINAMICS G120X (e PM240-2 FSD–FSG, G120C FSD–FSF, G120P FSD–FSF)"
+    entrada: indutor_cc
+    trecho: "the DC reactor behaves just like an AC reactor with 3%"
+    espectro: "FSA–FSG RSC 120: I5 38 %, I7 18 %, I11 8 %, I13 5 %, THC 43 %"
+    chaveamento: "PM330 (FSH/FSJ) fábrica 4 kHz; FSA–FSG não publicado"
+    identificacao: "FSH/FSJ: sem indutor CC – reator de linha obrigatório na rede pública; PM240-2 FSA–FSC sem indutor CC"
+    fonte: "FAQ 109749021 – https://cache.industry.siemens.com/dl/files/021/109749021/att_1055109/v1/109749021_FAQ_DC_reactor_V1.5_en.pdf; FAQ 109763708"
+  rockwell_powerflex_750:
+    nome: "Rockwell PowerFlex 753 / 755"
+    entrada: indutor_cc
+    trecho: "includes: • DC link choke"
+    espectro: "não publicado"
+    chaveamento: "padrão 4 kHz (tamanhos 1–4) e 2 kHz (5–10)"
+    identificacao: "20F (753) / 20G (755); campo filtro/capacitor de modo comum A ou J"
+    fonte: "750-TD001H-EN-P (2013) – https://configurator.rockwellautomation.com/api/Doc/750-td001_-en-p.pdf"
+  carrier_19xrv_23xrv:
+    nome: "Carrier AquaEdge 19XRV / 23XRV (inversor do chiller)"
+    entrada: afe
+    trecho: "Active Rectifier, the harmonic distortion (THD) ≤ 5%"
+    espectro: "LF-2 (LiquiFlo 2.0, Rockwell) THD ≤ 5 %; Std Tier (Rockwell/Eaton): entrada não publicada"
+    chaveamento: "LF-2 4 kHz; Std Tier 2 kHz (tabelas de corrente)"
+    identificacao: "23XRV código do drive AA/BA/CC = LF-2 (AFE); R1–R4, EC/EF = Std Tier; peça 23XVR… Rockwell / 23XVE… Eaton"
+    fonte: "23XRV-7SI – https://www.shareddocs.com/hvac/docs/1005/Public/04/23XRV-7SI.pdf; catálogo 19XR Carrier"

@@ -93,6 +93,11 @@ class RedeHF:
     # v1.48.5: tensão harmônica de FUNDO da rede {h: % da tensão de fase} na fonte (antes do trafo). Vazio = rede senoidal.
     # Vem da medição (só se aprovada na trava), descontada a contribuição da própria carga (IEC/TR 61000-3-6, somatório α).
     v_fundo: Dict[int, float] = dataclasses.field(default_factory=dict)
+    # v1.49.7 (REQ-ATV-010): carga MEDIDA (cargas mistas, medição no secundário do trafo) no lugar dos inversores:
+    # fundamental = R-L equivalente (P, Q medidos) + fontes de corrente harmônicas {h: (A ef., ângulo° seno, fase A)}
+    carga_med: Dict[int, Any] = dataclasses.field(default_factory=dict)
+    P_med_w: float = 0.0
+    Q_med_var: float = 0.0
 
     # ---------------------------------------------------------------- derivados
     @property
@@ -135,6 +140,9 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     """ref: {fase: [(h, amp, fase_rad), ...]} – corrente que o AHF deve INJETAR na barra (seno, referência TIMEX): i_rede = i_carga − i_AHF."""
     L = []
     a = L.append
+    med = bool(r.carga_med)
+    if med:                                        # carga medida: sem inversores (sem EMC, IGBT nem barramento CC)
+        r = dataclasses.replace(r, Cx_uf=0.0, Cy_uf=0.0, saida_igbt=False)
     import unicodedata
     asc = lambda t: unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode()
     a("BEGIN NEW DATA CASE")
@@ -235,48 +243,52 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     Sb = r.P_drv                                    # base ≈ potência (FP de deslocamento ~1 no lado CA)
     Zb = r.V ** 2 / Sb
     Lac = r.lac_pct / 100 * Zb / r.w1
-    for k in FASES:
-        a(_ramo(f"FD{k}", f"DV{k}", R=max(Rc, 1e-6), L=Lc))
-        if Lac > 0:
-            a(_ramo(f"DV{k}", f"RC{k}", R=Lac * r.w1 / 40, L=Lac))
-        else:
-            a(_ramo(f"DV{k}", f"RC{k}", R=1e-6))
-        if r.Cx_uf > 0:
-            a(_ramo(f"CX{k}", "NCX", R=0.01, C=r.Cx_uf * 1e-6 * r.n_drv))
-        if igbt and r.Cy_uf > 0:
-            a(_ramo(f"CY{k}", "", R=0.01, C=r.Cy_uf * 1e-6 * r.n_drv))     # capacitores Y (fase → PE)
-        # RC de amortecimento dos diodos
-        a(_ramo(f"RC{k}", "DCP", R=50.0, C=0.02e-6))
-        a(_ramo("DCN", f"RC{k}", R=50.0, C=0.02e-6))
-    if r.Cx_uf > 0:
-        a(_ramo("NCX", "", R=1e6))
-    Vdc = 1.35 * r.V
-    Ldc = r.ldc_pct / 100 * Zb / r.w1 * 2           # equivalente CC ≈ 2 × L por fase
-    if Ldc > 0:
-        a(_ramo("DCP", "DCP2", R=Ldc * r.w1 / 40, L=Ldc))
-    else:
-        a(_ramo("DCP", "DCP2", R=1e-6))
-    a(_ramo("DCP2", "DCQ", R=0.5))                  # pré-carga
-    Cdc = r.C_dc_uf_kw * 1e-6 * r.P_drv / 1e3
-    a(_ramo("DCQ", "DCN", R=1e-3, C=Cdc))
-    if igbt:
-        # inversor → cabo do motor (1 célula π, agregado) → motor R-L (estrela isolada) + capacitância à carcaça
-        Rm, Lm = r.motor_RL()
-        Rcm = r.cabo_R_mohm_m * 1e-3 * r.cabo_mot_m / npar
-        Lcm = r.cabo_L_uh_m * 1e-6 * r.cabo_mot_m / npar
-        Cpg = r.cabo_mot_Cpg_nf_m * 1e-9 * r.cabo_mot_m * npar
+    if med:                                        # carga = a corrente MEDIDA (fundamental + harmônicas): fontes de corrente
         for k in FASES:
-            # cabo em célula T (L/2 – Cpg – L/2): a indutância do cabo fica entre a ponte e a capacitância à terra
-            a(_ramo(f"OI{k}", f"MO{k}", R=max(Rcm / 2, 1e-4), L=Lcm / 2))
-            a(_ramo(f"MO{k}", "", R=0.5, C=Cpg))
-            a(_ramo(f"MO{k}", f"MC{k}", R=max(Rcm / 2, 1e-4), L=Lcm / 2))
-            a(_ramo(f"MC{k}", "", R=0.5, C=r.Cwf_mot_nf * 1e-9 * r.n_drv / 3))
-            a(_ramo(f"MC{k}", "NMOT", R=Rm, L=Lm))
-        a(_ramo("NMOT", "", R=1e6))
-        a(_ramo("DCQ", "DCN", R=Vdc ** 2 / (0.01 * r.P_drv)))   # 1 % (auxiliares)
-    else:
-        a(_ramo("DCQ", "DCN", R=Vdc ** 2 / r.P_drv))
-    a(_ramo("DCN", "", R=1e6))
+            a(_ramo(f"FD{k}", f"DV{k}", R=1e-6))                       # medição no secundário: sem alimentador
+    if not med:
+        for k in FASES:
+            a(_ramo(f"FD{k}", f"DV{k}", R=max(Rc, 1e-6), L=Lc))
+            if Lac > 0:
+                a(_ramo(f"DV{k}", f"RC{k}", R=Lac * r.w1 / 40, L=Lac))
+            else:
+                a(_ramo(f"DV{k}", f"RC{k}", R=1e-6))
+            if r.Cx_uf > 0:
+                a(_ramo(f"CX{k}", "NCX", R=0.01, C=r.Cx_uf * 1e-6 * r.n_drv))
+            if igbt and r.Cy_uf > 0:
+                a(_ramo(f"CY{k}", "", R=0.01, C=r.Cy_uf * 1e-6 * r.n_drv))     # capacitores Y (fase → PE)
+            # RC de amortecimento dos diodos
+            a(_ramo(f"RC{k}", "DCP", R=50.0, C=0.02e-6))
+            a(_ramo("DCN", f"RC{k}", R=50.0, C=0.02e-6))
+        if r.Cx_uf > 0:
+            a(_ramo("NCX", "", R=1e6))
+        Vdc = 1.35 * r.V
+        Ldc = r.ldc_pct / 100 * Zb / r.w1 * 2           # equivalente CC ≈ 2 × L por fase
+        if Ldc > 0:
+            a(_ramo("DCP", "DCP2", R=Ldc * r.w1 / 40, L=Ldc))
+        else:
+            a(_ramo("DCP", "DCP2", R=1e-6))
+        a(_ramo("DCP2", "DCQ", R=0.5))                  # pré-carga
+        Cdc = r.C_dc_uf_kw * 1e-6 * r.P_drv / 1e3
+        a(_ramo("DCQ", "DCN", R=1e-3, C=Cdc))
+        if igbt:
+            # inversor → cabo do motor (1 célula π, agregado) → motor R-L (estrela isolada) + capacitância à carcaça
+            Rm, Lm = r.motor_RL()
+            Rcm = r.cabo_R_mohm_m * 1e-3 * r.cabo_mot_m / npar
+            Lcm = r.cabo_L_uh_m * 1e-6 * r.cabo_mot_m / npar
+            Cpg = r.cabo_mot_Cpg_nf_m * 1e-9 * r.cabo_mot_m * npar
+            for k in FASES:
+                # cabo em célula T (L/2 – Cpg – L/2): a indutância do cabo fica entre a ponte e a capacitância à terra
+                a(_ramo(f"OI{k}", f"MO{k}", R=max(Rcm / 2, 1e-4), L=Lcm / 2))
+                a(_ramo(f"MO{k}", "", R=0.5, C=Cpg))
+                a(_ramo(f"MO{k}", f"MC{k}", R=max(Rcm / 2, 1e-4), L=Lcm / 2))
+                a(_ramo(f"MC{k}", "", R=0.5, C=r.Cwf_mot_nf * 1e-9 * r.n_drv / 3))
+                a(_ramo(f"MC{k}", "NMOT", R=Rm, L=Lm))
+            a(_ramo("NMOT", "", R=1e6))
+            a(_ramo("DCQ", "DCN", R=Vdc ** 2 / (0.01 * r.P_drv)))   # 1 % (auxiliares)
+        else:
+            a(_ramo("DCQ", "DCN", R=Vdc ** 2 / r.P_drv))
+        a(_ramo("DCN", "", R=1e6))
     # filtro ativo
     if usa_ahf:
         L1, Cf, Rd, L2 = r.lcl()
@@ -302,10 +314,11 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             a(_medidor(f"IM{k}", f"A1{k}"))       # corrente do conversor
             a(_medidor(f"AO{k}", f"BUS{k}"))       # corrente injetada pelo AHF
             a(_medidor(f"AC{k}", f"CF{k}"))        # corrente do capacitor do filtro de saída
-    for k in FASES:
-        a(("11" + _no(f"RC{k}") + _no("DCP")).ljust(79) + "0")
-        a(("11" + _no("DCN") + _no(f"RC{k}")).ljust(79) + "0")
-    a("  DCP2  DCQ   " + _f(t_pre, 10) + _f(100.0, 10) + _f(0.0, 10))
+    if not med:
+        for k in FASES:
+            a(("11" + _no(f"RC{k}") + _no("DCP")).ljust(79) + "0")
+            a(("11" + _no("DCN") + _no(f"RC{k}")).ljust(79) + "0")
+        a("  DCP2  DCQ   " + _f(t_pre, 10) + _f(100.0, 10) + _f(0.0, 10))
     if igbt:
         # ponte IGBT real: chaves controladas pelo TACS (tipo 13, nome da variável nas colunas 71–76)
         for k in FASES:
@@ -320,11 +333,20 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         for h, pct in sorted((r.v_fundo or {}).items()):   # fundo da rede: fase 0° (premissa – ângulo não medido)
             if pct > 0 and not r.trafo_curto:
                 a(_fonte(14, f"SRC{k}", Vp * pct / 100.0, r.f1 * h, h * math.degrees(DEFAS[k]) - 90.0))
+    for k in FASES:                                # carga medida: corrente consumida = −(corrente injetada)
+        if med:                                    # fundamental (P, Q medidos) em regime fasorial; harmônicas a partir de t = 0
+            I1 = math.hypot(r.P_med_w, r.Q_med_var) / (math.sqrt(3) * r.V)
+            a(_fonte(14, f"DV{k}", I1 * math.sqrt(2), r.f1, -math.degrees(math.atan2(r.Q_med_var, r.P_med_w))
+                     + math.degrees(DEFAS[k]) + 180.0 - 90.0, corrente=True))
+        for h, (ia, ang) in sorted((r.carga_med or {}).items()):
+            if ia > 0:
+                a(_fonte(14, f"DV{k}", ia * math.sqrt(2), r.f1 * h, ang + h * math.degrees(DEFAS[k]) + 180.0 - 90.0, corrente=True,
+                            t_ini=0.0))           # t ≥ 0: fora do regime fasorial (ATP só aceita 1 frequência nele)
     if usa_ahf:
         for k in FASES:
             a(f"60VAF{k}".ljust(60) + _f(-1.0, 10) + _f(100.0, 10))
     a("BLANK SOURCE")
-    a("  " + "".join(_no(x) for x in [f"BUS{k}" for k in FASES] + ["DCQ", "DCN"] + (["MCA", "NMOT"] if igbt else [])))
+    a("  " + "".join(_no(x) for x in [f"BUS{k}" for k in FASES] + ([] if med else ["DCQ", "DCN"]) + (["MCA", "NMOT"] if igbt else [])))
     a("BLANK OUTPUT")
     a("BLANK PLOT")
     a("BEGIN NEW DATA CASE")
@@ -477,10 +499,13 @@ def metricas(pl4, r: RedeHF) -> Dict[str, Any]:
     except KeyError:
         pass
     # barramento CC dos inversores
-    vdc = _ser(D, "V:DCQ") - _ser(D, "V:DCN")
-    yy, _d, _t = _ultimo(t, vdc, f1)
-    out["Vcc inversores média (V)"] = float(yy.mean())
-    out["Vcc ondulação pico-pico (V)"] = float(yy.max() - yy.min())
+    try:                                            # carga medida: sem barramento CC
+        vdc = _ser(D, "V:DCQ") - _ser(D, "V:DCN")
+        yy, _d, _t = _ultimo(t, vdc, f1)
+        out["Vcc inversores média (V)"] = float(yy.mean())
+        out["Vcc ondulação pico-pico (V)"] = float(yy.max() - yy.min())
+    except KeyError:
+        pass
     # perdas adicionais no trafo (IEEE C57.110: correntes parasitas ∝ (Ih/IR)² h²) – h² vale até ~3 kHz; acima é limite superior
     In_tr = r.S_tr / (math.sqrt(3) * r.V)
     f, A, _ = espectro(t, ig, f1)
@@ -556,8 +581,11 @@ def impedancias(r: RedeHF, f=None):
     Zrede = Z_sem
     Zsaida = 1j * w * L2 + Zrede
     k_saida = Zcf / (Zcf + Zsaida)                                    # fração da corrente do conversor que sai do AHF
-    k_trafo = k_saida * (Zinv / (Zinv + Ztr))                         # fração que vai para o trafo
-    k_inv = k_saida * (Ztr / (Zinv + Ztr))                            # fração que vai para os Cx dos inversores
+    if np.all(np.isinf(Zinv)):                                        # carga medida (sem inversores/Cx): tudo vai para o trafo
+        k_trafo, k_inv = k_saida, np.zeros_like(k_saida)
+    else:
+        k_trafo = k_saida * (Zinv / (Zinv + Ztr))                     # fração que vai para o trafo
+        k_inv = k_saida * (Ztr / (Zinv + Ztr))                        # fração que vai para os Cx dos inversores
     return dict(f=f, Z_sem=Z_sem, Z_com=Z_com, k_trafo=k_trafo, k_inv=k_inv, k_saida=k_saida)
 
 
@@ -638,6 +666,119 @@ def T(lang, pt, en):
     return en if lang == "en" else pt
 
 
+def tecnologias_inversor() -> Dict[str, Any]:
+    """v1.49.7: dados/inversores_tecnologias.yaml (tecnologias de entrada + famílias com código de tipo documentado)."""
+    import yaml
+    arq = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dados", "inversores_tecnologias.yaml")
+    try:
+        return yaml.safe_load(open(arq, encoding="utf-8")) or {}
+    except OSError:
+        return {}
+
+
+def decodificar_codigo(codigo: str) -> Dict[str, Any]:
+    """Código de tipo da plaqueta → tecnologia de entrada (só famílias com regra no manual). Ex.: VACON NX refrigerado a líquido
+    'NXP 0520 5 A 0 N 1 YWV …': 1ª letra do grupo de 3 após o freio = alimentação (manual AQ319735084634 §3.1)."""
+    import re
+    c = " ".join(str(codigo or "").upper().split())
+    if not c:
+        return {}
+    fam = (tecnologias_inversor().get("familias") or {})
+    m = re.search(r"\bNX([PCSAIN])\s*(\d{4})\s*([2-6])\s*\w\s*\w\s*\w\s*\w\s*([SYNTWUI2])\w{2}", c)
+    if m and "vacon_nx_liquido" in fam:
+        f = fam["vacon_nx_liquido"]
+        ent = f["alimentacao"].get(m.group(4))
+        if m.group(1) == "A":
+            ent = "afe"
+        L = (f.get("reatores_uh") or {}).get(m.group(2)) if ent == "reator_ca" else None
+        return dict(entrada=ent, tamanho=m.group(2), L_uh=L, I_L=float(m.group(2)) if L else None,
+                    familia=f["nome"], fonte=f"{f['fonte']} – código {m.group(0)}")
+    return {}
+
+
+def drive_real(ped) -> Dict[str, Any]:
+    """v1.49.7 (REQ-ATV-007/008): entrada, indutâncias, capacitores e chaveamento REAIS do inversor de campo.
+    Ordem: código de tipo da plaqueta → tecnologia escolhida → acionamento/cargas (PREMISSA). Sem fonte = PREMISSA."""
+    tec = (tecnologias_inversor().get("tecnologias") or {})
+    ent = str(getattr(ped, "drv_entrada", "auto") or "auto")
+    prem, fontes = [], []
+    dc = decodificar_codigo(getattr(ped, "drv_codigo", ""))
+    if dc.get("entrada") and ent == "auto":
+        ent = dc["entrada"]
+        fontes.append(dc["fonte"])
+    if ent == "auto":
+        ac = str(getattr(ped, "acionamento_cargas", "desconhecido") or "desconhecido")
+        tipos = " ".join(str(c.get("tipo", "")) for c in (getattr(ped, "cargas", None) or []))
+        ent = {"6p": "sem", "afe": "afe"}.get(ac) or ("sem" if "sem_reator" in tipos else "afe" if "afe" in tipos
+                                                       else "12p" if "vfd12" in tipos else "reator_ca")
+        prem.append("tecnologia de entrada")
+    td = tec.get(ent) or dict(nome=ent, nome_en=ent, simula_atp=False)
+    V, f1 = float(getattr(ped, "tensao_v", 380) or 380), float(getattr(ped, "freq_hz", 60) or 60)
+    L, IL = float(getattr(ped, "drv_l_uh", 0) or 0), float(getattr(ped, "drv_l_a", 0) or 0)
+    if not (L and IL) and dc.get("L_uh"):
+        L, IL = float(dc["L_uh"]), float(dc["I_L"])
+    lac = ldc = 0.0
+    if ent in ("reator_ca", "ca_cc"):
+        if L > 0 and IL > 0:
+            lac = 100 * 2 * math.pi * f1 * L * 1e-6 / (V / (math.sqrt(3) * IL))
+        elif float(getattr(ped, "drv_l_pct", 0) or 0) > 0:
+            lac = float(ped.drv_l_pct)
+        else:
+            lac = float(td.get("lac_pct") or 3)
+            prem.append(f"reator CA {lac:g} %")
+    if ent in ("indutor_cc", "ca_cc"):
+        ldc = float(getattr(ped, "drv_ldc_pct", 0) or 0)
+        if ldc <= 0:
+            ldc = float(td.get("ldc_pct") or 3)
+            prem.append(f"indutor CC {ldc:g} %")
+    fsw = float(getattr(ped, "drv_fsw_khz", 0) or 0)
+    if fsw <= 0:
+        fsw = 2.0
+        prem.append("chaveamento 2 kHz")
+    cdc, cx = float(getattr(ped, "drv_cdc_uf_kw", 0) or 0), float(getattr(ped, "drv_cx_uf", 0) or 0)
+    if not cdc:
+        prem.append("capacitor CC calibrado (40 µF/kW)")
+    if not cx:
+        prem.append("EMC 3 µF")
+    lcl = dict(L1_uh=float(getattr(ped, "drv_lcl_l1_uh", 0) or 0), C_uf=float(getattr(ped, "drv_lcl_c_uf", 0) or 0),
+               L2_uh=float(getattr(ped, "drv_lcl_l2_uh", 0) or 0)) if ent == "afe" else {}
+    pct = lac if ent in ("reator_ca", "ca_cc") else ldc
+    fonte = "; ".join(x for x in fontes + [str(getattr(ped, "drv_fonte", "") or "")] if x)
+    return dict(entrada=ent, pct=round(pct, 2), lac=round(lac, 2), ldc=round(ldc, 2), L_uh=L, I_L=IL, fsw_khz=fsw,
+                cdc_uf_kw=cdc, cx_uf=cx, lcl=lcl, premissas=prem, simula=bool(td.get("simula_atp")),
+                thdi_tipico=td.get("thdi_tipico", ""), fonte_tec=td.get("fonte", ""), codigo=dc,
+                modelo=str(getattr(ped, "drv_modelo", "") or "") or dc.get("familia", ""), fonte=fonte,
+                nome=td.get("nome", ent), nome_en=td.get("nome_en", ent))
+
+
+def modelo_carga(ped, um=True) -> Dict[str, Any]:
+    """v1.49.7 (REQ-ATV-010): modelo da carga no ATP. "inversores" = ponte de diodos (dados do inversor); "medicao" = cargas
+    mistas representadas pela corrente harmônica MEDIDA (ex.: medição no secundário do trafo, sem dados de cada equipamento).
+    auto: medição quando ela é usada no projeto, tem o espectro por ordem e não há inversores cadastrados nas cargas."""
+    esc = str(getattr(ped, "atp_modelo_carga", "auto") or "auto")
+    hm = {int(h): float(a) for h, a in (getattr(ped, "harm_a", {}) or {}).items() if float(a or 0) > 0 and 1 < int(h) <= 50}
+    vfd = [c for c in (getattr(ped, "cargas", None) or []) if "vfd" in str(c.get("tipo", ""))]
+    P = float(getattr(ped, "p_kw", 0) or 0) * 1e3
+    med = bool(um and hm and P > 0 and (esc == "medicao" or (esc == "auto" and not vfd)))
+    out = dict(med=med, escolha=esc, pode=bool(um and hm and P > 0))
+    if not med:
+        return out
+    fp = min(max(float(getattr(ped, "fp_atual", 0.85) or 0.85), 0.05), 1.0)
+    phi = math.acos(fp)
+    angs = {int(h): float(v) for h, v in (getattr(ped, "harm_ang_graus", {}) or {}).items()}
+    fontes = {}
+    for h, a in sorted(hm.items()):
+        if h in angs:
+            ang = angs[h]
+        else:                                          # 6 pulsos: i = Σ s_h/h·sen(h(ωt−φ1)), s_h = (−1)^k para h = 6k ± 1
+            k6 = round(h / 6)
+            ang = -h * math.degrees(phi) + (180.0 if (h in (6 * k6 - 1, 6 * k6 + 1) and k6 % 2 == 1) else 0.0)
+        fontes[h] = (a, ang)
+    I1 = P / (math.sqrt(3) * float(ped.tensao_v) * fp)
+    return dict(out, fontes=fontes, P=P, Q=P * math.tan(phi), fp=fp, ang_med=all(h in angs for h in hm),
+                thdi=100 * math.sqrt(sum(a * a for a in hm.values())) / I1)
+
+
 def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     """RedeHF base do projeto + lista de premissas (o que é dado do projeto e o que é premissa a confirmar)."""
     esc = res["escolha"]
@@ -655,13 +796,26 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                n_mod=n_at, I_mod=float(md.get("corrente_a") or 100) * (lim_pct / 100 if 0 < lim_pct < 100 else 1.0),
                fs=float(fs_cat or 20) * 1e3,
                cabo_m=float(getattr(ped, "dist_qgbt_m", 0) or 30))
+    dr = drive_real(ped)                           # v1.49.7: o caso base É o inversor real de campo
+    r = dataclasses.replace(r, lac_pct=dr["lac"], ldc_pct=dr["ldc"], fsw_inv=dr["fsw_khz"] * 1e3)
+    if dr["cdc_uf_kw"]:
+        r = dataclasses.replace(r, C_dc_uf_kw=dr["cdc_uf_kw"])
+    if dr["cx_uf"]:
+        r = dataclasses.replace(r, Cx_uf=dr["cx_uf"])
+    _fd = dr["fonte"] or "não informada"
+    _ld = ((f"{dr['L_uh']:g} µH / {dr['I_L']:g} A → " if dr["L_uh"] and dr["I_L"] else "") + f"{dr['lac']:.1f} %" if dr["lac"] else "") \
+        + (" + " if dr["lac"] and dr["ldc"] else "") + (f"indutor CC {dr['ldc']:.1f} %" if dr["ldc"] else "")
     lst = [
         ("Transformador", f"{r.S_tr / 1e3:.0f} kVA, Z = {r.z_pct:g} %, X/R = {r.xr_tr:g}", "Z do projeto; X/R premissa típica"),
         ("Capacitância do trafo (BT)", f"{r.C_tr * 1e9:.0f} nF por fase", "premissa – pedir ao fabricante do trafo"),
-        ("Inversores", f"{n_drv} × {P_proj / n_drv / 1e3:.0f} kW, ponte de diodos 6 pulsos", "dados do projeto (cargas)"),
+        ("Inversores", f"{n_drv} × {P_proj / n_drv / 1e3:.0f} kW, ponte de diodos 6 pulsos" + (f" – {dr['modelo']}" if dr["modelo"] else ""),
+         "dados do projeto (cargas); modelo: foto/plaqueta"),
+        ("Entrada dos inversores (caso real)", dr["nome"] + (f" – {_ld}" if _ld else "")
+         + ("" if dr["simula"] else " – NÃO simulada no ATP (modelo de ponte de diodos 6 pulsos)"),
+         (("PREMISSA – " + ", ".join(dr["premissas"]) + " – confirmar no manual/plaqueta do inversor; ") if dr["premissas"] else "") + _fd),
         ("Barramento CC dos inversores", f"{r.C_dc_uf_kw:g} µF/kW",
-         "calibrado em barra firme contra a literatura (ver 3.1) – confirmar no manual do inversor"),
-        ("Capacitores EMC (X) de cada inversor", f"{r.Cx_uf:g} µF por fase", "premissa – manual do inversor (filtro RFI)"),
+         f"manual do inversor: {_fd}" if dr["cdc_uf_kw"] else "calibrado em barra firme contra a literatura (ver 3.1) – confirmar no manual do inversor"),
+        ("Capacitores EMC (X) de cada inversor", f"{r.Cx_uf:g} µF por fase", f"manual do inversor: {_fd}" if dr["cx_uf"] else "premissa – manual do inversor (filtro RFI)"),
         ("Filtro ativo", f"{n_tot} × {md.get('modelo')} instalados: {n_at} ligados ({n_at * r.I_mod:.0f} A) e {n_desl} desligados (reserva fria)",
          "escolha do engenheiro" if (int(getattr(ped, "n_modulos_total", 0) or 0) or n_desl) else "dimensionamento da plataforma"),
         ("Frequência de chaveamento", f"{r.fs / 1e3:g} kHz", "catálogo" if fs_cat else "premissa – fabricante não publica"),
@@ -670,7 +824,8 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Barramento CC do AHF", f"{r.Vdc_ahf:.0f} V", "premissa típica (400 V)"),
         ("Conversor do AHF", "2 níveis, portadoras em fase", "lado da segurança: o real é 3 níveis e não sincronizado"),
         ("Saída dos inversores", f"ponte IGBT 2 níveis SVPWM {r.fsw_inv / 1e3:g} kHz, {r.f_mot:g} Hz, chaves reais no barramento CC",
-         "mesmo modelo do filtro senoidal; frequência: Danfoss FC102 grande 1,5–2 kHz, Schneider ATV600 2,5/4 kHz – confirmar no inversor"),
+         ("PREMISSA – Danfoss FC102 grande 1,5–2 kHz, Schneider ATV600 2,5/4 kHz – confirmar no inversor"
+          if "chaveamento 2 kHz" in dr["premissas"] else f"frequência do inversor real: {_fd}")),
         ("Portadoras dos inversores", "em fase (equivalente agregado)", "lado da segurança: na prática não são sincronizadas"),
         ("Motor", f"R-L equivalente, FP {r.fp_mot:g}; {r.Cwf_mot_nf:g} nF enrolamento → carcaça por motor",
          "premissa típica – a potência é ajustada à pedida"),
@@ -681,6 +836,23 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     ]
     from .ativo_medicao import usa_medicao
     um = usa_medicao(ped)                          # v1.48.2: 'Dados de placa' → sem casos de medição e sem validação por ela
+    mm = modelo_carga(ped, um)
+    if mm["med"]:                                  # v1.49.7 (REQ-ATV-010): só a medição (cargas mistas) → fonte de corrente medida
+        r = dataclasses.replace(r, carga_med=mm["fontes"], P_med_w=mm["P"], Q_med_var=mm["Q"], P_drv=mm["P"], n_drv=1,
+                                lac_pct=0.0, ldc_pct=0.0, saida_igbt=False, Cx_uf=0.0, cabo_m=0.0)
+        _ahf = [x for x in lst if x[0] in ("Transformador", "Capacitância do trafo (BT)", "Filtro ativo", "Frequência de chaveamento",
+                                           "Filtro de saída do módulo", "Barramento CC do AHF", "Conversor do AHF", "Aterramento")]
+        lst = _ahf[:2] + [
+            ("Carga (medição no secundário do trafo)",
+             f"{mm['P'] / 1e3:.0f} kW, FP {mm['fp']:.2f} – cargas mistas: corrente medida (fundamental + harmônicas por ordem) "
+             f"(h{min(mm['fontes'])}–h{max(mm['fontes'])}, THDi {mm['thdi']:.1f} %)",
+             "medição de campo aprovada (relatório do analisador)"),
+            ("Modelo da carga", "fontes de corrente ideais: fundamental (P, FP) + harmônicas medidas – não mudam quando o AHF limpa a tensão",
+             "IEEE Std 519 / IEC TR 61000-3-6 (fonte de corrente) – lado da segurança para o dimensionamento"),
+            ("Ângulos das harmônicas", "medidos" if mm["ang_med"] else "retificador 6 pulsos (h·φ1 + 0°/180°)",
+             "medição de campo" if mm["ang_med"] else "PREMISSA – o analisador não registrou os ângulos; amplitudes medidas"),
+            ("Supraharmônicas das cargas (2–150 kHz)", "não representadas", "PREMISSA – a medição até h50 não as contém; só as do AHF são simuladas"),
+        ] + _ahf[2:]
     thd_med = (float(getattr(ped, "med_thdi_pct", 0) or 0) or None) if um else None
     lst.append(("Trafo em alta frequência", f"R em paralelo = {r.Rp_tr_fator:g} × X(60 Hz)", "premissa – amortecimento usual em estudos de harmônicas"))
     if not um:
@@ -688,12 +860,13 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     hv_med = {int(h): float(v) for h, v in ((getattr(ped, "harm_v_pct", {}) or {}) if um else {}).items() if float(v or 0) > 0}
     if um and not hv_med:
         lst.append(("Tensão harmônica de fundo", "rede senoidal (medição sem tensões por ordem)", "premissa – medir as tensões harmônicas por ordem"))
-    return dict(r=r, premissas=lst, P_med=float(ped.p_kw or 0) * 1e3 if um else 0.0,
+    return dict(r=r, premissas=lst, P_med=float(ped.p_kw or 0) * 1e3 if (um and not mm["med"]) else 0.0, modo_med=mm["med"],
                 n_med=int(getattr(ped, "med_cargas_ligadas", 0) or 0) if um else 0,
                 alvo_thd=float((res.get("necessidade") or {}).get("alvo_thd") or 8.0),
                 thdi_med=thd_med, thdv_med=(float(getattr(ped, "med_thdv_pct", 0) or 0) or None) if um else None,
                 h5_med=(float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None) if um else None,
                 reator_declarado=not any("sem_reator" in str(c.get("tipo", "")) for c in (ped.cargas or [])),
+                drv=dr, extras=[str(x) for x in (getattr(ped, "atp_casos_extra", None) or [])],
                 harm_v_med=hv_med, n_tot=n_tot, n_res=n_res, n_sim=n_at, n_desl=n_desl, I_mod=r.I_mod,
                 der=float(esc.get("derating", 1.0) or 1.0), sem_medicao=not um,
                 term_in=dict(cat=dict(termico=(cat_fab or {}).get("termico"), faixa_temperatura_c=(cat_fab or {}).get("faixa_temperatura_c"),
@@ -716,7 +889,7 @@ def regime_termico(est) -> Dict[str, Any]:
     a = TM.analise(ti["cat"], ti["mod"], ti["V"], ti["T_ar"], ti["lim"], I_mod)
     a.update(caso=sg["caso"], nome=sg["nome"], nome_en=sg["nome_en"], n_sim=sg["n_sim"], I_nec=sg["I"])
     # v1.49.4: caso de projeto (reator 3 %) × pior caso; ar máximo admissível; cenários de sala
-    pj = next((c for c in est["casos"] if c["id"] == "P3"), None)
+    pj = next((c for c in est["casos"] if c["id"] == "R"), None) or next((c for c in est["casos"] if c["id"] == "P3"), None)
     I_pj = pj["I_nec"] if pj else sg["I"]
     In = a["d"]["I_n"]
     L_pj, L_pc = min(I_pj / max(1, sg["n_sim"]) / 0.98 / In, 1.0), min(I_mod / In, 1.0)
@@ -767,7 +940,10 @@ def sugestao(est) -> Dict[str, Any]:
     """v1.49.0: sugestão da plataforma = maior corrente necessária entre os casos COM reator (pior caso) → ligados + reserva.
     Os casos sem reator não entram: neles o limite é o di/dt e mais módulos não resolvem (ponto de espera)."""
     b = est.get("base") or {}
-    cs = [c for c in est["casos"] if c["r"].lac_pct > 0 and c["id"] not in ("P3f", "P3v", "P3c")]
+    if any(c["id"] == "R" for c in est["casos"]):     # v1.49.7: o caso real e as suas premissas de pior caso (rede/capacitor CC)
+        cs = [c for c in est["casos"] if c["id"] in ("R", "Rz", "Rh", "Rd")]
+    else:
+        cs = [c for c in est["casos"] if c["r"].lac_pct > 0 and c["id"] not in ("P3f", "P3v", "P3c", "Rf", "Rv", "Rc")]
     if not cs:
         return {}
     c = max(cs, key=lambda x: x["I_nec"])
@@ -803,35 +979,55 @@ def harm_tensao_barra(pl4, r: "RedeHF", hs) -> Dict[int, float]:
     return {h: 100.0 * A[2 * h] / A[2] for h in hs if 2 * h < len(A)}
 
 
-def casos_padrao(base: Dict[str, Any]) -> List[Dict[str, Any]]:
+# v1.49.7 (REQ-ATV-007): casos OPCIONAIS – escolhidos na tela; o padrão automático é só o caso real
+CASOS_EXTRA = {
+    "P0": ("Inversores sem reator", "Drives without reactor"),
+    "P3": ("Inversores com reator de entrada 3 %", "Drives with 3 % input reactor"),
+    "Rf": ("Real – AHF chaveando na metade da frequência", "Real – AHF switching at half frequency"),
+    "Rc": ("Real – capacitores EMC dos inversores 10 µF", "Real – drive EMC capacitors 10 µF"),
+    "Rd": ("Real – capacitor CC dos inversores 2× menor", "Real – drive DC capacitor 2× smaller"),
+    "Rv": ("Real – inversores chaveando 2× mais rápido", "Real – drives switching 2× faster"),
+    "Rz": ("Real – trafo Z − 1 % (rede mais firme)", "Real – transformer Z − 1 % (stiffer grid)"),
+    "Rh": ("Real – fundo da rede alto (IEC/TR 61000-3-6)", "Real – high grid background (IEC/TR 61000-3-6)"),
+}
+
+
+def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
     r = base["r"]
+    dr = base.get("drv") or {}
+    ext = [x for x in (extras if extras is not None else base.get("extras") or []) if x in CASOS_EXTRA]
     out = []
-    if base["P_med"] > 0:
+    if base.get("modo_med"):                       # v1.49.7: cargas mistas – o caso real é a carga MEDIDA (fonte de corrente)
+        ext = [x for x in ext if x in ("Rf", "Rz", "Rh")]          # os demais casos extras são do modelo de inversor
+        out.append(dict(id="R", nome=f"Real – carga medida no secundário do trafo (cargas mistas), AHF {r.fs / 1e3:g} kHz",
+                        nome_en=f"Real – load measured at the transformer secondary (mixed loads), AHF {r.fs / 1e3:g} kHz", r=r))
+        dr = {"simula": False}
+    if base["P_med"] > 0:                          # medição aprovada: validação do modelo pela medição (automático)
         rm = dataclasses.replace(r, P_drv=base["P_med"], n_drv=base["n_med"] or r.n_drv)
         out += [dict(id="M0", nome="Medição – inversores sem reator", nome_en="Measured load – drives without reactor",
-                     r=dataclasses.replace(rm, lac_pct=0)),
+                     r=dataclasses.replace(rm, lac_pct=0, ldc_pct=0)),
                 dict(id="M3", nome="Medição – reator de entrada 3 %", nome_en="Measured load – 3 % input reactor",
-                     r=dataclasses.replace(rm, lac_pct=3))]
-    out += [dict(id="P0", nome="Projeto – inversores sem reator", nome_en="Design load – drives without reactor",
-                 r=dataclasses.replace(r, lac_pct=0)),
-            dict(id="P3", nome="Projeto – reator de entrada 3 %", nome_en="Design load – 3 % input reactor",
-                 r=dataclasses.replace(r, lac_pct=3)),
-            dict(id="P3f", nome=f"Projeto – reator 3 %, AHF chaveando a {r.fs / 2e3:g} kHz", nome_en=f"Design – 3 % reactor, AHF switching at {r.fs / 2e3:g} kHz",
-                 r=dataclasses.replace(r, lac_pct=3, fs=r.fs / 2)),
-            dict(id="P3c", nome="Projeto – reator 3 %, EMC dos inversores 10 µF", nome_en="Design – 3 % reactor, drive EMC capacitors 10 µF",
-                 r=dataclasses.replace(r, lac_pct=3, Cx_uf=10.0)),
-            dict(id="P3d", nome="Projeto – reator 3 %, capacitor CC dos inversores 2× menor", nome_en="Design – 3 % reactor, drive DC capacitor 2× smaller",
-                 r=dataclasses.replace(r, lac_pct=3, C_dc_uf_kw=r.C_dc_uf_kw / 2)),
-            dict(id="P3v", nome="Projeto – reator 3 %, inversores chaveando a 4 kHz", nome_en="Design – 3 % reactor, drives switching at 4 kHz",
-                 r=dataclasses.replace(r, lac_pct=3, fsw_inv=4000.0)),
-            # v1.49.0: pior caso das premissas da rede
-            dict(id="P3z", nome=f"Projeto – reator 3 %, trafo Z {r.z_pct - 1:g} % (rede mais firme)",
-                 nome_en=f"Design – 3 % reactor, transformer Z {r.z_pct - 1:g} % (stiffer grid)",
-                 r=dataclasses.replace(r, lac_pct=3, z_pct=max(r.z_pct - 1, 3.0)))]
-    if not base.get("harm_v_med"):                  # sem fundo medido: caso com fundo alto (IEC/TR 61000-3-6)
-        out.append(dict(id="P3h", nome="Projeto – reator 3 %, fundo da rede alto (IEC/TR 61000-3-6)",
-                        nome_en="Design – 3 % reactor, high grid background (IEC/TR 61000-3-6)",
-                        r=dataclasses.replace(r, lac_pct=3, v_fundo=dict(FUNDO_PIOR))))
+                     r=dataclasses.replace(rm, lac_pct=3, ldc_pct=0))]
+    if dr.get("simula", True):                     # o modelo ATP é ponte de diodos 6 pulsos (AFE, 12/18 p e passivo: não)
+        _p = [f"CA {dr['lac']:.1f} %" if dr.get("lac") else "", f"CC {dr['ldc']:.1f} %" if dr.get("ldc") else ""]
+        _x = " + ".join(x for x in _p if x)
+        dsc = dr.get("nome", "inversor de campo") + (f" ({_x})" if _x else "")
+        dsc_en = dr.get("nome_en", "field drive") + (f" ({_x.replace('CA', 'AC').replace('CC', 'DC')})" if _x else "")
+        out.append(dict(id="R", nome=f"Real – {dsc}, inversor {r.fsw_inv / 1e3:g} kHz, AHF {r.fs / 1e3:g} kHz",
+                        nome_en=f"Real – {dsc_en}, drive {r.fsw_inv / 1e3:g} kHz, AHF {r.fs / 1e3:g} kHz", r=r))
+    fz = {"P0": lambda q: dataclasses.replace(q, lac_pct=0, ldc_pct=0),
+          "P3": lambda q: dataclasses.replace(q, lac_pct=3, ldc_pct=0),
+          "Rf": lambda q: dataclasses.replace(q, fs=q.fs / 2),
+          "Rc": lambda q: dataclasses.replace(q, Cx_uf=10.0),
+          "Rd": lambda q: dataclasses.replace(q, C_dc_uf_kw=q.C_dc_uf_kw / 2),
+          "Rv": lambda q: dataclasses.replace(q, fsw_inv=q.fsw_inv * 2),
+          "Rz": lambda q: dataclasses.replace(q, z_pct=max(q.z_pct - 1, 3.0)),
+          "Rh": lambda q: dataclasses.replace(q, v_fundo=dict(FUNDO_PIOR))}
+    for k in ext:
+        if k == "Rh" and base.get("harm_v_med"):
+            continue                               # fundo medido: o caso de fundo alto não se aplica
+        nm, nm_en = CASOS_EXTRA[k]
+        out.append(dict(id=k, nome=nm, nome_en=nm_en, r=fz[k](r), extra=True))
     return out
 
 
@@ -841,17 +1037,22 @@ def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.15) -> D
         return dict(ok=False, msg="ATP (tpbig.exe) não encontrado neste PC")
     base = premissas(ped, res, cat_fab)
     casos = casos or casos_padrao(base)
+    if not casos:
+        return dict(ok=False, msg="tecnologia de entrada dos inversores não simulável no ATP (AFE, 12/18 pulsos ou filtro passivo – o modelo "
+                                  "é ponte de diodos 6 pulsos) – escolha casos extras na tela")
     os.makedirs(pasta, exist_ok=True)
     # v1.48.9: calibração do modelo do inversor em barra firme (trafo 20× maior, sem AHF) contra a literatura
     cal = {}
-    for lac in (0, 3):
+    for lac in (() if base.get("modo_med") else (0, 3)):
         rc = dataclasses.replace(base["r"], S_tr=base["r"].S_tr * 20, lac_pct=lac, ahf=False, v_fundo={})
         o = caso_completo(rc, f"CAL{lac}", pasta, log, tmax=tmax)
         cal[lac] = metricas(o["sem"], o["r"])["THDi_inv_%"]
-    cal["ok"] = 85 <= cal[0] <= 125 and 33 <= cal[3] <= 48
+    if cal:
+        cal["ok"] = 85 <= cal[0] <= 125 and 33 <= cal[3] <= 48
     base["calib"] = cal
-    log(f"   ATP – calibração em barra firme: THDi sem reator {cal[0]:.0f} %, com 3 % {cal[3]:.0f} % "
-        f"({'dentro' if cal['ok'] else 'FORA'} da literatura)")
+    if cal:
+        log(f"   ATP – calibração em barra firme: THDi sem reator {cal[0]:.0f} %, com 3 % {cal[3]:.0f} % "
+            f"({'dentro' if cal['ok'] else 'FORA'} da literatura)")
     hv = base.get("harm_v_med") or {}
     if hv and getattr(ped, "med_cargas_total", 0) and not getattr(ped, "med_cargas_ligadas", 0):
         # medição com as cargas desligadas = o próprio fundo da rede (IEC/TR 61000-3-6: método preferido)
@@ -1128,9 +1329,13 @@ def conclusoes(est, lang="pt") -> List[str]:
         sobra = c["cap"] - c["I_nec"]
         if c["lim"] < 0.999:
             out.append(T(lang, f"✖ {nm}: o AHF precisaria de {c['I_nec']:.0f} A de harmônicas e tem {c['cap']:.0f} A ativos – "
-                               f"opera LIMITADO ({100 * c['lim']:.0f} % da referência) e não atinge a meta (THDi da rede {c['com']['THDi_rede_%']:.1f} %).",
+                               f"opera LIMITADO ({100 * c['lim']:.0f} % da referência)"
+                               + (f" e não atinge a meta (THDi da rede {c['com']['THDi_rede_%']:.1f} %)." if c["com"]["THDi_rede_%"] > alvo else
+                                  f"; a THDi da rede ({c['com']['THDi_rede_%']:.1f} %) atende a meta de {alvo:g} %, mas o AHF fica 100 % carregado – sem folga."),
                          f"✖ {nm}: the AHF would need {c['I_nec']:.0f} A of harmonic current and has {c['cap']:.0f} A active – it runs "
-                         f"CURRENT-LIMITED ({100 * c['lim']:.0f} % of reference) and misses the target (grid THDi {c['com']['THDi_rede_%']:.1f} %)."))
+                         f"CURRENT-LIMITED ({100 * c['lim']:.0f} % of reference)"
+                         + (f" and misses the target (grid THDi {c['com']['THDi_rede_%']:.1f} %)." if c["com"]["THDi_rede_%"] > alvo else
+                            f"; grid THDi ({c['com']['THDi_rede_%']:.1f} %) meets the {alvo:g} % target, but the AHF is 100 % loaded – no margin.")))
         elif c["com"]["THDi_rede_%"] > alvo:
             out.append(T(lang, f"✖ {nm}: o AHF tem capacidade ({c['I_nec']:.0f} A de {c['cap']:.0f} A), mas entrega só "
                                f"{c['com'].get('I AHF saída (A rms)', 0):.0f} A eficaz e a THDi da rede fica {c['com']['THDi_rede_%']:.1f} % "
@@ -1202,7 +1407,7 @@ def conclusoes(est, lang="pt") -> List[str]:
                          f"{mod:.0f} % (difference {100 * d:.0f} %, tolerance 30 %; literature 6-pulse: no reactor 90–120 %, with reactor "
                          "35–45 %). Either the measurement is wrong or the nameplate (reactor/DC choke) is not as declared. The measurement "
                          "must NOT be used until the nameplate is confirmed and a class A measurement is repeated."))
-    c3 = cs.get("P3") or est["casos"][-1]
+    c3 = cs.get("R") or cs.get("P3") or est["casos"][-1]
     w = c3["com"]
     r = c3["r"]
     out.append(T(lang, f"Ressonância do filtro de saída do AHF com a rede ≈ {r.f_res_lcl() / 1e3:.1f} kHz: acima da 50ª harmônica "
@@ -1607,9 +1812,45 @@ REFERENCIAS = [
 ]
 
 
+def validacao_medida(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
+    """v1.49.7 (REQ-ATV-010): carga medida (cargas mistas) – o ATP é conferido contra a própria medição."""
+    b = est.get("base") or {}
+    c = next((x for x in est["casos"] if x["id"] == "R"), est["casos"][0])
+    sem = c["sem"]
+    lin = [[T(lang, "Grandeza", "Quantity"), T(lang, "Medição", "Measurement"), T(lang, "Modelo ATP (sem AHF)", "ATP model (no AHF)"),
+            T(lang, "Observação", "Remark")]]
+    if b.get("thdi_med"):
+        lin.append([T(lang, "THDi da corrente", "Current THDi"), f"{b['thdi_med']:.1f} %", f"{sem.get('THDi_rede_%', 0):.1f} %",
+                    T(lang, "a carga é a corrente medida (confere por construção)", "the load is the measured current (matches by construction)")])
+    if b.get("h5_med"):
+        lin.append([T(lang, "Corrente de 5ª", "5th-harmonic current"), f"{b['h5_med']:.0f} A", f"{sem.get('I5_inv_A', 0):.0f} A", ""])
+    if b.get("thdv_med"):
+        lin.append([T(lang, "THDv", "THDv"), f"{b['thdv_med']:.1f} %", f"{sem.get('THDv_%', 0):.1f} %",
+                    T(lang, "confere a impedância da rede (trafo + fundo)", "checks the grid impedance (transformer + background)")])
+    lin.append([T(lang, "Tensão 2–9 kHz", "Voltage 2–9 kHz"), T(lang, "1,4 % → 0,65 % (níveis de compatibilidade)", "1.4 % → 0.65 % (compatibility levels)"),
+                T(lang, "tabela da seção 4", "section 4 table"), "[7]"])
+    return [Paragraph(T(lang, "3.1 Validação contra a medição (carga medida – cargas mistas)",
+                        "3.1 Validation against the measurement (measured load – mixed loads)"), sH2),
+            tab(lin, [42, 40, 40, 58]),
+            Paragraph(T(lang,
+                "Sem dados de cada equipamento (cargas mistas, medição no secundário do trafo), a carga entra no ATP como a corrente "
+                "harmônica MEDIDA (fonte de corrente – IEEE Std 519 / IEC TR 61000-3-6). VALIDADO: amplitudes por ordem (medição) e THDv "
+                "(impedância da rede). PREMISSA: ângulos das harmônicas quando o analisador não os registrou, e a carga não muda quando "
+                "o AHF limpa a tensão (lado da segurança). NÃO REPRESENTADO: supraharmônicas das próprias cargas (2–150 kHz), que a medição "
+                "até a 50ª não contém – os resultados de alta frequência mostram só a contribuição do AHF.",
+                "Without data for each piece of equipment (mixed loads, measurement at the transformer secondary), the load enters the "
+                "ATP as the MEASURED harmonic current (current source – IEEE Std 519 / IEC TR 61000-3-6). VALIDATED: amplitudes per order "
+                "(measurement) and THDv (grid impedance). ASSUMPTION: harmonic angles when the analyser did not record them, and the load "
+                "does not change when the AHF cleans the voltage (safe side). NOT REPRESENTED: the loads' own supraharmonics (2–150 kHz), "
+                "which a measurement up to the 50th does not contain – the high-frequency results show only the AHF contribution."), sS),
+            Paragraph(T(lang, "Referências", "References"), sH2)] + [Paragraph(f"[{i + 1}] {_tr(x, lang)}", sS) for i, x in enumerate(REFERENCIAS)]
+
+
 def validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
     """Seção 3.1: o que o modelo reproduz da literatura/medição, o que é premissa e o que não foi validado."""
     cs = {c["id"]: c for c in est["casos"]}
+    if (est.get("base") or {}).get("modo_med"):
+        return validacao_medida(est, lang, Paragraph, sN, sS, sH1, sH2, tab)
     g = lambda i, lado, k: (f"{cs[i][lado][k]:.0f} %" if i in cs and k in cs[i][lado] else "–")  # noqa: E731
     thd_med = (est.get("base") or {}).get("thdi_med")
     tem_m = "M0" in cs or "M3" in cs                    # v1.48.6: sem medição → só literatura (sem colunas M)
@@ -1621,8 +1862,13 @@ def validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
             return ""
         return T(lang, f"barra firme {cal[lac]:.0f} % · com trafo: ", f"stiff bus {cal[lac]:.0f} % · with transformer: ")
 
+    ent_r = ((est.get("base") or {}).get("drv") or {}).get("entrada")
+    ent_r = "reator_ca" if ent_r == "ca_cc" else ent_r
+
     def mp(lado, k, m, p):
-        return (f"{m} {g(m, lado, k)} · " if tem_m else "") + f"{p} {g(p, lado, k)}"
+        if p not in cs and "R" in cs and ((p == "P0" and ent_r == "sem") or (p == "P3" and ent_r in ("reator_ca", "indutor_cc"))):
+            p = "R"                                     # v1.49.7: o caso real no lugar do caso genérico
+        return (f"{m} {g(m, lado, k)} · " if tem_m else "") + (f"{p} {g(p, lado, k)}" if p in cs else T(lang, "– (caso não rodado)", "– (case not run)"))
     lin = [[T(lang, "Grandeza", "Quantity"), T(lang, "Literatura / campo", "Literature / field") if tem_m else T(lang, "Literatura", "Literature"),
             T(lang, "Modelo ATP", "ATP model"), T(lang, "Fonte", "Source")],
            [T(lang, "THDi 6 pulsos sem reator (rede rígida)", "6-pulse THDi, no reactor (stiff grid)"),

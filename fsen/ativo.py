@@ -153,6 +153,24 @@ class PedidoAtivo:
     limite_corrente_pct: float = 0.0      # v1.49.1: set point "Current limit" do módulo (% da nominal); 0 = 100 % (sem limite)
     # v1.49.2 – dados do local e da proposta
     acionamento_cargas: str = "desconhecido"  # "desconhecido" | "6p" (6 pulsos, diodos) | "6p_indutor" (indutor CC/reator) | "afe" (retificador ativo / baixa harmônica)
+    # v1.49.7 (REQ-ATV-007) – inversor REAL de campo para o estudo ATP (manual do drive / plaqueta / foto); cada valor com fonte
+    drv_modelo: str = ""                  # ex. "VACON NX refrigerado a líquido (gabinete Danfoss, chiller Carrier)"
+    drv_codigo: str = ""                  # código de tipo da plaqueta (ex. VACON "NXP 0520 5 A 0 N 1 YWV …") – decodificado se a família for conhecida
+    drv_entrada: str = "auto"             # "auto" ou tecnologia de dados/inversores_tecnologias.yaml (sem, reator_ca, indutor_cc, ca_cc, 12p, 18p, afe, passivo)
+    drv_ldc_pct: float = 0.0              # indutor CC (% equivalente); 0 = premissa da tecnologia
+    drv_cdc_uf_kw: float = 0.0            # capacitor do barramento CC (µF/kW); 0 = calibrado em barra firme (40 µF/kW)
+    drv_cx_uf: float = 0.0                # capacitores EMC (X) por fase de cada inversor (µF); 0 = premissa 3 µF
+    drv_lcl_l1_uh: float = 0.0            # AFE: filtro LCL – L lado conversor (µH)
+    drv_lcl_c_uf: float = 0.0             # AFE: filtro LCL – C (µF por fase)
+    drv_lcl_l2_uh: float = 0.0            # AFE: filtro LCL – L lado rede (µH)
+    drv_l_pct: float = 0.0                # impedância do reator/indutor (% na base do inversor); 0 = pelos µH/A ou premissa 3 %
+    drv_l_uh: float = 0.0                 # indutância do reator por fase (µH) – manual do drive
+    drv_l_a: float = 0.0                  # corrente nominal do reator (A) – manual do drive
+    drv_fsw_khz: float = 0.0              # chaveamento do inversor (kHz); 0 = premissa 2 kHz
+    drv_fonte: str = ""                   # fonte dos dados do inversor (manual, tabela, página, foto)
+    atp_modelo_carga: str = "auto"          # v1.49.7 (REQ-ATV-010): "auto" | "inversores" | "medicao" (cargas mistas: corrente medida)
+    harm_ang_graus: Dict[int, float] = field(default_factory=dict)   # ângulo de cada harmônica medida (° seno, fase A), se o analisador der
+    atp_casos_extra: List[str] = field(default_factory=list)   # casos opcionais do ATP (o padrão é só o caso real)
     disj_reserva_a: float = 0.0           # corrente nominal dos disjuntores reserva existentes onde o filtro será ligado (0 = não informado)
     n_disj_reserva: int = 0               # quantos disjuntores reserva há
     supervisorio: str = ""                # sistema do cliente para integrar medidor/filtro (ex. "Schneider PME + EBO")
@@ -172,6 +190,7 @@ class PedidoAtivo:
                 setattr(p, k, v)
         p.harm_a = {int(k): float(v) for k, v in (p.harm_a or {}).items()}
         p.harm_a_medido = {int(k): float(v) for k, v in (p.harm_a_medido or {}).items()}
+        p.harm_ang_graus = {int(k): float(v) for k, v in (getattr(p, 'harm_ang_graus', None) or {}).items()}
         p.harm_v_pct = {int(k): float(v) for k, v in (p.harm_v_pct or {}).items()}
         return p
 
@@ -224,7 +243,35 @@ def rede(ped: PedidoAtivo):
     Xr = V * V / (ped.scc_rede_mva * 1e6) if ped.scc_rede_mva else 0.0
     X = Xt + Xr
     Isc = V / (RAIZ3 * X)
-    return dict(X_ohm=X, Isc_a=Isc, Scc_mva=RAIZ3 * V * Isc / 1e6, I_trafo=ped.trafo_kva * 1000 / (RAIZ3 * V))
+    out = dict(X_ohm=X, Isc_a=Isc, Scc_mva=RAIZ3 * V * Isc / 1e6, I_trafo=ped.trafo_kva * 1000 / (RAIZ3 * V))
+    out.update(ik_iec60909(ped))
+    return out
+
+
+C_MAX_BT = 1.10          # IEC 60909-0:2016 tab. 1 – BT com tolerância de tensão +10 % (1,05 só se a tolerância for +6 %)
+R_X_TRAFO = {True: 0.15, False: 0.25}   # R/X do trafo de distribuição (PREMISSA sem a placa: uR não informado)
+
+
+def ik_iec60909(ped):
+    """v1.49.7 (auditoria B1) – corrente de curto trifásica MÁXIMA na barra do QGBT pela IEC 60909-0:2016: fonte de tensão
+    equivalente c·Un/√3 (c_max 1,10), impedância do trafo corrigida por KT = 0,95·c_max/(1 + 0,6·xT) (§6.3.3) e rede a montante
+    c·Un²/S"kQ com RQ = 0,1·XQ (§6.2). É a corrente para a suportabilidade (disjuntores, barramentos, cabos, TC, arco).
+    O Isc sem c (Isc_a) continua sendo o da razão Isc/IL da IEEE 519 (curto disponível)."""
+    V = float(ped.tensao_v)
+    c = C_MAX_BT
+    Zb = V * V / (ped.trafo_kva * 1000)
+    rx = R_X_TRAFO[ped.trafo_kva >= 1000]
+    ZT = ped.trafo_z_pct / 100 * Zb
+    XT = ZT / math.sqrt(1 + rx * rx)
+    RT = rx * XT
+    KT = 0.95 * c / (1 + 0.6 * XT / Zb)
+    Z = complex(KT * RT, KT * XT)
+    if ped.scc_rede_mva:
+        ZQ = c * V * V / (ped.scc_rede_mva * 1e6)
+        XQ = 0.995 * ZQ
+        Z += complex(0.1 * XQ, XQ)
+    Ik = c * V / (RAIZ3 * abs(Z))
+    return dict(Ik_iec_a=Ik, R_iec_ohm=Z.real, X_iec_ohm=Z.imag, c_max=c, KT=round(KT, 4), R_X_iec=Z.real / Z.imag)
 
 
 def limites_ieee519(isc_il):
@@ -354,6 +401,9 @@ def conferencias(ped, cg, rd, nec, esc):
         else:
             c("Módulos em paralelo", f"{esc['n']}", f"≤ {esc['nmax']} (fabricante)", True, "Catálogo do fabricante")
         ac = str(getattr(ped, "acionamento_cargas", "desconhecido") or "desconhecido")
+        _de = str(getattr(ped, "drv_entrada", "auto") or "auto")       # v1.49.7: a tecnologia do inversor de campo define
+        if ac == "desconhecido" and _de != "auto":
+            ac = {"sem": "6p", "reator_ca": "6p_indutor", "indutor_cc": "6p_indutor", "ca_cc": "6p_indutor", "afe": "afe"}.get(_de, ac)
         if ped.tipo == "ahf":                        # v1.49.2: o tipo de acionamento muda o dimensionamento por um fator de até 8
             if ac == "desconhecido":
                 c("Acionamento das cargas não lineares", "não confirmado", "placa / código do inversor", False,

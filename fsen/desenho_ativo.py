@@ -2,6 +2,8 @@
 import math
 import os
 
+from . import painel_ativo as PA          # v1.49.7: tag_modulo (tags iguais às do esquema)
+
 COR_MOD = "#2E6F95"
 COR_DISJ = "#444444"
 COR_BARRA = "#B87333"
@@ -72,10 +74,10 @@ def _layout_frente(pn):
                 mods = c["modulos"][f * por:(f + 1) * por]
                 for k, mi in enumerate(mods):
                     xx = x0 + 45 + k * ((L - 90) / max(len(mods), 1)) + ((L - 90) / max(len(mods), 1) - 105) / 2
-                    out.append((xx, y - PA.FILEIRA_DISJ + 30, 105, 161, "disj", f"-Q{mi + 1}"))
+                    out.append((xx, y - PA.FILEIRA_DISJ + 30, 105, 161, "disj", PA.tag_modulo(pn, mi, "-Q")))
                 y -= PA.FILEIRA_DISJ
             for k, (mi, ym) in enumerate(zip(c["modulos"], _y_mods(pn, c))):
-                out.append((x0 + (L - w) / 2, ym, w, h, "mod", f"-U{mi + 1}  {pn['modulo']['modelo']}"))
+                out.append((x0 + (L - w) / 2, ym, w, h, "mod", f"{PA.tag_modulo(pn, mi)}  {pn['modulo']['modelo']}"))
         out.append((x0 + 40, PA.ESTRUTURA / 2 + 30, L - 80, 30, "pe", "PE"))
         x0 += L
     return out
@@ -112,7 +114,7 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
             hh = h if c["tipo"] == "armario" else h
             _rect(ax, x0, 0, c["largura"], hh, fc="#d6e6f2" if c["tipo"] == "armario" else "#eeeeee",
                   ec=COR_MOD if c["tipo"] == "armario" else "k", lw=1.2,
-                  txt=(f"-U{c['modulos'][0] + 1}\n{pn['modulo']['modelo']}" if c["tipo"] == "armario" else "Entrada\n-Q0"), fs=6.5)
+                  txt=(f"{PA.tag_modulo(pn, c['modulos'][0])}\n{pn['modulo']['modelo']}" if c["tipo"] == "armario" else "Entrada\n-Q0"), fs=6.5)
             x0 += c["largura"]
         _cota(ax, 0, h + 90, L, h + 90, f"{L:.0f}")
         _cota(ax, -90, 0, -90, h, f"{h:.0f}")
@@ -121,7 +123,7 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
     else:
         n = pn["modulo"]["n"]
         for k in range(n):
-            _rect(ax, k * (w + 200), 0, w, h, fc="#d6e6f2", ec=COR_MOD, txt=f"-U{k + 1}\n{pn['modulo']['modelo']}", fs=6)
+            _rect(ax, k * (w + 200), 0, w, h, fc="#d6e6f2", ec=COR_MOD, txt=f"{PA.tag_modulo(pn, k)}\n{pn['modulo']['modelo']}", fs=6)
         _rect(ax, 0, h + 300, 600, 500, fc="#eeeeee", ec="k", txt="Quadro de proteção\n-Q0 + -Q1…", fs=7)
         _cota(ax, 0, -60, pn["dim_mm"]["largura"], -60, f"{pn['dim_mm']['largura']:.0f}")
         ax.set_xlim(-200, max(pn["dim_mm"]["largura"], 600) + 200)
@@ -283,11 +285,11 @@ def dxf_painel(pn, ped, cod, arq):
             x0 = 0
             for c in pn["colunas"]:
                 ret(x0, 0, c["largura"], h, "MODULOS" if c["tipo"] == "armario" else "ESTRUTURA",
-                    f"-U{c['modulos'][0] + 1}" if c["tipo"] == "armario" else "-Q0", 40)
+                    PA.tag_modulo(pn, c['modulos'][0]) if c["tipo"] == "armario" else "-Q0", 40)
                 x0 += c["largura"]
         else:
             for k in range(pn["modulo"]["n"]):
-                ret(k * (w + 200), 0, w, h, "MODULOS", f"-U{k + 1}", 30)
+                ret(k * (w + 200), 0, w, h, "MODULOS", PA.tag_modulo(pn, k), 30)
         msp.add_text(f"VISTA FRONTAL – {cod} – {ped.cliente or ''}", height=60, dxfattribs={"layer": "TEXTO"}).set_placement((0, -300))
     doc.saveas(arq)
     return arq
@@ -316,7 +318,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
     ax.text(33.5, 88, f"TC {tc['relacao']} cl. {tc['classe']} (3×)\n{tc.get('posicao_txt', 'lado da rede')}" + (f" + {tc['qtd_aux']} TC auxiliares" if tc.get("auxiliar") else "") + f" – sinal ao {ped.tipo.upper()}", fontsize=7.5, va="center")
     # barra
     ax.plot([8, 150], [80, 80], "k", lw=3)
-    ax.text(9, 81.5, f"Barra {ped.projeto or 'QGBT'}  {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}  –  Icc {res['rede']['Isc_a'] / 1000:.1f} kA",
+    ax.text(9, 81.5, f"Barra {ped.projeto or 'QGBT'}  {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}  –  Ik3 máx. {(res['rede'].get('Ik_iec_a') or res['rede']['Isc_a']) / 1000:.1f} kA (IEC 60909)",
             fontsize=8)
     # cargas
     cg = res["carga"]
@@ -372,13 +374,13 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
             xm = x0g + k * passo
             if por_mod:
                 ax.plot([xm, xm], [56, 50], "k", lw=lw)
-                _disj_sym(ax, xm, 50, f"-Q{mi + 1}\n{pr['modulo']['In']} A", fs=5.6)
+                _disj_sym(ax, xm, 50, f"{PA.tag_modulo(pn, mi, '-Q')}\n{pr['modulo']['In']} A", fs=5.6)
                 ax.plot([xm, xm], [46, 38], "k", lw=lw)
             else:
                 ax.plot([xm, xm], [56, 38], "k", lw=lw)
             ax.add_patch(Rectangle((xm - 3.5, 26), 7, 12, fc="#d6e6f2", ec=COR_MOD, lw=1.2))
             res_ = " (N+1)" if esc.get("n_reserva") and mi == n - 1 else ""
-            ax.text(xm, 32, f"-U{mi + 1}\n{esc['modulo']['modelo'].split('/')[0]}\n{esc['modulo']['corrente_a']:g} A{res_}", ha="center",
+            ax.text(xm, 32, f"{PA.tag_modulo(pn, mi)}\n{esc['modulo']['modelo'].split('/')[0]}\n{esc['modulo']['corrente_a']:g} A{res_}", ha="center",
                     va="center", fontsize=5.6)
             ax.plot([xm, xm], [26, 22], color="#888", lw=0.8, ls=":")
             x_mods.append(xm)

@@ -421,6 +421,42 @@ def t_ativo_protecao_geral(projs):
     return ok, "; ".join(ev)
 
 
+def t_ativo_auditoria(projs):
+    """v1.49.7 – erros achados na auditoria independente de 22/12/2026 não podem voltar: laço de TC com um borne por fase,
+    'operando' e 'falha' em bornes diferentes do módulo, comando/bobina de mínima tirados ANTES do geral, DPS com retaguarda,
+    Ik3 pela IEC 60909 (c e KT) no resumo."""
+    if not _ativos_ou_nada():
+        return None, "sem projeto de filtro ativo para conferir"
+    import openpyxl
+    ev, ok = [], True
+    for p in ATIVOS:
+        xs = glob.glob(os.path.join(p, "PT_Portugues", "05_Desenhos", "Esquema_Eletrico", "Lista_Material_Bornes_Cabos_*.xlsx"))
+        if not xs:
+            ok = False
+            ev.append(f"{os.path.basename(p)}: sem lista de conexão"); continue
+        wb = openpyxl.load_workbook(xs[0], read_only=True)
+        ws = next((w for w in wb.worksheets if "onex" in w.title.lower()), None)
+        rows = [tuple(str(c) if c is not None else "" for c in r) for r in ws.iter_rows(values_only=True)] if ws else []
+        tc = {}
+        for r in rows:
+            for a, b in ((r[0], r[1]), (r[1], r[0])):
+                if a in ("-X1:1", "-X1:3", "-X1:5") and b.startswith("-U"):
+                    tc[a] = b
+        tc_ok = len(tc) == 3 and len(set(tc.values())) == 3
+        run = {x for r in rows if r[2].startswith(("110", "210", "310")) for x in r[:2] if x.startswith("-U")}
+        flt = {x for r in rows if r[2].startswith(("120", "220", "320")) for x in r[:2] if x.startswith("-U")}
+        sin_ok = not (run & flt)
+        mn_ok = not any(r[0].startswith("-F") and r[0][3:5] == "2:" and r[1].startswith("-W") for r in rows)
+        dps_ok = any(r[0].startswith("-F") and r[0][3:5] == "4:" for r in rows) or any(r[1].startswith("-F") and r[1][3:5] == "4:" for r in rows)
+        res_ = open(os.path.join(p, "RESUMO.md"), encoding="utf-8").read() if os.path.exists(os.path.join(p, "RESUMO.md")) else ""
+        ik_ok = "Ik3 máximo na barra do QGBT" in res_ and "c_max" in res_
+        ok &= tc_ok and sin_ok and mn_ok and dps_ok and ik_ok
+        ev.append(f"{os.path.basename(p)}: TC por fase {'OK' if tc_ok else 'ERRADO ' + str(tc)}, operando×falha "
+                  f"{'separados' if sin_ok else 'NO MESMO BORNE ' + str(sorted(run & flt))}, comando {'antes do geral' if mn_ok else 'DEPOIS do geral'}, "
+                  f"DPS {'com retaguarda' if dps_ok else 'SEM retaguarda'}, Ik IEC 60909 {'no resumo' if ik_ok else 'FALTA'}")
+    return ok, "; ".join(ev)
+
+
 def t_ativo_traducao(projs):
     if not _ativos_ou_nada():
         return None, "sem projeto de filtro ativo para conferir"

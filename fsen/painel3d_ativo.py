@@ -19,6 +19,7 @@ import math
 import os
 
 from . import checagem as CK
+from . import painel_ativo as PA          # v1.49.7: tag_modulo (tags iguais às do esquema)
 from .painel3d import (BASE, C_BARRA, C_PERFIL, C_PLACA, C_PORTA, C_TETO, C_VERM, PERFIL, _cl, _cx, _d_cabo, _portas_abertas,
                        _terra, _tubo, _tubo_va, renders)
 
@@ -375,11 +376,11 @@ def modelo(ped, res, pn):
             zd = zb - 90 - Ad - fil * float(ar.get("fileira_disj", 220))
             if not vert:
                 zrs.append(zd)
-            tag = f"-Q{im + 1}"
+            tag = PA.tag_modulo(pn, im, "-Q")
             if vert:                                             # v1.49.5: borne traseiro do módulo → barra vertical (cabo curto)
                 zm = zs[j]
                 ender = dips[(im % n_por)] if dips and (im % n_por) < len(dips) else ""
-                pts = _modulo(p, xm, zm, ped, md, f"-U{im + 1}", ender, im // n_por, faltam, y_pl)
+                pts = _modulo(p, xm, zm, ped, md, PA.tag_modulo(pn, im), ender, im // n_por, faltam, y_pl)
                 for kf, f in enumerate(fases):
                     if f not in pts:
                         continue
@@ -406,7 +407,7 @@ def modelo(ped, res, pn):
             # módulo
             zm = zs[j]
             ender = dips[(im % n_por)] if dips and (im % n_por) < len(dips) else ""
-            pts = _modulo(p, xm, zm, ped, md, f"-U{im + 1}", ender, im // n_por, faltam, y_pl)
+            pts = _modulo(p, xm, zm, ped, md, PA.tag_modulo(pn, im), ender, im // n_por, faltam, y_pl)
             # cabos de força: borne inferior do disjuntor → passa-cabo na placa → canaleta de força → borne traseiro do módulo
             for kf, f in enumerate(fases[:3]):
                 xq, yq, zq = bd["inf"][kf]
@@ -501,7 +502,8 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
     # trilho de comando à direita do geral: DPS, fusíveis, bornes de TC e de comunicação
     xr0 = xa + 30 + 230
     larg_r = xb - 10 - xr0
-    for kz, (zr, itens) in enumerate(((z0 + 230, [(f"-F1{i}", 72, 90), (f"-F{i + 1}1", 18, 85), (f"-F{i + 1}2", 18, 85)]),
+    # v1.49.7 (auditoria C4): tags iguais às do esquema – DPS -F?1, retaguarda do DPS -F?4, fusíveis do comando -F?2
+    for kz, (zr, itens) in enumerate(((z0 + 230, [(f"-F{i + 1}1", 72, 90), (f"-F{i + 1}4", 54, 85), (f"-F{i + 1}2", 54, 85)]),
                                       (z0 + 80, None))):
         _cx(p, "frente", xr0, Y_BARRA_DISJ - 8, zr + 25, larg_r, 8, 35, "#c0c4c8")
         if itens:
@@ -567,13 +569,13 @@ def _entrada(p, ped, pn, x0, Lc, xa, xb, H, zbar, dg, faltam, ver, D):
     # comando e bornes: faixa da direita, separada dos cabos de força (canaleta vertical entre eles)
     _cx(p, "frente", xr0 - 25, Y_BARRA_DISJ - 60, BASE + 200, 20, 60, zq - BASE - 260, C_CANAL)
     larg_r = xb - 10 - xr0
-    trilhos = [(zq - 260, [("-F10", 72, 90), ("-F1", 18, 85)]), (zq - 480, [("-F2", 18, 85), ("-F3", 18, 85), ("-B1", 33, 67)])]
+    trilhos = [(zq - 260, [("-F11", 72, 90), ("-F14", 54, 85)]), (zq - 480, [("-F12", 54, 85), ("-F13", 18, 85), ("-B11", 33, 67)])]
     for zr, itens in trilhos:
         _cx(p, "frente", xr0, Y_BARRA_DISJ - 8, zr + 25, larg_r, 8, 35, "#c0c4c8")              # trilho DIN
         xx = xr0 + 10
         for tg, l_, a_ in itens:
-            _cx(p, "frente", xx, Y_BARRA_DISJ - 75, zr, l_, 75, a_, "#f2f2f2" if tg != "-F10" else "#ffcc80")
-            _rot(p, "frente", xx + l_ / 2, Y_BARRA_DISJ - 77, zr - 35 - (20 if tg in ("-F1", "-F3") else 0), tg)
+            _cx(p, "frente", xx, Y_BARRA_DISJ - 75, zr, l_, 75, a_, "#f2f2f2" if tg != "-F11" else "#ffcc80")
+            _rot(p, "frente", xx + l_ / 2, Y_BARRA_DISJ - 77, zr - 35 - (20 if tg in ("-F14", "-F13") else 0), tg)
             xx += l_ + 14
     for kz, (zr, txt, n_, cor0) in enumerate(((zq - 700, "-X1 TC", 12, "#d9b300"), (zq - 900, "-X2 485/24V/K", 16, "#7d8a96"))):
         _cx(p, "frente", xr0, Y_BARRA_DISJ - 8, zr + 25, larg_r, 8, 35, "#c0c4c8")
@@ -842,7 +844,7 @@ def _detalhe(c, m, ped, pn, x0, y0, w, h, mm):
     for i, cc in enumerate(m["colunas"]):
         for j, im in enumerate(cc.get("modulos") or []):
             pos_ = im % esc
-            vals = (f"-U{im + 1}", f"+C{i + 1}", f"{j + 1}ª de cima", "geral" if not pn["protecao"].get("por_modulo", True) else f"-Q{im + 1}", dips[pos_] if pos_ < len(dips) else "a definir",
+            vals = (PA.tag_modulo(pn, im), f"+C{i + 1}", f"{j + 1}ª de cima", "geral" if not pn["protecao"].get("por_modulo", True) else PA.tag_modulo(pn, im, "-Q"), dips[pos_] if pos_ < len(dips) else "a definir",
                     f"{im // esc + 1}")
             for xx, t in zip(xcol, vals):
                 c.drawString(xx, ty2 - (9 + 3.6 * r) * mm, t)

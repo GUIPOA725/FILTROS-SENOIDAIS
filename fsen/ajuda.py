@@ -23,6 +23,23 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    'Modelo da carga no estudo ATP': 'Inversores = ponte de diodos com os dados do inversor; carga medida = cargas mistas pela corrente harmônica MEDIDA por ordem (ex.: secundário do trafo). Automático escolhe a medição se não houver inversores cadastrados.',
+    'Modelo do inversor (plaqueta / código)': 'Fabricante e modelo do inversor de campo (foto da plaqueta). Usado pela busca do manual na internet.',
+    'Buscar manual do inversor na internet': 'A IA procura o manual/catálogo do fabricante e preenche os dados de entrada com URL e trecho; o que não achar fica PREMISSA. 1 a 5 min.',
+    'Código de tipo da plaqueta (se houver)': 'Código completo da plaqueta – define reator, AFE, 12 pulsos etc. em famílias com regra no manual (ex.: VACON NX).',
+    'Tecnologia de entrada do inversor': 'Sem reator, reator CA, indutor CC, 12/18 pulsos, AFE + LCL ou filtro passivo. Desconhecida: use o pior caso (sem reator nem indutor).',
+    'Reator CA (µH/fase)': 'Indutância do reator de entrada pelo manual (ex.: VACON CHK-0520 = 65 µH). Com a corrente vira % da base do inversor.',
+    'Reator CA: corrente (A)': 'Corrente nominal do reator (A) – junto com µH calcula o %.',
+    'ou reator CA (%)': 'Impedância do reator em % se o manual der assim (usada se µH/A não forem informados).',
+    'Indutor CC (% equivalente)': "Indutor no barramento CC em % equivalente de reator CA (ex.: Siemens: equivale a 3 %; Danfoss 'UK 4 %').",
+    'Capacitor CC (µF/kW)': 'Capacitância do barramento CC por kW pelo manual; 0 = 40 µF/kW calibrado em barra firme (PREMISSA).',
+    'Capacitores EMC X (µF/fase)': 'Capacitores do filtro RFI/EMC de entrada por fase; 0 = premissa 3 µF.',
+    'LCL: L lado conversor (µH)': 'Indutor do lado do conversor do filtro LCL do AFE (dado do fabricante).',
+    'LCL: C (µF/fase)': 'Capacitor do filtro LCL do AFE por fase (dado do fabricante).',
+    'LCL: L lado rede (µH)': 'Indutor do lado da rede do filtro LCL do AFE (dado do fabricante).',
+    'Chaveamento do inversor (kHz)': 'Frequência de chaveamento (parâmetro do inversor). 0 = premissa 2 kHz.',
+    'Fonte dos dados do inversor': 'Manual, tabela, página ou foto da plaqueta – vai para as premissas do relatório ATP.',
+    'Casos extras do ATP (opcional)': 'Casos de sensibilidade além do caso real (cada um ≈ 2 min).',
     "Acionamento das cargas não lineares": "Muda o dimensionamento por um fator de até 8: 6 pulsos sem indutor ≈ 90–120 % THDi; com "
         "indutor CC/reator 35–45 % (Danfoss VLT tem indutor CC embutido); retificador ativo ≤ 5 %. Confirme pela placa/código.",
     "Disjuntor reserva do QGBT (A)": "Corrente nominal dos disjuntores livres onde o filtro será ligado. A plataforma confere se o "
