@@ -379,7 +379,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
             else:
                 ax.plot([xm, xm], [56, 38], "k", lw=lw)
             ax.add_patch(Rectangle((xm - 3.5, 26), 7, 12, fc="#d6e6f2", ec=COR_MOD, lw=1.2))
-            res_ = " (N+1)" if esc.get("n_reserva") and mi == n - 1 else ""
+            res_ = f" (N+{esc['n_reserva']})" if esc.get("n_reserva") and mi == n - 1 else ""
             ax.text(xm, 32, f"{PA.tag_modulo(pn, mi)}\n{esc['modulo']['modelo'].split('/')[0]}\n{esc['modulo']['corrente_a']:g} A{res_}", ha="center",
                     va="center", fontsize=5.6)
             ax.plot([xm, xm], [26, 22], color="#888", lw=0.8, ls=":")
@@ -390,7 +390,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
         x = x1g + passo + gap_g + 8
     ax.text(xp - 6, 15.5, f"Painel {ped.tipo.upper()}  {cod}  –  {len(gabs)} gabinete(s), total {pn['dim_mm']['largura']:.0f} × "
                           f"{pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm"
-            + (f"  –  {esc['n_necessario']} módulos necessários + {esc['n_reserva']} reserva (N+1)" if esc.get("n_reserva") else ""),
+            + (f"  –  {esc['n_necessario']} módulos necessários + {esc['n_reserva']} reserva (N+{esc['n_reserva']})" if esc.get("n_reserva") else ""),
             fontsize=7.2, color="#1F3A5F")
     ax.plot([x_mods[0], x_mods[-1]], [22, 22], color="#888", lw=0.8, ls=":")
     ax.annotate("", (30, 85.5), (xp - 7, 22), arrowprops=dict(arrowstyle="-", color="#888", lw=0.8, ls=":",

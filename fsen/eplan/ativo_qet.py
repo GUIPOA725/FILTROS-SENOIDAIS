@@ -199,7 +199,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
                 pe_x.append((200, dps.term("s")))
             for k_, i in enumerate(grp):
                 x = xs_m[k_]
-                u = ff.el("ahf_mod", x, 470, tags_mod[i], inf(tags_mod[i], f"{m['corrente_a']:g} A" + (" (reserva N+1)" if (jj == ng and i == n - 1 and esc.get("n_reserva")) else "")))
+                u = ff.el("ahf_mod", x, 470, tags_mod[i], inf(tags_mod[i], f"{m['corrente_a']:g} A" + (f" (reserva N+{esc['n_reserva']})" if (jj == ng and i == n - 1 and esc.get("n_reserva")) else "")))
                 if pr.get("por_modulo", True):
                     tq = f"-Q{jj}.{i + 1}"
                     qm = ff.el("disjonct-m_3f", x, 300, tq, inf(tq, f"{pr['modulo']['In']} A"))
@@ -468,7 +468,7 @@ def dispositivos(ped, res, pn, calc, cod, versao):
                 P.dispositivo(f"-Q{jj}.{i + 1}", f"Disjuntor caixa moldada 3P {pr['modulo']['In']} A, Icu ≥ {pr['modulo']['Icu_ka']} kA, contato SD",
                               "ABB/Schneider/WEG", "", 1, grupo=grp)
             P.dispositivo(f"-U{jj}.{i + 1}", f"Módulo {m.get('familia', 'AHF')} {ped.fabricante} {m['modelo']} {m['corrente_a']:g} A em rack"
-                          + (" (reserva N+1)" if (jj == len(gabs) and i == g["n"] - 1 and esc.get("n_reserva")) else ""),
+                          + (f" (reserva N+{esc['n_reserva']})" if (jj == len(gabs) and i == g["n"] - 1 and esc.get("n_reserva")) else ""),
                           ped.fabricante, m["modelo"], 1, grupo=grp)
     for k in range(6):
         P.bornes.append(dict(regua="-X1", n=k + 1, fio="", de=f"-T{k // 2 + 1}:{('S1', 'S2')[k % 2]}",

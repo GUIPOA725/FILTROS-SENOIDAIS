@@ -301,7 +301,7 @@ def projetar(ped, res):
     if L > 2400:
         chk("Largura total", f"{L:.0f} mm em {len(colunas)} colunas", "transporte em seções de até 2400 mm", True,
             "Logística – dividir em seções de transporte", "ATENÇÃO")
-    chk("Capacidade de interrupção (Icu) e barramento (Icw)", f"{icu} kA", f"≥ Icc na barra {Icc_ka:.1f} kA", icu >= Icc_ka,
+    chk("Capacidade de interrupção do disjuntor geral (Icu)", f"{icu} kA", f"≥ Icc na barra {Icc_ka:.1f} kA", icu >= Icc_ka,
         "IEC 61439-1 10.11 / IEC 60947-2")
     gq = max(g["geral"]["In"] for g in gabs)
     chk("Barramento principal" + (" (de cada gabinete)" if por_gab_feed else ""), f"Cu {barra[0]} mm ({barra[1]} A)", f"≥ disjuntor geral {gq} A", barra[1] >= gq,

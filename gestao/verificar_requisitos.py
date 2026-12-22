@@ -463,7 +463,8 @@ def t_ativo_traducao(projs):
         return None, "sem projeto de filtro ativo para conferir"
     ev, ok = [], True
     for p in ATIVOS:
-        f = glob.glob(os.path.join(p, "EN_English", "**", "textos_sem_traducao.txt"), recursive=True)
+        f = glob.glob(os.path.join(p, "EN_English", "**", "textos_sem_traducao.txt"), recursive=True) \
+            + glob.glob(os.path.join(p, "textos_sem_traducao_EN.txt"))      # v1.49.8: conferência fica na raiz do projeto
         n = sum(1 for x in f for l in open(x, encoding="utf-8", errors="ignore") if l.strip())
         ok &= n == 0
         ev.append(f"{os.path.basename(p)}: {n} texto(s) sem tradução")

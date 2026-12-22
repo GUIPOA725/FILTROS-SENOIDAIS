@@ -295,6 +295,8 @@ def calcular(ped, res, pn):
     va_n = next((x for x in VA_PADRAO if x >= 1.25 * va), None)
     it("TC", "Relação e classe", f"{tc['relacao']} classe 0,5 FS5 ({tc['posicao_txt']})", "primário ≥ 1,2 × corrente do trafo/barra",
        "IEC 61869-2; manual do fabricante")
+    if va_n:                                       # v1.49.8 (auditoria): ET, lista e mestre usam este valor
+        tc["carga_va"] = f"≥ {va_n} VA"
     it("TC", "Carga no secundário", f"{va:.1f} VA → TC de {va_n or '> 100'} VA",
        f"laço 2 × {Ltc:g} m de {s_tc:g} mm² ({I2 ** 2 * R_laco:.1f} VA) + {n_laco} módulos × {va_mod:g} VA + bornes 1 VA; nominal ≥ 1,25 × real",
        "IEC 61869-2 §5.5", va_n is not None, None if va_n else "ATENÇÃO")

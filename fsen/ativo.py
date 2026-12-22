@@ -421,16 +421,16 @@ def conferencias(ped, cg, rd, nec, esc):
         c("TDD na barra (depois)" + (" – pelo AHF da composição" if ped.parte == "svg_misto" else ""),
           f"{nec['tdd_depois']:.1f} % (antes {nec['tdd_antes']:.1f} %)",
           f"≤ {nec['alvo_thd']:g} % (Isc/IL = {nec['isc_il']:.0f})", nec["tdd_depois"] <= nec["alvo_thd"] + 0.05,
-          "IEEE 519-2014 tab. 2" if not ped.thdi_alvo_pct else "Alvo do cliente")
+          "IEEE 519-2022 tab. 2" if not ped.thdi_alvo_pct else "Alvo do cliente")
         IL = max(cg["I1"], 1e-6)
         piores = [(h, r / IL * 100, nec["faixas"][_faixa(h)] * (0.25 if h % 2 == 0 else 1)) for h, r in nec["harm_res"].items()]
         ruim = [p for p in piores if p[1] > p[2] + 0.05]
         c("Harmônicas individuais (depois)", "todas dentro" if not ruim else ", ".join(f"h{h} {v:.1f} %" for h, v, _ in ruim),
-          "limites por ordem pela Isc/IL", not ruim, "IEEE 519-2014 tab. 2")
+          "limites por ordem pela Isc/IL", not ruim, "IEEE 519-2022 tab. 2")
     tv_a = thdv(cg["harm"], rd["X_ohm"], ped.freq_hz, V)
     tv_d = thdv(nec["harm_res"], rd["X_ohm"], ped.freq_hz, V)
     c("THDv na barra (só pela carga)", f"{tv_d:.1f} % (antes {tv_a:.1f} %)", "≤ 8 % (IEEE 519, ≤ 1 kV) e DTT95 % ≤ 10 % (PRODIST M8)",
-      tv_d <= 8.0, "IEEE 519-2014 tab. 1 / PRODIST Módulo 8")
+      tv_d <= 8.0, "IEEE 519-2022 tab. 1 / PRODIST Módulo 8")
     if ped.parte == "ahf_misto":
         c("Reativo e desequilíbrio", "compensados pelo SVG da composição", "AHF dedicado às harmônicas", True,
           "Composição AHF + SVG – TC no lado da carga para os dois (manual SVG CoePower pág 137-138)", "INFO")

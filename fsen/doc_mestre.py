@@ -123,6 +123,10 @@ _RX = [
      lambda m: f"{m[1]} panel  {m[2]}  –  {m[3]} cabinet(s), total {m[4]} mm"
                + (f"  –  {m[5]} modules required + {m[6]} spare (N+{m[7]})" if m[5] else "")),
     (r"Desenho: Painel (.+)", lambda m: f"Drawing: Panel {m[1]}"),
+    (r"(\d+) × (.+?) instalados: (\d+) ligados \((\d+) A\) e (\d+) desligados \(reserva fria\)",       # v1.49.8
+     lambda m: f"{m[1]} × {m[2]} installed: {m[3]} running ({m[4]} A) and {m[5]} switched off (cold spare)"),
+    (r"(\d+) × (\d+) kW, ponte de diodos 6 pulsos(?: – (.+))?",
+     lambda m: f"{m[1]} × {m[2]} kW, 6-pulse diode bridge" + (f" – {m[3]}" if m[3] else "")),
     (r"Diagrama unifilar (.+)", lambda m: f"Single-line diagram {m[1]}"),
     (r"Cliente: (.+?)    Projeto/local: (.+)", lambda m: f"Client: {m[1]}    Project/site: {m[2]}"),
     (r"Projeto: (.+?)    Cliente: (.+)", lambda m: f"Project: {m[1]}    Client: {m[2]}"),
@@ -848,7 +852,7 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                 "DE/PARA e etiquetas).", "The editable files (.qet QElectroTech, .dxf/.dwg AutoCAD/EPLAN, .xlsx bill of materials, terminals, "
                 "cables, cross-reference and labels) stay with the local panel builder in Brazil; this English package has the PDFs.")
     st.append(tab([T(L, "Anexo", "Annex"), T(L, "Arquivo", "File")],
-                  [[t_, _nome_arq(a_, L) if a_ else (os.path.basename(png))] for t_, a_ in anexos], [110, 60]))
+                  [[t_, _nome_arq(a_ or png, L)] for t_, a_ in anexos], [110, 60]))
     st.append(P(edit, sS))
     st.append(P(T(L, "As designações IEC 81346 ficam iguais nas duas versões (desenhos, etiquetas e painel físico batem): "
                      "=ALIM alimentação, =FORCA força, =COMANDO comando, =MEDICAO medição, =COMUNICACAO comunicação, =GERAL geral, "

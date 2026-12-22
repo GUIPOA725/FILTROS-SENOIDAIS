@@ -78,7 +78,7 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
          ("Curto-circuito na barra", f"{_f(rd['Isc_a'] / 1000, 1)} kA ({_f(rd['Scc_mva'], 1)} MVA) – base da razão Isc/IL"
           + (f"; Ik3 máximo IEC 60909 (c {rd['c_max']:g}, KT {rd['KT']:.3f}) {_f(rd['Ik_iec_a'] / 1000, 1)} kA para a suportabilidade"
              if rd.get("Ik_iec_a") else "")),
-         ("Isc / IL", f"{_f(nec['isc_il'], 0)} → TDD máx. {nec['tdd_lim']:g} % (IEEE 519-2014)")], ["Grandeza", "Valor"])
+         ("Isc / IL", f"{_f(nec['isc_il'], 0)} → TDD máx. {nec['tdd_lim']:g} % (IEEE 519-2022)")], ["Grandeza", "Valor"])
     if cg["harm"]:
         tab([(h, _f(a, 1), _f(a / max(cg['I1'], 1e-6) * 100), _f(nec["harm_res"].get(h, 0), 1)) for h, a in cg["harm"].items()],
             ["Ordem", "Antes (A)", "% IL", "Depois (A)"])
@@ -471,7 +471,7 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
             return en if lg == "en" else pt
         app = L("filtro ativo de harmônicas (AHF)", "active harmonic filter (AHF)") if ped.tipo == "ahf" else \
             L("gerador estático de reativos (SVG)", "static var generator (SVG)")
-        alvo = (f"TDD ≤ {nec['alvo_thd']:g} % (IEEE 519-2014)" if ped.tipo == "ahf" else "") + \
+        alvo = (f"TDD ≤ {nec['alvo_thd']:g} % (IEEE 519-2022)" if ped.tipo == "ahf" else "") + \
                ((L(" e ", " and ") if ped.tipo == "ahf" else "") + f"FP {ped.fp_alvo:g}" if nec["Q_comp"] else "")
         arr = " + ".join(str(g.get("n", 0)) for g in gabs)
         t = [L(f"Prezada equipe {ped.fabricante},", f"Dear {ped.fabricante} team,"), "",
@@ -504,6 +504,16 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
                              f"{float((c.get('sem') or {}).get('THDi_rede_%', 0)):.0f} % → {float(w.get('THDi_rede_%', 0)):.1f} % com o AHF",
                              f"harmonic current to compensate {c['I_necessaria']:.0f} A vs {c['I_ativa']:.0f} A active; grid THDi "
                              f"{float((c.get('sem') or {}).get('THDi_rede_%', 0)):.0f} % -> {float(w.get('THDi_rede_%', 0)):.1f} % with the AHF"))
+            try:                                    # v1.49.8 (auditoria): deixar claro quando a entrada do inversor é premissa
+                from .atp_ativo import drive_real
+                _dr = drive_real(ped)
+                if _dr.get("premissas") or "PREMISSA" in str(_dr.get("fonte", "")).upper():
+                    t.append(L("  Atenção: a entrada dos inversores (reator/indutor) é PREMISSA do engenheiro – plaqueta e manual "
+                               "ainda não confirmados em campo.",
+                               "  Note: the drive input (reactor/DC choke) is the engineer's ASSUMPTION – nameplate and manual not yet "
+                               "confirmed on site."))
+            except Exception:                       # noqa: BLE001
+                pass
         if med_thd:
             h5 = (getattr(ped, "harm_a", {}) or {}).get(5)
             t += ["", L(f"Medição de campo: THDi {med_thd:g} %", f"Field measurement: THDi {med_thd:g} %")
@@ -588,10 +598,12 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
               f"Switching frequency (factory parameter{'; brochure: ' + format(fsw, 'g') + ' kHz' if fsw else ''}), 2- or 3-level topology, "
               "output filter values (L1, C, R, L2), resonance and switching ripple injected into the grid – we simulated with typical "
               "values and will rerun the study with the real ones."),
-            L("Os módulos em paralelo intercalam as portadoras? Relatório de ensaio de emissão conduzida 2–150 kHz (IEC 61000-6-4 / "
-              "IEC 61000-2-2 A1).",
-              "Do paralleled modules interleave their carriers? Conducted emission test report 2–150 kHz (IEC 61000-6-4 / "
-              "IEC 61000-2-2 A1).")]))
+            L("Os módulos em paralelo intercalam as portadoras? Medição da emissão conduzida na faixa 2–150 kHz (que norma/método) e "
+              "ensaio de emissão acima de 150 kHz (IEC 61000-6-4 / IEC 61800-3); comparamos com os níveis de compatibilidade da "
+              "IEC 61000-2-2 (2–150 kHz).",
+              "Do paralleled modules interleave their carriers? Conducted emission measured in the 2–150 kHz range (which standard/"
+              "method) and emission test report above 150 kHz (IEC 61000-6-4 / IEC 61800-3); we compare with the IEC 61000-2-2 "
+              "compatibility levels (2–150 kHz).")]))
         com = [L("Preço unitário, prazo, garantia (início no embarque ou no comissionamento) e certificados (CE / IEC 62477-1 / "
                  "IEC 61000-6-2/-4).",
                  "Unit price, lead time, warranty (starting at shipment or commissioning) and certificates (CE / IEC 62477-1 / "
@@ -745,7 +757,9 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
     op = res.get("operacao") or {}
     if op.get("requisitos"):                        # v1.41.0: condições do local que o cliente precisa garantir
         a, v = op.get("ar_condicionado"), op.get("ventilacao_sala")
-        sala = (f"sala climatizada (ar na entrada dos módulos ≤ {ped.amb_c:g} °C) com ar-condicionado de {a['kw']:.1f} kW ({a['tr']:.1f} TR), {a['unidades']}" if a
+        _tmx = ((res.get("estudo_hf") or {}).get("termico") or {}).get("T_ar_max_proj")
+        sala = (f"sala climatizada (ar na entrada dos módulos: projeto {ped.amb_c:g} °C"
+                + (f", máximo {_tmx:.0f} °C" if _tmx else "") + f") com ar-condicionado de {a['kw']:.1f} kW ({a['tr']:.1f} TR), {a['unidades']}" if a
                 else f"sala ventilada com {v['m3h']:.0f} m³/h de ar filtrado" if v else "sala dentro da faixa de temperatura do fabricante")
         d.add_paragraph("Condições do local (por conta do cliente) para a garantia de desempenho:")
         _bullets(d, [f"{sala[:1].upper() + sala[1:]} – o equipamento entrega a corrente nominal até a temperatura do fabricante; acima disso "
@@ -848,6 +862,20 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
     for p in sub.values():
         os.makedirs(p, exist_ok=True)
     arqs = {}
+    # v1.49.8 (auditoria): o estudo ATP roda ANTES dos documentos – unifilar, esquema, lista, mestre e e-mail usam a mesma
+    # divisão de módulos (necessários + reserva) que o estudo (antes o unifilar dizia 6 + 2 e o ATP 7 + 1)
+    try:
+        arqs.update(estudo_alta_frequencia(ped, res, cod, sub["01_Engenharia"], t0, log))
+    except Exception as ex:
+        import traceback
+        log(f"   (estudo de alta frequência no ATP não feito: {type(ex).__name__}: {ex})")
+        log(traceback.format_exc()[-600:])
+    _sg, _esc = (res.get("estudo_hf") or {}).get("sugestao"), res.get("escolha")
+    if _sg and _esc and int(_esc.get("n_necessario") or 0) < _sg["n_lig"] <= int(_esc["n"]):
+        log(f"   Módulos necessários: {_esc.get('n_necessario')} (espectro) → {_sg['n_lig']} (ATP, caso {_sg['caso']}) – "
+            f"reserva {int(_esc['n']) - _sg['n_lig']}")
+        _esc["n_necessario"], _esc["n_reserva"] = _sg["n_lig"], int(_esc["n"]) - _sg["n_lig"]
+        _esc["fonte_n_necessario"] = f"estudo ATP caso {_sg['caso']} ({_sg['I']:.0f} A)"
     pn = PA.projetar(ped, res) if res.get("escolha") else None
     res["painel"] = pn
     if pn:                                          # v1.41.0: ar-condicionado/ventilação com as perdas reais do painel
@@ -925,18 +953,8 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             if arqs.get(k):
                 shutil.copy(arqs[k], sub["02_Cliente"])
         log("4/4 Proposta ao cliente")
-        # v1.48.0: estudo de interação em alta frequência no ATP (filtro ativo × inversores × transformador)
-        try:
-            arqs.update(estudo_alta_frequencia(ped, res, cod, sub["01_Engenharia"], t0, log))
-        except Exception as ex:
-            import traceback
-            log(f"   (estudo de alta frequência no ATP não feito: {type(ex).__name__}: {ex})")
-            log(traceback.format_exc()[-600:])
-        if res.get("estudo_hf"):                     # v1.48.1: consulta ao fabricante refeita com o resultado do ATP
-            arqs["email_fabricante"] = consulta_fabricante(ped, res, pn, sub["03_Fabricante"], cod, cat)
-            arqs["proposta"] = proposta(ped, res, pn, sub["02_Cliente"], cod, cat, fig)   # v1.49.4: com a sugestão e a térmica do ATP
-            if arqs.get("estudo_hf_en"):
-                shutil.copy(arqs["estudo_hf_en"], sub["03_Fabricante"])
+        if arqs.get("estudo_hf_en"):                # v1.49.8: o ATP já rodou no início (mesma divisão de módulos em tudo)
+            shutil.copy(arqs["estudo_hf_en"], sub["03_Fabricante"])
         # v1.47.0: DOCUMENTO MESTRE em inglês (fabricantes no exterior) e em português (montadora/cliente), mesmos dados,
         # com o resumo do unifilar do cliente, medições, folha de dados do fabricante, cálculos, painel, anexos e pontos de espera
         from . import doc_mestre as DM
@@ -1062,7 +1080,7 @@ def _nome_en(f):
     for a, b in ARQ_EN:
         if a in ("_f_", "_t_"):
             if _re.match(r"^Panel3D_", f):
-                f = _re.sub(r"_(f|t)_(?=[A-Z])", lambda m: "_front_" if m.group(1) == "f" else "_back_", f)
+                f = _re.sub(r"^(Panel3D_[a-z]+)_(f|t)_", lambda m: m.group(1) + ("_front_" if m.group(2) == "f" else "_back_"), f)   # v1.49.8: qualquer código
             continue
         f = f.replace(a, b)
     return f

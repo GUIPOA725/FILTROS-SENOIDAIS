@@ -1457,7 +1457,8 @@ def carregamento(est, lang="pt"):
         lim = (T(lang, "capacidade", "capacity") if lim_cap else "") + (" + " if lim_cap and lim_didt else "") + \
               (T(lang, "di/dt (sem reator)", "di/dt (no reactor)") if lim_didt else "")
         n_nec = math.ceil(nec / (r.I_mod * 0.98))
-        txt_n = f"{n_nec} + {n_res or 0} " + T(lang, "reserva", "spare") + (T(lang, " (só com reator)", " (reactor needed)") if lim_didt else "")
+        n_rc = max(0, int(n_tot) - n_nec) if n_tot else int(n_res or 0)   # v1.49.8: reserva do caso com os instalados
+        txt_n = f"{n_nec} + {n_rc} " + T(lang, "reserva", "spare") + (T(lang, " (só com reator)", " (reactor needed)") if lim_didt else "")
         mods = f"{n_tot if n_tot else '–'} / {n_res} / {r.n_mod}"
         lin.append([c["id"], mods, f"{cap:.0f}", f"{nec:.0f}", f"{ent:.0f}", f"{carga:.0f} %", f"{100 * c['lim']:.0f} %",
                     lim or T(lang, "nenhuma", "none"), txt_n])
@@ -1917,7 +1918,8 @@ def validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
              T(lang, "P0 × P3: ver conclusões (capacidade e di/dt)", "P0 × P3: see conclusions (capacity and di/dt)"), "[4] [5]"],
             [T(lang, "Chaveamento de inversores grandes", "Large-drive switching frequency"),
              "1,5–2 kHz (Danfoss FC102 355–1400 kW); 2,5/4 kHz (ATV600)" if lang == "pt" else "1.5–2 kHz (Danfoss FC102 355–1400 kW); 2.5/4 kHz (ATV600)",
-             T(lang, "2 kHz (base) e 4 kHz (sensibilidade)", "2 kHz (base) and 4 kHz (sensitivity)"), "[3] [6]"],
+             " / ".join(sorted({f"{c_['r'].fsw_inv / 1e3:g} kHz" for c_ in est["casos"] if getattr(c_["r"], "fsw_inv", 0)}))
+             + T(lang, " (simulado)", " (simulated)"), "[3] [6]"],
             [T(lang, "Tensão 2–9 kHz", "Voltage 2–9 kHz"), T(lang, "1,4 % → 0,65 % (níveis de compatibilidade)", "1.4 % → 0.65 % (compatibility levels)"),
              T(lang, "tabela da seção 4 (pior grupo ÷ nível)", "section 4 table (worst group ÷ level)"), "[7]"],
             [T(lang, "Riscos conhecidos do AHF", "Known AHF risks"),
