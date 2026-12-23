@@ -1,6 +1,6 @@
 {
-"versao": "1.49.10",
-"gerado_em": "2026-12-22 19:44",
+"versao": "1.49.11",
+"gerado_em": "2026-12-22 22:17",
 "arquivos": {
 "ABRIR_FSEN.bat": "bf6bee2502b7d1ce9f886e3da40cd5aa6e1c59b5d1ed52ce008c397a04b61619",
 "INICIAR.bat": "4fa4033815487ec63ab3bfdc816fef360c24b513253f979066d46b86f285632a",
@@ -88,7 +88,7 @@
 "fsen/opcoes_caps.py": "dca750326d4b6898c2326bdb4124ad27b558f0b6a50debf46124448b9039ee75",
 "fsen/organizar.py": "548e451c7c06ecc2caf21ba8968b8a37d46203719ce4b82603ce99918dc96a11",
 "fsen/otimizacao.py": "182853de40b4e3e36c4838e14f60ffc5a0ce2cba9bdecd3f0283265dc835a227",
-"fsen/pacote_fabricante.py": "a1a8259655d6ba775a52ca3424a133013034ab377fec10ddfbf86bd704c42eee",
+"fsen/pacote_fabricante.py": "56bc3e64140e8aacd903aff284c41066bd71915d386b50b0169987835ba96025",
 "fsen/painel2d.py": "8be030e65aa8fd6f0a104c3f1273c0843d003c4871732fc1f86a218d54892aa8",
 "fsen/painel3d.py": "4f34343c4ff4ecf7a23a4ed26a542968ee1b24414b6473b91e8dfd09850578af",
 "fsen/painel3d_ativo.py": "eeecfd7876d682c25b064f0abadfd4783c10dfc3558616b865b0c4dd8bca8fe1",
@@ -113,7 +113,7 @@
 "fsen/versao.py": "5b12c38aceddf659a9663a8e7bac4bcbd84a1a27a6a112028444f2f6cdea8e82",
 "fsen/vista_simulacao.py": "dec0f35ed28e713379781c95480528886c76271c95660130e5c7127c05c168d4",
 "gestao/gerar_memoria.py": "01e20b05b63f245784d1a2af47378c1f13544fd9d00c0a946aedc0f7f83948ed",
-"gestao/verificar_requisitos.py": "d753ea20b2843047176d787e8e2cd4ec08157ef3f5f63c5b2b998a10e4dbf253",
+"gestao/verificar_requisitos.py": "bde75d4e6c75e6c55316dbc6bb53ee2ef455b06374fcc5e290f2edf70648a8f1",
 "janela_fsen.py": "aa50e3d60a439f285a2db274a16da628b8d920c77c022bb548ee9ddce400eee0",
 "seletor.py": "2e9b42b88696bec0c46a531ab362b5643e489f007982311a614583f510cfda22",
 "telas_ajuste.py": "bcb2d7a0ca89cee513b84cf3cdb54dfc2ac89f5da754d2ee5f1be8c2706df3f2",

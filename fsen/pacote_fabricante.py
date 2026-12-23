@@ -3,7 +3,8 @@
 Monta  EN_English/00_Review_and_RFQ_<Fab>_<cod>_EN.pdf  e  PT_Portugues/00_Revisao_e_Orcamento_<Fab>_<cod>_PT.pdf:
   Parte A – pedido de revisão e orçamento (capa, o que pedimos, conteúdo, dados do projeto, estudo ATP e TODAS as perguntas –
             o texto vem do e-mail gerado em 03_Manufacturer/Email_<Fab>_<cod>_EN.txt, fonte única);
-  Parte B – documento mestre EN completo (cálculos, painel, desenhos, esquema, etiquetas e estudo ATP anexos).
+  Parte B – documento mestre (cálculos, arranjo do rack, unifilar e estudo ATP); v1.49.11: sem esquema de comando e etiquetas
+            do painel, que é nosso (o 3D fica: o fabricante aprova o painel).
 Marcadores (índice do PDF) por seção do mestre e por anexo; os anexos são achados comparando a 1ª página de cada PDF do pacote
 com as páginas do mestre. Imagens recomprimidas (150 dpi) para caber num e-mail.
 Só lê arquivos do projeto – não inventa dado: o que não está no e-mail/mestre não entra.
@@ -15,21 +16,23 @@ import glob
 import os
 import re
 
-ANEXOS = {  # (padrão no pacote do idioma, título do marcador)
-    "en": [("05_Drawings/Single_Line_*.pdf", "Single-line diagram"),
-           ("05_Drawings/Panel_*.pdf", "Panel views and arrangement"),
-           ("05_Drawings/Panel_3D/Panel_2D_Assembly_*.pdf", "Panel 2D assembly (dimensioned)"),
-           ("05_Drawings/Panel_3D/Panel_3D_*.pdf", "Panel 3D views"),
-           ("05_Drawings/Schematics/Electrical_Schematic_*.pdf", "Electrical schematic"),
-           ("05_Drawings/Schematics/Labels_*.pdf", "Identification labels"),
-           ("01_Engineering/ATP_High_Frequency_Study/HF_Interaction_Study_*_EN.pdf", "ATP high-frequency study (AHF × drives × transformer)")],
-    "pt": [("05_Desenhos/Unifilar_*.pdf", "Unifilar"),
-           ("05_Desenhos/Painel_*.pdf", "Painel – vistas e arranjo"),
-           ("05_Desenhos/Painel_3D/Painel_2D_Montagem_*.pdf", "Painel – montagem 2D cotada"),
-           ("05_Desenhos/Painel_3D/Painel_3D_*.pdf", "Painel – vistas 3D"),
-           ("05_Desenhos/Esquema_Eletrico/Esquema_Eletrico_*.pdf", "Esquema elétrico"),
-           ("05_Desenhos/Esquema_Eletrico/Etiquetas_*.pdf", "Etiquetas de identificação"),
-           ("01_Engenharia/Estudo_ATP_Alta_Frequencia/Estudo_Alta_Frequencia_*_PT.pdf", "Estudo ATP de alta frequência (AHF × inversores × trafo)")],
+ANEXOS = {  # (padrão no pacote do idioma, título do marcador, vai ao fabricante?)
+    # v1.49.11: o painel (gabinete, comando, fiação, etiquetas, montagem) é NOSSO – o fabricante só recebe o que precisa para
+    # validar, aprovar o nosso painel e cotar os módulos: unifilar, vistas, montagem 2D cotada, 3D e o estudo ATP.
+    "en": [("05_Drawings/Single_Line_*.pdf", "Single-line diagram", True),
+           ("05_Drawings/Panel_*.pdf", "Panel views and arrangement", True),
+           ("05_Drawings/Panel_3D/Panel_2D_Assembly_*.pdf", "Panel 2D assembly (dimensioned)", True),
+           ("05_Drawings/Panel_3D/Panel_3D_*.pdf", "Panel 3D views", True),
+           ("05_Drawings/Schematics/Electrical_Schematic_*.pdf", "Electrical schematic", False),
+           ("05_Drawings/Schematics/Labels_*.pdf", "Identification labels", False),
+           ("01_Engineering/ATP_High_Frequency_Study/HF_Interaction_Study_*_EN.pdf", "ATP high-frequency study (AHF × drives × transformer)", True)],
+    "pt": [("05_Desenhos/Unifilar_*.pdf", "Unifilar", True),
+           ("05_Desenhos/Painel_*.pdf", "Painel – vistas e arranjo", True),
+           ("05_Desenhos/Painel_3D/Painel_2D_Montagem_*.pdf", "Painel – montagem 2D cotada", True),
+           ("05_Desenhos/Painel_3D/Painel_3D_*.pdf", "Painel – vistas 3D", True),
+           ("05_Desenhos/Esquema_Eletrico/Esquema_Eletrico_*.pdf", "Esquema elétrico", False),
+           ("05_Desenhos/Esquema_Eletrico/Etiquetas_*.pdf", "Etiquetas de identificação", False),
+           ("01_Engenharia/Estudo_ATP_Alta_Frequencia/Estudo_Alta_Frequencia_*_PT.pdf", "Estudo ATP de alta frequência (AHF × inversores × trafo)", True)],
 }
 PASTA = {"en": "EN_English", "pt": "PT_Portugues"}
 MESTRE = {"en": "Master_Design_Document_*_EN.pdf", "pt": "Documento_Mestre_*_PT.pdf"}
@@ -67,7 +70,7 @@ def _achar_paginas(mestre, en_dir, lang="en"):
                     vistos.add(m.group(1))
                     secoes.append((f"{m.group(1)}. {m.group(2).strip()}", i))
     import pymupdf
-    for pad, tit in ANEXOS[lang]:
+    for pad, tit, vai in ANEXOS[lang]:
         for f in sorted(glob.glob(os.path.join(en_dir, *pad.split("/")))):
             try:
                 p1 = _norm(pymupdf.open(f)[0].get_text())
@@ -82,7 +85,7 @@ def _achar_paginas(mestre, en_dir, lang="en"):
                 chave = " ".join(ws[min(3, len(ws)):min(3, len(ws)) + 6])
                 pg = next((i for i, t in enumerate(txt) if chave and chave in _norm(t)), None)
             if pg is not None:
-                anexos.append((tit, pg))
+                anexos.append((tit, pg, vai))
             break
     anexos.sort(key=lambda x: x[1])
     return sorted(secoes, key=lambda x: x[1]), anexos
@@ -116,6 +119,21 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en"):
     fab = {"COEPOWER": "CoePower", "Coepower": "CoePower"}.get(fab, fab)
     mestre = pymupdf.open(ms[0])
     secoes, anexos = _achar_paginas(mestre, en_dir, lang)
+    # tira do mestre os anexos que são só do nosso painel (comando, etiquetas, 3D): cada anexo vai até o início do próximo
+    inicios = sorted(p_ for _, p_, _ in anexos)
+    fora = set()
+    for t_, p_, vai in anexos:
+        if not vai:
+            fim_ = next((q for q in inicios if q > p_), mestre.page_count)
+            fora.update(range(p_, fim_))
+    omitidos = [t_ for t_, _, vai in anexos if not vai]
+    if fora:
+        manter = [i for i in range(mestre.page_count) if i not in fora]
+        novo = {i: k for k, i in enumerate(manter)}
+        mestre.select(manter)
+        secoes = [(t_, novo[p_]) for t_, p_ in secoes if p_ in novo]
+        anexos = [(t_, novo[p_], vai) for t_, p_, vai in anexos if vai and p_ in novo]
+    anexos = [(t_, p_) for t_, p_, *_ in anexos]
 
     f, fb = _fonte()
     AZ = colors.HexColor("#1F3A5F")
@@ -172,11 +190,14 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en"):
                   [T("Data", "Date"), f"{_dt.date.today():%Y-%m-%d}"],
                   [T("Este documento", "This document"),
                    T(f"Parte A (págs. 1–{nA}): o que pedimos, conteúdo, resumo do projeto e todas as perguntas. Parte B (a partir da "
-                     f"pág. {nA + 1}): o documento mestre completo, com cálculos, painel, desenhos, esquema, etiquetas e o estudo ATP "
-                     "de alta frequência.",
+                     f"pág. {nA + 1}): o documento mestre, com cálculos, unifilar, o painel (vistas, montagem 2D cotada e 3D) e o "
+                     "estudo ATP de alta frequência." + (" O comando, a fiação e as etiquetas do painel são nossos e não vão neste "
+                     "PDF: " + ", ".join(omitidos).lower() + "." if omitidos else ""),
                      f"Part A (pages 1–{nA}): what we ask you, contents, project summary and all our questions. "
-                     f"Part B (from page {nA + 1}): our complete master design document with calculations, panel, "
-                     "drawings, schematic, labels and the ATP high-frequency study.")]], [45 * mm, 125 * mm]),
+                     f"Part B (from page {nA + 1}): our master design document with calculations, single-line diagram, the panel "
+                     "(views, dimensioned 2D assembly and 3D) and the ATP high-frequency study." + (" The panel control, wiring "
+                     "and labels are ours and are not included: " + ", ".join(omitidos).lower()
+                     + "." if omitidos else ""))]], [45 * mm, 125 * mm]),
              PageBreak(),
              Paragraph(T("1. O que pedimos", "1. What we ask you"), E["h1"])]
         h += [Paragraph(_limpa(x), E["bul"], bulletText="•") for x in (
@@ -184,10 +205,12 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en"):
               "(reator/indutor CC), o chaveamento, o filtro de saída e os dados térmicos – e corrigir com os dados reais.",
               "Review the simulation (ATP-EMTP study) and the assumptions we used for your module – especially the drive input "
               "(reactor/DC choke), switching frequency, output filter and thermal data – and correct any value with your real data."),
-            T("Revisar o projeto do painel para os módulos (arranjo em rack, ventilação, proteção, ligação dos TC e comunicação) e "
-              "dizer o que precisa mudar para a garantia.",
-              "Review the panel design for your modules (rack arrangement, ventilation, protection, CT wiring and communication) and tell "
-              "us what must change for your warranty."),
+            T("APROVAR o painel que vamos montar no Brasil para os seus módulos (vistas, montagem 2D cotada e 3D: arranjo em rack, "
+              "espaçamentos, entrada e saída de ar, disjuntor de cada módulo, ligação dos TC e comunicação) – ou dizer o que precisa "
+              "mudar para manter a garantia. O comando e a fiação do painel são nossos.",
+              "APPROVE the panel we will build in Brazil for your modules (views, dimensioned 2D assembly and 3D: rack arrangement, "
+              "clearances, air inlet and outlet, breaker per module, CT wiring and communication) – or tell us what must change to "
+              "keep your warranty. The panel control and wiring are ours."),
             T("Confirmar a seleção dos módulos ou dar a sua recomendação.", "Confirm the module selection, or give your recommendation."),
             T("Cotar SÓ OS MÓDULOS (gabinete, disjuntores, barramentos, TC, fiação e montagem são feitos no Brasil pela nossa montadora).",
               "Quote the MODULES ONLY (cabinet, breakers, busbars, CTs, wiring and assembly are made in Brazil by our panel builder)."),
@@ -204,6 +227,10 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en"):
         h.append(tab(lin, [145 * mm, 25 * mm]))
         h.append(Paragraph(T("As páginas são as deste PDF; os marcadores do PDF abrem cada seção.",
                              "The page numbers are those of this PDF; the PDF bookmarks open each section."), E["peq"]))
+        if omitidos:
+            h.append(Paragraph(_limpa(T("Não estão neste PDF (o painel é nosso): ", "Not in this PDF (the panel is ours): ")
+                                      + ", ".join(omitidos).lower() + T(" – citados na lista de anexos da seção 11.",
+                                                                        " – listed in the annex table of section 11.")), E["peq"]))
         h += [PageBreak(), Paragraph(T("3. Resumo do projeto – o que simulamos e consideramos",
                                        "3. Project summary – what we simulated and considered"), E["h1"])]
         if not corpo:
@@ -274,5 +301,6 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en"):
             f"   PDF ao fabricante neutro: nenhum outro fabricante de filtro citado (só {fab})")
     os.remove(tmp)
     log(f"   PDF único para o fabricante ({lang.upper()}): {nome} – {pymupdf.open(saida).page_count} páginas, "
-        f"{os.path.getsize(saida) / 1e6:.1f} MB (parte A {nA} págs. + mestre; {len(secoes)} seções, {len(anexos)} anexos marcados)")
+        f"{os.path.getsize(saida) / 1e6:.1f} MB (parte A {nA} págs. + mestre; {len(secoes)} seções, {len(anexos)} anexos marcados"
+        + (f"; fora, por serem do nosso painel: {', '.join(omitidos)}" if omitidos else "") + ")")
     return saida

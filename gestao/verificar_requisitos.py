@@ -409,6 +409,13 @@ def t_ativo_entregaveis(projs):
                 outros = [f for f in FABRICANTES_FILTRO if _re.sub(r"\W", "", f).lower() != _re.sub(r"\W", "", fab).lower() and f.lower() in tx]
                 if outros:
                     falta.append("PDF ao fabricante cita outro fabricante (" + ", ".join(outros) + ")")
+                toc = [t_ for _, t_, _ in pymupdf.open(pac[0]).get_toc()]          # v1.49.11 (REQ-ATV-017)
+                if any(t_.startswith("Annex – ") and ("schematic" in t_.lower() or "label" in t_.lower()) for t_ in toc):
+                    falta.append("PDF ao fabricante traz esquema de comando/etiquetas (o painel é nosso)")
+                if glob.glob(os.path.join(p, "EN_English", "05_Drawings", "Panel_3D", "Panel_3D_*.pdf")) and "Annex – Panel 3D views" not in toc:
+                    falta.append("PDF ao fabricante sem as vistas 3D do painel (o fabricante aprova o nosso painel)")
+                if "approve the panel" not in tx:
+                    falta.append("PDF ao fabricante não pede a aprovação do nosso painel")
             except Exception as ex:                     # noqa: BLE001
                 falta.append(f"neutralidade não conferida ({type(ex).__name__})")
         ok &= not falta

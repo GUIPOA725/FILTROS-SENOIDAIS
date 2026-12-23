@@ -942,5 +942,7 @@
 "Siemens, Harmonics in power systems – whitepaper, tab. # (# pulsos # V, SCR #–#).": "Siemens, Harmonics in power systems – whitepaper, tab. # (#-pulse # V, SCR #–#).",
 "Escala ≈ #:# – janela X #–# mm, altura #–# mm a partir do piso": "Scale ≈ #:# – window X #–# mm, height #–# mm above floor",
 "Entrada # × # mm²/fase por BAIXO": "Feeder # × # mm²/phase from BELOW",
-"Feeder # × # mm²/fase per BAIXO": "Feeder # × # mm²/phase from BELOW"
+"Feeder # × # mm²/fase per BAIXO": "Feeder # × # mm²/phase from BELOW",
+"Gerado do mesmo modelo do Painel #D (medidas de catálogo / FEM) – FSEN v1.#": "Generated from the same model as the #D panel (catalogue dimensions / FEM) – FSEN v1.#",
+"Gerado do mesmo modelo do Painel #D (medidas de catálogo / FEM) – v1.#": "Generated from the same model as the #D panel (catalogue dimensions / FEM) – v1.#"
 }
