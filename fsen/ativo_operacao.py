@@ -73,7 +73,7 @@ def _mil(x):
     return f"{x:,.0f}".replace(",", ".")
 
 
-def vida_relativa(T, T_ref=40.0):
+def vida_relativa(T, T_ref=35.0):   # v1.50.0: 35 °C = média 24 h IEC 61439-1 §7.1.1 (mesma base do estudo ATP)
     """Vida de capacitores eletrolíticos/ventiladores relativa à de T_ref (½ a cada +10 K – ordem de grandeza)."""
     return 2 ** ((T_ref - T) / 10.0)
 
@@ -82,7 +82,8 @@ def notch(ped, rd, cg, cat_info=None):
     """Profundidade estimada do notch de comutação na barra: d = Xs / (Xs + Xc) (Xs = rede+trafo; Xc = reator/trafo do conversor)."""
     scr = [c for c in (ped.cargas or []) if c.get("tipo") in CARGAS_SCR]
     kw = sum(float(c.get("kw", 0)) * float(c.get("qtd", 1)) for c in scr)
-    tem = bool(scr) or getattr(ped, "notches", "auto") == "sim"
+    med = (getattr(ped, "notch_medido", None) or {}).get("resumo")   # v1.50.0: entalhe MEDIDO na forma de onda manda
+    tem = bool(scr) or getattr(ped, "notches", "auto") == "sim" or bool(med)
     if getattr(ped, "notches", "auto") == "nao":
         tem = False
     if not tem:
@@ -96,6 +97,9 @@ def notch(ped, rd, cg, cat_info=None):
         out["profundidade_pct"] = Xs / (Xs + Xc) * 100
     else:
         out["profundidade_pct"] = None          # sem reator de comutação informado: notch ≈ profundo (até 100 % no conversor)
+    if med:
+        out.update(profundidade_pct=float(med["prof_max_pct"]), area_medida_vus=med.get("area_max_vus"), medido=True,
+                   origem_medida=med.get("origem", "forma de onda medida (PlataformaQEE)"))
     sist = getattr(ped, "sistema_notch", "geral") or "geral"
     d_lim, thd_lim, area480 = NOTCH_LIM.get(sist, NOTCH_LIM["geral"])
     out.update(sistema=sist, lim_prof_pct=d_lim, lim_thdv_pct=thd_lim, lim_area_vus=round(area480 * ped.tensao_v / 480),
@@ -176,6 +180,17 @@ def operacao(ped, res, pn=None):
           f"{a['unidades']}; base {a['base']}", "INFO", "Balanço térmico (perdas a plena carga)")
         req.append(f"Sala climatizada a {T:g} °C: ar-condicionado de {_d(a['kw'], 1)} kW ({_d(a['tr'], 1)} TR) – {a['unidades']}; "
                    "insuflar na FRENTE do painel (entrada de ar dos módulos) e não na traseira.")
+    elif sala == "abrigada":                        # v1.50.0 (REQ-ATV-020): sala grande, abrigada, não climatizada
+        c("Sala abrigada não climatizada", f"ar dos módulos acompanha o ar externo (máxima anual média {T_ext:g} °C, ASHRAE) com amortecimento",
+          f"fabricante garante até {tmax:g} °C; acima vale a curva dele (pedida)", "ATENÇÃO",
+          "Simulação anual 8760 h (estudo ATP, seção 3.5) – horas acima da faixa e filtragem entregue")
+        req += ["Sala abrigada não climatizada: tomada de ar dos painéis na parte BAIXA da sala (ar mais frio) e saída do ar quente "
+                "pelo alto ou por duto para fora da sala – o calor do filtro não pode voltar à frente dos painéis;",
+                "Venezianas/ventilação da sala desobstruídas; alarme de temperatura do ar dos painéis e dos módulos integrado ao "
+                "supervisório; registrador de temperatura na sala no primeiro verão (calibra a simulação anual);",
+                "Nas horas mais quentes do verão os módulos reduzem a corrente (curva do fabricante): a filtragem cai dentro do previsto "
+                "na simulação anual – não é defeito."]
+        cenario("dia mais quente (abrigada)", T_ext + 5.0)
     else:
         dT = tmax - T_ext
         if T < T_ext + 3:
@@ -199,7 +214,7 @@ def operacao(ped, res, pn=None):
                        + (" Com tão pouca folga de temperatura a vazão fica enorme: CLIMATIZAR a sala." if dificil else ""))
         cenario("dia mais quente (ventilada)", T_ext + min(max(dT - 2, 0), 10.0))
     vida_txt = "; ".join(f"{x['T_c']:g} °C → ×{_d(x['vida'], 1)}" for x in cen)
-    c("Vida relativa de capacitores/ventiladores", vida_txt, "referência 40 °C = ×1,0 (½ a cada +10 K)", "INFO",
+    c("Vida relativa de capacitores/ventiladores", vida_txt, "referência 35 °C = ×1,0 (½ a cada +10 K)", "INFO",
       "Arrhenius – ordem de grandeza; MTBF do fabricante vale na faixa declarada")
     out["cenarios"] = cen
 
@@ -234,7 +249,7 @@ def operacao(ped, res, pn=None):
     It = float(esc["I_total"])
     gc = I_req / It * 100 if It else 0
     out["grau_carga_pct"] = gc
-    lim = "50–90 % (vida longa, sem capital parado)"
+    lim = "50–90 % (PREMISSA Electric: vida longa sem capital parado)"
     if gc < 50:
         c("Grau de carga previsto", f"{gc:.0f} % ({I_req:.0f} A de {It:.0f} A instalados)", lim, "ATENÇÃO",
           "Equipamento folgado: confirmar a carga por MEDIÇÃO (P95 de 7 dias) antes de comprar – capital parado")

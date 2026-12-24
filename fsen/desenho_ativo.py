@@ -356,7 +356,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
         if g["alimentador"]:
             I_al = g["I"] if n_al > 1 else sum(gg["I"] for gg in gabs)
             ax.plot([xg, xg], [80, 77.5], "k", lw=lw)
-            _disj_sym(ax, xg, 77.5, f"saída QGBT ≥ {1.25 * I_al:.0f} A\n(reserva existente ou novo)", fs=5.8)
+            _disj_sym(ax, xg, 77.5, f"saída QGBT Ir ≥ {1.25 * I_al:.0f} A\n(ajuste: memória elétrica)", fs=5.8)
             ax.plot([xg, xg], [73.5, 62.5], "k", lw=lw)
             if tc.get("auxiliar"):
                 ax.add_patch(Circle((xg, 68), 1.3, fill=False, lw=1.0))
@@ -379,7 +379,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
             else:
                 ax.plot([xm, xm], [56, 38], "k", lw=lw)
             ax.add_patch(Rectangle((xm - 3.5, 26), 7, 12, fc="#d6e6f2", ec=COR_MOD, lw=1.2))
-            res_ = f" (N+{esc['n_reserva']})" if esc.get("n_reserva") and mi == n - 1 else ""
+            res_ = ""                                 # v1.50.0: N+1 ativo – nenhum módulo é "o reserva"
             ax.text(xm, 32, f"{PA.tag_modulo(pn, mi)}\n{esc['modulo']['modelo'].split('/')[0]}\n{esc['modulo']['corrente_a']:g} A{res_}", ha="center",
                     va="center", fontsize=5.6)
             ax.plot([xm, xm], [26, 22], color="#888", lw=0.8, ls=":")
@@ -390,7 +390,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
         x = x1g + passo + gap_g + 8
     ax.text(xp - 6, 15.5, f"Painel {ped.tipo.upper()}  {cod}  –  {len(gabs)} gabinete(s), total {pn['dim_mm']['largura']:.0f} × "
                           f"{pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm"
-            + (f"  –  {esc['n_necessario']} módulos necessários + {esc['n_reserva']} reserva (N+{esc['n_reserva']})" if esc.get("n_reserva") else ""),
+            + (f"  –  {esc['n_necessario']} módulos necessários + {esc['n_reserva']} redundante (N+{esc['n_reserva']} ativo, todos ligados)" if esc.get("n_reserva") else ""),
             fontsize=7.2, color="#1F3A5F")
     ax.plot([x_mods[0], x_mods[-1]], [22, 22], color="#888", lw=0.8, ls=":")
     ax.annotate("", (30, 85.5), (xp - 7, 22), arrowprops=dict(arrowstyle="-", color="#888", lw=0.8, ls=":",

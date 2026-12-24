@@ -1,5 +1,5 @@
 {
- "versao": "1.49.11",
- "data": "2026-12-22",
- "resumo": "Filtro ativo: PDF ao fabricante enxuto (sem esquema de comando e etiquetas do nosso painel), com 3D e pedido de aprovação do painel"
+ "versao": "1.50.0",
+ "data": "2026-12-24",
+ "resumo": "Filtro ativo: 3 RFQs padrão (fabricante, montadora, instalação), painel rack sem comando externo, IHM por gabinete, medidor classe A; comparador de soluções com relatório"
 }

@@ -830,7 +830,8 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Barramento CC dos inversores", f"{r.C_dc_uf_kw:g} µF/kW",
          f"manual do inversor: {_fd}" if dr["cdc_uf_kw"] else "calibrado em barra firme contra a literatura (ver 3.1) – confirmar no manual do inversor"),
         ("Capacitores EMC (X) de cada inversor", f"{r.Cx_uf:g} µF por fase", f"manual do inversor: {_fd}" if dr["cx_uf"] else "premissa – manual do inversor (filtro RFI)"),
-        ("Filtro ativo", f"{n_tot} × {md.get('modelo')} instalados: {n_at} ligados ({n_at * r.I_mod:.0f} A) e {n_desl} desligados (reserva fria)",
+        ("Filtro ativo", (f"{n_tot} × {md.get('modelo')} instalados: {n_at} ligados ({n_at * r.I_mod:.0f} A) e {n_desl} desligados (reserva fria)"
+                          if n_desl else f"{n_tot} × {md.get('modelo')} instalados e ligados ({n_at * r.I_mod:.0f} A) – N+1 ativo, todos dividem a carga"),
          "escolha do engenheiro" if (int(getattr(ped, "n_modulos_total", 0) or 0) or n_desl) else "dimensionamento da plataforma"),
         ("Frequência de chaveamento", f"{r.fs / 1e3:g} kHz", "catálogo" if fs_cat else "premissa – fabricante não publica"),
         ("Filtro de saída do módulo", f"L1 {r.L1_mod * 1e6:.0f} µH, C {r.C_mod * 1e6:.0f} µF + {r.Rd_mod:g} Ω, L2 {r.L2_mod * 1e6:.0f} µH",
@@ -886,10 +887,22 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                 term_in=dict(cat=dict(termico=(cat_fab or {}).get("termico"), faixa_temperatura_c=(cat_fab or {}).get("faixa_temperatura_c"),
                                       perdas_pct=(cat_fab or {}).get("perdas_pct"), derating_automatico=(cat_fab or {}).get("derating_automatico")),
                              mod=md, V=float(ped.tensao_v), T_ar=float(ped.amb_c), lim=lim_pct or 100.0,
+                             base=getattr(ped, "termico_base", "conservador") or "conservador",
                              T_ext=float(getattr(ped, "temp_externa_max_c", 38.0) or 38.0),
                              T_clim=float(ped.amb_c) - float(getattr(ped, "dT_painel_c", 5.0) or 0.0)
                              if (getattr(ped, "sala", "climatizada") or "climatizada") == "climatizada" else 25.0,
-                             dT_painel=float(getattr(ped, "dT_painel_c", 5.0) or 0.0)))
+                             dT_painel=float(getattr(ped, "dT_painel_c", 5.0) or 0.0),
+                             sala=str(getattr(ped, "sala", "climatizada") or "climatizada"),           # v1.50.0 (REQ-ATV-020)
+                             clima=str(getattr(ped, "clima_arquivo", "") or ""), p_sala=_p_sala(ped),
+                             carga_temp=str(getattr(ped, "carga_temperatura", "constante") or "constante"),
+                             perdas_sala_w=float(getattr(ped, "outras_perdas_sala_kw", 0) or 0) * 1000,
+                             setpoint=(float(ped.amb_c) - float(getattr(ped, "dT_painel_c", 5.0) or 0.0))
+                             if (getattr(ped, "sala", "climatizada") or "climatizada") == "climatizada" else 25.0))
+
+
+def _p_sala(ped):
+    from . import clima_sala as CS
+    return CS.p_de_pedido(ped)
 
 
 def regime_termico(est) -> Dict[str, Any]:
@@ -900,18 +913,145 @@ def regime_termico(est) -> Dict[str, Any]:
     if not ti or not sg or not ti["mod"].get("corrente_a"):
         return {}
     I_mod = sg["I"] / max(1, sg["n_sim"]) / 0.98
-    a = TM.analise(ti["cat"], ti["mod"], ti["V"], ti["T_ar"], ti["lim"], I_mod)
+    a = TM.analise(ti["cat"], ti["mod"], ti["V"], ti["T_ar"], ti["lim"], I_mod, base=ti.get("base", "conservador"))
     a.update(caso=sg["caso"], nome=sg["nome"], nome_en=sg["nome_en"], n_sim=sg["n_sim"], I_nec=sg["I"])
     # v1.49.4: caso de projeto (reator 3 %) × pior caso; ar máximo admissível; cenários de sala
     pj = next((c for c in est["casos"] if c["id"] == "R"), None) or next((c for c in est["casos"] if c["id"] == "P3"), None)
     I_pj = pj["I_nec"] if pj else sg["I"]
     In = a["d"]["I_n"]
     L_pj, L_pc = min(I_pj / max(1, sg["n_sim"]) / 0.98 / In, 1.0), min(I_mod / In, 1.0)
-    a.update(I_proj=I_pj, carga_proj=100 * L_pj, T_ar_max_proj=TM.t_ar_max(L_pj, a["d"], a["mod"]),
-             T_ar_max=TM.t_ar_max(L_pc, a["d"], a["mod"]), T_ext=ti.get("T_ext", 38.0), dT_painel=ti.get("dT_painel", 5.0),
+    _rg = lambda L_: TM.REGRA_EU["acima_c"] + max(0.0, 1.0 - L_) * 100 / TM.REGRA_EU["pct_por_c"]   # noqa: E731  v1.50.0
+    a.update(I_proj=I_pj, carga_proj=100 * L_pj, T_ar_max_proj=min(TM.t_ar_max(L_pj, a["d"], a["mod"]), _rg(L_pj)),
+             T_ar_max=min(TM.t_ar_max(L_pc, a["d"], a["mod"]), _rg(L_pc)), T_ext=ti.get("T_ext", 38.0), dT_painel=ti.get("dT_painel", 5.0),
              T_clim=ti.get("T_clim", 25.0), regra_eu=TM.REGRA_EU, vida_T_ar=TM.vida_ar(ti["T_ar"]),
              cenarios=TM.cenarios(a, I_pj, sg["n_sim"], ti.get("T_ext", 38.0), ti.get("T_clim", 25.0), ti.get("dT_painel", 5.0)))
+    if ti.get("clima"):                                   # v1.50.0 (REQ-ATV-020): ano típico hora a hora
+        try:
+            a["anual"] = anual_termico(est, a, ti, pj, I_pj, sg["n_sim"])
+        except Exception as ex:                           # o estudo continua; o relatório avisa
+            a["anual"] = dict(erro=f"{type(ex).__name__}: {ex}")
     return a
+
+
+NOME_SALA = {"climatizada": ("climatizada", "air-conditioned"),
+             "abrigada": ("abrigada não climatizada (grande, pé-direito alto)", "sheltered, not air-conditioned (large, high ceiling)"),
+             "abrigada_duto": ("abrigada, ar quente dos painéis por duto para fora", "sheltered, panel hot air ducted outside"),
+             "ventilada": ("ventilada (ar externo + 5 °C, sem massa térmica)", "ventilated (outdoor + 5 °C, no thermal mass)"),
+             "fechada": ("fechada sem climatização (ar externo + 10 °C)", "closed, not conditioned (outdoor + 10 °C)"),
+             "abrigada_20a": ("abrigada – ano extremo (retorno 20 anos)", "sheltered – extreme year (20-year return)"),
+             "ventilada_20a": ("ventilada – ano extremo (retorno 20 anos)", "ventilated – extreme year (20-year return)")}
+
+
+def _secao_anual(an_, rt, lang, pasta, suf, T, Paragraph, Image, Spacer, tab, sH2, sS, mm):
+    """Seção 3.5 do relatório: clima de projeto, sala ao longo do ano, comparação de salas e o que isso custa em filtragem."""
+    from . import clima_sala as CS
+    pr, st_, cl = an_["principal"], an_.get("stat") or {}, an_["clima"]
+    png = CS.grafico(pr, an_["_clima"], os.path.join(pasta, f"ATP_sala_anual_{suf}.png"), lang)
+    ps = pr["p_sala"]
+    ns = NOME_SALA.get(pr["sala"], (pr["sala"], pr["sala"]))
+    car = T(lang, "constante (100 % o ano todo – conservador)" if pr["carga"] == "constante" else
+            "acompanha o ar externo (chiller: 30 % a 15 °C → 100 % na TBS 1 % – PREMISSA)",
+            "constant (100 % all year – conservative)" if pr["carga"] == "constante" else
+            "follows outdoor air (chiller: 30 % at 15 °C → 100 % at the 1 % DB – ASSUMPTION)")
+    proj = (T(lang, f"Dados de projeto (ASHRAE Handbook Fundamentals 2025, cap. 14 – mesma base da NBR 16401-1): TBS 0,4 % = {st_['tbs_04']:.1f} °C, "
+                    f"1 % = {st_['tbs_1']:.1f} °C, 2 % = {st_['tbs_2']:.1f} °C; amplitude diária do mês mais quente {st_['amplitude_c']:.1f} °C; "
+                    f"máxima anual média {st_['ext_max_media']:.1f} °C (desvio {st_['ext_max_dp']:.1f} °C) → retorno de 20 anos "
+                    f"{st_['ext_20anos']:.1f} °C, 50 anos {st_['ext_50anos']:.1f} °C.",
+              f"Design data (ASHRAE Handbook Fundamentals 2025, ch. 14 – same basis as Brazilian NBR 16401-1): cooling DB 0.4 % = "
+              f"{st_['tbs_04']:.1f} °C, 1 % = {st_['tbs_1']:.1f} °C, 2 % = {st_['tbs_2']:.1f} °C; daily range of the hottest month "
+              f"{st_['amplitude_c']:.1f} °C; mean annual extreme {st_['ext_max_media']:.1f} °C (s.d. {st_['ext_max_dp']:.1f} °C) → "
+              f"20-year return {st_['ext_20anos']:.1f} °C, 50-year {st_['ext_50anos']:.1f} °C.") if st_.get("tbs_04") else "")
+    vol = ps.get("volume_m3") or 0
+    out = [Paragraph(T(lang, "3.5 Sala do filtro ao longo do ano (ano climático típico, 8760 h)",
+                       "3.5 Filter room over the year (typical climatic year, 8760 h)"), sH2),
+           Paragraph(T(lang,
+               f"Local: {cl['local']} (arquivo {cl['arquivo']}, ano típico TMYx das medições oficiais). {proj} "
+               f"Sala {ns[0]}: o ar na tomada dos módulos segue o ar externo com atraso e amortecimento pela massa térmica "
+               f"(constante de tempo {ps['tau_h']:g} h), mais o calor interno ("
+               + (f"volume {vol:g} m³, {ps['trocas_h']:g} renovações/h" if vol else f"ΔT {ps['dT_interno_c']:g} °C com o filtro a plena carga")
+               + f"; {ps['fracao_calor_filtro'] * 100:.0f} % das perdas do filtro ficam na sala), mais a insolação ({ps['ganho_solar_c']:g} °C a "
+               f"1000 W/m²), menos a estratificação ({ps['estratificacao_c']:g} °C); no painel +{pr['dT_painel']:g} °C até a entrada dos módulos. "
+               "Esses valores são PREMISSAS até a calibração por registrador de temperatura na sala (a plataforma ajusta τ e ΔT pelo "
+               f"registro). Carga: {car}. A cada hora: corrente admissível por módulo = menor valor entre o modelo térmico e a regra "
+               "típica publicada; compensação entregue = mín(disponível, necessária); THDi da rede interpolada entre o caso do ATP sem e "
+               f"com filtro ({an_['thdi_sem']:.1f} % → {an_['thdi_com']:.1f} %, caso {an_['caso']}); TDD = THDi × carga ÷ demanda máxima "
+               "(estimativa – o ponto de projeto é o do ATP).",
+               f"Site: {cl['local']} (file {cl['arquivo']}, TMYx typical year from official records). {proj} "
+               f"Room {ns[1]}: the air at the module intake follows the outdoor air with lag and damping by the thermal mass "
+               f"(time constant {ps['tau_h']:g} h), plus internal heat ("
+               + (f"volume {vol:g} m³, {ps['trocas_h']:g} air changes/h" if vol else f"ΔT {ps['dT_interno_c']:g} °C with the filter at full load")
+               + f"; {ps['fracao_calor_filtro'] * 100:.0f} % of the filter losses stay in the room), plus solar gain ({ps['ganho_solar_c']:g} °C at "
+               f"1000 W/m²), minus stratification ({ps['estratificacao_c']:g} °C); inside the panel +{pr['dT_painel']:g} °C to the module "
+               "inlet. These values are ASSUMPTIONS until calibrated by a temperature logger in the room (the platform fits the time "
+               f"constant and ΔT to the record). Load: {car}. Every hour: admissible current per module = lower of the thermal model "
+               "and the typical published rule; delivered compensation = min(available, needed); grid THDi interpolated between the "
+               f"ATP cases without and with filter ({an_['thdi_sem']:.1f} % → {an_['thdi_com']:.1f} %, case {an_['caso']}); TDD = THDi × "
+               "load ÷ maximum demand (estimate – the design point is the ATP one)."), sS),
+           Spacer(1, 2 * mm), Image(png, 182 * mm, 182 * mm * 4.6 / 14), Spacer(1, 2 * mm)]
+    _x = next((v for k, v in an_["variantes"].items() if k.startswith("abrigada_20a")), None)
+    if _x:
+        out.append(Paragraph(T(lang,
+            f"Ano extremo: o ano típico deslocado de +{_x['delta_extremo_c']:.1f} °C em todas as horas, para que a máxima chegue à de "
+            f"retorno de 20 anos ({st_.get('ext_20anos', 0):.1f} °C, Gumbel/ASHRAE) – teste de estresse conservador (o deslocamento "
+            "uniforme também aquece noites e inverno).",
+            f"Extreme year: the typical year shifted by +{_x['delta_extremo_c']:.1f} °C in every hour so that its maximum reaches the "
+            f"20-year return value ({st_.get('ext_20anos', 0):.1f} °C, Gumbel/ASHRAE) – a conservative stress test (the uniform shift "
+            "also warms nights and winter)."), sS))
+    cab = [T(lang, "Sala", "Room"), T(lang, "Carga", "Load"), T(lang, "Sala máx. (°C)", "Room max (°C)"),
+           T(lang, "Módulo máx. / P99 (°C)", "Module max / P99 (°C)"), T(lang, f"Horas > {pr['Ta_max']:g} °C", f"Hours > {pr['Ta_max']:g} °C"),
+           T(lang, "Horas com capacidade < necessidade", "Hours capacity < need"), T(lang, "Cobertura mínima", "Minimum coverage"),
+           T(lang, "TDD P95 / máx. (%)", "TDD P95 / max (%)"), T(lang, f"Horas TDD ≤ {pr['alvo']:g} %", f"Hours TDD ≤ {pr['alvo']:g} %"),
+           T(lang, "Vida capacitores (× 35 °C)", "Capacitor life (× 35 °C)")]
+    lin = [cab]
+    for k, v in an_["variantes"].items():
+        sl, cg = k.split("|")
+        nm = NOME_SALA.get(sl, (sl, sl))
+        lin.append([nm[0] if lang == "pt" else nm[1], T(lang, "constante", "constant") if cg == "constante" else "chiller",
+                    f"{v['T_sala_max']:.0f}", f"{v['T_ar_max']:.0f} / {v['T_ar_p99']:.0f}", str(v["h_fora"]), str(v["h_limitado"]),
+                    f"{v['cob_min'] * 100:.0f} %", f"{v['tdd_p95']:.1f} / {v['tdd_max']:.1f}", f"{v['h_atende']} / {v['n']}",
+                    f"{v['vida_rel']:.2f}"])
+    out.append(tab(lin, [40, 15, 14, 19, 15, 19, 15, 17, 17, 15]))
+    ok = pr["h_atende"] == pr["n"]
+    out.append(Paragraph(T(lang,
+        f"Resultado para a sala real ({ns[0]}, carga {pr['carga']}): o ar na entrada dos módulos passa de {pr['Ta_max']:g} °C (faixa "
+        f"declarada pelo fabricante) em {pr['h_fora']} h/ano e chega a {pr['T_ar_max']:.0f} °C; em {pr['h_limitado']} h/ano os módulos "
+        f"entregam menos que a corrente necessária (mínimo {pr['cob_min'] * 100:.0f} %); a TDD da rede fica em {pr['tdd_p95']:.1f} % (P95) e "
+        f"{pr['tdd_max']:.1f} % (máxima) – " + (f"dentro do limite de {pr['alvo']:g} % em todas as horas do ano. "
+        if ok else f"acima do limite de {pr['alvo']:g} % em {pr['n'] - pr['h_atende']} h/ano. ")
+        + "Acima da faixa declarada vale a curva do fabricante (pedida por escrito); a vida de capacitores e ventiladores é a média "
+          f"de Arrhenius no ano: {pr['vida_rel']:.2f} × a de 35 °C constante.",
+        f"Result for the actual room ({ns[1]}, {'constant' if pr['carga'] == 'constante' else 'chiller'} load): the air at the module inlet exceeds {pr['Ta_max']:g} °C (range "
+        f"declared by the manufacturer) for {pr['h_fora']} h/year and reaches {pr['T_ar_max']:.0f} °C; for {pr['h_limitado']} h/year the "
+        f"modules deliver less than the needed current (minimum {pr['cob_min'] * 100:.0f} %); the grid TDD stays at {pr['tdd_p95']:.1f} % "
+        f"(P95) and {pr['tdd_max']:.1f} % (maximum) – " + (f"within the {pr['alvo']:g} % limit in every hour of the year. "
+        if ok else f"above the {pr['alvo']:g} % limit for {pr['n'] - pr['h_atende']} h/year. ")
+        + "Above the declared range the manufacturer's curve applies (requested in writing); capacitor and fan life is the annual "
+          f"Arrhenius average: {pr['vida_rel']:.2f} × that at a constant 35 °C."), sS))
+    return out
+
+
+def anual_termico(est, a, ti, pj, I_pj, n_sim):
+    """Simulação 8760 h da sala real + comparação climatizada × abrigada × abrigada com duto × ventilada."""
+    from . import clima_sala as CS
+    arq = CS.achar(ti["clima"])
+    if not arq:
+        return dict(erro=f"arquivo de clima não encontrado: {ti['clima']} (pasta dados/clima)")
+    cl = CS.ler_epw(arq)
+    st = CS.ler_stat(arq)
+    c_ = pj or max(est["casos"], key=lambda c: c["I_nec"])
+    sem, com = float(c_["sem"]["THDi_rede_%"]), float(c_["com"]["THDi_rede_%"])
+    alvo = float((est.get("base") or {}).get("alvo_thd") or 8.0)
+    sala = ti.get("sala", "climatizada")
+    sala = sala if sala in ("climatizada", "abrigada", "ventilada", "fechada") else "abrigada"
+    ps = dict(ti.get("p_sala") or {}, setpoint_c=ti.get("setpoint", 25.0))
+    tmc = st.get("tbs_1")                                 # carga 100 % a partir da TBS 1 % (premissa do modo chiller)
+    pr = CS.anual(cl, a, I_pj, n_sim, sem, com, sala, ps, ti.get("dT_painel", 5.0), ti.get("carga_temp", "constante"), alvo,
+                  ti.get("perdas_sala_w", 0.0), tmc)
+    var = {k: CS.resumo(v) for k, v in CS.comparar_salas(cl, a, I_pj, n_sim, sem, com, ps, ti.get("dT_painel", 5.0), alvo,
+                                                           ti.get("perdas_sala_w", 0.0), tmc, ti.get("setpoint", 25.0),
+                                                           st.get("ext_20anos")).items()}
+    return dict(principal=pr, variantes=var, stat=st, clima=dict(local=cl["local"], arquivo=cl["arquivo"], alt_m=cl["alt_m"]),
+                caso=c_["id"], thdi_sem=sem, thdi_com=com, _clima=cl)
 
 
 def graf_termico(a, arq, lang="pt"):
@@ -1101,6 +1241,12 @@ def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.15) -> D
         c["pl4_sem"], c["pl4_com"] = o["sem"], o["com"]
         c["decks"] = o["arquivos"]
     Zs = {c["id"]: impedancias(c["r"]) for c in casos}
+    try:                                                # v1.50.0 (auditoria): IL único = corrente de demanda de projeto (placa)
+        _IL = float(((res or {}).get("carga") or {}).get("I1") or 0)
+        for c_ in casos:
+            c_["IL_proj"] = _IL or None
+    except Exception:                                   # noqa: BLE001
+        pass
     return dict(ok=True, base=base, casos=casos, Z=Zs)
 
 
@@ -1276,6 +1422,51 @@ def graf_impedancia(est, arq, lang="pt"):
 
 
 # ----------------------------------------------------------------------------------------------- conclusões
+def n1_temperatura(sg, est, temps=None):
+    """v1.50.0 (auditoria 23/12/2026): capacidade com N e N−1 módulos × ar na entrada, pela redução publicada (−3 %/°C acima de
+    40 °C, TM.REGRA_EU) e o fator 0,98 do modelo. Devolve linhas e as temperaturas-limite de N e N−1."""
+    from . import termico_ativo as TM
+    b = est.get("base") or {}
+    In = float(b.get("I_mod") or 0) or sg["I_mod_ef"] / 0.98
+    t0, k = TM.REGRA_EU["acima_c"], TM.REGRA_EU["pct_por_c"]
+    f = lambda T_: min(1.0, max(0.0, 1 - (T_ - t0) * k / 100.0)) if T_ > t0 else 1.0      # noqa: E731
+    n = sg["n_sim"]
+    def t_lim(nn):
+        if nn <= 0:
+            return None
+        x = sg["I"] / (nn * In * 0.98)
+        return t0 + (1 - x) * 100.0 / k if x <= 1 else None
+    linhas = [(T_, n * In * f(T_) * 0.98, (n - 1) * In * f(T_) * 0.98) for T_ in (temps or (35, 40, 42, 44, 47))]
+    return dict(In=In, linhas=linhas, T_N=t_lim(n), T_N1=t_lim(n - 1), I=sg["I"], n=n)
+
+
+def frase_modulos(sg, nm_, est, lang):
+    if sg["n_desl"]:
+        return T(lang,
+            f"{'✔' if sg['atende'] else '✖'} Módulos – pior caso ({nm_}, {sg['I']:.0f} A): {sg['n_lig']} necessários. Escolha do engenheiro: "
+            f"{sg['n_tot']} instalados, {sg['n_sim']} ligados e {sg['n_desl']} desligado(s) de reserva (entra no lugar do que falhar) → "
+            f"{sg['n_sim'] * sg['I_mod_ef']:.0f} A.",
+            f"{'✔' if sg['atende'] else '✖'} Modules – worst case ({nm_}, {sg['I']:.0f} A): {sg['n_lig']} required. Engineer's choice: "
+            f"{sg['n_tot']} installed, {sg['n_sim']} running and {sg['n_desl']} switched off as standby (replaces a failed one) → "
+            f"{sg['n_sim'] * sg['I_mod_ef']:.0f} A.")
+    q = n1_temperatura(sg, est)
+    red = sg["n_sim"] - sg["n_lig"]
+    capN, capN1 = sg["n_sim"] * sg["I_mod_ef"], (sg["n_sim"] - 1) * sg["I_mod_ef"]
+    tN = (f"{q['T_N']:.1f}" if q["T_N"] else "–")
+    tN1 = (f"{q['T_N1']:.1f}" if q["T_N1"] else "–")
+    return T(lang,
+        f"{'✔' if sg['atende'] else '✖'} Módulos – pior caso ({nm_}, {sg['I']:.0f} A): {sg['n_lig']} necessários; {sg['n_sim']} instalados e "
+        f"ligados" + (f" = {sg['n_lig']} necessários + {red} redundante (N+1 ativo: todos dividem a carga)" if red > 0 else "") + ". "
+        f"Com ar ≤ 40 °C: {sg['n_sim']} × {q['In']:g} A × 0,98 = {capN:.0f} A; com 1 módulo em falha {capN1:.0f} A. Acima de 40 °C, pela "
+        f"redução publicada de −3 %/°C, a redundância cobre 100 % até ≈ {tN1} °C de ar na entrada e os {sg['n_sim']} módulos até "
+        f"≈ {tN} °C (tabela N / N−1 na seção 7 do documento mestre). 0,98 = limite da referência no modelo (PREMISSA).",
+        f"{'✔' if sg['atende'] else '✖'} Modules – worst case ({nm_}, {sg['I']:.0f} A): {sg['n_lig']} required; {sg['n_sim']} installed and "
+        f"running" + (f" = {sg['n_lig']} required + {red} redundant (active N+1: all share the load)" if red > 0 else "") + ". "
+        f"With inlet air ≤ 40 °C: {sg['n_sim']} × {q['In']:g} A × 0.98 = {capN:.0f} A; with 1 module failed {capN1:.0f} A. Above 40 °C, with "
+        f"the published derating of −3 %/°C, the redundancy covers 100 % up to ≈ {tN1} °C inlet air and the {sg['n_sim']} modules up to "
+        f"≈ {tN} °C (N / N−1 table in section 7 of the master document). 0.98 = reference limit in the model (ASSUMPTION).")
+
+
 def conclusoes(est, lang="pt") -> List[str]:
     out = []
     alvo = float((est.get("base") or {}).get("alvo_thd") or 8.0)
@@ -1283,32 +1474,30 @@ def conclusoes(est, lang="pt") -> List[str]:
     sg = sugestao(est)
     if sg:                                              # v1.49.0: sugestão da plataforma × escolha do engenheiro
         nm_ = sg["nome"] if lang == "pt" else sg["nome_en"]
-        out.append(T(lang,
-            f"{'✔' if sg['atende'] and sg['falha'] else '✖'} Módulos – sugestão da plataforma (pior caso: {nm_}, {sg['I']:.0f} A): "
-            f"{sg['n_lig']} ligados + {sg['n_res']} reserva = {sg['n_tot_sug']}. Escolha do engenheiro: {sg['n_tot']} instalados, "
-            f"{sg['n_sim']} ligados, {sg['n_desl']} desligados → {sg['n_sim'] * sg['I_mod_ef']:.0f} A "
-            + ("atende o pior caso" if sg["atende"] else "NÃO atende o pior caso")
-            + (" e também com 1 módulo em falha." if sg["falha"] else ("; com 1 módulo em falha NÃO atende." if sg["atende"] else ".")),
-            f"{'✔' if sg['atende'] and sg['falha'] else '✖'} Modules – platform suggestion (worst case: {nm_}, {sg['I']:.0f} A): "
-            f"{sg['n_lig']} running + {sg['n_res']} spare = {sg['n_tot_sug']}. Engineer's choice: {sg['n_tot']} installed, "
-            f"{sg['n_sim']} running, {sg['n_desl']} switched off → {sg['n_sim'] * sg['I_mod_ef']:.0f} A "
-            + ("meets the worst case" if sg["atende"] else "does NOT meet the worst case")
-            + (" and also with 1 module failed." if sg["falha"] else ("; with 1 module failed it does NOT." if sg["atende"] else "."))))
+        out.append(frase_modulos(sg, nm_, est, lang))
     rt = regime_termico(est)
     if rt and rt.get("op"):                             # v1.49.1: regime térmico no pior caso
         o, d = rt["op"], rt["d"]
-        ok = o["T_igbt"] <= d["T_lim"] and not o["limitado"]
+        ok = o["T_igbt"] <= d["T_lim"] + 0.5 and not o["limitado"]
         out.append(T(lang,
             f"{'✔' if ok else '✖'} Térmica dos módulos (pior caso, ar a {rt['T_ar']:.0f} °C, set point {rt['limite_pct']:.0f} % = "
             f"{rt['I_limite']:.0f} A): {o['I']:.0f} A por módulo = {o['carga_pct']:.0f} % → IGBT ≈ {o['T_igbt']:.0f} °C "
             f"(limite {d['T_lim']:.0f} °C, {d['fonte_T_lim']}); corrente máxima nessa temperatura do ar ≈ {rt['I_max_T_ar']:.0f} A"
             + ("; o set point CORTA a corrente necessária." if o["limitado"] else ".")
-            + f" De 80 % para 100 % o IGBT sobe ≈ {rt['dT_80_100']:.0f} °C.",
+            + f" De 80 % para 100 % o IGBT sobe ≈ {rt['dT_80_100']:.0f} °C."
+            + "".join(f" Sensibilidade (modelo pelo ponto de campo – ar do ensaio e limite do IGBT são PREMISSAS): ≈ {v['I_max_T_ar']:.0f} A "
+                      f"por módulo a {rt['T_ar']:.0f} °C = {v['I_max_T_ar'] * rt['n_sim'] * 0.98:.0f} A com {rt['n_sim']} módulos – por isso "
+                      "pedimos ao fabricante a curva e os limiares de proteção." for v in (rt.get("sens") or {}).values()
+                      if rt.get("base") == "fabricante"),
             f"{'✔' if ok else '✖'} Module thermal regime (worst case, air at {rt['T_ar']:.0f} °C, set point {rt['limite_pct']:.0f} % = "
             f"{rt['I_limite']:.0f} A): {o['I']:.0f} A per module = {o['carga_pct']:.0f} % → IGBT ≈ {o['T_igbt']:.0f} °C "
             f"(limit {d['T_lim']:.0f} °C); maximum current at this air temperature ≈ {rt['I_max_T_ar']:.0f} A"
             + ("; the set point CUTS the needed current." if o["limitado"] else ".")
-            + f" From 80 % to 100 % the IGBT rises ≈ {rt['dT_80_100']:.0f} °C."))
+            + f" From 80 % to 100 % the IGBT rises ≈ {rt['dT_80_100']:.0f} °C."
+            + "".join(f" Sensitivity (model from the field point – test air and IGBT limit are ASSUMPTIONS): ≈ {v['I_max_T_ar']:.0f} A "
+                      f"per module at {rt['T_ar']:.0f} °C = {v['I_max_T_ar'] * rt['n_sim'] * 0.98:.0f} A with {rt['n_sim']} modules – this is why "
+                      "we ask the manufacturer for the curve and the protection thresholds." for v in (rt.get("sens") or {}).values()
+                      if rt.get("base") == "fabricante")))
     if rt and rt.get("cenarios"):                       # v1.49.4: sala → painel → módulo
         cz = {c_["sala"]: c_ for c_ in rt["cenarios"]}
         okc = all(c_["ok"] for c_ in rt["cenarios"] if c_["sala"] == "climatizada")
@@ -1319,13 +1508,13 @@ def conclusoes(est, lang="pt") -> List[str]:
                               + (f"{c_['n_nec']} running modules needed" if c_["n_nec"] else "no quantity works"))
         out.append(T(lang,
             f"{'✔' if okc else '✖'} Sala do filtro (caso de projeto {rt['I_proj']:.0f} A, {rt['n_sim']} módulos ligados a "
-            f"{rt['carga_proj']:.0f} %; painel +{rt['dT_painel']:.0f} °C): o ar na entrada dos módulos pode chegar a no máximo "
+            f"{rt['carga_proj']:.0f} %; painel +{rt['dT_painel']:.0f} °C): o ar na entrada dos módulos admite no máximo "
             f"{rt['T_ar_max_proj']:.0f} °C (pior caso {rt['T_ar_max']:.0f} °C), ou seja, sala até ≈ {rt['T_ar_max_proj'] - rt['dT_painel']:.0f} °C. "
             f"Climatizada {sal(cz['climatizada'], 'pt')}; ventilada (ar externo {rt['T_ext']:.0f} + 5 °C) {sal(cz['ventilada'], 'pt')}; "
             f"fechada sem climatização (+10 °C) {sal(cz['fechada'], 'pt')}. Capacitores e ventiladores: vida ≈ {cz['climatizada']['vida']:.1f} / "
             f"{cz['ventilada']['vida']:.1f} / {cz['fechada']['vida']:.1f} × a de 35 °C – mais módulos não recuperam essa vida, só ar mais frio.",
             f"{'✔' if okc else '✖'} Filter room (design case {rt['I_proj']:.0f} A, {rt['n_sim']} running modules at "
-            f"{rt['carga_proj']:.0f} %; panel +{rt['dT_painel']:.0f} °C): the air at the module inlet may reach at most "
+            f"{rt['carga_proj']:.0f} %; panel +{rt['dT_painel']:.0f} °C): the module inlet air can be at most "
             f"{rt['T_ar_max_proj']:.0f} °C (worst case {rt['T_ar_max']:.0f} °C), i.e. room up to ≈ {rt['T_ar_max_proj'] - rt['dT_painel']:.0f} °C. "
             f"Air-conditioned {sal(cz['climatizada'], 'en')}; ventilated (outdoor {rt['T_ext']:.0f} + 5 °C) {sal(cz['ventilada'], 'en')}; "
             f"closed, not conditioned (+10 °C) {sal(cz['fechada'], 'en')}. Capacitors and fans: life ≈ {cz['climatizada']['vida']:.1f} / "
@@ -1425,9 +1614,11 @@ def conclusoes(est, lang="pt") -> List[str]:
     w = c3["com"]
     r = c3["r"]
     out.append(T(lang, f"Ressonância do filtro de saída do AHF com a rede ≈ {r.f_res_lcl() / 1e3:.1f} kHz: acima da 50ª harmônica "
-                       f"({r.f1 * 50 / 1e3:.1f} kHz) e abaixo do chaveamento ({r.fs / 1e3:g} kHz) – é o arranjo correto (o filtro atenua o chaveamento).",
+                       f"({r.f1 * 50 / 1e3:.1f} kHz) e abaixo do chaveamento ({r.fs / 1e3:g} kHz), como pretendido (o filtro atenua o chaveamento); "
+                       "a validar pelo fabricante (amortecimento, variação da impedância da rede, tolerâncias L/C, vários módulos).",
                  f"AHF output filter resonance with the grid ≈ {r.f_res_lcl() / 1e3:.1f} kHz: above the 50th harmonic "
-                 f"({r.f1 * 50 / 1e3:.1f} kHz) and below switching ({r.fs / 1e3:g} kHz) – the correct arrangement (the filter attenuates switching)."))
+                 f"({r.f1 * 50 / 1e3:.1f} kHz) and below switching ({r.fs / 1e3:g} kHz), as intended (the filter attenuates switching); to be "
+                 "validated by the manufacturer (damping, grid impedance variation, L/C tolerances, several modules)."))
     out.append(T(lang, f"Transformador: fator de perdas por correntes parasitas (IEEE C57.110, Σ(Ih/IR)²h²) até a 50ª = {w['F_HL trafo até h50 (Σ(Ih/IR)²h²)']:.2f} "
                        f"com AHF (sem: {c3['sem']['F_HL trafo até h50 (Σ(Ih/IR)²h²)']:.2f}); acima da 50ª (chaveamento, limite superior) = "
                        f"{w['F_HL trafo acima de h50 (lim. sup.)']:.2f} (sem AHF: {c3['sem']['F_HL trafo acima de h50 (lim. sup.)']:.2f}). O AHF REDUZ o aquecimento "
@@ -1446,7 +1637,7 @@ def carregamento(est, lang="pt"):
     """v1.48.8: tabela de carregamento do AHF por caso – quantos módulos, se trabalha a 100 % e o que limita."""
     b = est.get("base") or {}
     n_tot, n_res = b.get("n_tot"), b.get("n_res", 0)
-    lin = [[T(lang, "Caso", "Case"), T(lang, "Módulos inst. / reserva / ligados", "Modules inst. / spare / running"),
+    lin = [[T(lang, "Caso", "Case"), T(lang, "Módulos inst. / desligados / ligados", "Modules inst. / switched off / running"),
             T(lang, "Capacidade (A)", "Capacity (A)"), T(lang, "Necessária (A)", "Needed (A)"), T(lang, "Entregue (A ef.)", "Delivered (A rms)"),
             T(lang, "Carga dos módulos", "Module loading"), T(lang, "Referência atendida", "Reference met"), T(lang, "Limitação", "Limitation"),
             T(lang, "Módulos necessários", "Modules needed")]]
@@ -1461,8 +1652,8 @@ def carregamento(est, lang="pt"):
               (T(lang, "di/dt (sem reator)", "di/dt (no reactor)") if lim_didt else "")
         n_nec = math.ceil(nec / (r.I_mod * 0.98))
         n_rc = max(0, int(n_tot) - n_nec) if n_tot else int(n_res or 0)   # v1.49.8: reserva do caso com os instalados
-        txt_n = f"{n_nec} + {n_rc} " + T(lang, "reserva", "spare") + (T(lang, " (só com reator)", " (reactor needed)") if lim_didt else "")
-        mods = f"{n_tot if n_tot else '–'} / {n_res} / {r.n_mod}"
+        txt_n = f"{n_nec} + {n_rc} " + T(lang, "redundante", "redundant") + (T(lang, " (só com reator)", " (reactor needed)") if lim_didt else "")
+        mods = (f"{int(n_tot)} / {max(0, int(n_tot) - int(r.n_mod))} / {r.n_mod}" if n_tot else f"– / {n_res} / {r.n_mod}")   # v1.50.0
         lin.append([c["id"], mods, f"{cap:.0f}", f"{nec:.0f}", f"{ent:.0f}", f"{carga:.0f} %", f"{100 * c['lim']:.0f} %",
                     lim or T(lang, "nenhuma", "none"), txt_n])
     return lin
@@ -1495,7 +1686,7 @@ def analise_harmonica(c, lang="pt"):
     """v1.48.7: tabela por ordem (tensão e corrente, sem → com AHF) com IEC 61000-2-2 / IEEE 519 e índices por faixa."""
     r, s, w = c["r"], c["sem"], c["com"]
     isc = r.S_tr / (math.sqrt(3) * r.V * r.z_pct / 100)
-    IL = max(s.get("I1_rede_rms", 0), w.get("I1_rede_rms", 0), 1e-6)        # corrente de demanda = carga de projeto
+    IL = c.get("IL_proj") or max(s.get("I1_rede_rms", 0), w.get("I1_rede_rms", 0), 1e-6)   # demanda de projeto (mesmo IL do dimensionamento)
     isc_il = isc / IL
     ords = [h for h in range(2, 51) if max(s["hV_%"].get(h, 0), w["hV_%"].get(h, 0)) >= 0.1
             or max(s["hI_A"].get(h, 0), w["hI_A"].get(h, 0)) >= 0.002 * IL or h in (5, 7, 11, 13)]
@@ -1527,15 +1718,17 @@ def analise_harmonica(c, lang="pt"):
            [T(lang, "DHTi até a 50ª (THDi da rede)", "Grid THDi up to 50th"), f"{s['THDi_rede_%']:.1f} %", f"{w['THDi_rede_%']:.1f} %",
             T(lang, f"meta do projeto {c.get('alvo', 8):g} %", f"design target {c.get('alvo', 8):g} %")],
            [T(lang, "TDD (IEEE 519)", "TDD (IEEE 519)"), f"{tdd_s:.1f} %", f"{tdd_w:.1f} %",
-            T(lang, f"{tdd_lim:g} % (Isc/IL = {isc_il:.0f})", f"{tdd_lim:g} % (Isc/IL = {isc_il:.0f})")],
+            T(lang, f"{tdd_lim:g} % (Isc/IL = {isc_il:.1f})", f"{tdd_lim:g} % (Isc/IL = {isc_il:.1f})")],
            [T(lang, "DHTi 2–9 kHz", "Current distortion 2–9 kHz"), f"{s.get('DHTi 2–9 kHz (%)', 0):.3f} %", f"{w.get('DHTi 2–9 kHz (%)', 0):.3f} %", "–"],
            [T(lang, "DHTi 9–150 kHz", "Current distortion 9–150 kHz"), f"{s.get('DHTi 9–150 kHz (%)', 0):.3f} %", f"{w.get('DHTi 9–150 kHz (%)', 0):.3f} %", "–"],
            [T(lang, "DHTi total até 150 kHz", "Total current distortion up to 150 kHz"), f"{s.get('DHTi total até 150 kHz (%)', 0):.1f} %",
             f"{w.get('DHTi total até 150 kHz (%)', 0):.1f} %", "–"]]
     resumo = T(lang, f"Com AHF: {nv} ordem(ns) de tensão acima da IEC 61000-2-2 e {ni} de corrente acima da IEEE 519 "
-                     f"(Isc/IL = {isc_il:.0f}; IL = {IL:.0f} A = corrente de demanda de projeto); TDD {tdd_w:.1f} % × {tdd_lim:g} %.",
+                     f"(Isc/IL = {isc_il:.1f}; IL = {IL:.0f} A = corrente de demanda de projeto); TDD {tdd_w:.1f} % × {tdd_lim:g} %. Resultado "
+                     "preliminar – condicionado à nova medição classe A e ao curto real da concessionária.",
                f"With AHF: {nv} voltage order(s) above IEC 61000-2-2 and {ni} current order(s) above IEEE 519 "
-               f"(Isc/IL = {isc_il:.0f}; IL = {IL:.0f} A = design demand current); TDD {tdd_w:.1f} % × {tdd_lim:g} %.")
+               f"(Isc/IL = {isc_il:.1f}; IL = {IL:.0f} A = design demand current); TDD {tdd_w:.1f} % × {tdd_lim:g} %. Preliminary "
+               "result – conditional on the new Class A measurement and the actual utility short-circuit level.")
     return lin, ind, resumo
 
 
@@ -1553,7 +1746,7 @@ def graf_harm(c, arq, lang="pt"):
     ax[1].bar(x - 0.2, [s["hI_A"].get(h, 0) for h in hs], 0.4, color="#7f8c8d", label=T(lang, "sem AHF", "without AHF"))
     ax[1].bar(x + 0.2, [w["hI_A"].get(h, 0) for h in hs], 0.4, color="#c0392b", label=T(lang, "com AHF", "with AHF"))
     r = c["r"]
-    IL = max(s.get("I1_rede_rms", 0), w.get("I1_rede_rms", 0), 1e-6)
+    IL = c.get("IL_proj") or max(s.get("I1_rede_rms", 0), w.get("I1_rede_rms", 0), 1e-6)
     isc_il = r.S_tr / (math.sqrt(3) * r.V * r.z_pct / 100) / IL
     ax[1].step(x, [lim_ieee519_i(h, isc_il)[0] * IL / 100 for h in hs], where="mid", color="#1e8449", lw=1.2, label="IEEE 519")
     ax[1].set_ylabel(T(lang, "Corrente da rede (A ef.)", "Grid current (A rms)"))
@@ -1676,11 +1869,13 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                "Carga dos módulos = corrente entregue ÷ capacidade simulada (100 % = trabalhando no limite). Referência atendida = "
                "parte da corrente harmônica necessária que o controle pediu (< 100 % = limitado pela capacidade). Di/dt: o conversor "
                "não acompanha os pulsos estreitos de retificadores sem reator – mais módulos não resolvem. Módulos necessários = "
-               "necessária ÷ (corrente do módulo × 0,98), mais a reserva.",
+               "necessária ÷ (corrente do módulo × 0,98), mais o redundante (N+1). 0,98 = limite da referência no modelo (2 % de folga "
+               "antes da saturação do controle) – PREMISSA Electric; o ajuste real é o parâmetro 'Current limit' do módulo (pergunta 2c).",
                "Module loading = delivered current ÷ simulated capacity (100 % = working at the limit). Reference met = share of "
                "the needed harmonic current the control asked for (< 100 % = capacity-limited). Di/dt: the converter cannot follow "
                "the narrow pulses of rectifiers without reactors – more modules do not fix it. Modules needed = needed ÷ (module "
-               "current × 0.98), plus the spare."), sS)]
+               "current × 0.98), plus the redundant one (N+1). 0.98 = reference limit in the model (2 % headroom before the control "
+               "saturates) – Electric ASSUMPTION; the actual setting is the module 'Current limit' parameter (question 2c)."), sS)]
     rt = regime_termico(est)
     if rt:                                              # v1.49.1: 3.3 regime térmico
         d = rt["d"]
@@ -1704,9 +1899,12 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
         if "campo" in rt["mods"]:
             pc = rt["mods"]["campo"]["campo"]
             fontes.append([T(lang, "Ponto medido no módulo", "Point measured on the module"),
-                           f"{pc['carga_pct']:.1f} % → IGBT {pc['T_igbt']:.0f} °C, ar {pc['T_amb']:.0f} °C" + (T(lang, " (ar = premissa)", " (air = assumption)") if pc.get("amb_premissa") else ""),
+                           f"{pc['carga_pct']:.1f} % → IGBT {pc['T_igbt']:.0f} °C, " + T(lang, "ar", "air") + f" {pc['T_amb']:.0f} °C" + (T(lang, " (ar = premissa)", " (air = assumption)") if pc.get("amb_premissa") else ""),
                            f"{pc.get('data', '')} – {tr_(pc.get('fonte', ''))}"])
-        fontes.append([T(lang, "Modelo usado (o mais quente)", "Model used (the hotter)"),
+        fontes.append([T(lang, "Modelo usado (base declarada pelo fabricante; o outro = sensibilidade)" if rt.get("base") == "fabricante"
+                         else "Modelo usado (o mais quente)",
+                         "Model used (manufacturer-declared basis; the other = sensitivity)" if rt.get("base") == "fabricante"
+                         else "Model used (the hotter)"),
                        T(lang, "medição no módulo" if rt["usado"] == "campo" else "manual", "module measurement" if rt["usado"] == "campo" else "manual"),
                        f"Rth = {rt['mod']['Rth'] * 1000:.1f} K/kW"])
         pt_ = graf_termico(rt, os.path.join(pasta_saida, f"ATP_termico_{suf}.png"), lang)
@@ -1715,14 +1913,15 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                    "Os fabricantes não publicam a curva carga × temperatura. O modelo usa as perdas declaradas, divididas em parcela "
                    "fixa (ventiladores, controle, ferro), proporcional (chaveamento) e quadrática (condução) – 15 / 45 / 40 % (premissa "
                    "típica de conversor IGBT) – e a resistência térmica calibrada: (a) pelo manual, admitindo que a 100 % no ambiente "
-                   "máximo o IGBT chega ao limite; (b) por um ponto medido na IHM do módulo real, quando existe. Vale o mais quente. "
+                   "máximo o IGBT chega ao limite; (b) por um ponto medido na IHM do módulo real, quando existe. Vale o mais quente "
+                   "(ou, por decisão de projeto, o declarado pelo fabricante, com o outro como sensibilidade). "
                    "A curva é convexa (cada 10 % de carga aquece mais que o anterior), não exponencial; exponencial é a perda de vida: "
                    "capacitores eletrolíticos e ventiladores perdem cerca de metade da vida a cada 10 °C (Arrhenius).",
                    "Manufacturers do not publish the loading × temperature curve. The model uses the stated losses, split into a fixed "
                    "share (fans, control, iron), a proportional share (switching) and a quadratic share (conduction) – 15 / 45 / 40 % "
                    "(typical IGBT converter assumption) – and a thermal resistance calibrated: (a) from the manual, assuming the IGBT "
                    "reaches its limit at 100 % and maximum ambient; (b) from a point read on the real module's HMI, when available. The "
-                   "hotter one is used. The curve is convex (each 10 % of load heats more than the previous one), not exponential; what "
+                   "hotter one is used (or, by design decision, the manufacturer-declared one, with the other as sensitivity). The curve is convex (each 10 % of load heats more than the previous one), not exponential; what "
                    "is exponential is the life loss: electrolytic capacitors and fans lose about half their life every 10 °C (Arrhenius)."), sS),
                tab(fontes, [44, 46, 90]), Spacer(1, 2 * mm), Image(pt_, 180 * mm, 180 * mm * 5.5 / 14), Spacer(1, 2 * mm),
                tab(lt, [18, 20, 20] + [30] * len(ks) + [30])]
@@ -1738,6 +1937,7 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                            f"{c_['I_eu']:.0f}", str(c_["n_nec"]) if c_["n_nec"] else T(lang, "nenhuma", "none"), f"{c_['vida']:.2f}", f"{c_['P_kw']:.1f}"])
             st += [Paragraph(T(lang, "3.4 Sala do filtro: ar externo → sala → painel → módulo", "3.4 Filter room: outdoor air → room → panel → module"), sH2),
                    Paragraph(T(lang,
+                       ("Sala real ABRIGADA: ver 3.5 (ano típico). Esta tabela é só sensibilidade a tipos de sala. " if rt.get("anual") else "") +
                        f"O que vale para o módulo é o ar que entra nele, não o ar da sala. Cadeia usada: ar externo de projeto "
                        f"{rt['T_ext']:.0f} °C (informado); sala ventilada = ar externo + 5 °C; sala fechada sem climatização = ar externo "
                        f"+ 10 °C; dentro do painel +{rt['dT_painel']:.0f} °C até a entrada dos módulos (premissas – a Schaffner mostra que "
@@ -1748,6 +1948,7 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                        "os capacitores – só ar mais frio protege. Os chineses, em geral, não publicam regra: a Sinexcel reduz a corrente pela "
                        "temperatura do IGBT com o equipamento já operando (acima de 95 °C, −10 % a cada 10 min até 50 %; desarme a 100 °C); "
                        "a CoePower não publica regra nem limiares.",
+                       ("Actual room is SHELTERED: see 3.5 (typical year). This table is only a sensitivity to room types. " if rt.get("anual") else "") +
                        f"What matters to the module is the air entering it, not the room air. Chain used: outdoor design air "
                        f"{rt['T_ext']:.0f} °C (input); ventilated room = outdoor + 5 °C; closed room without air conditioning = outdoor "
                        f"+ 10 °C; inside the panel +{rt['dT_painel']:.0f} °C up to the module inlet (assumptions – Schaffner shows the same "
@@ -1761,10 +1962,15 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                    Paragraph(T(lang,
                        f"Caso de projeto {rt['I_proj']:.0f} A com {rt['n_sim']} módulos ligados ({rt['carga_proj']:.0f} %): ar máximo na "
                        f"entrada dos módulos {rt['T_ar_max_proj']:.0f} °C (pior caso {rt['T_ar_max']:.0f} °C). Módulos necessários = "
-                       "corrente do caso de projeto ÷ (corrente admissível × 0,98), sem reserva.",
+                       "corrente do caso de projeto ÷ (corrente admissível × 0,98), sem o redundante.",
                        f"Design case {rt['I_proj']:.0f} A with {rt['n_sim']} running modules ({rt['carga_proj']:.0f} %): maximum air at "
                        f"the module inlet {rt['T_ar_max_proj']:.0f} °C (worst case {rt['T_ar_max']:.0f} °C). Modules needed = design-case "
-                       "current ÷ (admissible current × 0.98), without spare."), sS)]
+                       "current ÷ (admissible current × 0.98), without the redundant one."), sS)]
+    an_ = (rt or {}).get("anual") or {}
+    if an_.get("erro"):
+        st += [Paragraph(T(lang, f"3.5 Simulação anual da sala não feita: {an_['erro']}", f"3.5 Annual room simulation not done: {an_['erro']}"), sS)]
+    elif an_.get("principal"):                          # v1.50.0 (REQ-ATV-020): ano típico, 8760 h
+        st += _secao_anual(an_, rt, lang, pasta_saida, suf, T, Paragraph, Image, Spacer, tab, sH2, sS, mm)
     st += [Paragraph(T(lang, "4. Resultados por caso", "4. Results per case"), sH1)]
     cab = [T(lang, "Grandeza", "Quantity")] + [c["id"] for c in est["casos"]]
     lin = [cab, [T(lang, "Caso", "Case")] + [(c["nome"] if lang == "pt" else c["nome_en"]) for c in est["casos"]],

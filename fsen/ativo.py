@@ -12,7 +12,7 @@ Diferente do banco/filtro passivo: aqui não se projeta reator nem capacitor –
 """
 import math
 from dataclasses import dataclass, field, asdict
-from typing import Dict, List
+from typing import Any, Dict, List
 
 from . import ativo_catalogo as AC
 
@@ -53,6 +53,19 @@ class PedidoAtivo:
     cliente: str = ""
     projeto: str = ""
     destino_entrega: str = ""             # v1.49.9: local de entrega dos módulos (cidade/obra) – vai no pedido de cotação ao fabricante
+    # v1.50.0 (REQ-ATV-023): RFQ da montadora – requisitos da ET do cliente e condições (vazio/0 = texto padrão, sem mudar projetos antigos)
+    montadora: str = ""                   # nome da montadora (capa "Preparado para"); vazio = "Montadora de painéis"
+    et_cliente: str = ""                  # documento de referência do cliente (ex.: "Termo de Referência FRAPORT – set/2026")
+    req_cliente: List[Dict[str, str]] = field(default_factory=list)   # [{item, requisito, ref}] da ET do cliente que tocam o painel
+    garantia_meses: int = 0               # garantia exigida pelo cliente final (0 = garantia padrão da montadora, a informar)
+    prazo_cliente_dias: int = 0           # prazo total da obra pelo cliente (0 = não informado)
+    montadora_instalacao: bool = False    # inclui a instalação em campo como item opcional da cotação
+    # v1.50.0 (REQ-ATV-024): RFQ da instalação no local (3.º RFQ: fabricante × montadora × instaladora)
+    instaladora: str = ""                 # nome da empresa de instalação ("" = genérico)
+    turnkey: bool = False                 # contrato turnkey com o cliente final (a Electric responde pelo conjunto)
+    descricao_local: List[str] = field(default_factory=list)      # o que se viu no local (levantamento de campo)
+    fotos_campo: Dict[str, Any] = field(default_factory=dict)      # {origem: pasta|zip (só leitura), legendas: {arquivo: legenda}}
+    anexos_cliente: List[Dict[str, str]] = field(default_factory=list)  # [{titulo, origem, membro (no zip)}] – ex.: unifilar do QGBT
     tipo: str = "ahf"                     # "ahf" (harmônicas + reativo + deseq.) | "svg" (reativo + desequilíbrio) –
     # v1.41.1: uma tela só ("Filtro ativo – AHF/SVG"); o tipo sai das funções marcadas (harmônicas → AHF)
     tensao_v: float = 380.0
@@ -93,12 +106,23 @@ class PedidoAtivo:
     ac_redundante: bool = True            # ar-condicionado N+1
     outras_perdas_sala_kw: float = 0.0    # outros equipamentos que aquecem a mesma sala
     dT_painel_c: float = 5.0              # v1.49.4: ar da sala → entrada dos módulos dentro do painel (premissa 5 °C; Schaffner até 10)
+    # v1.50.0 (REQ-ATV-020): sala "abrigada" (não climatizada, grande, pé-direito alto) e ano climático típico (8760 h)
+    clima_arquivo: str = ""               # EPW em dados/clima (nome ou parte dele) – liga a simulação anual; "" = sem simulação
+    sala_volume_m3: float = 0.0           # 0 = desconhecido (ΔT interno premissa 3 °C)
+    sala_trocas_h: float = 0.0            # renovações de ar/h; 0 = premissa 4/h
+    sala_tau_h: float = 0.0               # constante de tempo térmica da sala (h); 0 = premissa 4 h
+    sala_ganho_solar_c: float = -1.0      # °C a 1000 W/m²; < 0 = premissa 2 °C
+    sala_estratificacao_c: float = 0.0    # tomada de ar baixa mais fria que a média da sala
+    sala_exaustao_duto: bool = False      # ar quente dos painéis por duto para fora da sala
+    carga_temperatura: str = "constante"
+    termico_base: str = "conservador"     # v1.50.0: "conservador" = modelo térmico mais quente; "fabricante" = manual (ponto de campo = sensibilidade)  # "constante" (conservador) | "chiller" (carga cresce com o ar externo – premissa)
     poeira: str = "industrial"            # "limpa" | "industrial" | "pesada" | "condutiva"
     umidade_condensacao: bool = False
     notches: str = "auto"                 # "auto" (pelas cargas a tiristor) | "sim" | "nao"
     reator_scr_pct: float = 0.0           # reator/trafo de comutação dos conversores a tiristor (% na base deles; 0 = não informado)
     kva_scr: float = 0.0                  # potência dos conversores a tiristor quando a carga é por medição
     sistema_notch: str = "geral"          # IEEE 519-1992 tab. 10.2: "especial" | "geral" | "dedicado"
+    notch_medido: Dict[str, object] = field(default_factory=dict)   # v1.50.0 (REQ-INT-004): entalhes MEDIDOS na forma de onda (ponte_qee.entalhes)
     carga_rapida: bool = False            # laminador, solda, forno, prensa: variação rápida da carga
     # painel (fase 2 – v1.39.0)
     painel_alt_mm: float = 2000.0         # altura do painel sem a base de 100 mm
@@ -132,6 +156,15 @@ class PedidoAtivo:
     protecao_painel: str = "auto"         # v1.49.6: "auto" = "vertical_geral" (1ª: só disjuntor geral) | "modulo_geral_gab" (2ª: arranjo
     #                                       anterior, MCCB por módulo + geral por gabinete); "modulo_geral_unico"/"geral_gab" só p/ projetos antigos
     disj_qgbt_a: float = 0.0              # disjuntor de saída disponível no QGBT para o filtro (A); 0 = não informado
+    comando_externo: bool = False         # v1.50.0 (REQ-ATV-025): False = padrão do fabricante – só disjuntor geral + IHM (sem trafo de
+                                          # comando, emergência, sinaleiros, relé, termostato, DPS, resistência, iluminação/tomada)
+    # v1.50.0 (REQ-ATV-026): medidor FIXO de qualidade de energia do sistema (fornecido e instalado pela instaladora)
+    medidor_fixo: bool = False            # True = ET do cliente pede medidor permanente (ex.: classe A IEC 61000-4-30 integrado à supervisão)
+    medidor_classe: str = "A"             # classe do medidor pela IEC 61000-4-30 (A ou S)
+    medidor_local: str = ""               # onde mede (ex.: entrada do QGBT, junto ao disjuntor geral do trafo)
+    medidor_integracao: str = ""          # supervisão do cliente que recebe os dados (ex.: PME) e protocolo
+    disj_qgbt_fabricante: str = ""        # v1.50.0 (REQ-ATV-024): fabricante do chassi/disjuntor existente no QGBT (equipamento do cliente)
+    disj_qgbt_modelo: str = ""            # linha/modelo do disjuntor extraível compatível com o chassi existente
     tc_auxiliar: str = "auto"             # "auto" | "secundario_1a" (ex. 4000/5 → 800/1) | "mesma_relacao" | "intermediario"
     #                                       (TC menor + TC intermediário) | "nao" (só com confirmação do fabricante)
     # v1.46.0 – projeto executivo (fsen/ativo_eletrico.py e esquema fsen/eplan/ativo_qet.py)
@@ -396,7 +429,7 @@ def conferencias(ped, cg, rd, nec, esc):
           f"≥ {nec['I_proj']:.0f} A (necessário {nec['I_req']:.0f} A × margem {ped.margem:g})", esc["I_total"] >= nec["I_proj"] - 1e-6,
           "Dimensionamento")
         if esc["n_sistemas"] > 1:
-            c("Módulos em paralelo", f"{esc['n']}" + (f" ({esc['n_necessario']} + {esc['n_reserva']} reserva)" if esc.get("n_reserva") else ""),
+            c("Módulos em paralelo", f"{esc['n']}" + (f" ({esc['n_necessario']} necessários + {esc['n_reserva']} redundante, N+1 ativo)" if esc.get("n_reserva") else ""),
               f"≤ {esc['nmax']} por sistema (catálogo)", True, "Catálogo do fabricante – confirmar se todos cabem num laço de TC só; "
               f"senão, {esc['n_sistemas']} sistemas (um por gabinete) com o coeficiente de compensação ajustado", "ATENÇÃO")
         else:
@@ -419,9 +452,10 @@ def conferencias(ped, cg, rd, nec, esc):
     else:
         c("Módulo disponível", "nenhum", "módulo do fabricante para esta tensão/ligação", False, "Catálogo do fabricante")
     if ped.tipo == "ahf" or ped.parte == "svg_misto":
-        c("TDD na barra (depois)" + (" – pelo AHF da composição" if ped.parte == "svg_misto" else ""),
+        c("TDD na barra (depois) – dimensionamento espectral; o resultado detalhado é o do estudo ATP"
+          + (" – pelo AHF da composição" if ped.parte == "svg_misto" else ""),
           f"{nec['tdd_depois']:.1f} % (antes {nec['tdd_antes']:.1f} %)",
-          f"≤ {nec['alvo_thd']:g} % (Isc/IL = {nec['isc_il']:.0f})", nec["tdd_depois"] <= nec["alvo_thd"] + 0.05,
+          f"≤ {nec['alvo_thd']:g} % (Isc/IL = {nec['isc_il']:.1f})", nec["tdd_depois"] <= nec["alvo_thd"] + 0.05,
           "IEEE 519-2022 tab. 2" if not ped.thdi_alvo_pct else "Alvo do cliente")
         IL = max(cg["I1"], 1e-6)
         piores = [(h, r / IL * 100, nec["faixas"][_faixa(h)] * (0.25 if h % 2 == 0 else 1)) for h, r in nec["harm_res"].items()]

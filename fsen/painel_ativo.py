@@ -226,7 +226,7 @@ def projetar(ped, res):
         f"≤ {k_lim} (escolha {k_max}; fabricante {k_cat or '—'}; altura {k_alt}; ventilação {k_term})", True,
         dec["por_gabinete"]["motivo"], "OK" if k_max == dec["por_gabinete"]["recomendado"] else "INFO")
     if esc.get("n_reserva"):
-        chk("Módulos reserva (N+1)", f"{esc['n_reserva']} reserva – {esc['n_necessario']} necessários + {esc['n_reserva']}",
+        chk("Módulos redundantes (N+1 ativo)", f"{esc['n_necessario']} necessários + {esc['n_reserva']} redundante, todos ligados",
             "com um módulo parado os outros cobrem a corrente necessária", True, dec["reserva"]["motivo"], "INFO")
     if not so_geral:
         chk("Proteção", f"MCCB {dm[0]} A por módulo + geral " + ("por gabinete (um alimentador cada)" if por_gab_feed else "único"),
@@ -235,7 +235,7 @@ def projetar(ped, res):
         chk("Proteção", "padrão vertical: um disjuntor geral por painel, módulos no barramento vertical traseiro (sem MCCB por módulo)",
             "proteção individual = a interna do módulo (fusível – confirmar com o fabricante); para retirar um módulo abre-se o geral "
             "do painel (o outro painel continua operando)", True,
-            "Gabinete Sinexcel Flexi / manual Ultra AHF V4.0 e cotação CoePower 18/12/2026 (1 MCCB por gabinete)", "ATENÇÃO")
+            "manuais de gabinete de fabricantes de módulos em rack e cotação CoePower 18/12/2026 (1 MCCB por gabinete)", "ATENÇÃO")
     else:
         chk("Proteção", "só o geral de cada gabinete (sem MCCB por módulo)", "um módulo em falha desliga o gabinete inteiro", True,
             "Cotação CoePower 18/12/2026 (1 MCCB por gabinete)", "ATENÇÃO")
@@ -253,7 +253,7 @@ def projetar(ped, res):
     # ---------- térmica (por coluna de módulos: os ventiladores dos módulos empurram o ar frente → trás)
     p_disj = (0 if so_geral else n * dm[4]) + sum(g["geral"]["perdas"] for g in gabs if g["alimentador"])
     p_barra = 0.10 * p_disj
-    p_cmd = 40.0
+    p_cmd = 40.0 if getattr(ped, "comando_externo", False) else 0.0   # v1.50.0: sem comando externo
     P = n * p_mod_w + p_disj + p_barra + p_cmd
     term = dict(perdas_w=dict(modulos=round(n * p_mod_w), disjuntores=round(p_disj), barramento=round(p_barra), comando=p_cmd, total=round(P)))
     pior = max((c for c in colunas if c["modulos"]), key=lambda c: len(c["modulos"]))
@@ -289,8 +289,17 @@ def projetar(ped, res):
             f"porta {larg:.0f} × {alt:.0f} com {ABERTURA_PERF * 100:.0f} % livre = {A_porta:.2f} m²", A_livre <= A_porta,
             "IEC/TR 60890 – ar frente → trás pelos ventiladores dos módulos (manual do fabricante)")
     tmax = (m.get("faixa_temperatura_c") or (res.get("catalogo") or {}).get("faixa_temperatura_c") or [None, 40])[1] or 40
-    chk("Temperatura do ar na frente dos módulos", f"{ped.amb_c:g} °C (ar da sala)", f"≤ {tmax:g} °C (fabricante)", ped.amb_c <= tmax,
-        "Manual do fabricante – acima disso, climatizar a sala")
+    _an = (((res.get("estudo_hf") or {}).get("termico") or {}).get("anual") or {}).get("principal") or {}
+    if (getattr(ped, "sala", "climatizada") or "climatizada") != "climatizada":   # v1.50.0: sala NÃO climatizada → ar do ano típico
+        _tar = float(_an.get("T_ar_max") or 0)
+        chk("Temperatura do ar na frente dos módulos",
+            (f"até {_tar:.0f} °C no ano típico (sala {ped.sala}, sem climatização)" if _tar else f"sala {ped.sala} sem climatização"),
+            f"≤ {tmax:g} °C sem redução (fabricante)", bool(_tar) and _tar <= tmax,
+            "Manual do fabricante; acima do limite vale a capacidade × temperatura da memória (N e N−1) – confirmar a curva com o "
+            "fabricante", None if (_tar and _tar <= tmax) else "ATENÇÃO")
+    else:
+        chk("Temperatura do ar na frente dos módulos", f"{ped.amb_c:g} °C (ar da sala)", f"≤ {tmax:g} °C (fabricante)", ped.amb_c <= tmax,
+            "Manual do fabricante – acima disso, climatizar a sala")
     chk("Calor entregue à sala", f"{P / 1000:.1f} kW a plena carga", "prever exaustão/ar-condicionado da sala", True,
         "Projeto da sala elétrica", "INFO")
 
@@ -309,7 +318,7 @@ def projetar(ped, res):
     if not so_geral:                                # v1.49.7 (auditoria C1): só quando há disjuntor por módulo
         chk("Disjuntor de cada módulo", f"{dm[0]} A", f"{esc.get('disjuntor_fonte', '')}", True, m.get("fonte", "catálogo"), "INFO")
     chk("Afastamentos na sala", "frente ≥ 1000 mm; trás ≥ 800 mm; acima ≥ 500 mm" if exaustao != "teto" else "frente ≥ 1000 mm; trás ≥ 100 mm",
-        "saída de ar e manutenção", True, "Manual Sinexcel Ultra AHF 2.3.3 (retirada de módulo) / NBR 5410 (passagens)", "INFO")
+        "saída de ar e manutenção", True, "manual de fabricante de referência (retirada de módulo) / NBR 5410 (passagens)", "INFO")
     if esc.get("n_sistemas", 1) > 1:
         chk("Módulos em paralelo num laço de TC", f"{n} módulos (catálogo: {esc['nmax']} por sistema)",
             "confirmar com o fabricante: todos no mesmo laço de TC; senão, um sistema por gabinete com coeficiente de compensação",
@@ -384,6 +393,8 @@ def decisoes(ped, res, esc):
     k_rec = k_cat or 6
     k_val = int(getattr(ped, "mod_por_gabinete", 0) or 0) or k_rec
     n_gab = math.ceil(n / max(1, k_val))
+    k_des = int(mt.get("por_gabinete_desenho") or 0)       # v1.50.0: posições do desenho do gabinete do fabricante
+    k_por = math.ceil(n / max(1, n_gab))                    # módulos por gabinete de fato (divididos por igual)
     p_rec = "vertical_geral"                        # v1.49.5: padrão (decisão do engenheiro 21/12/2026); os outros são 2ª opção
     p_val = getattr(ped, "protecao_painel", "auto") or "auto"
     p_val = p_rec if p_val == "auto" or p_val not in PROTECOES else p_val
@@ -392,8 +403,11 @@ def decisoes(ped, res, esc):
                      motivo=(f"N+1 a partir de 3 módulos: {n_nec} necessários + 1 – se um módulo parar, os outros cobrem a corrente "
                              "necessária; todos operam dividindo a carga" if r_rec else "com 1–2 módulos o reserva custa 50–100 % a mais")),
         por_gabinete=dict(recomendado=k_rec, valor=k_val, catalogo=k_cat,
-                          motivo=(f"fabricante: até {k_cat} por gabinete 800 × 800 × 2200 (cotação/manual)" if k_cat else
-                                  "padrão: até 6 por gabinete (CoePower recomenda ≤ 6)") + "; módulos divididos por igual entre os gabinetes"),
+                          motivo=(f"fabricante: até {k_cat} por gabinete 800 × 800 × 2200 ({mt.get('por_gabinete_fonte') or 'cotação/manual'})"
+                                  if k_cat else "padrão: até 6 por gabinete") + "; módulos divididos por igual entre os gabinetes"
+                                 + (f"; ATENÇÃO: {k_por} por gabinete passa das {k_des} posições do desenho do gabinete do fabricante – "
+                                    "confirmar com o fabricante (ventilação)" if k_des and k_por > k_des else
+                                    f"; {k_por} por gabinete cabe nas {k_des} posições do desenho do fabricante" if k_des else "")),
         protecao=dict(recomendado=p_rec, valor=p_val, texto=PROTECOES[p_val],
                       motivo=("padrão vertical (gabinete Sinexcel/CoePower): cabos curtos módulo → barramento traseiro, câmara "
                               "traseira livre para o ar quente, um disjuntor geral e um alimentador por painel; cada painel leva o "
@@ -612,25 +626,30 @@ def lista_material(ped, res, pn):
         if tc.get("intermediario"):
             L.append((f"TC intermediário {tc['intermediario']} (iguala a relação do auxiliar à dos principais)", tc["qtd_aux"], "pç"))
     L.append((f"Cabo de sinal dos TC: {tc['cabo']}", 1, "lote"))
-    L.append(("Bornes seccionáveis de curto-circuito para TC (um por fase e por jogo de TC) + bornes de comando, RS485 e 24 Vcc", 1, "cj"))
+    cmd_ext = bool(getattr(ped, "comando_externo", False))
+    L.append(("Bornes seccionáveis de curto-circuito para TC (um por fase e por jogo de TC) + bornes " +
+              ("de comando, RS485 e 24 Vcc" if cmd_ext else "RS485/Modbus da IHM para o supervisório"), 1, "cj"))
     if esc["n"] > 1 or mt.get("ihm"):
         L.append(("Cabo RS485 par trançado blindado 2 × 0,5 mm² + GND em cadeia módulo a módulo até a IHM + resistor de terminação 120 Ω "
                   "(igual ao esquema elétrico)", 1, "lote"))
-        L.append(("IHM 7\" do fabricante com recorte na porta (uma por gabinete, como na cotação CoePower) – CONFIRMAR se vem com o gabinete",
-                  len(pn.get("gabinetes") or [1]), "pç"))
+        L.append(("Recorte na porta e fixação da IHM 7\" (a IHM vem com os módulos, do fabricante dos módulos) – uma por gabinete, ou uma "
+                  "mestre se o fabricante recomendar", len(pn.get("gabinetes") or [1]), "pç"))
     n_g = len(gabs)                                 # v1.49.7 (auditoria C6): mesma quantidade e ajuste do esquema elétrico (-B?1 50 °C)
-    L.append(("Termostato NA de alarme no compartimento traseiro (ar quente), ajuste 50 °C (-B?1 do esquema), um por gabinete", n_g, "pç"))
+    if cmd_ext:
+        L.append(("Termostato NA de alarme no compartimento traseiro (ar quente), ajuste 50 °C (-B?1 do esquema), um por gabinete", n_g, "pç"))
     if getattr(ped, "poeira", "limpa") != "limpa":
         L.append(("Mantas filtrantes G3/G4 nas entradas de ar da porta frontal (troca mensal)", 1, "cj"))
-    if getattr(ped, "umidade_condensacao", False):
+    if cmd_ext and getattr(ped, "umidade_condensacao", False):
         L.append(("Resistência de aquecimento + higrostato por coluna (anticondensação)", len(pn.get("colunas") or [1]), "cj"))
-    L.append((f"DPS classe II 3P+PE {ped.tensao_v:g} V, In 20 kA, Imax 40 kA, Up ≤ 1,8 kV (IEC 61643-11) – -F?1, um por gabinete", n_g, "pç"))
-    L.append(("Seccionador-fusível 3P de retaguarda do DPS (-F?4), fusível gG no valor MÁXIMO indicado pelo fabricante do DPS "
-              "(IEC 61643-12) – um por gabinete", n_g, "pç"))
-    L.append(("Comando por gabinete, conforme o esquema elétrico: transformador -T?1, fusíveis -F?2, disjuntor 2P -F?3, emergência -S?0, "
-              "sinaleiros -H?1/-H?2/-H?3, relé -K?1, fonte 24 Vcc -G?1 (se usada) e bornes -X?3/-X?4", n_g, "cj"))
+    if cmd_ext:                                     # v1.50.0 (REQ-ATV-025): só com comando externo
+        L.append((f"DPS classe II 3P+PE {ped.tensao_v:g} V, In 20 kA, Imax 40 kA, Up ≤ 1,8 kV (IEC 61643-11) – -F?1, um por gabinete", n_g, "pç"))
+        L.append(("Seccionador-fusível 3P de retaguarda do DPS (-F?4), fusível gG no valor MÁXIMO indicado pelo fabricante do DPS "
+                  "(IEC 61643-12) – um por gabinete", n_g, "pç"))
+        L.append(("Comando por gabinete, conforme o esquema elétrico: transformador -T?1, fusíveis -F?2, disjuntor 2P -F?3, emergência -S?0, "
+                  "sinaleiros -H?1/-H?2/-H?3, relé -K?1, fonte 24 Vcc -G?1 (se usada) e bornes -X?3/-X?4", n_g, "cj"))
     L.append(("Barra PE de cobre e cordoalhas de aterramento de portas e estrutura", 1, "cj"))
     L.append(("Placas de passagem de cabos (base) com prensa-cabos", 1, "cj"))
-    L.append(("Iluminação interna e tomada de serviço", 1, "cj"))
+    if cmd_ext:
+        L.append(("Iluminação interna e tomada de serviço", 1, "cj"))
     L.append(("Plaquetas de identificação, etiqueta de arco elétrico, diagrama na porta e tabela de endereços dos módulos", 1, "cj"))
     return L

@@ -1136,7 +1136,8 @@ def _cena(m, vista, tam=(1700, 1250)):
         rot = [pc for pc in m["pecas"] if pc["t"] == "rotulo" and pc.get("g") == lado_]
         if rot:
             import numpy as np
-            pl.add_point_labels(np.array([[r_["x"], r_["y"], r_["z"]] for r_ in rot]), [r_["txt"] for r_ in rot], font_size=int(11 * ESCALA_FONTE),
+            from .doc_mestre import rotulos as _DM_rot   # v1.50.0: EN no pacote EN
+            pl.add_point_labels(np.array([[r_["x"], r_["y"], r_["z"]] for r_ in rot]), [_DM_rot(r_["txt"]) for r_ in rot], font_size=int(11 * ESCALA_FONTE),
                                 text_color="#111111", shape_color="#ffffff", shape_opacity=0.75, show_points=False,
                                 always_visible=True)
     if "porta_f_aberta" in g:

@@ -267,8 +267,9 @@ def modelo(ped, res, pn):
                     _perfurado(p, lado, x0 + 45, yv, zg, Lc - 90, ag, y_in=yi)
         for y_r in (-2, D):                                   # rodapé: rasgo de ventilação frente e trás
             _cx(p, "base", x0 + 80, y_r, 30, Lc - 160, 2, 40, "#0b0b0b")
-            xm = x0 + Lc - 80 if i % 2 == 0 else x0 + 50       # puxador com fecho
-            _cx(p, lado, xm, yv - 14 if lado == "porta_f" else yv + 4, BASE + (H - BASE) * 0.5 - 100, 30, 14, 200, "#2a2a2a")
+        xm = x0 + Lc - 80 if i % 2 == 0 else x0 + 50           # v1.50.0: puxador com fecho nas portas da FRENTE e de TRÁS
+        for lado_, yv_ in (("porta_f", -19 - 14), ("porta_t", D + 18 + 4)):
+            _cx(p, lado_, xm, yv_, BASE + (H - BASE) * 0.5 - 100, 30, 14, 200, "#2a2a2a")
     # ---------- barramento principal (à frente da placa recuada, no topo, todas as colunas)
     fases = ["L1", "L2", "L3"] + (["N"] if getattr(ped, "fios", "3P3W") == "3P4W" else [])
     zbar = {f: zb + 20 + k * 40 for k, f in enumerate(fases)}
@@ -449,6 +450,25 @@ def modelo(ped, res, pn):
                              for f_ in furos_])
 
 
+def _manopla(p, xc, zc, tag, y_disj=Y_BARRA_DISJ - 160.0):
+    """v1.50.0 – manopla rotativa EXTERNA do disjuntor geral na porta (padrão de mercado para MCCB com manopla prolongada):
+    espelho quadrado amarelo com moldura preta, aro preto, base e alavanca vermelhas tipo pistola (posição I/ON = vertical),
+    tampa central, aba de cadeado e marcas O/I; por dentro, o eixo prolongado até o disjuntor."""
+    _cx(p, "frente", xc - 7, 0, zc - 7, 14, y_disj, 14, "#9aa0a6")                       # eixo prolongado porta → disjuntor
+    _cx(p, "porta_f", xc - 66, -21, zc - 66, 132, 3, 132, "#1f1f1f")                     # moldura preta
+    _cx(p, "porta_f", xc - 60, -25, zc - 60, 120, 4, 120, "#f2c200")                     # espelho amarelo
+    _cx(p, "porta_f", xc - 3, -26, zc + 48, 6, 1.5, 10, "#1f1f1f")                       # marca I (ON) em cima
+    _cx(p, "porta_f", xc - 52, -26, zc - 5, 10, 1.5, 10, "#1f1f1f")                      # marca O (OFF) à esquerda
+    _cl(p, "porta_f", xc, -25, zc, 96, 5, "#2b2b2b", eixo="y")                          # aro preto
+    _cl(p, "porta_f", xc, -30, zc, 64, 10, "#b71c1c", eixo="y")                         # base vermelha
+    _cx(p, "porta_f", xc - 13, -52, zc - 22, 26, 22, 82, "#d32f2f")                      # alavanca (pega)
+    _cl(p, "porta_f", xc, -30, zc + 60, 26, 22, "#d32f2f", eixo="y")                    # ponta arredondada
+    _cl(p, "porta_f", xc, -52, zc, 22, 4, "#7f0000", eixo="y")                          # tampa central
+    _cx(p, "porta_f", xc - 16, -36, zc - 80, 32, 11, 26, "#8d949a")                      # aba de cadeado
+    _cx(p, "porta_f", xc - 5, -37, zc - 72, 10, 1.5, 10, "#1f1f1f")                      # furo do cadeado
+    p.append(dict(t="rotulo", g="porta_f", x=xc, y=-70, z=zc - 105, txt=tag))
+
+
 def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D, z_mod_top, z0_=None, vert=False):
     """v1.45.0 – topo de cada gabinete (padrão CoePower): disjuntor geral MCCB com manopla rotativa na porta, ligado por barras
     ao barramento logo abaixo; alimentador do cliente por cima (ou subindo pela traseira), TC auxiliares no alimentador;
@@ -463,8 +483,7 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
         L, A, P = float(g.get("L", 210)), float(g.get("A", 327)), 160.0
         xq, zq = xa + 30, z0 + 25
         _disjuntor(p, xq, Y_BARRA_DISJ, zq, L, A, P, f"{g.get('tag', '-Q0')} {g.get('In', '')} A")
-        _cx(p, "frente", xq + L / 2 - 20, -40, zq + A * 0.4, 40, 40, 70, "#c62828")             # manopla rotativa (na porta)
-        _cx(p, "porta_f", xq + L / 2 - 60, -26, zq + A * 0.4 - 30, 120, 8, 130, "#f2c200")       # espelho amarelo
+        _manopla(p, xq + L / 2, zq + A * 0.4 + 35, f"{g.get('tag', '-Q0')} GERAL")
         if "disjuntor geral: medidas orientativas (marca/modelo da montadora)" not in faltam:
             faltam.append("disjuntor geral: medidas orientativas (marca/modelo da montadora)")
         for k, (f, zz) in enumerate(list(zbar.items())[:3]):                                   # geral → barramento (barras)
@@ -498,13 +517,14 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
                     _cx(p, "frente" if cima else "tras", x_tc - 55, y_tc - 40, z_tc, 110, 80, 45, "#2b2b2b")
                     _rot(p, "frente" if cima else "tras", x_tc, y_tc - 50, z_tc - 30, f"-T{3 * i + 4 + k}")
             p.append(dict(t="rotulo", g="frente", x=xq + L / 2, y=Y_BARRA_DISJ - 200, z=zq + A + 60 if cima else zq - 60,
-                          txt=f"Alimentador {ncab} × 240 mm²/fase por {'CIMA' if cima else ('BAIXO' if vert else 'BAIXO (sobe atrás)')}"))
+                          txt=f"Alimentador {ncab} × {int(pn['protecao']['alimentacao'].get('secao_mm2', 240))} mm²/fase por {'CIMA' if cima else ('BAIXO' if vert else 'BAIXO (sobe atrás)')}"))
     # trilho de comando à direita do geral: DPS, fusíveis, bornes de TC e de comunicação
     xr0 = xa + 30 + 230
     larg_r = xb - 10 - xr0
     # v1.49.7 (auditoria C4): tags iguais às do esquema – DPS -F?1, retaguarda do DPS -F?4, fusíveis do comando -F?2
-    for kz, (zr, itens) in enumerate(((z0 + 230, [(f"-F{i + 1}1", 72, 90), (f"-F{i + 1}4", 54, 85), (f"-F{i + 1}2", 54, 85)]),
-                                      (z0 + 80, None))):
+    cmd_ext = bool(getattr(ped, "comando_externo", False))      # v1.50.0 (REQ-ATV-025): sem comando externo, só bornes TC/RS485
+    for kz, (zr, itens) in enumerate((((z0 + 230, [(f"-F{i + 1}1", 72, 90), (f"-F{i + 1}4", 54, 85), (f"-F{i + 1}2", 54, 85)]),)
+                                      if cmd_ext else ()) + ((z0 + 80, None),)):
         _cx(p, "frente", xr0, Y_BARRA_DISJ - 8, zr + 25, larg_r, 8, 35, "#c0c4c8")
         if itens:
             xx = xr0 + 10
@@ -515,19 +535,20 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
         else:
             for k in range(min(20, int((larg_r - 20) // 8))):
                 _cx(p, "frente", xr0 + 10 + k * 8, Y_BARRA_DISJ - 47, zr, 6.2, 47, 85, "#d9b300" if k < 8 else "#7d8a96")
-            _rot(p, "frente", xr0 + larg_r / 2, Y_BARRA_DISJ - 50, zr - 35, f"-X{i + 1}.1 TC  -X{i + 1}.2 485/24V")
+            _rot(p, "frente", xr0 + larg_r / 2, Y_BARRA_DISJ - 50, zr - 35, f"-X{i + 1}.1 TC  -X{i + 1}.2 485/24V" if cmd_ext else f"-X1 TC  -X{i + 1}4 RS485/Modbus")
     _terra(p, "frente", xb - 40, Y_BARRA_DISJ - 4, z0 - 120, nome=f"placa do gabinete {i + 1}")
     # porta de cima: IHM 7", sinaleiros (a manopla já está acima)
     zi = max(z_mod_top + 180, z0 - 40)
     _cx(p, "porta_f", xc + 60, -24, zi, 200, 6, 130, "#20384e")
     _cx(p, "porta_f", xc + 72, -27, zi + 12, 176, 3, 100, "#3fa7d6")
     p.append(dict(t="rotulo", g="porta_f", x=xc + 160, y=-40, z=zi - 20, txt=f"-A{i + 1} IHM 7\""))
-    for k, (tg, cor) in enumerate(((f"-H{i + 1}1", "#2e7d32"), (f"-H{i + 1}2", "#c62828"))):
-        _cl(p, "porta_f", xc - 200 + 60 * k, -30, zi + 60, 22, 12, cor, eixo="y")
-        p.append(dict(t="rotulo", g="porta_f", x=xc - 200 + 60 * k, y=-40, z=zi + 25, txt=tg))
-    _cl(p, "porta_f", xc - 60, -28, zi + 60, 60, 8, "#f2c200", eixo="y")          # emergência (cogumelo vermelho, anel amarelo)
-    _cl(p, "porta_f", xc - 60, -50, zi + 60, 40, 22, "#c62828", eixo="y")
-    p.append(dict(t="rotulo", g="porta_f", x=xc - 60, y=-40, z=zi + 15, txt=f"-S{i + 1}0"))
+    if cmd_ext:
+        for k, (tg, cor) in enumerate(((f"-H{i + 1}1", "#2e7d32"), (f"-H{i + 1}2", "#c62828"))):
+            _cl(p, "porta_f", xc - 200 + 60 * k, -30, zi + 60, 22, 12, cor, eixo="y")
+            p.append(dict(t="rotulo", g="porta_f", x=xc - 200 + 60 * k, y=-40, z=zi + 25, txt=tg))
+        _cl(p, "porta_f", xc - 60, -28, zi + 60, 60, 8, "#f2c200", eixo="y")          # emergência (cogumelo vermelho, anel amarelo)
+        _cl(p, "porta_f", xc - 60, -50, zi + 60, 40, 22, "#c62828", eixo="y")
+        p.append(dict(t="rotulo", g="porta_f", x=xc - 60, y=-40, z=zi + 15, txt=f"-S{i + 1}0"))
     p.append(dict(t="rotulo", g="porta_f", x=xc, y=-40, z=H - 30, txt=f"GABINETE {c.get('gabinete', i + 1)}"))
 
 
@@ -569,7 +590,8 @@ def _entrada(p, ped, pn, x0, Lc, xa, xb, H, zbar, dg, faltam, ver, D):
     # comando e bornes: faixa da direita, separada dos cabos de força (canaleta vertical entre eles)
     _cx(p, "frente", xr0 - 25, Y_BARRA_DISJ - 60, BASE + 200, 20, 60, zq - BASE - 260, C_CANAL)
     larg_r = xb - 10 - xr0
-    trilhos = [(zq - 260, [("-F11", 72, 90), ("-F14", 54, 85)]), (zq - 480, [("-F12", 54, 85), ("-F13", 18, 85), ("-B11", 33, 67)])]
+    trilhos = ([(zq - 260, [("-F11", 72, 90), ("-F14", 54, 85)]), (zq - 480, [("-F12", 54, 85), ("-F13", 18, 85), ("-B11", 33, 67)])]
+               if getattr(ped, "comando_externo", False) else [])          # v1.50.0 (REQ-ATV-025)
     for zr, itens in trilhos:
         _cx(p, "frente", xr0, Y_BARRA_DISJ - 8, zr + 25, larg_r, 8, 35, "#c0c4c8")              # trilho DIN
         xx = xr0 + 10
@@ -590,7 +612,7 @@ def _entrada(p, ped, pn, x0, Lc, xa, xb, H, zbar, dg, faltam, ver, D):
     p.append(dict(t="rotulo", g="porta_f", x=xc, y=-40, z=zq - 350, txt="-A1 IHM"))
     _cx(p, "porta_f", xc - 48, -24, zq - 520, 96, 6, 96, "#263238")
     p.append(dict(t="rotulo", g="porta_f", x=xc, y=-40, z=zq - 540, txt="-P1"))
-    for k, (tg, cor) in enumerate((("-H1", "#2e7d32"), ("-H2", "#c62828"))):
+    for k, (tg, cor) in enumerate((("-H1", "#2e7d32"), ("-H2", "#c62828")) if getattr(ped, "comando_externo", False) else ()):
         _cl(p, "porta_f", xc - 30 + 60 * k, -30, zq - 600, 22, 12, cor, eixo="y")
         p.append(dict(t="rotulo", g="porta_f", x=xc - 30 + 60 * k, y=-40, z=zq - 630, txt=tg))
 
@@ -633,7 +655,7 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         add("Separação força × sinal", "barramento vertical de um lado, TC/RS485 na canaleta do outro lado do módulo (> 400 mm)",
             "lados opostos", "boas práticas EMC (IEC 61000-5-2) / manual: longe dos cabos de sinal", True)
         add("Câmara traseira livre", "nenhum cabo atrás da saída de ar dos módulos: barramento na faixa lateral, ligação curta "
-            "borne traseiro → barra", "livre", "manual Sinexcel V4.0 anexo VI / Schaffner (canal traseiro livre)", True)
+            "borne traseiro → barra", "livre", "manuais de fabricantes de filtro ativo em rack (canal traseiro livre)", True)
         if z_geral0 is not None and z_ini:
             folga_g = min(v for v in z_ini.values()) - (z_geral0 + 400)
             add("Geral × módulos", "folga entre o disjuntor geral (embaixo) e o módulo mais baixo", f"{folga_g:.0f} mm", "≥ 0 mm",

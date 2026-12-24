@@ -250,7 +250,7 @@ def aplicar(p, dados):
         p.kva_scr = float(dados["conversores_tiristor_kva"])
         p.notches = "sim"
         lac.append("Conversores a tiristor na barra: informar o reator de comutação (%) em '5. Instalação e operação'.")
-    if str(dados.get("sala") or "").lower() in ("climatizada", "ventilada"):
+    if str(dados.get("sala") or "").lower() in ("climatizada", "ventilada", "abrigada"):
         p.sala = str(dados["sala"]).lower()
     if str(dados.get("poeira") or "").lower() in ("limpa", "industrial", "pesada", "condutiva"):
         p.poeira = str(dados["poeira"]).lower()

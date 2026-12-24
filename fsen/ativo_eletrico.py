@@ -181,6 +181,16 @@ def calcular(ped, res, pn):
     der = esc.get("derating", 1.0)
     it("Ambiente", "Redução dos módulos (temperatura/altitude)", f"{der:.2f}", "catálogo do fabricante",
        "; ".join(esc.get("notas_derating") or []) or "sem redução declarada até esta temperatura/altitude")
+    try:                                                   # v1.50.0 (REQ-ATV-020): sala não climatizada – faixa anual
+        from .doc_ativo import temperatura_local
+        _tl = temperatura_local(ped, res)
+    except Exception:                                      # noqa: BLE001
+        _tl = {}
+    if _tl:
+        it("Ambiente", "Ar na entrada dos módulos ao longo do ano (sala não climatizada)",
+           f"{_tl['ar_min']:.0f} … {_tl['ar_max']:.0f} °C; > {_tl['Ta_max']:g} °C em {_tl['h_fora']} h/ano",
+           f"acima de {_tl['Ta_max']:g} °C vale a curva do fabricante (pedida); TDD máx. no ano {_tl['tdd_max']:.1f} % ≤ {_tl['alvo']:g} %",
+           "ano típico + ano extremo de 20 anos – estudo ATP 3.5; IEC 61439-1 §7.2 (condição especial acordada)", st="ATENÇÃO")
     T_int = 55.0
     # ------------------------------------------------------------ curto-circuito
     rd = res["rede"]
@@ -198,7 +208,7 @@ def calcular(ped, res, pn):
                  Isc_ieee_ka=round(rd["Isc_a"] / 1000, 1), c_max=c_max, KT=rd["KT"])
     it("Curto-circuito", "Ik3 máximo na barra do QGBT", f"{Ik:.1f} kA (κ {kp:.2f}, ip {ip:.0f} kA)",
        f"c_max {c_max:g} × Un, trafo {ped.trafo_kva:g} kVA uk {ped.trafo_z_pct:g} % com KT {rd['KT']:.3f}, R/X {R_X:.2f} (PREMISSA sem a placa), rede "
-       + (f"{ped.scc_rede_mva:g} MVA" if ped.scc_rede_mva else "barramento infinito (pior caso)")
+       + (f"{ped.scc_rede_mva:g} MVA" if ped.scc_rede_mva else "barramento infinito (pior caso para o curto; para a IEEE 519 é a maior Isc/IL)")
        + f"; sem c e KT seria {rd['Isc_a'] / 1000:.1f} kA (valor da razão Isc/IL da IEEE 519)", "IEC 60909-0:2016 §6.2, §6.3.3, tab. 1")
     it("Curto-circuito", "Disjuntores: Icu / Icm", f"{icu} kA / {icm(icu):.0f} kA", f"Icu ≥ {Ik:.1f} kA e Icm ≥ ip {ip:.0f} kA",
        "IEC 60947-2 §4.3.6, tab. 2", icu >= Ik and icm(icu) >= ip)
@@ -226,6 +236,11 @@ def calcular(ped, res, pn):
         In_qgbt = float(getattr(ped, "disj_qgbt_a", 0) or 0)
         Ir_qgbt = In_g if not In_qgbt else min(In_qgbt, max(In_g, I_B * 1.25))
         c = cabo_campo(I_B, max(In_g, Ir_qgbt), L, V, max(T, 30), esp, f1, n_circ, Ik_ka=Ik, t_cc_s=t_feed)
+        if c["Iz"] > 0:                               # v1.50.0 (auditoria): desenhos e lista usam o cabo DESTA memória (fonte única)
+            _al = pn.setdefault("protecao", {}).setdefault("alimentacao", {})
+            _n_al = int(_al.get("n_alimentadores", 1) or 1)
+            _al.update(n_por_fase=c["paralelos"], secao_mm2=c["secao"],
+                       cabos=(f"{_n_al} alimentador(es), cada um " if _n_al > 1 else "") + c["texto"])
         Zr, Zx = R_s + c["R_ohm"], X_s + c["X_ohm"]
         Ik_g = c_max * V / (RAIZ3 * math.hypot(Zr, Zx)) / 1000
         tag = g["geral"]["tag"]
@@ -306,14 +321,21 @@ def calcular(ped, res, pn):
            f"mesma corrente secundária por ampère primário que o principal {tc['relacao']}; secundários em paralelo-oposição",
            "CoePower AHF 6.1.2.2; Sinexcel apêndice VII", st="ATENÇÃO")
     # ------------------------------------------------------------ comando (por gabinete)
+    cmd_ext = bool(getattr(ped, "comando_externo", False))
     P_cmd = 15 + 3 * 2 + 5 + 10                 # IHM 7" (fonte 24 Vcc) + 3 sinaleiros + termostato/relés + folga
     P_mx = 200                                  # bobina de abertura do geral (pico)
     S_trc = next(x for x in (100, 160, 250, 400) if x >= max(1.25 * P_cmd, P_mx / 3 * 1.25))
     comando = dict(trafo_va=S_trc, fusivel_pri_a=2, dj_sec_a=4, fonte_24v_a=2.5, P_w=P_cmd)
-    it("Comando", "Transformador de comando por gabinete", f"{V:g}/230 V {S_trc} VA",
-       f"carga {P_cmd} W + bobina de abertura {P_mx} VA momentânea (≤ 3 × Sn)", "IEC 61558-2-2; IEC 60204-1 §7.2.4 (prática)")
-    it("Comando", "Proteção do comando", "fusíveis 3 × 2 A gG (primário e medição de tensão), disjuntor 2P 4 A curva C (230 V)",
-       "seletivo com o geral; seção 1,5 mm² protegida", "IEC 60269 / IEC 60898")
+    if cmd_ext:
+        it("Comando", "Transformador de comando por gabinete", f"{V:g}/230 V {S_trc} VA",
+           f"carga {P_cmd} W + bobina de abertura {P_mx} VA momentânea (≤ 3 × Sn)", "IEC 61558-2-2; IEC 60204-1 §7.2.4 (prática)")
+        it("Comando", "Proteção do comando", "fusíveis 3 × 2 A gG (primário e medição de tensão), disjuntor 2P 4 A curva C (230 V)",
+           "seletivo com o geral; seção 1,5 mm² protegida", "IEC 60269 / IEC 60898")
+    else:                                           # v1.50.0 (REQ-ATV-025): padrão do fabricante – sem comando externo
+        comando = dict(trafo_va=0, fusivel_pri_a=0, dj_sec_a=0, fonte_24v_a=0, P_w=0)
+        it("Comando", "Comando do painel", "nenhum externo: liga/desliga, alarmes, falhas e comunicação pela IHM do fabricante; IHM em "
+           "24 Vcc tirados de um módulo; isolamento pela manopla do disjuntor geral",
+           "padrão do fabricante (gabinete = disjuntor geral + IHM + material auxiliar)", "manual do fabricante (IHM, alimentação 24 Vcc)")
     if sc:                                          # v1.49.7 (auditoria B2): o Icw do catálogo só vale se o cálculo do barramento passar
         for x in itens:
             if x["grandeza"] == "Barramento: Icw 1 s / Ipk":
@@ -362,9 +384,9 @@ def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it):
     s_sug = next((x for x in SECOES if x >= s_cc), SECOES[-1])
     ok_r = s_mod >= s_cc
     it(G, "Ramal barramento → módulo: curto (adiabático)", f"S ≥ {s_cc:.0f} mm² sem limitação (instalado {s_mod:g} mm², suporta "
-       f"I²t {i2t_adm / 1e6:.2f} × 10⁶ A²s)",
+       f"I²t {i2t_adm / 1e6:.2f} MA²s)",
        f"Ik {Ik:.1f} kA durante {t_g * 1000:.0f} ms, k {K_CU_XLPE}" + ("" if ok_r else
-       f" – ATENDE se o geral for LIMITADOR com I²t deixado passar ≤ {i2t_adm / 1e6:.2f} × 10⁶ A²s em {Ik:.1f} kA (curva do fabricante "
+       f" – ATENDE se o geral for LIMITADOR com I²t deixado passar ≤ {i2t_adm / 1e6:.2f} MA²s em {Ik:.1f} kA (curva do fabricante "
        f"do disjuntor); senão: ramal de {s_sug} mm² (se o borne do módulo aceitar) ou a 2ª opção (disjuntor por módulo)"),
        "IEC 60364-4-43 §434.5.2 (NBR 5410 equivalente)", ok_r, None if ok_r else "ATENÇÃO")
     # ---- barramento: esforço térmico

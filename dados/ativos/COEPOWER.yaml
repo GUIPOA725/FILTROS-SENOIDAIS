@@ -51,6 +51,12 @@ montagem:
   #   800 × 800 × 2200 com IHM 7", 1 MCCB por gabinete (630 A p/ 4 × 100 kvar; 1000 A p/ 5 × 100 kvar) e acessórios = US$ 3.200 EXW;
   #   máx. 5 módulos de 400 V (caixa 540 × 551 × 219) e 4 de 690 V (540 × 743 × 250) por gabinete ("adequate cooling")
   max_por_gabinete: {"400": 5, "480": 5, "690": 4}
+  # v1.50.0 – cruzamento das fontes (24/12/2026): catálogo CoePower (coepowers.com, pág. 3/11): "Up to 750A capability from a single
+  #   cabinet solution" (= 5 × 150 A) e SVG "maximum capacity of parallel cabinet is 500kvar" (pág. 18); cotação 18/12/2026: 5 × 100 kvar
+  #   400 V / 4 × 120 kvar 690 V; desenho "Cabinet Diagram2" 800×800×2200 V1.1 (22/12/2026): gabinete A com 4 posições, B com 3,
+  #   nota 11 "number of installed modules depends on the project"; manual AHF V1.5.3 Fig. 4-6: exemplo 3 + 3.
+  por_gabinete_desenho: 4       # posições do gabinete A no desenho do fabricante: acima disso, confirmar com o fabricante
+  por_gabinete_fonte: "catálogo CoePower (até 750 A por gabinete); cotação 18/12/2026; desenho do gabinete 800×800×2200 V1.1 (4 posições)"
   gabinete: {dim_mm: [800, 800, 2200], ip: IP20, ihm: "7 pol. por gabinete", disjuntor: "1 MCCB geral por gabinete",
              preco: {valor: 3200, moeda: USD, data: "2026-12-18", fonte: "cotação CoePower 18/12/2026 (EXW, gabinete + MCCB + IHM + acessórios)"}}
   tc_serie: "secundários S1 → CT1/CT2/CT3 de cada módulo, saída CT1N/CT2N/CT3N para o módulo seguinte, retorno ao S2 (AHF pág 128-129)"

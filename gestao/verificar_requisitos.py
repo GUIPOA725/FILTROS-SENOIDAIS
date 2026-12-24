@@ -410,9 +410,10 @@ def t_ativo_entregaveis(projs):
                 if outros:
                     falta.append("PDF ao fabricante cita outro fabricante (" + ", ".join(outros) + ")")
                 toc = [t_ for _, t_, _ in pymupdf.open(pac[0]).get_toc()]          # v1.49.11 (REQ-ATV-017)
-                if any(t_.startswith("Annex – ") and ("schematic" in t_.lower() or "label" in t_.lower()) for t_ in toc):
+                _anx = toc[toc.index("C Annexes") + 1:] if "C Annexes" in toc else [t_[8:] for t_ in toc if t_.startswith("Annex – ")]   # v1.50.0: RTM
+                if any("schematic" in t_.lower() or "label" in t_.lower() for t_ in _anx):
                     falta.append("PDF ao fabricante traz esquema de comando/etiquetas (o painel é nosso)")
-                if glob.glob(os.path.join(p, "EN_English", "05_Drawings", "Panel_3D", "Panel_3D_*.pdf")) and "Annex – Panel 3D views" not in toc:
+                if glob.glob(os.path.join(p, "EN_English", "05_Drawings", "Panel_3D", "Panel_3D_*.pdf")) and not any("Panel 3D views" in t_ for t_ in toc):
                     falta.append("PDF ao fabricante sem as vistas 3D do painel (o fabricante aprova o nosso painel)")
                 if "approve the panel" not in tx:
                     falta.append("PDF ao fabricante não pede a aprovação do nosso painel")
@@ -470,12 +471,18 @@ def t_ativo_auditoria(projs):
         sin_ok = not (run & flt)
         mn_ok = not any(r[0].startswith("-F") and r[0][3:5] == "2:" and r[1].startswith("-W") for r in rows)
         dps_ok = any(r[0].startswith("-F") and r[0][3:5] == "4:" for r in rows) or any(r[1].startswith("-F") and r[1][3:5] == "4:" for r in rows)
+        try:                                        # v1.50.0 (REQ-ATV-025): sem comando externo não há DPS – nada a conferir
+            _ce = json.load(open(os.path.join(p, "pedido_ativo.json"), encoding="utf-8")).get("comando_externo", False)
+        except (OSError, ValueError):
+            _ce = True
+        if not _ce:
+            dps_ok = not any("DPS" in " ".join(r) for r in rows)
         res_ = open(os.path.join(p, "RESUMO.md"), encoding="utf-8").read() if os.path.exists(os.path.join(p, "RESUMO.md")) else ""
         ik_ok = "Ik3 máximo na barra do QGBT" in res_ and "c_max" in res_
         ok &= tc_ok and sin_ok and mn_ok and dps_ok and ik_ok
         ev.append(f"{os.path.basename(p)}: TC por fase {'OK' if tc_ok else 'ERRADO ' + str(tc)}, operando×falha "
                   f"{'separados' if sin_ok else 'NO MESMO BORNE ' + str(sorted(run & flt))}, comando {'antes do geral' if mn_ok else 'DEPOIS do geral'}, "
-                  f"DPS {'com retaguarda' if dps_ok else 'SEM retaguarda'}, Ik IEC 60909 {'no resumo' if ik_ok else 'FALTA'}")
+                  f"DPS {('com retaguarda' if _ce else 'nenhum (sem comando externo)') if dps_ok else ('SEM retaguarda' if _ce else 'SOBROU DPS')}, Ik IEC 60909 {'no resumo' if ik_ok else 'FALTA'}")
     return ok, "; ".join(ev)
 
 

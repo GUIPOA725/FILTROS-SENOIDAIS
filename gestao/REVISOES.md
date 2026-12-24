@@ -585,3 +585,21 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
 - Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
 - Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023
 - Decisão: pode publicar
+
+## Revisão – v1.50.0 – 2026-12-24 01:28
+- Requisitos: 197 | APROVADO 112 | ATENÇÃO 51 | REPROVADO 34
+- Projetos conferidos: AHF-1200A-380V_20261224_0115 (filtro ativo: AHF-1200A-380V_20261224_0115 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-004 REGREDIU (APROVADO→REPROVADO); REQ-ATV-005 REGREDIU (APROVADO→REPROVADO); REQ-ATV-006 REGREDIU (APROVADO→REPROVADO); REQ-ATV-015 REGREDIU (APROVADO→REPROVADO); REQ-ATV-016 REGREDIU (APROVADO→REPROVADO); REQ-ATV-017 REGREDIU (APROVADO→REPROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): REQ-ATV-004, REQ-ATV-005, REQ-ATV-006 | regredidos: REQ-ATV-004, REQ-ATV-005, REQ-ATV-006
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: NÃO PUBLICAR
+
+## Revisão – v1.50.0 – 2026-12-24 01:49
+- Requisitos: 197 | APROVADO 118 | ATENÇÃO 51 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261224_0140 (filtro ativo: AHF-1200A-380V_20261224_0140 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-004 MELHOROU (REPROVADO→APROVADO); REQ-ATV-005 MELHOROU (REPROVADO→APROVADO); REQ-ATV-006 MELHOROU (REPROVADO→APROVADO); REQ-ATV-015 MELHOROU (REPROVADO→APROVADO); REQ-ATV-016 MELHOROU (REPROVADO→APROVADO); REQ-ATV-017 MELHOROU (REPROVADO→APROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.50.0):** 3 RFQs padrão AHF/SVG (fabricante, montadora, instalação) gerados e conferidos na Fraport – nenhum outro fabricante de filtro, sem DPS/sinaleiro/emergência/resistência/termostato; IHM por gabinete no esquema; medidor classe A no RFQ da instalação. Os 6 testes do filtro ativo que regrediram na 1ª rodada eram do formato antigo (marcadores 'Annex – …' e DPS obrigatório) e 19 textos novos sem tradução – testes ajustados ao padrão RTM/sem comando externo e traduções acrescentadas. Comparador: N−1 anual e relatório novo, testado na CASAN (AHF 5 × 150 A atende; sintonizado do estudo manual não atende a TDD com a calibração pela medição). Pendente: tela do comparador, clima de Chapecó, térmica anual dos passivos no projeto detalhado, preço do AHF/150.

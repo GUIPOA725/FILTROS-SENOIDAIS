@@ -81,7 +81,7 @@ def carga_max(T_ar, d, mod) -> float:
     return lo
 
 
-def analise(cat_fab, m, tensao_v, T_ar, limite_pct=None, I_por_modulo=None) -> Dict[str, Any]:
+def analise(cat_fab, m, tensao_v, T_ar, limite_pct=None, I_por_modulo=None, base="conservador") -> Dict[str, Any]:
     """Tabela carga × temperatura do IGBT, corrente máxima × temperatura do ar e o ponto de operação.
     Dois modelos: (a) calibrado pelo manual (100 % no ambiente máximo = limite do IGBT); (b) calibrado por ponto MEDIDO no
     módulo real (catálogo: termico.ponto_campo). Vale o mais quente (conservador)."""
@@ -91,7 +91,9 @@ def analise(cat_fab, m, tensao_v, T_ar, limite_pct=None, I_por_modulo=None) -> D
     if pc and pc.get("carga_pct") and pc.get("t_igbt_c"):
         mods["campo"] = modelo_campo(d, float(pc["carga_pct"]), float(pc["t_igbt_c"]), float(pc.get("t_amb_c") or 22))
         mods["campo"]["campo"].update(fonte=pc.get("fonte", ""), data=pc.get("data", ""), amb_premissa=not pc.get("t_amb_medido"))
-    usado = max(mods, key=lambda k: mods[k]["Rth"])
+    # v1.50.0: base "conservador" (padrão antigo) = o modelo mais quente; base "fabricante" = o declarado no manual (100 % até
+    # Ta_max) – o ponto de campo vira SENSIBILIDADE (amb. e limite do IGBT são premissas) e é perguntado ao fabricante.
+    usado = "manual" if base == "fabricante" else max(mods, key=lambda k: mods[k]["Rth"])
     mod = mods[usado]
     lim = float(limite_pct if limite_pct else (d["limite_fabrica"] or 100))
     tab = []
@@ -111,7 +113,10 @@ def analise(cat_fab, m, tensao_v, T_ar, limite_pct=None, I_por_modulo=None) -> D
                   vida_rel_80=2 ** (-(T_op - t_igbt(0.8, T_ar, d, mod)) / VIDA_DOBRA_C))
     return dict(d=d, mods=mods, usado=usado, mod=mod, limite_pct=lim, I_limite=d["I_n"] * lim / 100, T_ar=T_ar, tabela=tab,
                 curva=curva, op=op, I_max_T_ar=d["I_n"] * min(carga_max(T_ar, d, mod), 1.0),
-                dT_80_100=t_igbt(1.0, T_ar, d, mod) - t_igbt(0.8, T_ar, d, mod))
+                dT_80_100=t_igbt(1.0, T_ar, d, mod) - t_igbt(0.8, T_ar, d, mod), base=base,
+                sens={k: dict(I_max_T_ar=d["I_n"] * min(carga_max(T_ar, d, mk), 1.0),
+                              T_igbt_op=(t_igbt(op["carga_pct"] / 100, T_ar, d, mk) if op else None))
+                      for k, mk in mods.items() if k != usado})
 
 
 def fator_europeu(T_ar: float) -> float:

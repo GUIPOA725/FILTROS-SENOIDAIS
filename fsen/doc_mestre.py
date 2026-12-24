@@ -16,6 +16,7 @@ passam por traduzir(); o que não tiver tradução é listado por nao_traduzidos
 from __future__ import annotations
 
 import datetime as _dt
+import math
 import os
 import re
 
@@ -34,6 +35,38 @@ GLOSS = [
     ("módulos, cabos e disjuntores dimensionados nesta temperatura", "modules, cables and breakers sized at this temperature"),
     ("sem redução de tensão de isolamento nem de corrente", "no derating of insulation voltage or current"),
     ("vazão de ar dos módulos sem correção", "module airflow without correction"), ("× nível do mar", "× sea level"),
+    ("Sala abrigada não climatizada", "Sheltered room, not air-conditioned"),
+    ("ar dos módulos acompanha o ar externo", "module air follows the outdoor air"), ("com amortecimento", "with damping"),
+    ("fabricante garante até", "manufacturer guarantees up to"), ("acima vale a curva dele (pedida)", "above that, its curve applies (requested)"),
+    ("Simulação anual 8760 h (estudo ATP, seção 3.5) – horas acima da faixa e filtragem entregue",
+     "Annual simulation, 8760 h (ATP study, section 3.5) – hours above the range and filtering delivered"),
+    ("Sala abrigada não climatizada: tomada de ar dos painéis na parte BAIXA da sala (ar mais frio) e saída do ar quente "
+     "pelo alto ou por duto para fora da sala – o calor do filtro não pode voltar à frente dos painéis;",
+     "Sheltered room, not air-conditioned: panel air intake at the LOW part of the room (cooler air) and hot-air outlet at high "
+     "level or ducted outside the room – the filter heat must not return to the front of the panels;"),
+    ("Venezianas/ventilação da sala desobstruídas; alarme de temperatura do ar dos painéis e dos módulos integrado ao "
+     "supervisório; registrador de temperatura na sala no primeiro verão (calibra a simulação anual);",
+     "Room louvres/ventilation unobstructed; panel-air and module temperature alarm integrated into the SCADA; temperature "
+     "logger in the room during the first summer (calibrates the annual simulation);"),
+    ("Nas horas mais quentes do verão os módulos reduzem a corrente (curva do fabricante): a filtragem cai dentro do previsto "
+     "na simulação anual – não é defeito.",
+     "In the hottest summer hours the modules derate their current (manufacturer's curve): filtering drops within what the "
+     "annual simulation predicts – this is not a defect."),
+    ("dia mais quente (abrigada)", "hottest day (sheltered room)"),
+    ("Ar na entrada dos módulos ao longo do ano (sala não climatizada)", "Module inlet air over the year (room not air-conditioned)"),
+    ("vale a curva do fabricante (pedida)", "the manufacturer's curve applies (requested)"), ("TDD máx. no ano", "max TDD over the year"),
+    ("ano típico + ano extremo de 20 anos – estudo ATP 3.5", "typical year + 20-year extreme year – ATP study 3.5"),
+    ("(condição especial acordada)", "(special condition, agreed)"), ("h/ano", "h/year"),
+    ("PREMISSA Electric: vida longa sem capital parado", "Electric ASSUMPTION: long life without idle capital"),
+    ("referência 35 °C", "reference 35 °C"), ("máxima anual média", "mean annual extreme maximum"),
+    ("o curto máximo pode passar do Icw do barramento existente", "the maximum short circuit may exceed the existing busbar Icw"),
+    ("condição existente do cliente; o filtro ativo não aumenta o curto de forma relevante",
+     "existing client condition; the active filter does not raise the short circuit significantly"),
+    ("ajuste: memória elétrica", "setting: electrical calculations"),
+    ("PREMISSA sem a placa", "ASSUMPTION, nameplate not received"),
+    ("barramento infinito (pior caso para o curto; para a IEEE 519 é a maior Isc/IL)",
+     "infinite bus (worst case for short circuit; for IEEE 519 it gives the highest Isc/IL)"),
+    ("dimensionamento espectral; o resultado detalhado é o do estudo ATP", "spectral sizing; the detailed result is the ATP study one"),
     ("atmosfera padrão", "standard atmosphere"), ("média 24 h", "24 h average"), ("acima disso, projeto especial", "above that, special design"),
     ("Corrente de curto-circuito", "Short-circuit current"), ("Curto-circuito", "Short circuit"), ("curto-circuito", "short circuit"),
     ("Corrente de pico", "Peak current"), ("corrente de pico", "peak current"), ("Fator de pico", "Peak factor"),
@@ -55,6 +88,9 @@ GLOSS = [
     ("TC auxiliares", "auxiliary CTs"), ("TC auxiliar", "auxiliary CT"), ("TC principal", "main CT"), ("TC", "CT"),
     ("Carga do TC", "CT burden"), ("carga do TC", "CT burden"), ("comprimento", "length"), ("Comprimento", "Length"),
     ("cabo", "cable"), ("Cabo", "Cable"), ("cabos", "cables"), ("Cabos", "Cables"), ("módulos", "modules"), ("Módulos", "Modules"),
+    ("fornecimento do fabricante dos módulos", "supplied by the module manufacturer"),
+    ("N+1 ativo, todos ligados", "active N+1, all running"), ("N+1 ativo", "active N+1"), ("todos ligados", "all running"),
+    ("Módulos redundantes", "Redundant modules"), ("redundante", "redundant"), ("necessários", "required"),
     ("módulo", "module"), ("Módulo", "Module"), ("reserva", "spare"), ("Reserva", "Spare"), ("painel", "panel"), ("Painel", "Panel"),
     ("portas perfuradas", "perforated doors"), ("porta perfurada", "perforated door"), ("área livre", "free area"),
     ("Área livre", "Free area"), ("vazão", "airflow"), ("Vazão", "Airflow"), ("perdas", "losses"), ("Perdas", "Losses"),
@@ -119,9 +155,9 @@ def _trad():
 # modelos com nomes variáveis (código do projeto, cliente, modelo do módulo): o resto passa de novo por traduzir()
 _RX = [
     (r"Projeto (.+?) – (.+?) – painel (.+?) – cotas em mm", lambda m: f"Project {m[1]} – {m[2]} – panel {m[3]} – dimensions in mm"),
-    (r"Painel (AHF|SVG)  (\S+)  –  (\d+) gabinete\(s\), total (.+?) mm(?:  –  (\d+) módulos necessários \+ (\d+) reserva \(N\+(\d+)\))?",
+    (r"Painel (AHF|SVG)  (\S+)  –  (\d+) gabinete\(s\), total (.+?) mm(?:  –  (\d+) módulos necessários \+ (\d+) redundante \(N\+(\d+) ativo, todos ligados\))?",
      lambda m: f"{m[1]} panel  {m[2]}  –  {m[3]} cabinet(s), total {m[4]} mm"
-               + (f"  –  {m[5]} modules required + {m[6]} spare (N+{m[7]})" if m[5] else "")),
+               + (f"  –  {m[5]} modules required + {m[6]} redundant (active N+{m[7]}, all running)" if m[5] else "")),
     (r"Desenho: Painel (.+)", lambda m: f"Drawing: Panel {m[1]}"),
     (r"(\d+) × (.+?) instalados: (\d+) ligados \((\d+) A\) e (\d+) desligados \(reserva fria\)",       # v1.49.8
      lambda m: f"{m[1]} × {m[2]} installed: {m[3]} running ({m[4]} A) and {m[5]} switched off (cold spare)"),
@@ -169,7 +205,7 @@ _NEUTRO = [   # frases conhecidas → texto genérico (EN e PT que sobra sem tra
      r"CoePower publishes neither rule nor thresholds\.",
      r"Many rack-module manufacturers publish no derating rule; some reduce the current by IGBT temperature while running (for example \1). Please send us your rule and thresholds."),
     (r"Schaffner Ecosine Sync (?:and|e) Danfoss AAF007: (100 % (?:up to|até) 40 °C), −3 %/°C (?:up to|até) 50 °C \((?:manuals|manuais)\); "
-     r"ABB −3[.,]5 %/°C; AccuSine −2 %/°C", r"active-filter manufacturers' manuals: \1, then −2 to −3.5 %/°C up to 50 °C"),
+     r"ABB −3[.,]5 %/°C; AccuSine −2 %/°C", r"active-filter manufacturers' manuals: \1, then −3 %/°C up to 50 °C (used; published values −2 to −3.5 %/°C)"),
     (r"assumption \(Sinexcel states (\d+) °C\)", r"assumption (typical published IGBT limit \1 °C)"),
     (r"min\. 3 % AC reactor or DC choke on all loads \(AccuSine\); “AC coils” on diode loads \(Danfoss AAF\)",
      "min. 3 % AC reactor or DC choke on all loads; “AC coils” on diode-rectifier loads (active-filter manufacturers' manuals)"),
@@ -180,6 +216,188 @@ _NEUTRO = [   # frases conhecidas → texto genérico (EN e PT que sobra sem tra
     (r"manual Sinexcel V4\.0 anexo VI / Schaffner \(canal traseiro livre\)",
      "rack-module manufacturers' manuals (rear channel kept free)"),
 ]
+
+
+# v1.50.0 (engenheiro, 23/12/2026: "revisão profunda no PDF em inglês do RFQ para a CoePower – tem outros fabricantes") – o
+# pacote EN vai ao fabricante escolhido: além dos fabricantes de filtro ativo, NENHUMA outra marca (ABB, Siemens, Schneider,
+# Danfoss e WEG também fazem filtro ativo/inversor; as marcas de componentes do painel são escolha da montadora). Fica só o
+# equipamento existente do cliente que o fabricante precisa conhecer (inversor VACON, chiller Carrier, modelos do QGBT).
+OUTRAS_MARCAS = ["Schneider Electric", "Schneider", "ABB", "Siemens", "Danfoss", "WEG", "Rittal", "Phoenix Contact", "Phoenix",
+                 "Clamper", "Rasatronic", "Mean Well", "Finder", "Conexel", "Cemar", "Taunus", "Hellermann", "Brady", "TDK",
+                 "Epcos", "Electronicon", "Eaton", "Legrand", "Steck", "Weidmüller", "Wago", "Wise", "Ultra AHF", "Flexi"]
+_MARCA_RX = r"(?:Schneider Electric|Schneider|ABB|Siemens|Danfoss|WEG|Rittal|Phoenix Contact|Phoenix|Clamper|Rasatronic|Wise|" \
+            r"Mean Well|Finder|Conexel|Cemar|Taunus|Hellermann|Brady|TDK|Epcos|Electronicon|Eaton|Legrand|Steck|Weidmüller|Wago)"
+_NEUTRO_ESTRITO = [   # (regex, EN, PT) – só no que vai ao fabricante
+    # v1.50.0: nomes de LINHA de produto de outro fabricante de filtro (não só a marca)
+    (r"[Gg]abinete fabricante Flexi / manual Ultra AHF V4\.0", "reference manufacturer's cabinet manual", "manual de gabinete de fabricante de referência"),
+    (r"(?:[Mm]anual )?fabricante Ultra AHF", "reference manufacturer's manual", "manual de fabricante de referência"),
+    (r"\bUltra AHF\b", "reference manufacturer", "fabricante de referência"),
+    (r"\bFlexi\b", "reference", "de referência"),
+    (r"^a cotar$", "local supply (Brazil)", "fornecimento local (Brasil)"),
+    (r"^fornecimento do fabricante dos módulos$", "supplied by the module manufacturer", "fornecimento do fabricante dos módulos"), (r"^cliente$", "client", "cliente"), (r"^a definir$", "to be defined", "a definir"),
+    (r"Siemens, Harmonics in power systems – whitepaper,", "Drive-manufacturer whitepaper – harmonics in power systems,",
+     "Whitepaper de fabricante de inversores – harmônicas em sistemas de potência,"),
+    (r"ABB, Harmonics in HVAC applications – application guide", "Drive-manufacturer application guide – harmonics in HVAC applications",
+     "Guia de aplicação de fabricante de inversores – harmônicas em HVAC"),
+    (r"Danfoss, VLT HVAC Drive FC102 355–1400 kW Design Guide MG16C322,", "Large HVAC drive (355–1400 kW) design guide,",
+     "Guia de projeto de inversor HVAC de grande porte (355–1400 kW),"),
+    (r"Schneider Electric, Altivar Process ATV600 Programming Manual EAV64318", "Process-drive programming manual",
+     "Manual de programação de inversor de processo"),
+    (r"\(Danfoss FC102 355–1400 kW\)", "(large HVAC drives 355–1400 kW)", "(inversores HVAC de grande porte, 355–1400 kW)"),
+    (r"\(ATV600\)", "(process drives)", "(inversores de processo)"),
+    (r"Danfoss FC102 grande", "large HVAC drive", "inversor HVAC de grande porte"),
+    (r"Schneider ATV600", "process drive", "inversor de processo"),
+    (r"\((?:ABB|Siemens)(, [^)]*)?\)", r"(literature\1)", r"(literatura\1)"),
+    (r"Active Harmonic Mitigation: What the Manufacturers Don't Tell You", "Active harmonic mitigation", "Active harmonic mitigation"),
+    (r"Active-filter installation manuals \(two market products\) – minimum 3 % AC reactor or DC choke on the loads\.",
+     "Installation practice for active filters on drive loads: minimum 3 % AC reactor or DC choke on the loads (please confirm your requirement).",
+     "Prática de instalação de filtro ativo com inversores: reator CA ou indutor CC de no mínimo 3 % nas cargas (confirmar o requisito do fabricante)."),
+    (r"Active-filter operating instructions \(market product\) – AC coils on diode-rectifier loads\.",
+     "Diode-rectifier loads: AC coils recommended (please confirm your requirement).",
+     "Cargas com retificador a diodo: reator CA recomendado (confirmar o requisito do fabricante)."),
+    (r"\(active-filter manufacturers' manuals\)", "(please confirm your requirement)", "(confirmar o requisito do fabricante)"),
+    (r"active-filter manufacturers' manuals: ", "typical published derating: ", "redução típica publicada: "),
+    (r"the European manufacturers' rule", "the typical published derating rule", "a regra típica publicada de redução"),
+    (r"European manufacturers' rule", "typical published derating rule", "regra típica publicada de redução"),
+    (r"Adm\. I European rule", "Adm. I typical rule", "I adm. regra típica"),
+    (r"a regra dos fabricantes europeus", "the typical published derating rule", "a regra típica publicada de redução"),
+    (r"I adm\. regra europeia", "Adm. I typical rule", "I adm. regra típica"),
+    (r"Os chineses, em geral, não publicam regra: a Sinexcel reduz a corrente pela temperatura do IGBT com o equipamento já operando "
+     r"\(([^)]*)\); a CoePower não publica regra nem limiares\.",
+     r"Many rack-module manufacturers publish no derating rule; some reduce the current by IGBT temperature while running (\1). Please send us your rule and thresholds.",
+     r"Muitos fabricantes de módulos em rack não publicam regra de redução; alguns reduzem a corrente pela temperatura do IGBT com o "
+     r"equipamento operando (\1). Pedimos a sua regra e os limiares."),
+    (r"\(premissas – a Schaffner mostra que o mesmo módulo perde (\d+) °C de folga dentro do gabinete\)",
+     r"(assumptions – published manufacturer data show a module can lose \1 °C of margin inside the cabinet)",
+     r"(premissas – dados publicados de fabricante mostram que um módulo pode perder \1 °C de folga dentro do gabinete)"),
+    (r"Schaffner Ecosine Sync e Danfoss AAF007: (100 % até 40 °C), −3 %/°C até 50 °C \(manuais\); ABB −3,5 %/°C; AccuSine −2 %/°C",
+     r"typical published derating: \1, then −3 %/°C up to 50 °C (used; published values −2 to −3.5 %/°C)",
+     r"redução típica publicada: \1, depois −3 %/°C até 50 °C (usado; valores publicados −2 a −3,5 %/°C)"),
+    (r"manual Sinexcel V4\.0 anexo VI / Schaffner \(canal traseiro livre\)", "rack-module manufacturers' manuals (rear channel kept free)",
+     "manuais de módulos em rack (canal traseiro livre)"),
+    (r"interior de painel recomendado 35 °C – Rittal", "recommended panel interior 35 °C", "interior de painel recomendado 35 °C"),
+    (r"recommended panel interior 35 °C – Rittal", "recommended panel interior 35 °C", "interior de painel recomendado 35 °C"),
+    (r"linha tipo Rittal VX25, Schneider PanelSeT SFN, Cemar/Taunus modular ou", "modular enclosure line or", "linha modular ou"),
+    # listas de marcas de componentes ("ABB/Schneider/ WEG", "Phoenix/Clamper (equiv.)") → escolha da montadora
+    (_MARCA_RX + r"(?:\s*/\s*" + _MARCA_RX + r")*\s*\((?:equiv\.?|equivalente)\)", "to be defined (Electric Service)",
+     "a definir (Electric Service)"),
+    (_MARCA_RX + r"(?:\s*/\s*" + _MARCA_RX + r")+", "to be defined (Electric Service)", "a definir (Electric Service)"),
+    (r"Danfoss/Vacon", "Vacon", "Vacon"),
+    (r"\bDanfoss\s+(?=VACON|Vacon)", "", ""),
+    (r"\bSchneider\s+(?=Masterpact|PowerLogic|Micrologic|Prisma)", "", ""),
+    (r"\b(?:Phoenix|Finder|Rittal|Clamper|Rasatronic|Mean Well|Conexel|WEG|Wise)\s+(?=URTK|[A-Z0-9]{3,})", "", ""),
+]
+
+
+def neutro(s, lang="en"):
+    """v1.50.0 – texto que vai ao fabricante escolhido (FAB_ALVO): nenhum outro fabricante de filtro ativo e nenhuma outra marca
+    (inversores, componentes, painéis) – só o equipamento existente do cliente. EN e PT."""
+    if not FAB_ALVO or not s or not isinstance(s, str):
+        return s
+    s = neutro_en(s) if lang == "en" else s
+    if lang == "en":                                   # v1.50.0 (auditoria): restos de português que não passaram pelo traduzir()
+        for rx, rp_ in _POS_EN:
+            s = re.sub(rx, rp_, s, flags=re.M)
+    for rx, en, pt in _NEUTRO_ESTRITO:
+        s = re.sub(rx, en if lang == "en" else pt, s)
+    alvo = re.sub(r"\W", "", FAB_ALVO).lower()
+    for f in FABRICANTES_FILTRO:
+        if re.sub(r"\W", "", f).lower() != alvo and f.lower() in s.lower():
+            s = re.sub(re.escape(f), "manufacturer" if lang == "en" else "fabricante", s, flags=re.I)
+    for m in OUTRAS_MARCAS:
+        s = re.sub(r"\b" + re.escape(m) + r"\b", "manufacturer" if lang == "en" else "fabricante", s)
+    return s
+
+
+def marcas_citadas(txt, alvo=None):
+    """Conferência final do PDF ao fabricante: fabricantes de filtro e outras marcas que sobraram (palavra inteira)."""
+    a = re.sub(r"\W", "", alvo or FAB_ALVO).lower()
+    out = set()
+    for f in FABRICANTES_FILTRO + OUTRAS_MARCAS:
+        if re.sub(r"\W", "", f).lower() == a:
+            continue
+        if re.search(r"\b" + re.escape(f) + r"\b", txt, flags=re.I if f not in ("WEG", "Wise", "Finder", "Brady") else 0):
+            out.add(f)
+    return sorted(out)
+
+
+class neutralizando:
+    """Contexto: todo texto desenhado por reportlab/matplotlib passa por neutro() – usado na geração dos documentos que vão ao
+    fabricante (documento mestre e estudo ATP de alta frequência, EN e PT)."""
+
+    def __init__(self, lang="en"):
+        self.lang = lang
+        self.orig = []
+
+    def __enter__(self):
+        if not FAB_ALVO:
+            return self
+        import matplotlib.text as mt
+        from reportlab.pdfgen import canvas as rc
+        from reportlab.platypus import paragraph as rp
+        from reportlab.pdfgen import textobject as rt
+        lg = self.lang
+
+        def p_draw(orig):
+            def draw(self_, renderer):
+                t0 = self_._text
+                try:
+                    if t0:
+                        self_._text = neutro(t0, lg)
+                    return orig(self_, renderer)
+                finally:
+                    self_._text = t0
+            return draw
+
+        def p_str(orig, pos):
+            def f(self_, *a, **k):
+                a = list(a)
+                if len(a) > pos and isinstance(a[pos], str):
+                    a[pos] = neutro(a[pos], lg)
+                return orig(self_, *a, **k)
+            return f
+
+        def p_par(orig):
+            def f(self_, text, *a, **k):
+                return orig(self_, neutro(text, lg) if isinstance(text, str) else text, *a, **k)
+            return f
+        alvos = [(mt.Text, "draw", p_draw)]
+        for nome in ("drawString", "drawRightString", "drawCentredString", "drawAlignedString"):
+            if hasattr(rc.Canvas, nome):
+                alvos.append((rc.Canvas, nome, lambda o: p_str(o, 2)))
+        alvos.append((rt.PDFTextObject, "textLine", lambda o: p_str(o, 0)))
+        alvos.append((rt.PDFTextObject, "textOut", lambda o: p_str(o, 0)))
+        alvos.append((rp.Paragraph, "__init__", p_par))
+        for cls, nome, fab in alvos:
+            o = getattr(cls, nome)
+            self.orig.append((cls, nome, o))
+            setattr(cls, nome, fab(o))
+        return self
+
+    def __exit__(self, *exc):
+        for cls, nome, o in reversed(self.orig):
+            setattr(cls, nome, o)
+        self.orig = []
+        return False
+
+
+# v1.50.0: rótulos do 3D (pyvista) na versão EN – não passam pelo reportlab/matplotlib
+LANG_ATIVO = "pt"
+_ROT_EN = [(r"\bend\. ", "addr. "), (r"mm²/fase", "mm²/phase"), (r"canaleta", "duct"), (r"\(um por gabinete\)", "(one per cabinet)"), (r"barramento vertical", "vertical busbar"),
+           (r"\bBarramento\b", "Busbar"), (r"-PE barra de terra", "-PE earth bar"), (r"tampa cega", "blanking plate"),
+           (r"canaleta FORÇA", "POWER duct"), (r"canaleta SINAL", "SIGNAL duct"), (r"\bAlimentador\b", "Feeder"),
+           (r"mm²/fase", "mm²/phase"), (r"por BAIXO \(sobe atrás\)", "from BELOW (rises at the rear)"), (r"por BAIXO", "from BELOW"),
+           (r"por CIMA", "from ABOVE"), (r"\bIHM\b", "HMI"), (r"\bGABINETE\b", "CABINET"), (r"TC aux\.", "aux. CT"),
+           (r"(?<=\s)TC\b", "CT"), (r"\bEntrada\b", "Incoming"), (r"-X0 entrada", "-X0 incoming"), (r"ESTÁGIO", "STAGE")]
+
+
+def rotulos(s):
+    """Rótulo do 3D no idioma ativo (EN só dentro de traduzindo('en'))."""
+    if LANG_ATIVO != "en" or not isinstance(s, str):
+        return s
+    for rx, rp_ in _ROT_EN:
+        s = re.sub(rx, rp_, s)
+    return neutro(s, "en")
 
 
 def neutro_en(s):
@@ -195,10 +413,33 @@ def neutro_en(s):
     return s
 
 
+_POS_EN = [  # v1.50.0: palavras de rótulo que o glossário deixava em português nos desenhos 2D/3D do pacote EN
+    (r"\(ar = ", "(air = "), (r"\(valor (?:of the|da) razão Isc/IL (?:of the|da) IEEE 519\)", "(value of the IEEE 519 Isc/IL ratio)"),
+    (r"\bseria\b", "would be"), (r"limitação \(instalado (\d+)\s*mm², suporta", r"limitation (installed \1 mm², withstands"),
+    (r"\bsem limitação\b", "without limitation"),
+    (r"Ik3 máximo calculated", "maximum Ik3 calculated"), (r"c_max 1,10", "c_max 1.10"), (r"\bPRESUMIDO\b", "ASSUMED"),
+    (r"without o fator c", "without factor c"), (r"of the placa of the transformer", "of the transformer nameplate"),
+    (r"\band o Icw/Ipk\b", "and the Icw/Ipk"),
+    (r"cable tray perfurada / leito, cables unipolares in trefoil \(método F\)", "perforated tray / ladder, single-core cables in trefoil (method F)"),
+    (r"\binlet per baixo\b", "entry from below"), (r"\(método F\)", "(method F)"), (r"\babove of\b", "above"), (r"^ATTENTION$", "CHECK"), (r"neutro solidamente\s+aterrado", "solidly earthed neutral"), (r"neutro solidamente", "solidly earthed neutral"),
+    (r"barras (\d+) mm, afastamento", r"\1 mm bars, clearance"), (r"\bafastamento\b", "clearance"), (r"R in paralelo", "parallel R"),
+    (r"capacidade of the transformer with correntes not senoidais", "transformer capability with non-sinusoidal load currents"),
+    (r"\bar (\d+(?:[.,]\d+)? °C)", r"air \1"), (r"Barra AHF", "AHF busbar"), (r"\bler\.txt\b", "field notes"),
+    (r"\bcl\. 0,(\d)", r"cl. 0.\1"),
+    (r"mm²/fase\b", "mm²/phase"), (r"\b(?:per|por) BAIXO \(sobe atrás\)", "from BELOW (rises at the rear)"),
+    (r"\b(?:per|por) BAIXO\b", "from BELOW"), (r"\b(?:per|por) CIMA\b", "from ABOVE"), (r"(?<=\d)  end\. ", "  addr. "),
+    (r"(?<=\S) end\. (?=\d)", " addr. "), (r"cable duct SINAL", "SIGNAL cable duct"), (r"cable duct FORÇA", "POWER cable duct"), (r"duct SINAL", "SIGNAL duct"), (r"duct FORÇA", "POWER duct"), (r"\((?:um|one) per cabinet\)", "(one per cabinet)"),
+    (r"canaleta SINAL", "SIGNAL duct"), (r"canaleta FORÇA", "POWER duct"), (r"^a cotar$", "local supply (Brazil)"),
+    (r"\(um por gabinete\)", "(one per cabinet)"), (r"-PE barra de terra", "-PE earth bar"), (r"^tampa cega$", "blanking plate")]
+
+
 def traduzir(txt, lang="en"):
     if lang != "en" or not txt:
         return txt
     s = _traduzir(txt, lang)
+    if isinstance(s, str):
+        for rx, rp_ in _POS_EN:
+            s = re.sub(rx, rp_, s)
     if FAB_ALVO and isinstance(s, str):
         n = neutro_en(s)
         if n != s:
@@ -242,7 +483,7 @@ def _traduzir(txt, lang="en"):
     s = re.sub(r"(\d{1,3}(?:\.\d{3})+)(?= BTU)", lambda m_: m_.group(1).replace(".", ","), s)   # milhar PT → EN
     _SAIDAS.add(s)
     if re.search(r"[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔ]", s):
-        _FALTA.add(str(txt)[:140])
+        _FALTA.add(str(txt))            # v1.50.0: texto inteiro (a chave da tradução precisa dele)
     return s
 
 
@@ -299,7 +540,10 @@ def campo(ped, res, pn, lang):
         (T(lang, "Tensão de fornecimento", "Supply voltage"), _v(lang, rd.get("v_kv"), "{:g}", "kV"), F("rede.v_kv")),
         (T(lang, "Potência de curto-circuito no primário", "Primary short-circuit power"),
          _v(lang, rd.get("scc_mva") or getattr(ped, "scc_rede_mva", 0), "{:g}", "MVA") if (rd.get("scc_mva") or ped.scc_rede_mva)
-         else T(lang, "barramento infinito (premissa conservadora)", "infinite bus (conservative assumption)"), F("rede.scc_mva", F("scc_rede_mva"))),
+         else T(lang, "não informada – barramento infinito: conservador para o curto (disjuntores); para a IEEE 519 dá a maior Isc/IL – "
+                      "faixa de TDD 8 % adotada por decisão de engenharia até o dado da concessionária (ponto de espera)",
+                      "not provided – infinite bus: conservative for short-circuit (breakers); for IEEE 519 it gives the highest Isc/IL – "
+                      "8 % TDD range adopted as an engineering decision until the utility data (hold point)"), F("rede.scc_mva", F("scc_rede_mva"))),
     ]))
     secs.append((T(lang, "Transformador", "Transformer"), [
         (T(lang, "Identificação", "Tag"), _v(lang, tr.get("tag")), F("trafo.tag")),
@@ -480,7 +724,7 @@ def unifilar_cliente(ped, res, pn, arq, lang="pt"):
 NORMAS = [
     ("IEEE 519-2022", "Harmonic control in electric power systems – current (TDD) and voltage (THD) limits at the PCC",
      "Controle de harmônicas – limites de corrente (TDD) e de tensão (THD) no PAC"),
-    ("IEC 61000-2-4 / 61000-3-6 / 61000-3-12", "EMC – compatibility levels, emission limits and summation of harmonics",
+    ("IEC 61000-2-4 / 61000-3-6", "EMC – compatibility levels, emission limits and summation of harmonics",
      "EMC – níveis de compatibilidade, limites de emissão e soma de harmônicas"),
     ("IEC 61000-4-7 / 61000-4-30", "Harmonic measurement methods and power-quality measurement (class A)",
      "Métodos de medição de harmônicas e de qualidade de energia (classe A)"),
@@ -580,8 +824,8 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
             [T(L, "Idioma", "Language"), T(L, "Português (versão de referência no Brasil; a versão em inglês tem o mesmo conteúdo)",
                                              "English (master for manufacturers abroad; the Portuguese version has the same content)")],
             [T(L, "Gerado por", "Generated by"), f"Plataforma FSEN v{versao} – Electric Service / Electric Consultoria"],
-            [T(L, "Status", "Status"), T(L, "PARA APROVAÇÃO – fabricar só depois de fechar os pontos de espera (seção 13)",
-                                          "FOR APPROVAL – manufacture only after the hold points (section 13) are closed")]]
+            [T(L, "Status", "Status"), T(L, "Para análise – a fabricação começa depois de acertados os pontos em aberto (seção 13)",
+                                          "For your review – manufacturing starts once the open points (section 13) are agreed")]]
     st.append(tab([T(L, "Item", "Item"), T(L, "Descrição", "Description")], capa, [45, 125]))
     st.append(Spacer(1, 6 * mm))
     st.append(tab([T(L, "Rev.", "Rev."), T(L, "Data", "Date"), T(L, "Descrição", "Description"), T(L, "Elaborado", "Prepared"),
@@ -589,12 +833,45 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                   [["0", f"{hoje:%Y-%m-%d}", T(L, "Emissão para análise do fabricante e da montadora", "Issued for manufacturer and assembler review"),
                     "Electric", "", ""]], [12, 22, 70, 22, 22, 22]))
     st.append(Spacer(1, 6 * mm))
-    st.append(P(T(L, "Este é o documento mestre do filtro: fabricante dos módulos, montadora local e cliente usam ESTE documento como "
-                     "referência. Em caso de divergência com qualquer outro documento, vale este, depois de esclarecida a divergência por escrito. "
-                     "Nada aqui foi assumido sem fonte: o que falta aparece como 'a confirmar' e está listado na seção 13.",
-                  "This is the master document of the filter: the module manufacturer, the local assembler and the client use THIS document as "
-                  "the reference. If any other document conflicts with it, this one prevails once the conflict is clarified in writing. "
-                  "Nothing here was assumed without a source: missing data appears as 'to be confirmed' and is listed in section 13.")))
+    st.append(P(T(L, "Este é o documento mestre do filtro: fabricante dos módulos, montadora local e cliente trabalham sobre este mesmo "
+                     "documento, para que todos partam dos mesmos dados. Se outro documento mostrar um valor diferente, esclarecemos juntos, "
+                     "por escrito. Cada valor tem a fonte declarada (seção 14); o que ainda não tem fonte aparece como PREMISSA e os pontos em "
+                     "aberto estão na seção 13.",
+                  "This is the master document of the filter: the module manufacturer, the local assembler and the client work from this same "
+                  "document, so that everyone starts from the same data. Should another document show a different value, we will clarify it "
+                  "together in writing. Every value has its source (section 14); values still without a source are marked ASSUMPTION and the "
+                  "open points are in section 13.")))
+    try:                                                     # v1.50.0 (REQ-ATV-020): temperatura anual em destaque, na capa
+        from .doc_ativo import temperatura_local, declaracao_temperatura
+        _tl = temperatura_local(ped, res)
+    except Exception:                                        # noqa: BLE001
+        _tl = {}
+    if _tl:
+        _Tm = max(55, int(math.ceil(_tl["ar_max_ext"] / 5.0) * 5) + 5)
+        _q = [[P(T(L, "Temperatura do local – sala abrigada, sem climatização",
+                       "Site temperature – sheltered room without air-conditioning"), sH2)],
+              [P(T(L, f"{_tl['local']}: ar externo de {_tl['ext_min']:.1f} °C (inverno) a {_tl['ext_max']:.1f} °C (verão) no ano típico; "
+                      f"retorno de 20 anos {_tl['ext_20']:.1f} °C. Ar na entrada dos módulos de ≈ {_tl['ar_min']:.0f} a ≈ {_tl['ar_max']:.0f} °C; "
+                      f"acima de {_tl['Ta_max']:g} °C em {_tl['h_fora']} h/ano (tardes de verão). Considerado no dimensionamento (estudo ATP, "
+                      "seção 3.5).",
+                      f"{_tl['local']}: outdoor air from {_tl['ext_min']:.1f} °C (winter) to {_tl['ext_max']:.1f} °C (summer) in the typical "
+                      f"year; 20-year return {_tl['ext_20']:.1f} °C. Air at the module inlet from ≈ {_tl['ar_min']:.0f} to ≈ {_tl['ar_max']:.0f} °C; "
+                      f"above {_tl['Ta_max']:g} °C for {_tl['h_fora']} h/year (summer afternoons). Taken into account in the sizing (ATP study, "
+                      "section 3.5)."))],
+              [P(T(L, f"Pedimos, por gentileza, que a cotação traga a corrente do módulo com ar de entrada de 0 a {_Tm} °C (a cada 5 °C) "
+                      f"e, se estiverem de acordo, a confirmação técnica abaixo: “{declaracao_temperatura(_tl, lambda a, b: a)}” Sem a curva, "
+                      f"entenderemos que a corrente nominal está disponível até {_tl['ar_max_ext']:.0f} °C – por favor, avisem se não for o caso.",
+                      f"We would kindly ask that the quotation includes the module current with inlet air from 0 to {_Tm} °C (5 °C steps) "
+                      f"and, if you agree, the technical confirmation below: “{declaracao_temperatura(_tl, lambda a, b: b)}” Without the "
+                      f"curve, we will understand that the rated current is available up to {_tl['ar_max_ext']:.0f} °C – please let us know "
+                      f"if this is not the case."))],
+              [P(T(L, "Confirmado por (nome / data / carimbo): ______________________________",
+                      "Confirmed by (name / date / company stamp): ______________________________"))]]
+        _tq = Table(_q, colWidths=[170 * mm])
+        _tq.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#1F3A5F")),
+                                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#fde8e8")),
+                                 ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 5)]))
+        st += [Spacer(1, 5 * mm), _tq]
     st.append(PageBreak())
     # ---------------- 1 escopo
     st.append(P(T(L, "1. Escopo e responsabilidades", "1. Scope and responsibilities"), sH1))
@@ -612,18 +889,37 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                  "Confirm the electrical system data (sections 4–5), provide the breaker/point of connection, room and infrastructure.")]]
     st.append(tab([T(L, "Parte", "Party"), T(L, "Responsabilidade", "Responsibility")], escopo, [45, 125]))
     # ---------------- 2 normas
-    st.append(P(T(L, "2. Normas aplicáveis (a mais exigente prevalece)", "2. Applicable standards (the most stringent prevails)"), sH1))
+    st.append(P(T(L, "2. Normas aplicáveis e precedência", "2. Applicable standards and precedence"), sH1))
     st.append(tab([T(L, "Norma", "Standard"), T(L, "Aplicação", "Application")],
                   [[n, en if L == "en" else pt] for n, en, pt in NORMAS], [50, 120]))
-    st.append(P(T(L, "Também valem o manual de instalação e o desenho dimensional do fabricante dos módulos; quando o manual for mais exigente que a norma, vale o manual.",
-                  "The installation manual and dimensional drawings of the module manufacturer also apply; where the manual is more stringent than the standard, the manual prevails."), sS))
+    st.append(P(T(L, "Precedência: (1) requisitos legais e de segurança aplicáveis no Brasil (NR-10, NBR 5410); (2) as normas desta "
+                     "tabela; (3) o manual de instalação e os desenhos do fabricante dos módulos, para tudo que diz respeito ao módulo. "
+                     "Quando dois documentos divergirem, registramos a divergência na lista de pontos em aberto e decidimos juntos.",
+                  "Precedence: (1) legal and safety requirements applicable in Brazil (NR-10, NBR 5410); (2) the standards in this table; "
+                  "(3) the module manufacturer's installation manual and drawings, for everything concerning the module. Where two "
+                  "documents differ, the difference is recorded in the open-points list and decided together."), sS))
     # ---------------- 3 local
     st.append(P(T(L, "3. Condições do local e da instalação", "3. Site and installation conditions"), sH1))
-    loc = [[T(L, "Temperatura de projeto do ar (entrada dos módulos)", "Design air temperature (module inlet)"), f"{ped.amb_c:g} °C"],
-           [T(L, "Temperatura externa máxima", "Maximum outdoor temperature"), f"{ped.temp_externa_max_c:g} °C"],
+    _an = (((res.get("estudo_hf") or {}).get("termico") or {}).get("anual") or {})      # v1.50.0 (REQ-ATV-020)
+    _pr, _st = _an.get("principal") or {}, _an.get("stat") or {}
+    _clim = (getattr(ped, "sala", "climatizada") or "climatizada") == "climatizada"
+    loc = [[T(L, "Temperatura de projeto do ar (entrada dos módulos)", "Design air temperature (module inlet)"),
+            f"{ped.amb_c:g} °C" if _clim or not _pr else
+            T(L, f"varia com o ar externo (sala não climatizada): > {_pr['Ta_max']:g} °C em {_pr['h_fora']} h/ano, máx. ≈ {_pr['T_ar_max']:.0f} °C "
+                 "(ano típico – estudo ATP, seção 3.5)",
+                 f"varies with the outdoor air (room not air-conditioned): > {_pr['Ta_max']:g} °C for {_pr['h_fora']} h/year, max ≈ "
+                 f"{_pr['T_ar_max']:.0f} °C (typical year – ATP study, section 3.5)")],
+           [T(L, "Temperatura externa máxima", "Maximum outdoor temperature"),
+            f"{ped.temp_externa_max_c:g} °C" if not _st.get("tbs_04") else
+            T(L, f"TBS de projeto 0,4 % = {_st['tbs_04']:.1f} °C; máxima anual média {_st['ext_max_media']:.1f} °C; retorno 20 anos "
+                 f"{_st['ext_20anos']:.1f} °C ({_an['clima']['local']}, ASHRAE 2025)",
+                 f"design dry bulb 0.4 % = {_st['tbs_04']:.1f} °C; mean annual extreme {_st['ext_max_media']:.1f} °C; 20-year return "
+                 f"{_st['ext_20anos']:.1f} °C ({_an['clima']['local']}, ASHRAE 2025)")],
            [T(L, "Altitude", "Altitude"), f"{ped.altitude_m:g} m"],
-           [T(L, "Sala", "Room"), traduzir({"climatizada": "sala climatizada", "ventilada": "sala ventilada"}.get(ped.sala, ped.sala), L)
-            + (T(L, " – ar-condicionado N+1", " – air conditioning N+1") if getattr(ped, "ac_redundante", False) else "")],
+           [T(L, "Sala", "Room"), (traduzir({"climatizada": "sala climatizada", "ventilada": "sala ventilada"}.get(ped.sala, ped.sala), L)
+            if ped.sala != "abrigada" else T(L, "ABRIGADA, não climatizada – subestação grande, pé-direito alto",
+                                               "SHELTERED, not air-conditioned – large substation, high ceiling"))
+            + (T(L, " – ar-condicionado N+1", " – air conditioning N+1") if _clim and getattr(ped, "ac_redundante", False) else "")],
            [T(L, "Poeira / condensação", "Dust / condensation"), f"{traduzir(ped.poeira, L)} / " + (T(L, "sim", "yes") if ped.umidade_condensacao else T(L, "não", "no"))],
            [T(L, "Grau de proteção do painel", "Panel degree of protection"), traduzir(pn.get("ip", "IP20/21"), L)],
            [T(L, "Entrada de cabos", "Cable entry"), T(L, "por baixo", "bottom") if ped.entrada_cabos == "baixo" else T(L, "por cima", "top")],
@@ -660,10 +956,12 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
         for k_, o_ in enumerate(obs, 1):
             st.append(P(f"{k_}. {traduzir(o_, L)}"))
             hp.append(T(L, "Campo: ", "Field: ") + traduzir(o_, L))
-    st.append(P(T(L, f"Corrente de curto-circuito no barramento (IEC 60909, trafo + rede): Ik3 = {rd.get('Isc_a', 0) / 1000:.1f} kA; "
-                     f"Isc/IL = {nec.get('isc_il', 0):.0f}.",
-                  f"Short-circuit current at the busbar (IEC 60909, transformer + network): Ik3 = {rd.get('Isc_a', 0) / 1000:.1f} kA; "
-                  f"Isc/IL = {nec.get('isc_il', 0):.0f}."), sN))
+    st.append(P(T(L, f"Curto-circuito no barramento (IEC 60909-0:2016): Ik3 máx. = {(rd.get('Ik_iec_a') or rd.get('Isc_a', 0)) / 1000:.1f} kA "
+                     f"com c_max {rd.get('c_max', 1.1):g} (disjuntores); sem o fator c = {rd.get('Isc_a', 0) / 1000:.1f} kA, base da "
+                     f"Isc/IL = {nec.get('isc_il', 0):.1f} da IEEE 519.",
+                  f"Busbar short circuit (IEC 60909-0:2016): Ik3 max = {(rd.get('Ik_iec_a') or rd.get('Isc_a', 0)) / 1000:.1f} kA "
+                  f"with c_max {rd.get('c_max', 1.1):g} (breakers); without factor c = {rd.get('Isc_a', 0) / 1000:.1f} kA, basis of the "
+                  f"IEEE 519 Isc/IL = {nec.get('isc_il', 0):.1f}."), sN))
     # ---------------- 5 medições
     st.append(PageBreak())
     st.append(P(T(L, "5. Medições de campo", "5. Field measurements"), sH1))
@@ -676,6 +974,11 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                     + traduzir((ped.origem_dados or {}).get("base_carga", ""), L), sN))
         hp.append(T(L, "Medição: nova medição classe A (IEC 61000-4-30) com todas as cargas em operação antes de fabricar",
                     "Measurement: new class A measurement (IEC 61000-4-30) with all loads running before manufacturing"))
+    if not getattr(ped, "scc_rede_mva", 0):                     # v1.50.0: Isc/IL só pelo trafo – faixa da IEEE 519 a confirmar
+        hp.append(T(L, f"Rede: nível de curto-circuito da concessionária no ponto de entrega – Isc/IL = {nec.get('isc_il', 0):.1f} foi "
+                       "calculado só pelo trafo; se a Isc/IL real ficar < 20, o limite de TDD da IEEE 519-2022 tab. 2 passa de 8 % para 5 %",
+                       f"Grid: utility short-circuit level at the point of delivery – Isc/IL = {nec.get('isc_il', 0):.1f} was computed from the "
+                       "transformer only; if the real Isc/IL is < 20, the IEEE 519-2022 Table 2 TDD limit changes from 8 % to 5 %"))
     med = [[T(L, "Ponto de medição", "Measurement point"), _v(L, getattr(ped, "med_ponto", ""))],
            [T(L, "Período", "Period"), _v(L, getattr(ped, "med_periodo", ""))],
            [T(L, "Estatística das tabelas", "Statistic of the tables"), _v(L, getattr(ped, "med_estatistica", ""))],
@@ -746,24 +1049,28 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
           [T(L, "Espectro de corrente (A)", "Current spectrum (A)"), ", ".join(f"h{h}: {float(harm_proj[h]):.0f}" for h in sorted(harm_proj, key=int))],
           [T(L, "Funções", "Functions"), T(L, "harmônicas", "harmonics") + (T(L, " + reativo", " + reactive") if ped.corrigir_fp else "")
            + (T(L, " + desequilíbrio", " + unbalance") if ped.compensar_deseq else "")],
-          [T(L, "Meta", "Target"), f"TDD ≤ {nec.get('tdd_lim', 0):g} % (IEEE 519, Isc/IL {nec.get('isc_il', 0):.0f})"
+          [T(L, "Meta", "Target"), f"TDD ≤ {nec.get('tdd_lim', 0):g} % (IEEE 519, Isc/IL {nec.get('isc_il', 0):.1f})"
            + (f"; THDi ≤ {ped.thdi_alvo_pct:g} %" if ped.thdi_alvo_pct else "") + (f"; PF ≥ {ped.fp_alvo:g}" if ped.corrigir_fp else "")],
           [T(L, "Corrente de compensação requerida", "Required compensation current"),
            f"{nec.get('I_req', 0):.0f} A × {T(L, 'margem', 'margin')} {ped.margem:g} = {nec.get('I_proj', 0):.0f} A"],
           [T(L, "Seleção proposta", "Proposed selection"), f"{esc.get('n', 0)} × {mod.get('modelo', '')} ({esc.get('n_necessario', 0)} + "
-           f"{esc.get('n_reserva', 0)} {T(L, 'reserva', 'spare')}) = {esc.get('I_total', 0):.0f} A, {esc.get('n_sistemas', 1)} "
+           f"{esc.get('n_reserva', 0)} {T(L, 'redundante, N+1 ativo, todos ligados', 'redundant, active N+1, all running')}) = "
+           f"{esc.get('I_total', 0):.0f} A {T(L, 'nominal', 'rated')}, {esc.get('n_sistemas', 1)} "
            + T(L, "sistema(s)", "system(s)")],
           [T(L, "Posição dos TC", "CT position"), traduzir(tcd.get("local", ""), L)],
           [T(L, "TC principal / auxiliares", "Main / auxiliary CTs"), f"{tcd.get('qtd', 3)} × {tcd.get('relacao', '')} cl. {tcd.get('classe', '')}"
            + (f" + {tcd.get('qtd_aux')} × {tcd.get('relacao_aux')}" if tcd.get("auxiliar") else "")],
-          [T(L, "Condições", "Conditions"), f"{ped.amb_c:g} °C, {ped.altitude_m:g} m, " + traduzir(pn.get("ip", ""), L)],
+          [T(L, "Condições", "Conditions"), (f"{ped.amb_c:g} °C, " if not _tl else
+           T(L, f"{ped.amb_c:g} °C nominal; ar no local {_tl['ar_min']:.0f} … {_tl['ar_max']:.0f} °C (capa e estudo ATP 3.5), ",
+                f"{ped.amb_c:g} °C rated; site inlet air {_tl['ar_min']:.0f} … {_tl['ar_max']:.0f} °C (cover and ATP study 3.5), "))
+           + f"{ped.altitude_m:g} m, " + traduzir(pn.get("ip", ""), L)],
           [T(L, "Montagem", "Mounting"), T(L, "módulos em rack, gabinete autoportante (montadora local), ar frente → trás",
                                             "rack modules, free-standing enclosure (local assembler), front → rear airflow")]]
     st.append(tab([T(L, "Dado", "Data"), T(L, "Valor", "Value")], fd, [60, 110]))
     perg = [T(L, "Confirmar que a seleção atende o espectro e a meta acima, com a temperatura e a altitude do local.",
               "Confirm the selection meets the spectrum and target above at the site temperature and altitude."),
-            T(L, f"Confirmar se os {esc.get('n', 0)} módulos podem operar num único laço de TC ou em {esc.get('n_sistemas', 1)} sistemas; coeficiente de compensação e endereços.",
-              f"Confirm whether the {esc.get('n', 0)} modules can run on a single CT loop or as {esc.get('n_sistemas', 1)} systems; compensation coefficient and addressing."),
+            T(L, f"Confirmar se os {esc.get('n', 0)} módulos podem operar num único laço de TC (um sistema) ou se precisam ser divididos; coeficiente de compensação e endereços.",
+              f"Confirm whether the {esc.get('n', 0)} modules can run on a single CT loop (one system) or must be split; compensation coefficient and addressing."),
             (T(L, "Confirmar o esquema dos TC auxiliares (relação, oposição de polaridade) e a carga máxima em VA da entrada de TC do módulo.",
                "Confirm the auxiliary CT scheme (ratio, opposite polarity) and the maximum VA burden of the module CT input.")
              if tcd.get("auxiliar") else      # v1.49.7 (auditoria E1): sem TC auxiliar – um jogo de TC passando por todos os módulos
@@ -780,6 +1087,19 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                "State actual module airflow, losses and weight; recommended breaker/fuse per module and cable size.")),
             T(L, "Informar a posição dos bornes de sinal do módulo e o torque dos bornes de força.",
               "State the position of the module signal terminals and the torque of the power terminals.")]
+    _ng = sum(1 for c_ in (pn.get("colunas") or []) if c_.get("tipo") == "modulos")     # v1.50.0: IHM por gabinete
+    if _ng > 1:
+        _kp = -(-int(esc.get("n", 0) or 0) // _ng)
+        perg.append(T(L, f"Propomos uma IHM por gabinete ({_ng} IHMs): cada IHM comanda os módulos do seu gabinete pela RS485-1 e o "
+                         "supervisório do cliente lê todas as IHMs pela RS485-2 (Modbus RTU) ou Ethernet, cada uma num endereço, sem ligar "
+                         "uma IHM na outra. Está correto? Se precisarem ser ligadas, por qual porta, protocolo e cabo? Se uma IHM falhar, "
+                         "os módulos desse gabinete continuam compensando?",
+                      f"We propose one HMI per cabinet ({_ng} HMIs): each HMI controls the modules of its own cabinet through RS485-1 "
+                      "and the customer's BMS reads all HMIs through RS485-2 (Modbus RTU) or Ethernet, each at its own address, without "
+                      "linking the HMIs together. Is this correct? If they must be linked, through which port, protocol and cable? If one "
+                      "HMI fails, do the modules of that cabinet keep compensating?"))
+        perg.append(T(L, f"Confirmar {_kp} módulos por gabinete 800 × 800 × 2200 como a quantidade recomendada para este modelo (ventilação).",
+                      f"Confirm {_kp} modules per 800 × 800 × 2200 cabinet as the recommended quantity for this model (cooling)."))
     st.append(P(T(L, "Perguntas ao fabricante", "Questions to the manufacturer"), sH2))
     for k_, q in enumerate(perg, 1):
         st.append(P(f"{k_}. {q}"))
@@ -793,6 +1113,51 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                   f"Compensation current I = √(I_harm² + I_q² + I_unbal²) = √({nec.get('I_harm', 0):.0f}² + {nec.get('I_q', 0):.0f}² + "
                   f"{nec.get('I_d', 0):.0f}²) = {nec.get('I_req', 0):.0f} A; × margin {ped.margem:g} = {nec.get('I_proj', 0):.0f} A. "
                   f"TDD before {nec.get('tdd_antes', 0):.1f} % → after {nec.get('tdd_depois', 0):.1f} % (limit {nec.get('tdd_lim', 0):g} %).")))
+    # v1.50.0 (auditoria 23/12/2026): reconciliação das correntes e capacidade N / N−1 × temperatura do ar
+    _sg = (res.get("estudo_hf") or {}).get("sugestao") or {}
+    _cg = res.get("carga") or {}
+    _In = float(mod.get("corrente_a") or 0)
+    if _sg and _In:
+        from . import atp_ativo as _AT
+        st.append(P(T(L, "Reconciliação das correntes do projeto", "Reconciliation of the project currents"), sH2))
+        _rc = [[T(L, "Corrente", "Current"), "A", T(L, "O que é / como se obtém", "What it is / how it is obtained")]]
+        if _cg.get("Ih"):
+            _rc.append([T(L, "Harmônica total da carga", "Total load harmonic current"), f"{_cg['Ih']:.0f}",
+                        T(L, f"√Σ Ih² do espectro de projeto (THDi {_cg.get('thdi', 0):.1f} % × I1 {_cg.get('I1', 0):.0f} A)",
+                          f"√Σ Ih² of the design spectrum (THDi {_cg.get('thdi', 0):.1f} % × I1 {_cg.get('I1', 0):.0f} A)")])
+        _rc.append([T(L, "A compensar (espectral)", "To be compensated (spectral)"), f"{nec.get('I_req', 0):.0f}",
+                    T(L, "√(I_harm² + I_q² + I_deseq²): só a parte acima do limite da IEEE 519 em cada ordem",
+                      "√(I_harm² + I_q² + I_unbal²): only the share above the IEEE 519 limit at each order")])
+        _rc.append([T(L, "Projeto espectral", "Spectral design"), f"{nec.get('I_proj', 0):.0f}",
+                    T(L, f"a compensar × margem {ped.margem:g}", f"to be compensated × margin {ped.margem:g}")])
+        _rc.append([T(L, "Pior caso do estudo ATP (governa)", "ATP study worst case (governs)"), f"{_sg['I']:.0f}",
+                    T(L, f"corrente que o filtro precisa entregar no domínio do tempo (caso {_sg.get('caso', '')})",
+                      f"current the filter must deliver in the time domain (case {_sg.get('caso', '')})")])
+        _rc.append([T(L, "Capacidade instalada", "Installed capacity"), f"{_sg['n_sim'] * _sg['I_mod_ef']:.0f}",
+                    T(L, f"{_sg['n_sim']} × {_In:g} A × 0,98 (limite da referência no modelo – PREMISSA) com ar ≤ 40 °C",
+                      f"{_sg['n_sim']} × {_In:g} A × 0.98 (reference limit in the model – ASSUMPTION) with inlet air ≤ 40 °C")])
+        st.append(tab(_rc[0], _rc[1:], [50, 18, 102]))
+        _q = _AT.n1_temperatura(_sg, {"base": {"I_mod": _In}})
+        st.append(P(T(L, "Capacidade com N e N−1 módulos × ar na entrada", "Capacity with N and N−1 modules × inlet air"), sH2))
+        _ln = [[T(L, "Ar na entrada (°C)", "Inlet air (°C)"), T(L, "Fator (−3 %/°C > 40 °C)", "Factor (−3 %/°C > 40 °C)"),
+                T(L, f"{_q['n']} ligados (A)", f"{_q['n']} running (A)"), T(L, f"{_q['n'] - 1} ligados – 1 em falha (A)", f"{_q['n'] - 1} running – 1 failed (A)"),
+                T(L, "Necessário (A)", "Needed (A)"), T(L, "Situação", "Status")]]
+        for T_, cN, cN1 in _q["linhas"]:
+            sit = (T(L, "atende, com redundância", "met, with redundancy") if cN1 >= _q["I"] else
+                   T(L, "atende, sem redundância", "met, no redundancy") if cN >= _q["I"] else T(L, "abaixo do necessário", "below the need"))
+            _ln.append([f"{T_:g}", f"{cN / (_q['n'] * _In * 0.98):.2f}", f"{cN:.0f}", f"{cN1:.0f}", f"{_q['I']:.0f}", sit])
+        st.append(tab(_ln[0], _ln[1:], [24, 30, 26, 34, 24, 32]))
+        _tN1 = f"{_q['T_N1']:.1f}" if _q["T_N1"] else "–"
+        _tN = f"{_q['T_N']:.1f}" if _q["T_N"] else "–"
+        st.append(P(T(L,
+            f"Com ar até ≈ {_tN1} °C na entrada, um módulo pode falhar e os outros entregam 100 % do necessário. Entre ≈ {_tN1} °C e "
+            f"≈ {_tN} °C a corrente necessária exige os {_q['n']} módulos. A redução de −3 %/°C acima de 40 °C é a regra publicada nos manuais de "
+            "filtros ativos do mercado, usada aqui como PREMISSA conservadora até recebermos a curva do fabricante dos "
+            "módulos (pergunta 2a). A curva real substitui esta tabela.",
+            f"With inlet air up to ≈ {_tN1} °C, one module may fail and the others still deliver 100 % of the need. Between ≈ {_tN1} °C "
+            f"and ≈ {_tN} °C the required current needs all {_q['n']} modules. The −3 %/°C derating above 40 °C is the rule published "
+            "in active-filter manuals on the market, used here as a conservative ASSUMPTION until we receive the module "
+            "manufacturer's curve (question 2a). The real curve replaces this table."), sS))
     confs = res.get("conferencias") or []
     st.append(tab([T(L, "Verificação", "Check"), T(L, "Valor", "Value"), T(L, "Limite", "Limit"), T(L, "Resultado", "Result"),
                    T(L, "Referência", "Reference")],
@@ -836,8 +1201,8 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
            [T(L, "Carga calculada", "Calculated burden"), traduzir(f"{(calc.get('tc') or {}).get('va', 0):.1f} VA → {(calc.get('tc') or {}).get('va_n', '')} VA "
                                                                    f"({(calc.get('tc') or {}).get('secao', '')} mm², {(calc.get('tc') or {}).get('L', '')} m)", L)],
            [T(L, "Referência", "Reference"), traduzir(tcd.get("ref", ""), L)],
-           [T(L, "Comunicação", "Communication"), T(L, "RS485 Modbus RTU entre módulos e IHM (par trançado blindado, 120 Ω no último); IHM → BMS do cliente",
-                                                    "RS485 Modbus RTU between modules and HMI (shielded twisted pair, 120 Ω at the last one); HMI → client BMS")]]
+           [T(L, "Comunicação", "Communication"), T(L, "RS485-1 entre módulos e IHM do gabinete (par trançado blindado, 120 Ω no último); RS485-2 ou Ethernet de cada IHM → BMS do cliente (uma IHM por gabinete)",
+                                                    "RS485-1 between modules and the cabinet HMI (shielded twisted pair, 120 Ω at the last one); RS485-2 or Ethernet of each HMI → client BMS (one HMI per cabinet)")]]
     st.append(tab([T(L, "Item", "Item"), T(L, "Descrição", "Description")], tcl, [40, 130]))
     # ---------------- 10 painel e ventilação
     st.append(PageBreak())
@@ -850,9 +1215,9 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                                                    "módulos em trilhos laterais, orelhas nos montantes (4 × M6 porca gaiola), tampas cegas nos vãos livres; disjuntores no alto em travessas",
                                                    "free-standing enclosure RAL 7035; galvanized rack structure without mounting plate: perforated uprights front/rear, "
                                                    "modules on side rails, ears bolted to uprights (4 × M6 cage nuts), blanking plates in empty slots; breakers on top cross-members")],
-          [T(L, "Portas", "Doors"), T(L, "frente em duas: superior lisa (IHM, sinaleiros, emergência, manopla do geral), inferior perfurada em frente a cada módulo; "
+          [T(L, "Portas", "Doors"), T(L, "frente em duas: superior lisa (" + ("IHM, sinaleiros, emergência, manopla do geral" if getattr(ped, "comando_externo", False) else "IHM e manopla do geral – sem comando externo") + "), inferior perfurada em frente a cada módulo; "
                                           "traseira perfurada (saída de ar); rodapé ventilado",
-                                          "front in two: upper plain (HMI, pilot lights, emergency stop, main breaker handle), lower perforated in front of each module; "
+                                          "front in two: upper plain (" + ("HMI, pilot lights, emergency stop, main breaker handle" if getattr(ped, "comando_externo", False) else "HMI and main breaker handle – no external control") + "), lower perforated in front of each module; "
                                           "rear perforated (air outlet); ventilated plinth")]]
     st.append(tab([T(L, "Item", "Item"), T(L, "Descrição", "Description")], pl, [40, 130]))
     st.append(P(T(L, "Ventilação e térmica (IEC/TR 60890, manual do fabricante)", "Ventilation and thermal (IEC/TR 60890, manufacturer manual)"), sH2))
@@ -867,7 +1232,11 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
           [T(L, "Caminho do ar", "Air path"), T(L, "entra pela porta frontal perfurada → ventiladores dos módulos → sai pela porta traseira perfurada; "
                                                   "tampas cegas impedem a recirculação", "enters through the perforated front door → module fans → leaves through the "
                                                   "perforated rear door; blanking plates prevent recirculation")],
-          [T(L, "Sala (ar-condicionado)", "Room (air conditioning)"), f"{term.get('carga_termica_sala_kw', 0):.1f} kW " + T(L, "a remover pelo ar-condicionado da sala", "to be removed by the room air conditioning")]]
+          ([T(L, "Sala (ar-condicionado)", "Room (air conditioning)"), f"{term.get('carga_termica_sala_kw', 0):.1f} kW " + T(L, "a remover pelo ar-condicionado da sala", "to be removed by the room air conditioning")]
+           if (getattr(ped, "sala", "climatizada") or "climatizada") == "climatizada" else
+           [T(L, "Sala (abrigada, não climatizada)", "Room (sheltered, not air-conditioned)"), f"{term.get('carga_termica_sala_kw', 0):.1f} kW "
+            + T(L, "liberados na sala a plena carga – saída do ar quente pelo alto ou por duto para fora (seção 3.5 do estudo ATP)",
+                "released into the room at full load – hot air out at high level or ducted outside (ATP study, section 3.5)")])]
     st.append(tab([T(L, "Grandeza", "Quantity"), T(L, "Valor", "Value")], tl, [80, 90]))
     vv = [[traduzir(x[0], L), traduzir(x[1], L), traduzir(x[2], L), traduzir(x[3], L), traduzir(x[4], L)] for x in (m3d.get("verificacoes") or [])]
     if vv:
@@ -917,14 +1286,14 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                        T(L, "Grupo", "Group")], [[str(r[0]), str(r[1]), traduzir(r[2], L), str(r[3] or ""), traduzir(r[4] or "", L), str(r[5]),
                                                   traduzir(r[7] or "", L)] for r in bom], [8, 18, 66, 22, 24, 10, 22]))
         if any(str(r[4] or "").lower().startswith("a cotar") for r in bom):
-            hp.append(T(L, "Lista de material: itens 'a cotar' – marca/código a definir pela montadora e aprovar",
-                        "Bill of materials: items 'to be quoted' – make/code to be defined by the assembler and approved"))
+            hp.append(T(L, "Lista de material: itens de fornecimento local (Brasil) – marca/código a definir pela Electric",
+                        "Bill of materials: local-supply items (Brazil) – make/code to be defined by Electric"))
     # ---------------- 12 montagem e ensaios
     st.append(P(T(L, "12. Montagem, ensaios e comissionamento", "12. Assembly, tests and commissioning"), sH1))
     ens = [T(L, "Montagem do rack e dos módulos conforme o anexo F (detalhe) e o manual do fabricante; torque dos bornes conforme o fabricante.",
              "Rack and module assembly per annex F (detail) and the manufacturer manual; terminal torque per manufacturer."),
-           T(L, "FAT (montadora, IEC 61439-1 §11): inspeção visual, fiação ponto a ponto contra o DE/PARA, continuidade do PE, isolamento e tensão aplicada SEM os módulos ligados, funcionamento do comando, sinalização e emergência.",
-             "FAT (assembler, IEC 61439-1 §11): visual inspection, point-to-point wiring against the cross-reference, PE continuity, insulation and dielectric test WITHOUT modules connected, control, signalling and emergency stop function."),
+           T(L, "FAT (montadora, IEC 61439-1 §11): inspeção visual, fiação ponto a ponto contra o DE/PARA, continuidade do PE, isolamento e tensão aplicada SEM os módulos ligados" + (", funcionamento do comando, sinalização e emergência." if getattr(ped, "comando_externo", False) else ", IHM ligada aos módulos (RS485) e comunicação com o supervisório."),
+             "FAT (assembler, IEC 61439-1 §11): visual inspection, point-to-point wiring against the cross-reference, PE continuity, insulation and dielectric test WITHOUT modules connected" + (", control, signalling and emergency stop function." if getattr(ped, "comando_externo", False) else ", HMI linked to the modules (RS485) and communication to the supervisory system.")),
            T(L, "Antes de energizar: polaridade e relação dos TC, laço de TC fechado (bornes de curto abertos só com o laço completo), endereços DIP, sequência de fases.",
              "Before energizing: CT polarity and ratio, closed CT loop (shorting terminals opened only with the loop complete), DIP addresses, phase sequence."),
            T(L, "SAT / comissionamento: parametrização, teste com carga, medição antes/depois (IEC 61000-4-30 classe A) por no mínimo 7 dias; relatório comparando com a meta da seção 6.",
@@ -943,12 +1312,31 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
     st.append(tab(["#", T(L, "Ponto de espera", "Hold point"), T(L, "Resposta / fonte", "Answer / source"), T(L, "Data", "Date")],
                   [[str(k_), x, "", ""] for k_, x in enumerate(vistos, 1)], [8, 112, 36, 14]))
 
+    # ---------------- 14 base técnica e rastreabilidade (v1.50.0, REQ-ATV-021)
+    st.append(PageBreak())
+    st.append(P(T(L, "14. Base técnica e rastreabilidade de cada valor do projeto",
+                     "14. Technical basis and traceability of every design value"), sH1))
+    st.append(P(T(L, "Esta tabela lista o que FOI USADO nos cálculos e simulações deste documento (não é lista de referência). Cada valor tem a sua origem declarada: NORMA (cláusula), DADO (estatístico ou medido, com a "
+                     "fonte), FABRICANTE (manual e página) ou PREMISSA (decisão de engenharia ainda não confirmada). Toda PREMISSA traz o "
+                     "limite conservador que a cobre ou o ensaio que a confirma. Agradecemos se o fabricante dos módulos puder apontar, de "
+                     "preferência antes da cotação, qualquer item que veja de forma diferente.",
+                     "This table lists what WAS USED in the calculations and simulations of this document (it is not a reference list). Every value has its origin declared: STANDARD (clause), DATA (statistical or measured, with "
+                     "its source), MANUFACTURER (manual and page) or ASSUMPTION (engineering decision not yet confirmed). Every ASSUMPTION "
+                     "states the conservative bound that covers it or the test that confirms it. We would be grateful if the module "
+                     "manufacturer could point out, preferably before quoting, any item it sees differently.")))
+    st += base_tecnica(ped, res, L, T, P, tab, sH2)
+
     def rodape(c, d):
         c.saveState()
         c.setFont("Helvetica", 7)
         c.drawString(15 * mm, 8 * mm, f"MDD-{cod} rev. 0 – {ped.cliente} – {tit_doc}")
         c.drawRightString(A4[0] - 15 * mm, 8 * mm, f"{T(L, 'pág.', 'page')} {d.page}")
         c.restoreState()
+    try:                                                     # v1.50.0: retrato para o RFQ no padrão RTM-QEE (fsen/rtm_rfq.py)
+        from . import rtm_rfq as _RR
+        _RR.ULTIMO[L] = _RR.snapshot(st)
+    except Exception as _ex:                                 # noqa: BLE001
+        log(f"   (retrato do mestre para o padrão RTM não feito: {_ex})")
     doc = SimpleDocTemplate(corpo, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=16 * mm,
                             title=tit_doc, author="Electric Service – FSEN")
     doc.build(st, onFirstPage=rodape, onLaterPages=rodape)
@@ -997,6 +1385,8 @@ class traduzindo:
     def __enter__(self):
         if self.lang != "en":
             return self
+        global LANG_ATIVO
+        LANG_ATIVO = "en"
         import matplotlib.text as mt
         from reportlab.pdfgen import canvas as rc
         from reportlab.platypus import paragraph as rp
@@ -1040,6 +1430,8 @@ class traduzindo:
         return self
 
     def __exit__(self, *exc):
+        global LANG_ATIVO
+        LANG_ATIVO = "pt"
         for cls, nome, o in reversed(self.orig):
             setattr(cls, nome, o)
         self.orig = []
@@ -1088,4 +1480,137 @@ def desenhos_en(ped, res, pn, pasta, cod, versao, log=print):
                 out["etiquetas_pdf"] = ge.get("etq_pdf")
             except Exception as ex:
                 log(f"   (EN esquema: {type(ex).__name__}: {ex})")
+    return out
+
+
+
+# ------------------------------------------------------------------ v1.50.0 (REQ-ATV-021): base técnica / rastreabilidade
+def base_tecnica(ped, res, L, T, P, tab, sH2=None):
+    """Tabela 'valor → fonte → classificação → como é coberto', por disciplina. Só fontes reais: norma com cláusula, arquivo de
+    dados, manual com página. O que não tem fonte é PREMISSA e diz o limite conservador ou o ensaio que fecha."""
+    nec = res.get("necessidade") or {}
+    ehf = res.get("estudo_hf") or {}
+    an = ((ehf.get("termico") or {}).get("anual")) or {}
+    pr, st_ = an.get("principal") or {}, an.get("stat") or {}
+    cv = (an.get("variantes") or {}).get("ventilada_20a|constante") or (an.get("variantes") or {}).get("ventilada|constante") or {}
+    N, D, F, PR = T(L, "NORMA", "STANDARD"), T(L, "DADO", "DATA"), T(L, "FABRICANTE", "MANUFACTURER"), T(L, "PREMISSA", "ASSUMPTION")
+    secoes = []
+    el = [
+        (T(L, "Limites de distorção na rede", "Grid distortion limits"),
+         f"TDD ≤ {nec.get('alvo_thd', 0):g} %; THDv ≤ 8 %", "IEEE Std 519-2022, " + T(L, "tab. 1 (tensão ≤ 1 kV) e tab. 2 (corrente, por Isc/IL)",
+         "Table 1 (voltage ≤ 1 kV) and Table 2 (current, by Isc/IL)"), N, T(L, "medição antes/depois no comissionamento (seção 12)",
+         "before/after measurement at commissioning (section 12)")),
+        (T(L, "Corrente de curto-circuito no barramento", "Bus short-circuit current"), f"Ik3 = {((res.get('rede') or {}).get('Ik_iec_a') or (res.get('rede') or {}).get('Isc_a', 0)) / 1000:.1f} kA",
+         "IEC 60909-0:2016 (" + T(L, "trafo pela placa: kVA e Z %", "transformer from nameplate: kVA and Z %") + ")", N,
+         T(L, "calculado com o fator de tensão c_max = 1,10 (IEC 60909-0 tab. 1) – corrente máxima, usada nas proteções",
+           "computed with voltage factor c_max = 1.10 (IEC 60909-0 Table 1) – maximum current, used for the protections")),
+        (T(L, "Corrente de compensação", "Compensation current"), f"√(Ih² + Iq² + Id²) = {nec.get('I_req', 0):.0f} A",
+         T(L, "soma quadrática de componentes ortogonais – IEEE Std 1459-2010 (definições de potência em regime não senoidal)",
+           "quadratic sum of orthogonal components – IEEE Std 1459-2010 (power definitions under non-sinusoidal conditions)"), N, "—"),
+        (T(L, "Margem de projeto", "Design margin"), f"× {ped.margem:g} = {nec.get('I_proj', 0):.0f} A", T(L, "decisão Electric",
+         "Electric decision"), PR, T(L, "verificado no estudo ATP: com 1 módulo fora (N−1) a corrente restante cobre a necessária com ar até o limite "
+            "da tabela N / N−1 da seção 7 (redução de −3 %/°C acima de 40 °C, PREMISSA até a curva do fabricante)",
+         "checked in the ATP study: with one module out (N−1) the remaining current covers the need with inlet air up to the "
+            "limit in the N / N−1 table of section 7 (−3 %/°C above 40 °C, ASSUMPTION until the manufacturer's curve)")),
+        (T(L, "Simulação harmônica e de transitórios", "Harmonic and transient simulation"), T(L, "casos da seção do estudo ATP", "cases of the ATP study"),
+         T(L, "ATP-EMTP (Alternative Transients Program, licenciado pelo EEUG/CAUE), método de Dommel – IEEE Trans. PAS-88, 1969; "
+              "trafo, cabos, inversores de 6 pulsos e módulos chaveando modelados no domínio do tempo",
+              "ATP-EMTP (Alternative Transients Program, licensed through EEUG/CAUE), Dommel method – IEEE Trans. PAS-88, 1969; "
+              "transformer, cables, 6-pulse drives and switching modules modelled in the time domain"),
+         T(L, "FERRAMENTA", "TOOL"), T(L, "comparação com a medição no comissionamento", "comparison with the commissioning measurement")),
+        (T(L, "Entrada dos inversores (reator CA / indutor CC)", "Drive input (AC reactor / DC choke)"), T(L, "simulado: sem reator CA, reator CC 3 %",
+         "simulated: no AC reactor, 3 % DC choke"), T(L, "plaqueta e manual do inversor – a confirmar em campo; CONDIÇÃO de fornecimento: "
+         "reator ≥ 3 % (CA ou CC) em cada inversor", "drive nameplate and manual – to be confirmed on site; supply CONDITION: reactor ≥ 3 % "
+         "(AC or DC) on every drive"), PR, T(L, "caso sem nenhum reator NÃO está neste relatório (rodada preliminar saturou o filtro) – por isso o reator ≥ 3 % é condição; "
+              "reator maior só reduz a necessidade",
+         "the no-reactor case is NOT in this report (a preliminary run saturated the filter) – hence the ≥ 3 % reactor is a condition; a "
+         "larger reactor only reduces the need")),
+        (T(L, "Base de carga", "Load basis"), T(L, "dados de placa (medição de campo descartada)", "nameplate data (field measurement discarded)"),
+         T(L, "seção 5: inconsistências físicas da medição registradas", "section 5: physical inconsistencies of the measurement recorded"), D,
+         T(L, "nova medição classe A (IEC 61000-4-30, harmônicas IEC 61000-4-7) recomendada", "new class A measurement (IEC 61000-4-30, "
+         "harmonics IEC 61000-4-7) recommended")),
+    ]
+    if getattr(ped, "corrigir_fp", False):
+        el.append((T(L, "Fator de potência", "Power factor"), f"≥ {ped.fp_alvo:g}", T(L, "mínimo regulatório 0,92 (ANEEL PRODIST Módulo 8); "
+         f"{ped.fp_alvo:g} = meta de projeto da Electric com margem", f"regulatory minimum 0.92 (ANEEL PRODIST Module 8); {ped.fp_alvo:g} = "
+         "Electric design target with margin"), N + " / " + PR, "—"))
+    secoes.append((T(L, "Elétrica", "Electrical"), el))
+    pn_ = [
+        (T(L, "Painel – verificação de projeto", "Panel – design verification"), T(L, "conjunto PSC", "PSC assembly"),
+         "IEC 61439-1:2020 / IEC 61439-2:2020 (NBR IEC 61439) §10", N, T(L, "ensaios de rotina §11 na fábrica da montadora", "routine tests §11 at the assembler")),
+        (T(L, "Condições normais de serviço", "Normal service conditions"), T(L, "ar ≤ 40 °C; média 24 h ≤ 35 °C", "air ≤ 40 °C; 24 h mean ≤ 35 °C"),
+         "IEC 61439-1:2020 §7.1.1", N, T(L, "acima disso = condição especial §7.2, acordada por escrito (esta seção e a declaração de temperatura)",
+         "above that = special condition §7.2, agreed in writing (this section and the temperature statement)")),
+        (T(L, "Elevação de temperatura no painel", "Temperature rise inside the panel"), f"+{getattr(ped, 'dT_painel_c', 5.0):g} °C " +
+         T(L, "até a entrada dos módulos", "to the module inlet"), T(L, "cálculo IEC TR 60890 (seção 10)", "IEC TR 60890 calculation (section 10)"), PR,
+         T(L, "ensaio de elevação de temperatura IEC 61439-1 §10.10 ou registro no comissionamento", "temperature-rise verification "
+         "IEC 61439-1 §10.10 or record at commissioning")),
+        (T(L, "Cabos de força", "Power cables"), T(L, "seção 8", "section 8"), T(L, "NBR 5410 tab. 40 (fator de temperatura, EPR/XLPE) e IEC 61439-1 anexo H; +1 bitola por "
+         "corrente de alta frequência", "NBR 5410 Table 40 (temperature factor, EPR/XLPE) and IEC 61439-1 Annex H; +1 size for high-frequency "
+         "current"), N + " / " + F, T(L, "manual AHF pág. 46-47", "AHF manual p. 46-47")),
+        (T(L, "Grau de proteção", "Degree of protection"), T(L, "seção 3", "section 3"), "IEC 60529", N, "—"),
+        (T(L, "Fluxo de ar", "Airflow"), T(L, "frente → trás, sem obstrução", "front → back, unobstructed"), T(L, "manual AHF pág. 49-50; densidade do ar "
+         "pela atmosfera padrão ISO 2533", "AHF manual p. 49-50; air density by ISO 2533 standard atmosphere"), F + " / " + N, "—"),
+        (T(L, "Torques dos bornes", "Terminal torques"), "M6 5 N·m; M8 6 N·m", T(L, "manual AHF pág. 52", "AHF manual p. 52"), F, T(L, "registro na "
+         "inspeção de montagem", "record at assembly inspection")),
+    ]
+    secoes.append((T(L, "Painel, montagem e ventilação", "Panel, assembly and ventilation"), pn_))
+    te = [
+        (T(L, "Faixa de temperatura do módulo", "Module temperature range"), "−10 … 40 °C", T(L, "manual AHF pág. 7 / SVG pág. 8 – sem curva acima de 40 °C",
+         "AHF manual p. 7 / SVG manual p. 8 – no curve above 40 °C"), F, T(L, "curva 0–55 °C e declaração assinada pedidas ao fabricante",
+         "0–55 °C curve and signed statement requested from the manufacturer")),
+        (T(L, "Modelo térmico do módulo (IGBT)", "Module thermal model (IGBT)"), T(L, "IGBT 82 °C a 94,6 % de carga", "IGBT 82 °C at 94.6 % load"),
+         T(L, "leitura na IHM de um módulo AHF/150 em ensaio de campo (Temp1 82 °C); perdas ≤ 3 % (manual)", "HMI reading of an AHF/150 module in a "
+         "field test (Temp1 82 °C); losses ≤ 3 % (manual)"), D, T(L, "ar ambiente do ensaio (22 °C) é PREMISSA – não foi medido; substituir pela "
+         "curva do fabricante", "test ambient (22 °C) is an ASSUMPTION – not measured; to be replaced by the manufacturer's curve")),
+        (T(L, "Redução de corrente acima de 40 °C", "Current derating above 40 °C"), T(L, "−3 %/°C de 40 a 50 °C; 0 acima de 50 °C",
+         "−3 %/°C from 40 to 50 °C; 0 above 50 °C"),
+         T(L, "regra publicada nos manuais de fabricantes de AHF (valores publicados entre −2 e −3,5 %/°C; usado −3 %/°C)",
+           "rule published in AHF manufacturers' manuals (published values between −2 and −3.5 %/°C; −3 %/°C used)"),
+         F, T(L, "vale a menor entre esta regra e o modelo térmico; substituída pela curva do fabricante", "the lower of this rule and the thermal "
+         "model applies; replaced by the manufacturer's curve")),
+        (T(L, "Vida de capacitores e ventiladores", "Capacitor and fan life"), T(L, "Arrhenius, relativa a 35 °C", "Arrhenius, relative to 35 °C"),
+         T(L, "regra de Arrhenius dos 10 °C (vida cai à metade a cada +10 °C) das notas de aplicação dos fabricantes de capacitores "
+              "eletrolíticos; referência 35 °C = média de 24 h da IEC 61439-1 §7.1.1",
+           "Arrhenius 10 °C rule (life halves every +10 °C) from electrolytic capacitor manufacturers' application notes; "
+              "reference 35 °C = 24 h mean of IEC 61439-1 §7.1.1"), T(L, "LITERATURA", "LITERATURE"), T(L, "valor relativo (comparação entre salas), não vida absoluta", "relative value (comparison between rooms), not "
+         "absolute life")),
+    ]
+    if st_:
+        te += [
+            (T(L, "Clima do local", "Site climate"), f"{pr.get('T_ext_min', 0):.1f} … {pr.get('T_ext_max', 0):.1f} °C; 0,4 % = {st_.get('tbs_04', 0):.1f} °C"
+             if L == "pt" else f"{pr.get('T_ext_min', 0):.1f} … {pr.get('T_ext_max', 0):.1f} °C; 0.4 % = {st_.get('tbs_04', 0):.1f} °C",
+             T(L, f"arquivo {an['clima'].get('arquivo', '')} (TMYx 2011–2025, climate.onebuilding.org); ASHRAE Handbook – Fundamentals 2025 cap. 14; "
+                  "ABNT NBR 16401-1", f"file {an['clima'].get('arquivo', '')} (TMYx 2011–2025, climate.onebuilding.org); ASHRAE Handbook – "
+                  "Fundamentals 2025 ch. 14; ABNT NBR 16401-1"), D + " / " + N, "—"),
+            (T(L, "Extremos de retorno", "Return-period extremes"), f"20 a: {st_.get('ext_20anos', 0):.1f} °C; 50 a: {st_.get('ext_50anos', 0):.1f} °C"
+             if L == "pt" else f"20 y: {st_.get('ext_20anos', 0):.1f} °C; 50 y: {st_.get('ext_50anos', 0):.1f} °C",
+             T(L, "distribuição de Gumbel sobre os extremos anuais – ASHRAE Handbook – Fundamentals 2025 cap. 14",
+               "Gumbel distribution of annual extremes – ASHRAE Handbook – Fundamentals 2025 ch. 14"), D, "—"),
+            (T(L, "Sala abrigada: inércia, calor interno, insolação", "Sheltered room: inertia, internal heat, solar gain"),
+             f"τ {pr['p_sala']['tau_h']:g} h; ΔT {pr['p_sala']['dT_interno_c']:g} °C; {pr['p_sala']['ganho_solar_c']:g} °C @ 1000 W/m²" if pr.get("p_sala") else "—",
+             T(L, "modelo de 1ª ordem (atraso e amortecimento pela massa térmica da sala) – parâmetros de engenharia, sem medição",
+               "first-order model (lag and damping by the room thermal mass) – engineering parameters, not measured"), PR,
+             T(L, f"limite conservador sem essas premissas (ano extremo de 20 anos, ar = externo + 5 °C, sem massa térmica, carga 100 %): ar até {cv.get('T_ar_max', 0):.0f} °C; "
+                  + (f"TDD máx. {cv.get('tdd_max', 0):.1f} % ≤ {nec.get('alvo_thd', 0):g} %" if cv.get('h_atende') == cv.get('n') else
+                     f"TDD acima de {nec.get('alvo_thd', 0):g} % em {cv.get('n', 0) - cv.get('h_atende', 0)} h/ano (ar ≥ 50 °C: a regra publicada zera a corrente)")
+                  + "; registrador na sala no 1º verão calibra o modelo",
+               f"conservative bound without these assumptions (20-year extreme year, air = outdoor + 5 °C, no thermal mass, 100 % load): air up to "
+               f"{cv.get('T_ar_max', 0):.0f} °C; "
+               + (f"max TDD {cv.get('tdd_max', 0):.1f} % ≤ {nec.get('alvo_thd', 0):g} %" if cv.get('h_atende') == cv.get('n') else
+                  f"TDD above {nec.get('alvo_thd', 0):g} % for {cv.get('n', 0) - cv.get('h_atende', 0)} h/year (air ≥ 50 °C: the published rule gives zero current)")
+               + "; room logger in the 1st summer calibrates the model")),
+            (T(L, "TDD hora a hora no ano", "Hourly TDD over the year"), T(L, "interpolação entre casos do ATP", "interpolation between ATP cases"),
+             T(L, "estimativa – o valor de projeto é o do ATP", "estimate – the design value is the ATP one"), PR,
+             T(L, "o pior caso (cobertura mínima) também está dentro do limite", "the worst hour (minimum coverage) is also within the limit")),
+        ]
+    secoes.append((T(L, "Térmica e clima", "Thermal and climate"), te))
+    out = []
+    from reportlab.platypus import Spacer
+    from reportlab.lib.units import mm
+    for tit, linhas in secoes:
+        out.append(P(tit, sH2) if sH2 is not None else P(tit))
+        out.append(tab([T(L, "Item", "Item"), T(L, "Valor usado", "Value used"), T(L, "Fonte", "Source"), T(L, "Tipo", "Type"),
+                        T(L, "Cobertura / confirmação", "Coverage / confirmation")], [list(x) for x in linhas], [30, 28, 48, 22, 42]))
+        out.append(Spacer(1, 3 * mm))
     return out
