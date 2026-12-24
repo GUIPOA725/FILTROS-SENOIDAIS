@@ -4,7 +4,11 @@
 #         (BIBLIOTECA\FILTRO_ATIVO\COEPOWER_resposta_2026-12-22). Páginas antigas citadas abaixo = V1.2.
 #         Installation Guide V4.0 (2023-08). "pág" = página do PDF. conferir: true = dado conflitante/ausente no manual.
 fabricante: COEPOWER
-revisao: "2026-12-22b"   # v1.49.7: manual V1.5.3 tamanho G, 20 kHz, bornes do módulo
+revisao: "2026-12-24"    # v1.51.0: série SiC MOSFET (Edge) padrão, IGBT 2ª opção; cotação Fraport 24/12/2026
+# v1.51.0 – SiC MOSFET (série "Edge", E-AHF/E-SVG): comparativo "CoEpower IGBT vs SiC MOSFET" e brochura "AHF&SVG (SiC-MOSFET)"
+#   (e-mail Flavia 24/12/2026, BIBLIOTECA\FILTRO_ATIVO\COEPOWER_cotacao_2026-12-24). SiC é o PADRÃO da plataforma; IGBT = 2ª opção
+#   (decisão do engenheiro 24/12/2026: "acho que a sic ganha em tudo"). Sem manual do SiC ainda: o que o comparativo não diz é PREMISSA.
+tecnologia_padrao: SiC
 responsavel: "extraído dos manuais pela plataforma – conferir com a CoePower antes da proposta"
 fonte: "AHF User Manual2603-V1.5.3; SVG User Manual2603-V1.6.3; AHF 2504-V1.2; SVG 2504-V1.3"
 max_paralelo: 8                 # IHM 7" BZ8: "one controller can control up to 8 modules" (AHF V1.5.3 pág 149; SVG V1.6.3); brochura: paralelo ilimitado
@@ -61,6 +65,11 @@ montagem:
              preco: {valor: 3200, moeda: USD, data: "2026-12-18", fonte: "cotação CoePower 18/12/2026 (EXW, gabinete + MCCB + IHM + acessórios)"}}
   tc_serie: "secundários S1 → CT1/CT2/CT3 de cada módulo, saída CT1N/CT2N/CT3N para o módulo seguinte, retorno ao S2 (AHF pág 128-129)"
   enderecos_dip_400v: ["4", "3", "3+4", "2", "2+4", "2+3"]   # chave DIP 8421 de cada módulo (AHF pág 130); endereço não pode repetir
+  ihm_preco: {valor: 180, moeda: USD, data: "2026-12-24", fonte: "cotação CoePower Fraport 24/12/2026 (7\" LCD controller, EXW)"}
+  # v1.51.0 – paralelo do SiC (comparativo 24/12/2026): "Units communicate over CAN. Connect the CTs only to the master unit"; um jogo
+  #   de TC a 100 % de compensação. IGBT no mesmo comparativo: "Grid-side CTs for multiple AHFs: use two sets of CTs or reduce the
+  #   compensation ratio" – CONFLITA com o e-mail Wayne 22/12/2026 ("One sets CT is enough"): perguntar à CoePower.
+  paralelo_sic: "CAN entre os módulos (CAN×2 por módulo); TC só no módulo mestre; RS485×2 Modbus RTU + Ethernet Modbus TCP por módulo; entrada de parada de emergência, contatos operando/falha e 1 contato programável (brochura SiC pág. 9-10)"
   ihm: "IHM 7 pol. (até 8 módulos) ligada aos módulos em cadeia RS485 (7A/8B, mão a mão); 24 Vcc da IHM tirado de UM módulo só, sem paralelar as fontes (AHF V1.5.3 pág 149, 154)"
   contatos: "K1/K2/K3 + COM: em operação (NA), falha (NA) e falha (NF) – opcionais para supervisório (AHF pág 53)"
   # v1.49.7 – nomes dos bornes do módulo para o esquema (AHF User Manual 2603 V1.5.3 Fig. 4-2 e tabela de bornes pág 59-68)
@@ -79,7 +88,38 @@ notas:
   - "Com banco de capacitores na barra: informar o fabricante; o cabo do AHF/SVG não passa pelo TC do controlador do banco (AHF pág 127)."
   - "Teste Electric/Ecoplan (abr/2025, trafo 1000 kVA 380 V): 1 módulo AHF 150 A em modo reativo saturou em ~95 kvar – precisava de mais um."
 modulos:
-  # ---------------- AHF 380/400 V
+  # ---------------- v1.51.0 – SiC MOSFET 400 V (série Edge) – PADRÃO. Fontes: comparativo "CoEpower IGBT vs SiC MOSFET" (24/12/2026) e
+  #   brochura "AHF&SVG (SiC-MOSFET)". Rendimento 98,5–99 % (adotado 98,5 % → perdas 1,5 %); operação até 55 °C (IGBT 50 °C);
+  #   40 kHz médio (até 90 kHz); THDi residual típico < 5 %; TC 1 A ou 5 A por software; 3P3W/3P4W/1P2W/2P3W por software;
+  #   caixa 576,5 × 522 × 104,5 mm, 28 kg (comparativo) – a brochura dá 540 × 577 × 100: adotado o comparativo (mesma ordem P × L × A do IGBT 551 × 540 × 224): [522, 576,5, 104,5]; sem desenho de rack do SiC (pedido).
+  #   PREMISSA (sem manual do SiC): 100 % da corrente até 40 °C como o IGBT (o comparativo só dá o limite de operação 55 °C) e o
+  #   ponto de campo térmico (medido no IGBT) não vale. Nome E-SVG por analogia com E-AHF da cotação – confirmar.
+  - {familia: AHF, modelo: E-AHF/100-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, disjuntor_a: 150, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo,
+     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
+     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8,
+     fonte: "comparativo CoEpower IGBT vs SiC MOSFET (24/12/2026): 100A/75kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC pág. 2-10",
+     obs: "sem preço (cotação 24/12/2026 só do 150 A); disjuntor e cabo iguais ao IGBT de 100 A até o manual do SiC"}
+  - {familia: AHF, modelo: E-AHF/150-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
+     montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo,
+     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
+     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8,
+     preco: {valor: 2300, moeda: USD, data: "2026-12-24", fonte: "cotação CoePower Fraport 24/12/2026 (E-AHF/150-0.4-D, EXW, kit rack incluso; embalagem 679 × 629 × 229 mm, 40 kg)"},
+     fonte: "cotação CoePower 24/12/2026 (E-AHF/150-0.4-D); comparativo IGBT vs SiC: 150A/100kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
+     obs: "disjuntor e cabo iguais ao IGBT de 150 A até o manual do SiC"}
+  - {familia: SVG, modelo: E-SVG/75-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 75, corrente_a: 108.3, disjuntor_a: 125, cabo_mm2: 35,
+     montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo, conferir: true,
+     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
+     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8,
+     fonte: "comparativo CoEpower IGBT vs SiC MOSFET (24/12/2026): 100A/75kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC (AHF e SVG)",
+     obs: "nome do modelo por analogia (E-AHF) – confirmar; sem preço"}
+  - {familia: SVG, modelo: E-SVG/100-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 144.3, disjuntor_a: 200, cabo_mm2: 50,
+     montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo, conferir: true,
+     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
+     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8,
+     fonte: "comparativo CoEpower IGBT vs SiC MOSFET (24/12/2026): 150A/100kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC: mais de oito SVG de 100 kvar por gabinete 800 × 800 × 2200",
+     obs: "nome do modelo por analogia (E-AHF) – confirmar; sem preço"}
+  # ---------------- AHF 380/400 V (IGBT – 2ª opção desde a v1.51.0)
   - {familia: AHF, modelo: AHF/30-0.4, tamanho: D, tensao_v: [400], fios: [3P3W], corrente_a: 30, disjuntor_a: 40, cabo_mm2: 16,
      montagens: {rack: {dim_mm: [420, 483, 129]}, parede: {dim_mm: [424, 130, 541]}}, status: ativo, fonte: "AHF pág 20-24, 52"}
   - {familia: AHF, modelo: AHF/50-0.4, tamanho: D, tensao_v: [400], fios: [3P3W], corrente_a: 50, disjuntor_a: 63, cabo_mm2: 16,
@@ -92,7 +132,8 @@ modulos:
   - {familia: AHF, modelo: AHF/150-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [540, 551, 219], peso_kg: 42}, parede: {dim_mm: [503, 222, 609]}}, status: ativo,
      fonte: "v1.49.7: AHF User Manual 2603 V1.5.3 §2.2.8 tamanho G (rack 540 × 551 × 219) e brochura AHF/SVG IGBT (42 kg, 4 × 190 CFM); a V1.2 dava tamanho F 497 × 507 × 201",
-     obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I); preço do AHF 150 A: pedir (cotação 12/2026 só tem SVG)",
+     tecnologia: IGBT, preco: {valor: 2100, moeda: USD, data: "2026-12-24", fonte: "cotação CoePower Fraport 24/12/2026 (AHF/150-0.4-D, EXW, kit rack incluso)"},
+     obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I); IGBT: cada ligação (3P3W/3P4W) é um hardware diferente (comparativo CoePower 24/12/2026) – pedir a versão certa",
      desenho_rack: {largura_mm: 500, largura_orelhas_mm: 540, altura_frente_mm: 219, profundidade_mm: 515, profundidade_alcas_mm: 551,
                     recorte_mm: [508, 224], furos_mm: [526, 110], fixacao: "4 porcas flutuantes M6 (furo 9 × 9) na placa frontal; cantoneiras laterais com parafuso M4 × 8",
                     fonte: "150A rack mounted APF dimension V1.1 – confere com o manual V1.5.3 tamanho G (540 × 551 × 219)"}}

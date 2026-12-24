@@ -46,6 +46,7 @@ def dados(cat_fab: Dict[str, Any], m: Dict[str, Any], tensao_v: float) -> Dict[s
     Ta_max = float((m.get("faixa_temperatura_c") or cat_fab.get("faixa_temperatura_c") or [None, 40])[1])
     T_lim = float(t.get("t_igbt_limite_c") or T_LIM_PADRAO)
     return dict(I_n=I_n, P_n=P_n, fonte_perdas=f_p, Ta_max=Ta_max, T_lim=T_lim,
+                sw="SiC MOSFET" if str(m.get("tecnologia") or "IGBT") == "SiC" else "IGBT",     # v1.51.0: rótulo do semicondutor
                 fonte_T_lim=t.get("fonte_t_igbt") or ("premissa (Sinexcel declara 85 °C)" if not t.get("t_igbt_limite_c") else "manual"),
                 limite_fabrica=t.get("limite_fabrica_pct"), fonte_limite=t.get("fonte_limite") or "não declarado no manual",
                 parametro=t.get("parametro_limite") or "", t_alarme=t.get("t_alarme_c"), fonte_alarme=t.get("fonte_alarme") or "",

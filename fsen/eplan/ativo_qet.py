@@ -15,6 +15,20 @@ from .qet import ProjetoQet, W_PX
 PE_COR = "#2e7d32"
 
 
+
+def _ng(g, jj):
+    """v1.52.0 (REQ-ATV-029): nome do alimentador – "gabinete N" ou, com 2 alimentadores no mesmo gabinete,
+    "gabinete C – alimentador esquerdo/direito"."""
+    if g.get("lado"):
+        return f"gabinete {g.get('coluna', jj)} – alimentador {g['lado']}"
+    return f"gabinete {jj}"
+
+
+def _ihm_aqui(gabs, jj):
+    """Só o 1º alimentador de cada gabinete físico leva a IHM (uma IHM por gabinete)."""
+    g = gabs[jj - 1]
+    return not (g.get("lado") == "direito")
+
 def _f(x, n=1):
     return f"{float(x):.{n}f}".replace(".", ",")
 
@@ -69,6 +83,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
         return dict(designation=d.get("descr", ""), manufacturer=d.get("fab", ""), manufacturer_reference=d.get("cod", ""),
                     quantity=d.get("qtd", 1), dados=dados or d.get("dados", ""))
 
+    sic = bool(m.get("tc_so_mestre"))       # v1.51.0 (REQ-ATV-028): SiC – CAN entre os módulos, TC só no mestre
     cmd_ext = bool(getattr(ped, "comando_externo", False))      # v1.50.0 (REQ-ATV-025): False = só geral + IHM (padrão do fabricante)
     s_mod = f"{calc['ramal']['secao']:g}"
     s_tc = f"{calc['tc']['secao']:g}".replace(".", ",")
@@ -132,7 +147,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
                     fa.fio(tt, nn.term("n"), marca="PT", secao="2,5")
                 ult[k] = ta.term("s")
             fa.texto(x0 - 90, 470, f"TC auxiliares {tc['relacao_aux']} (oposição)", 6, "#00a000")
-        cb = fa.el("cabo3", x0, 520, f"-W1{jj}", dict(designation=f"Alimentador do gabinete {jj}", dados=""))
+        cb = fa.el("cabo3", x0, 520, f"-W1{jj}", dict(designation=f"Alimentador do {_ng(gabs[jj - 1], jj)}", dados=""))
         for k in range(3):
             fa.fio(ult[k], cb.term("n", k), potencia=True, marca="PT", ym=490)
         npe = fa.no(x0 + 40, 480, barra="PE QGBT")
@@ -162,7 +177,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
         mod_tags += [(jj, t) for t in tags_mod]
         grupos = [list(range(i, min(i + 5, n))) for i in range(0, n, 5)]
         for gi, grp in enumerate(grupos):
-            ff = Q.folio(f"Força – gabinete {jj}" + (f" ({gi + 1})" if len(grupos) > 1 else ""), f"FORCA{jj}")
+            ff = Q.folio(f"Força – {_ng(g, jj)}" + (f" ({gi + 1})" if len(grupos) > 1 else ""), f"FORCA{jj}")
             ys = (190, 202, 214)
             nomes = (f"-W{jj}:L1", f"-W{jj}:L2", f"-W{jj}:L3")
             xs_m = [430 + 125 * k for k in range(len(grp))]
@@ -234,8 +249,10 @@ def construir(ped, res, pn, calc, cod, versao, P):
                                   f"sem disjuntor por módulo (fusível interno; curto protegido pelo geral {q0}) · ")
                                + f"Ik3 no barramento {g.get('Ik_gab_ka', '–')} kA", 6.5, "#555555")
         # ---------------- comando
+        if not cmd_ext and not _ihm_aqui(gabs, jj):
+            continue                                # v1.52.0: 2º alimentador do mesmo gabinete – a IHM é a do 1º
         if not cmd_ext:                             # v1.50.0 (REQ-ATV-025): só a IHM, alimentada em 24 Vcc por um módulo
-            fc = Q.folio(f"IHM – gabinete {jj}", f"COMANDO{jj}")
+            fc = Q.folio(f"IHM – gabinete {g.get('coluna', jj)}", f"COMANDO{jj}")
             p24, m24 = fc.no(330, 300, pot=f"24V-{jj}+"), fc.no(350, 300, pot=f"24V-{jj}-")
             fc.texto(250, 280, f"← 24 Vcc do módulo {tags_mod[0]} (um módulo só, sem paralelar fontes – manual do fabricante)", 6.5, "#00a000")
             a1 = fc.el("ihm", 380, 420, f"-A{jj}1", inf(f"-A{jj}1"))
@@ -246,14 +263,19 @@ def construir(ped, res, pn, calc, cod, versao, P):
                 fc.fio(a1.term("s", k_), nn.term("n"), marca="BR", secao="0,5")
             fc.texto(430, 590, "→ RS485-1 (7A/8B) para os módulos deste gabinete (folha COMUNICAÇÃO)", 6, "#00a000")
             fc.texto(250, 520, f"RS485-2 (4A/9B) Modbus RTU escravo, endereço {10 + jj} – ou Ethernet Modbus TCP – → -X{jj}4 → supervisório", 6.5, "#00a000")
-            fc.texto(60, 140, f"Uma IHM por gabinete (até 8 módulos por IHM – manual AHF V1.5.3 pág. 149/267): cada IHM comanda os módulos do seu "
-                              "gabinete pela RS485-1; o supervisório do cliente lê todas as IHMs pela RS485-2/Ethernet, cada uma num endereço; "
-                              "as IHMs não são ligadas entre si. Os módulos de todos os gabinetes compensam juntos pelo mesmo jogo de TC.", 6.5, "#555555")
+            if sic:
+                fc.texto(60, 140, f"Módulos SiC: compensam juntos pela CAN (TC só no módulo mestre {mod_tags[0][1]} – comparativo do fabricante); "
+                                  "uma IHM por gabinete para operação e leitura (RS485-1 aos módulos do gabinete); o supervisório lê as IHMs "
+                                  "pela RS485-2/Ethernet, cada uma num endereço. Arranjo da IHM com CAN a confirmar com o fabricante.", 6.5, "#555555")
+            else:
+                fc.texto(60, 140, f"Uma IHM por gabinete (até 8 módulos por IHM – manual AHF V1.5.3 pág. 149/267): cada IHM comanda os módulos do seu "
+                                  "gabinete pela RS485-1; o supervisório do cliente lê todas as IHMs pela RS485-2/Ethernet, cada uma num endereço; "
+                                  "as IHMs não são ligadas entre si. Os módulos de todos os gabinetes compensam juntos pelo mesmo jogo de TC.", 6.5, "#555555")
             fc.texto(60, 120, "Sem comando externo (padrão do fabricante): liga/desliga, alarmes, falhas e comunicação com o supervisório "
                               "pela IHM; isolamento do painel pela manopla do disjuntor geral " + q0 + ".", 7, "#555555")
             fc.ret(300, 330, 200, 160, "+PORTA")
             continue
-        fc = Q.folio(f"Comando – gabinete {jj}", f"COMANDO{jj}")
+        fc = Q.folio(f"Comando – {_ng(g, jj)}", f"COMANDO{jj}")
         n1 = fc.no(60, 40, pot=f"CMD{jj}-L1")
         n2 = fc.no(100, 40, pot=f"CMD{jj}-L2")
         fc.texto(4, 24, f"← fusíveis -F{jj}2 (folha força)", 6.5, "#00a000")
@@ -289,7 +311,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
         fc.texto(430, 590, "→ RS485 para os módulos (folha COMUNICAÇÃO)", 6, "#00a000")
         fc.ret(140, 330, 330, 245, "+PORTA")
         # ---------------- sinalização e alarmes
-        fs = Q.folio(f"Sinalização e alarmes – gabinete {jj}", f"COMANDO{jj}")
+        fs = Q.folio(f"Sinalização e alarmes – {_ng(g, jj)}", f"COMANDO{jj}")
         sp = 46 if n <= 4 else 38
         xr = [60 + sp * i for i in range(n)]
         xh2 = xr[-1] + 60
@@ -353,7 +375,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
         fs.texto(xc - 40, 300, "→ BMS (contato seco)", 6, "#00a000")
 
     # ------------------------------------------------------------------ laço de TC (medição)
-    todos = mod_tags
+    todos = mod_tags[:1] if sic else mod_tags       # v1.51.0: SiC – o laço de TC entra só no módulo mestre
     chunks = [todos[i:i + 8] for i in range(0, len(todos), 8)]
     for ci, ch in enumerate(chunks):
         fm = Q.folio("Medição – laço de TC dos módulos" + (f" ({ci + 1}/{len(chunks)})" if len(chunks) > 1 else ""), "MEDICAO")
@@ -407,7 +429,10 @@ def construir(ped, res, pn, calc, cod, versao, P):
                 fm.fio(prev_f, ne.term("n"), marca="PT", secao=s_tc)
                 fm.fio(ne.term("n"), nr.term("n"), marca="PT", secao=s_tc)
                 fm.fio(nr.term("n"), prev_r, marca="PT", secao=s_tc)
-        fm.texto(40, 620, f"Laço único de TC passando por TODOS os {len(todos)} módulos (S1 → S2 em série) – cabo par trançado blindado "
+        fm.texto(40, 620, (f"SiC: TC SÓ no módulo mestre {todos[0][1]}; os outros {len(mod_tags) - 1} recebem a referência pela CAN (folha COMUNICAÇÃO) "
+                           f"– comparativo do fabricante 24/12/2026 – cabo par trançado blindado " if sic else
+                           f"Laço único de TC passando por TODOS os {len(todos)} módulos (S1 → S2 em série) – cabo par trançado blindado ")
+                          + 
                           f"2 × {s_tc} mm², blindagem aterrada só no painel; -X1 bornes seccionáveis com curto (nunca abrir o secundário "
                           f"com carga). Carga {calc['tc']['va']} VA → TC {calc['tc']['va_n']} VA.", 6, "#555555")
 
@@ -432,6 +457,19 @@ def construir(ped, res, pn, calc, cod, versao, P):
         fr.texto(140 + 120 * g["n"] - 70, y + 24, "120 Ω no último", 6, "#c62828")
         b1 = fr.el("borne_continuite", 40, y + 60, f"-X{jj}4:1", inf(f"-X{jj}4"))
         fr.texto(56, y + 64, f"-A{jj}1 porta 2 (Modbus RTU/TCP) → BMS do cliente", 6.5, "#00a000")
+    if sic:                                          # v1.51.0: barramento CAN de paralelo entre TODOS os módulos (todos os gabinetes)
+        yc = 90 + 150 * len(gabs)
+        fr.texto(4, yc - 8, "CAN (paralelo SiC)", 6.5, "#00a000")
+        prev = fr.no(40, yc, pot="CAN-H/L").term("n")
+        stp = min(110, (W_PX - 200) / max(len(mod_tags), 1))
+        for i, (jj, tg) in enumerate(mod_tags):
+            r = fr.el("rs485", 120 + stp * i, yc, tg, dict(designation="Porta CAN do módulo", dados=("mestre (TC)" if i == 0 else "escravo")),
+                      chave="can")
+            fr.fio(prev, r.term("w"), marca="BR", secao="0,5")
+            prev = r.term("e")
+        fr.texto(120 + stp * len(mod_tags) - 60, yc + 24, "120 Ω nas pontas", 6, "#c62828")
+        fr.texto(40, yc + 44, "CAN entre todos os módulos, inclusive entre gabinetes (par trançado blindado 2 × 0,5 mm²); o TC entra só no "
+                              "mestre (comparativo do fabricante 24/12/2026 – pinagem e terminação conforme o manual do SiC).", 6.5, "#555555")
     fr.texto(40, 600, "Par trançado blindado 2 × 0,5 mm² + GND (RS485), em canaleta separada da força; blindagem aterrada num só ponto. "
                       "Endereço não pode repetir no mesmo sistema (manual do fabricante).", 6.5, "#555555")
     for k, f in enumerate(Q.folios):
@@ -456,31 +494,32 @@ def dispositivos(ped, res, pn, calc, cod, versao):
                                     f"núcleo partido/janela p/ barramento do QGBT (fase L{k + 1})", "a cotar", "", 1, grupo="Medição")
     for jj, g in enumerate(gabs, start=1):
         if g.get("cabo"):
-            P.dispositivo(f"-QF{jj}", f"Disjuntor de saída do QGBT para o gabinete {jj} (reserva existente) – ajustar Ir = "
+            P.dispositivo(f"-QF{jj}", f"Disjuntor de saída do QGBT para o {_ng(g, jj)} (reserva existente) – ajustar Ir = "
                                       f"{g['Ir_qgbt']:.0f} A", "cliente", "", 1, grupo="Existente (cliente)")
             if tc.get("auxiliar"):
                 for k in range(3):
-                    P.dispositivo(f"-TA{jj}.{k + 1}", f"TC auxiliar {tc['relacao_aux']} classe 0,5 ≥ 5 VA (alimentador do gabinete {jj}, "
+                    P.dispositivo(f"-TA{jj}.{k + 1}", f"TC auxiliar {tc['relacao_aux']} classe 0,5 ≥ 5 VA ({_ng(g, jj)}, "
                                                       f"fase L{k + 1}) – secundário em OPOSIÇÃO", "a cotar", "", 1, grupo="Medição")
     P.dispositivo("-X1", "Bornes seccionáveis com curto-circuito para TC (6 vias) – Phoenix URTK/S ou equiv.", "Phoenix (equiv.)",
                   "URTK/S", 6, grupo="Medição")
     s_mod = calc["ramal"]["secao"]
     for jj, g in enumerate(gabs, start=1):
-        grp = f"Gabinete {jj}"
+        grp = _ng(g, jj)[0].upper() + _ng(g, jj)[1:]
         q0 = g["geral"]["tag"]
         P.dispositivo(q0, f"Disjuntor geral caixa moldada 3P {g['geral']['In']} A disparador eletrônico, Icu ≥ {icu} kA @ {V:g} V, "
                           + ("manopla rotativa na porta, bobina de mínima tensão MN 230 V, contatos OF + SD" if cmd_ext else
                              "manopla rotativa na porta"), "ABB/Schneider/WEG", "", 1, grupo=grp)
-        if not cmd_ext:                             # v1.50.0 (REQ-ATV-025): padrão do fabricante – só geral + IHM
+        if not cmd_ext and _ihm_aqui(gabs, jj):     # v1.50.0 (REQ-ATV-025): padrão do fabricante – só geral + IHM
             P.dispositivo(f"-A{jj}1", f"IHM 7\" do fabricante dos módulos ({ped.fabricante}) – RS485 + porta para BMS, 24 Vcc de um módulo",
                           ped.fabricante, "fornecimento do fabricante dos módulos", 1, grupo=grp)
             P.dispositivo(f"-X{jj}4", "Bornes de passagem 2,5 mm² (Modbus BMS: A, B, GND)", "Phoenix (equiv.)", "", 3, grupo=grp)
+            P.dispositivo(f"-X{jj}6", "Tomada RJ45 de passagem para trilho DIN, blindada (Modbus TCP da IHM para a supervisão)", "Phoenix (equiv.)", "", 1, grupo=grp)
         if not cmd_ext:
             for i in range(g["n"]):
                 if pr.get("por_modulo", True):
                     P.dispositivo(f"-Q{jj}.{i + 1}", f"Disjuntor caixa moldada 3P {pr['modulo']['In']} A, Icu ≥ {pr['modulo']['Icu_ka']} kA",
                                   "ABB/Schneider/WEG", "", 1, grupo=grp)
-                P.dispositivo(f"-U{jj}.{i + 1}", f"Módulo {m.get('familia', 'AHF')} {ped.fabricante} {m['modelo']} {m['corrente_a']:g} A em rack",
+                P.dispositivo(f"-U{jj}.{i + 1}", f"Módulo {m.get('familia', 'AHF')} {ped.fabricante} {m['modelo']} ({m.get('tecnologia') or 'IGBT'}) {m['corrente_a']:g} A em rack",
                               ped.fabricante, m["modelo"], 1, grupo=grp)
             continue
         P.dispositivo(f"-F{jj}1", f"DPS classe II 3P+PE {V:g} V, In 20 kA, Imax 40 kA, Up ≤ 1,8 kV (IEC 61643-11)", "Phoenix/Clamper (equiv.)",
@@ -506,7 +545,7 @@ def dispositivos(ped, res, pn, calc, cod, versao):
             if pr.get("por_modulo", True):
                 P.dispositivo(f"-Q{jj}.{i + 1}", f"Disjuntor caixa moldada 3P {pr['modulo']['In']} A, Icu ≥ {pr['modulo']['Icu_ka']} kA, contato SD",
                               "ABB/Schneider/WEG", "", 1, grupo=grp)
-            P.dispositivo(f"-U{jj}.{i + 1}", f"Módulo {m.get('familia', 'AHF')} {ped.fabricante} {m['modelo']} {m['corrente_a']:g} A em rack",
+            P.dispositivo(f"-U{jj}.{i + 1}", f"Módulo {m.get('familia', 'AHF')} {ped.fabricante} {m['modelo']} ({m.get('tecnologia') or 'IGBT'}) {m['corrente_a']:g} A em rack",
                           ped.fabricante, m["modelo"], 1, grupo=grp)
     for k in range(6):
         P.bornes.append(dict(regua="-X1", n=k + 1, fio="", de=f"-T{k // 2 + 1}:{('S1', 'S2')[k % 2]}",
@@ -516,13 +555,13 @@ def dispositivos(ped, res, pn, calc, cod, versao):
         if cmd_ext:
           P.bornes += [dict(regua=f"-X{jj}3", n=1, fio=f"{jj}30", de=f"-K{jj}1:13", para="BMS", funcao="alarme (contato seco NA)", folha=""),
                        dict(regua=f"-X{jj}3", n=2, fio=f"{jj}31", de=f"-K{jj}1:14", para="BMS", funcao="alarme (contato seco NA)", folha="")]
-        for k, nm in enumerate(("A", "B", "GND")):
+        for k, nm in (enumerate(("A", "B", "GND")) if _ihm_aqui(gabs, jj) else ()):
             P.bornes.append(dict(regua=f"-X{jj}4", n=k + 1, fio="", de=f"-A{jj}1:{nm}", para="BMS", funcao=f"Modbus RS485 {nm}", folha=""))
         c = g.get("cabo")
         if c:
             P.cabos.append(dict(id=f"-W1{jj}", de=f"-QF{jj} (QGBT)", para=g["geral"]["tag"], tipo=f"0,6/1 kV XLPE 90 °C unipolar Cu, {c['paralelos']} por fase + PE",
                                 secao=f"{c['secao']} (PE {c['pe']:g})", n_cond=3 * c["paralelos"] + c.get("n_pe", 1), comp_m=c["L_m"],
-                                funcao=f"Alimentação do gabinete {jj} – Iz {c['Iz']} A, ΔU {c['dU_pct']} %"))
+                                funcao=f"Alimentação do {_ng(gabs[jj - 1], jj)} – Iz {c['Iz']} A, ΔU {c['dU_pct']} %"))
             if tc.get("auxiliar"):
                 P.cabos.append(dict(id=f"-W3{jj}", de=f"-TA{jj}.1…3 (QGBT)", para="-X1 (painel)", tipo="par trançado blindado",
                                     secao="2,5", n_cond=6, comp_m=calc["tc"]["L"], funcao="Secundários dos TC auxiliares"))
@@ -532,8 +571,12 @@ def dispositivos(ped, res, pn, calc, cod, versao):
     P.cabos.append(dict(id="-W20", de="-T1…T3 (QGBT)", para="-X1 (painel)", tipo="par trançado blindado (RVVSP)", secao=f"{calc['tc']['secao']:g}",
                         n_cond=6, comp_m=calc["tc"]["L"], funcao=f"Secundários dos TC principais – carga {calc['tc']['va']} VA"))
     if len(gabs) > 1:
-        P.cabos.append(dict(id="-W21", de="gabinete 1", para="gabinete 2…", tipo="par trançado blindado", secao=f"{calc['tc']['secao']:g}",
-                            n_cond=6, comp_m=3.0, funcao="laço de TC entre gabinetes"))
+        if esc["modulo"].get("tc_so_mestre"):        # v1.51.0: SiC – entre gabinetes vai a CAN, não o laço de TC
+            P.cabos.append(dict(id="-W21", de="gabinete 1", para="gabinete 2…", tipo="par trançado blindado", secao="0,5",
+                                n_cond=2, comp_m=3.0, funcao="CAN de paralelo dos módulos SiC entre gabinetes"))
+        else:
+            P.cabos.append(dict(id="-W21", de="gabinete 1", para="gabinete 2…", tipo="par trançado blindado", secao=f"{calc['tc']['secao']:g}",
+                                n_cond=6, comp_m=3.0, funcao="laço de TC entre gabinetes"))
         P.cabos.append(dict(id="-W22", de="-PE1", para="-PE2…", tipo="cabo Cu verde-amarelo 0,6/1 kV", secao=_pe_de(calc["ramal"]["secao"]),
                             n_cond=1, comp_m=3.0, funcao="equipotencialização das barras PE dos gabinetes (IEC 61439-1 §8.4.3.2)"))
     return P

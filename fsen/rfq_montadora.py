@@ -115,6 +115,22 @@ def _matriz(ped):
     return lin
 
 
+def _so_filtros(s):
+    """Montadora: tira só os fabricantes de filtro ativo e as linhas de produto deles; marcas de componentes ficam (referência
+    de mercado para o orçamento)."""
+    import re
+    from . import doc_mestre as DM
+    if not s or not isinstance(s, str) or not DM.FAB_ALVO:
+        return s
+    for rx, _en, pt in DM._NEUTRO_ESTRITO[:4]:
+        s = re.sub(rx, pt, s)
+    alvo = re.sub(r"\W", "", DM.FAB_ALVO).lower()
+    for f in DM.FABRICANTES_FILTRO:
+        if re.sub(r"\W", "", f).lower() != alvo and f.lower() in s.lower():
+            s = re.sub(re.escape(f), "fabricante", s, flags=re.I)
+    return s
+
+
 def _loc(local):
     """PORTO ALEGRE - RS → Porto Alegre – RS."""
     c, _, uf = str(local).partition(" - ")
@@ -140,7 +156,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
     cod_doc = f"RFQ-MONT-{tipo}-{_I}-{ped.tensao_v:g}"
     fab_ant = DM.FAB_ALVO
     DM.FAB_ALVO = ped.fabricante
-    neutro = lambda s: DM.neutro(s, "pt")                                       # noqa: E731
+    neutro = _so_filtros                     # v1.52.0: montadora precisa das marcas de componentes; sai só fabricante de filtro
     RF_mod = RF.MODELO
     RF.MODELO = RR.MODELO
     try:
@@ -152,21 +168,22 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
     RR.ajustar_capa(d, mont, "pt", hoje)
     D = RR._Doc(d, "pt", neutro)
     dim, pr, tm = pn["dim_mm"], pn["protecao"], pn["termica"]
-    n_gab = len(pn.get("gabinetes") or pn.get("colunas") or [1])
+    n_gab = len([c for c in (pn.get("colunas") or []) if c.get("tipo") == "modulos"]) or len(pn.get("gabinetes") or [1])   # v1.52.0: gabinetes FÍSICOS
+    alim2 = any(c.get("alim2") for c in (pn.get("colunas") or []))
     tl = DA.temperatura_local(ped, res) or {}
     try:
         try:
             D.titulo(1, "1", "Apresentação")
             D.par(f"Prezada equipe{(' ' + mont) if mont_nome else ''}, agradecemos desde já a atenção. Pedimos a sua cotação para a montagem do painel do "
-                  f"{nome_eq} do projeto {cli} ({_loc(local)}), com {esc['n']} módulos {m['modelo']} em rack e a IHM do fabricante "
-                  f"{fab}, que a Electric entrega na sua fábrica. Este documento reúne o escopo, os requisitos do cliente final, a "
+                  f"{nome_eq} do projeto {cli} ({_loc(local)}), com {esc['n']} módulos {m['modelo']} em rack e a IHM"
+                  + ("" if getattr(ped, "marca_oculta", False) else f" do fabricante {fab}") + ", que a Electric entrega na sua fábrica. Este documento reúne o escopo, os requisitos do cliente final, a "
                   "especificação do painel, a lista de material, os ensaios e a documentação; os desenhos estão nos anexos. Onde a sua "
                   "experiência indicar um caminho melhor, a sua sugestão é bem-vinda – basta registrar na proposta como alternativa.")
             if getattr(ped, "et_cliente", ""):
                 D.par(f"Documento de referência do cliente: {ped.et_cliente}. Os requisitos dele que tocam o painel estão na seção 4.")
 
             D.titulo(1, "2", "Escopo de fornecimento", quebra=True)
-            D.tabela([["Montadora (esta cotação)", "Electric", f"Fabricante dos módulos ({fab})"],
+            D.tabela([["Montadora (esta cotação)", "Electric", ("Módulos e IHM (fornecimento Electric)" if getattr(ped, "marca_oculta", False) else f"Fabricante dos módulos ({fab})")],
                       ["Gabinetes, estrutura, placa frontal e trilhos dos módulos, portas, barramentos, disjuntor geral, bornes "
                        "seccionáveis de TC e de RS485, cabos e fiação internos de força e de sinal, canaletas, portas perfuradas, identificação, montagem "
                        "mecânica e ligação dos módulos e da IHM, ensaios de rotina (IEC 61439-2 cap. 11), embalagem, transporte até o "
@@ -192,6 +209,10 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                                                              f"{pr['geral']['Icu_ka']} kA" if Ik3 else f"Icu ≥ {pr['geral']['Icu_ka']} kA")],
                      ["Painel", f"{n_gab} gabinete(s), {dim['largura']:.0f} × {dim['altura']:.0f} × {dim['profundidade']:.0f} mm "
                                 f"(L × A × P) + base {dim.get('base', 100)} mm; peso ≈ {pn['peso_kg']} kg com os módulos"],
+                     *([["Alimentação do gabinete", "2 alimentadores no mesmo gabinete: 2 disjuntores gerais embaixo, lado a lado, cada um com manopla "
+                         "rotativa na porta e intertravamento (a porta só abre com OS DOIS em OFF), cada um com o seu barramento vertical traseiro "
+                         "(metade dos módulos), barreira isolante entre os dois barramentos, tampa IP2X nos bornes de entrada e placa "
+                         "\"DUAS ALIMENTAÇÕES – desligar os 2 disjuntores do QGBT antes de intervir\""]] if alim2 else []),
                      ["Perdas totais (calor para a sala)", f"{tm['perdas_w']['total'] / 1000:.2f} kW"],
                      ["Grau de proteção", pn["ip"]],
                      ["Local de instalação", ((f"sala abrigada sem climatização; ar na entrada dos módulos de {tl.get('ar_min', 0):.0f} a "
@@ -210,13 +231,22 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
             rec, _ = _capturar(DA.secao_montagem, ped, res, pn, num)
             num = _escrever(D, rec, num)
 
-            D.titulo(1, str(num), "Lista de material da montadora", quebra=True)
-            L = [x for x in PA.lista_material(ped, res, pn)            # TCs do QGBT e cabos deles: RFQ da instalação
-                 if "(instalado no QGBT)" not in x[0] and not x[0].startswith("Cabo de sinal dos TC")]
-            D.tabela([["Item", "Descrição", "Qtd", "Un."]] + [[str(i + 1), a, str(q), u] for i, (a, q, u) in enumerate(L)],
-                     [30, 370, 40, 40])
-            D.par("A lista completa por tag (bornes, cabos, etiquetas e componentes de comando) segue nas planilhas anexas. Marcas e "
-                  "modelos são de referência: a montadora pode propor equivalentes, indicando-os na proposta para aprovação.",
+            D.titulo(1, str(num), "Lista de material da montadora (para o orçamento)", quebra=True)
+            LO = PA.lista_orcamento(ped, res, pn)      # v1.52.0: quantidades da geometria + referência de mercado
+            if LO:
+                D.par("Cotar item por item, na ordem abaixo, para as propostas serem comparáveis. Quantidades marcadas como "
+                      "estimadas saem do desenho 2D/3D: a montadora confirma no 2D cotado e informa a quantidade que cotou.")
+                D.tabela([["Item", "Grupo", "Especificação técnica", "Referência de mercado / norma", "Qtd", "Un."]]
+                         + [[str(i + 1), g, a, rf, (f"{q:g}".replace(".", ",") if isinstance(q, (int, float)) else str(q)), u] for i, (g, a, rf, q, u) in enumerate(LO)],
+                         [22, 55, 233, 110, 35, 25])
+            else:
+                L = [x for x in PA.lista_material(ped, res, pn)            # TCs do QGBT e cabos deles: RFQ da instalação
+                     if "(instalado no QGBT)" not in x[0] and not x[0].startswith("Cabo de sinal dos TC")]
+                D.tabela([["Item", "Descrição", "Qtd", "Un."]] + [[str(i + 1), a, str(q), u] for i, (a, q, u) in enumerate(L)],
+                         [30, 370, 40, 40])
+            D.par("Não cotar: módulos, IHM e acessórios deles (fornecimento Electric); TCs do QGBT, cabos QGBT → painel e instalação no "
+                  "local (RFQ de instalação). Marcas são referência de mercado: a montadora pode propor equivalentes, indicando marca e "
+                  "modelo na proposta para aprovação. A lista por tag (bornes, cabos, etiquetas) segue nas planilhas anexas.",
                   pequeno=True)
             num += 1
 
@@ -225,8 +255,11 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                       "pode acompanhar.",
                       "Ensaios de rotina da NBR IEC 61439-2 (cap. 11): inspeção visual, de fiação e de identificação; continuidade do PE; "
                       "torque marcado; tensão aplicada e resistência de isolamento com os módulos desconectados.",
-                      "Conferência da polaridade e do laço dos TCs, da cadeia RS485 da IHM e dos endereços dos módulos; funcionamento da "
-                      "IHM com todos os módulos e da comunicação com o supervisório (sem comando externo: tudo pela IHM).",
+                      ("Conferência da polaridade do jogo de TC (só no módulo mestre), da CAN entre os módulos e dos endereços; "
+                       if str(m.get("tecnologia") or "") == "SiC" else
+                       "Conferência da polaridade e do laço dos TCs, da cadeia RS485 da IHM e dos endereços dos módulos; ")
+                      + "funcionamento da IHM com todos os módulos e da comunicação Modbus (RS485 e TCP) com a supervisão (sem "
+                      "comando externo: tudo pela IHM).",
                       "Relatório de ensaios assinado pelo responsável técnico da montadora, com os instrumentos usados e a calibração."]:
                 D.item(t)
             num += 1
@@ -262,7 +295,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
             num += 1
 
             D.titulo(1, str(num), "O que pedimos na proposta", quebra=True)
-            for t in ["Preço por item da lista de material e da mão de obra de montagem, com impostos destacados.",
+            for t in ["Preço por item da lista de material da seção acima (na mesma ordem e numeração), com marca e modelo de cada "
+                      "componente, e da mão de obra de montagem, com impostos destacados.",
                       "Resposta à matriz de requisitos da seção 4 (atende / alternativa / não atende).",
                       "Desvios em relação a esta especificação e marcas equivalentes propostas.",
                       "Prazo de fabricação, condições de pagamento, validade da proposta e garantia."]:

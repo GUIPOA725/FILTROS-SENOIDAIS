@@ -301,10 +301,12 @@ def calcular(ped, res, pn):
     va_mod = float((PA.montagem_fab(ped).get("tc") or {}).get("carga_va_por_modulo") or 5)
     try:
         from . import ativo_catalogo as AC
-        va_mod = float(((AC.carregar().get(ped.fabricante) or {}).get("tc") or {}).get("carga_va_por_modulo") or va_mod)
+        va_mod = float(((AC.carregar().get(getattr(ped, "fabricante_cat", "") or ped.fabricante) or {}).get("tc") or {}).get("carga_va_por_modulo") or va_mod)
     except Exception:
         pass
     n_laco = int(tc.get("n_por_sistema") or esc["n"])
+    if esc["modulo"].get("tc_so_mestre"):          # v1.51.0 (REQ-ATV-028): SiC – TC só no módulo mestre, os outros pela CAN
+        n_laco = 1
     va = I2 ** 2 * R_laco + n_laco * va_mod + 1.0
     from .painel_ativo import VA_PADRAO
     va_n = next((x for x in VA_PADRAO if x >= 1.25 * va), None)

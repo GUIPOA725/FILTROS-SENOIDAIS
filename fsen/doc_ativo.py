@@ -276,10 +276,15 @@ def planilha_comparacao(ped, linhas, arq):
     return arq
 
 
+_re_min = __import__("re").compile(r"\d+\s*min", __import__("re").I)
+
+
 def secao_montagem(d, ped, res, pn, num):
     """v1.44.0 – montagem dos módulos, TC, comunicação, verificações antes de energizar e ensaios, pelo manual do fabricante
     (catálogo: bloco 'montagem' e 'desenho_rack' do módulo) + boas práticas de painel de filtro ativo. Devolve o próximo número."""
-    from .documentos import _bullets
+    from .documentos import _bullets as _b0
+    _txm = getattr(ped, "_tx_marca", None)
+    _bullets = (lambda d_, L_, *a, **k: _b0(d_, [_txm(x) for x in L_], *a, **k)) if _txm else _b0
     from . import painel_ativo as PA
     esc = res["escolha"]
     m = esc["modulo"]
@@ -288,34 +293,59 @@ def secao_montagem(d, ped, res, pn, num):
     tc = pn["tc"]
     c_man, c_rec = PA.cabo_modulo(ped, m)
     tq = mt.get("torque_nm") or {}
+    sic = str(m.get("tecnologia") or "IGBT") == "SiC"   # v1.52.0: dados de montagem do manual IGBT não valem para o SiC
+    cmd_ext = bool(getattr(ped, "comando_externo", False))
+    vert = bool((pn.get("arranjo") or {}).get("barramento_vertical"))
+    cima = getattr(ped, "entrada_cabos", "baixo") == "cima"
+    alim2 = any(c.get("alim2") for c in (pn.get("colunas") or []))
+    if sic:
+        tq = {}
     d.add_heading(f"{num}. Montagem dos módulos (manual do fabricante e boas práticas)", 1)
     L = []
     if pn.get("tipo") == "rack":                    # v1.45.0: tipo de painel (não é o painel de placa dupla face do banco)
         dim = pn["dim_mm"]
         cols = pn["colunas"]
         L.append("Gabinete: painel autoportante modular (linha tipo Rittal VX25, Schneider PanelSeT SFN, Cemar/Taunus modular ou "
-                 f"equivalente), {len(cols)} gabinete(s) de " + " + ".join(f"{c['largura']}" for c in cols) + f" mm (módulos: "
+                 f"equivalente), {len(cols)} gabinete(s) de " + " + ".join(f"{float(c['largura']):.0f}" for c in cols) + f" mm (módulos: "
                  + " + ".join(str(len(c.get('modulos') or [])) for c in cols) + f"), altura {dim['altura']:.0f} mm "
                  f"+ base 100 mm, profundidade {dim['profundidade']:.0f} mm; chapa ≥ 1,5 mm (portas 2 mm), RAL 7035, porta frontal E "
                  "traseira por coluna com fecho e cordoalha de terra, olhais de içamento. NÃO é o painel de placa dupla face do banco: "
                  "os módulos em rack entram pela frente numa PLACA FRONTAL recortada e o ar atravessa o painel da frente para trás.")
         L.append(f"Portas das colunas de módulos PERFURADAS (área livre ≥ {100 * 0.45:.0f} %): frente na altura dos módulos (entrada do ar "
                  "frio) e traseira na altura toda (saída do ar quente). Sem exaustor no teto: quem move o ar são os ventiladores dos "
-                 "módulos. Porta da frente em duas: a de cima LISA, com a IHM 7\", a manopla rotativa do disjuntor geral" + (" e os sinaleiros" if getattr(ped, "comando_externo", False) else "") + " "
+                 "módulos. Porta da frente em duas: a de cima LISA, com a IHM 7\", " + ("as manoplas rotativas dos 2 disjuntores gerais"
+                 if any(c.get("alim2") for c in cols) else "a manopla rotativa do disjuntor geral") + (" e os sinaleiros" if getattr(ped, "comando_externo", False) else "") + " "
                  "(padrão do fabricante); a de baixo perfurada na frente de cada módulo. Grau de proteção resultante IP21.")
-        L.append("Ventilação (regra de projeto de gabinete do fabricante de rack – Sinexcel Ultra AHF, apêndice VI): área efetiva dos "
+        L.append("Ventilação (regra de projeto de gabinete dos manuais de módulos em rack): área efetiva dos "
                  "furos da porta frontal ≥ 1,5 × a área de ventilação da frente dos módulos, com os furos ALINHADOS às entradas de ar dos "
                  "módulos; vazão de projeto = 1,5 × a vazão dos módulos; ventilação natural (sem exaustor) é a primeira opção em IP2X/IP3X; "
                  "com exaustor (IP4X ou mais) o desenho do gabinete vai para aprovação do fabricante. Afastamentos: frente ≥ 1000 mm, "
                  "trás ≥ 800 mm, acima ≥ 500 mm (retirada de módulo).")
-        L.append(f"Placa frontal de montagem (chapa 2 mm) a {(pn.get('arranjo') or {}).get('pleno_frente', 120)} mm da porta, da base até "
-                 "acima do último módulo, com o recorte e a furação do fabricante por módulo; defletor horizontal entre o topo da placa e "
-                 "a placa dos disjuntores. Topo de cada gabinete (de cima para baixo): disjuntor geral MCCB com manopla na porta, "
-                 + ("barramento (sem disjuntor por módulo – ramais curtos do barramento a cada módulo, protegidos contra curto pelo "
-                    "geral; os módulos têm fusível interno), numa placa recuada; " if not pn["protecao"].get("por_modulo", True) else
-                    "barramento e a fileira de disjuntores dos módulos, numa placa recuada; ") + ("trilho com DPS, fusíveis de comando e bornes de TC/RS485 ao lado do geral; " if getattr(ped, "comando_externo", False)
-                    else "trilho com os bornes de TC e de RS485/Modbus ao lado do geral (sem comando externo: tudo pela IHM; uma IHM por gabinete, a RS485-2 de cada IHM no borne para o supervisório); ")
-                 + "atrás, canaleta vertical de FORÇA de um lado e de SINAL do outro; barra PE embaixo, atrás.")
+        if vert:                                   # v1.52.0: padrão vertical – geral embaixo (ou em cima), barramento vertical traseiro
+            L.append(f"Placa frontal de montagem (chapa 2 mm) a {(pn.get('arranjo') or {}).get('pleno_frente', 120):.0f} mm da porta, com o "
+                     "recorte e a furação do fabricante por módulo; módulos empilhados. "
+                     + ("2 disjuntores gerais MCCB lado a lado" if alim2 else "Disjuntor geral MCCB") + (" em cima" if cima else " embaixo")
+                     + f" (entrada de cabos por {'cima' if cima else 'baixo'}), com manopla rotativa na porta, ligado"
+                     + ("s cada um ao seu barramento vertical traseiro (esquerdo e direito, metade dos módulos em cada), com barreira "
+                        "isolante entre os dois" if alim2 else " ao barramento vertical traseiro") + ", na faixa lateral fora da saída "
+                     "de ar; cada módulo ligado ao barramento por ramal curto (módulos com fusível interno, sem disjuntor por módulo). "
+                     + ("Trilho com DPS, fusíveis de comando e bornes de TC/RS485 ao lado do geral. " if cmd_ext else
+                        "Ao lado do geral, só os bornes de TC, os bornes RS485 e a tomada RJ45 da IHM para a supervisão (sem comando, "
+                        "sem contatos auxiliares: tudo pela IHM). ")
+                     + "Atrás, canaleta vertical de SINAL (TC e comunicação) separada da força; barra PE embaixo, atrás.")
+            if alim2:
+                L.append("Duas alimentações no mesmo gabinete: intertravamento das 2 manoplas com a porta (a porta só abre com OS DOIS "
+                         "disjuntores em OFF), tampa IP2X nos bornes de entrada de cada disjuntor e placa \"DUAS ALIMENTAÇÕES – desligar "
+                         "os 2 disjuntores do QGBT antes de intervir\" na porta.")
+        else:
+            L.append(f"Placa frontal de montagem (chapa 2 mm) a {(pn.get('arranjo') or {}).get('pleno_frente', 120)} mm da porta, da base até "
+                     "acima do último módulo, com o recorte e a furação do fabricante por módulo; defletor horizontal entre o topo da placa e "
+                     "a placa dos disjuntores. Topo de cada gabinete (de cima para baixo): disjuntor geral MCCB com manopla na porta, "
+                     + ("barramento (sem disjuntor por módulo – ramais curtos do barramento a cada módulo, protegidos contra curto pelo "
+                        "geral; os módulos têm fusível interno), numa placa recuada; " if not pn["protecao"].get("por_modulo", True) else
+                        "barramento e a fileira de disjuntores dos módulos, numa placa recuada; ") + ("trilho com DPS, fusíveis de comando e bornes de TC/RS485 ao lado do geral; " if getattr(ped, "comando_externo", False)
+                        else "trilho com os bornes de TC e de RS485/Modbus ao lado do geral (sem comando externo: tudo pela IHM; uma IHM por gabinete, a RS485-2 de cada IHM no borne para o supervisório); ")
+                     + "atrás, canaleta vertical de FORÇA de um lado e de SINAL do outro; barra PE embaixo, atrás.")
         L.append("Desenhos de montagem: Painel_3D (7 folhas: fechado, portas abertas, topo com o caminho do ar, estrutura, placa "
                  "frontal e câmara traseira, vistas com verificações, detalhe do módulo) e Painel_2D_Montagem (vistas cotadas + DXF).")
     if dr:
@@ -328,14 +358,15 @@ def secao_montagem(d, ped, res, pn, num):
     L += [
         "Ar " + (mt.get("ar") or "frente → trás pelos ventiladores dos módulos") + ". A placa frontal de montagem separa o ar frio "
         "(frente) do quente (trás): vedar as frestas entre módulos e nas laterais para o ar quente não voltar para a frente.",
-        "Nada na frente das entradas nem atrás das saídas de ar dos módulos (cabos, canaletas, disjuntores). Disjuntores e "
-        "barramento no topo, entrada de cabos e barra PE embaixo.",
+        "Nada na frente das entradas nem atrás das saídas de ar dos módulos (cabos, canaletas, disjuntores)."
+        + ("" if pn.get("arranjo", {}).get("barramento_vertical") else " Disjuntores e barramento no topo, entrada de cabos e barra PE embaixo."),
         "Distância vertical entre módulos conforme o desenho do painel; módulos mais pesados embaixo.",
     ]
     if c_man:
         L.append(("Cabo de força barramento → módulo" if not pn["protecao"].get("por_modulo", True) else "Cabo de força disjuntor → módulo")
                  + f": {c_rec} mm² Cu 90 °C" + (f" (manual: {c_man:g} mm² e aumentar uma bitola pela "
-                 "corrente de alta frequência)" if c_rec != c_man else "") + "; cabos curtos, as três fases juntas, longe dos cabos de sinal.")
+                 "corrente de alta frequência)" if c_rec != c_man else "") + (" – a confirmar no manual do módulo SiC" if sic else "")
+                 + "; cabos curtos, as três fases juntas, longe dos cabos de sinal.")
     if pn["protecao"].get("por_modulo", True):
         L.append(f"Disjuntor de cada módulo: {pn['protecao']['modulo']['In']} A (manual: " + (
             f"{mt['disjuntor_fator'][0]:g} a {mt['disjuntor_fator'][1]:g} × In do módulo" if mt.get("disjuntor_fator") else "catálogo")
@@ -344,6 +375,9 @@ def secao_montagem(d, ped, res, pn, num):
         L.append("Sem disjuntor por módulo: um disjuntor geral por painel (módulos com fusível interno). Ramais do barramento aos "
                  "módulos curtos (≤ 3 m), isolados e fixados, longe de material combustível; suportabilidade ao curto do barramento, "
                  "dos ramais e energia incidente na memória de cálculo (grupo 'Curto – disjuntor geral único').")
+    if sic:
+        L.append("Aperto dos terminais de força: torque conforme o manual do módulo SiC (a Electric envia antes da montagem); marcar os "
+                 "parafusos após o aperto (verniz/caneta).")
     if tq:
         L.append("Aperto dos terminais de força: " + ", ".join(f"{k} {v} N·m" for k, v in tq.items()) + "; marcar os parafusos "
                  "após o aperto (verniz/caneta).")
@@ -368,13 +402,16 @@ def secao_montagem(d, ped, res, pn, num):
                     "secundários ligados em OPOSIÇÃO aos principais – assim os módulos enxergam só a corrente da carga (CoePower AHF "
                     "6.1.2.2; Sinexcel apêndice VII: IHM em 'lado da carga'). Um só laço de TC passa por TODOS os módulos. Pedir à "
                     "CoePower o esquema de ligação assinado antes de montar.")
-    if mt.get("ihm"):
+    if sic:
+        L.append("IHM 7\" ligada aos módulos; os módulos falam entre si pela CAN (cabo, pinagem, terminação e endereços conforme o "
+                 "manual do módulo SiC – a Electric envia antes da montagem).")
+    elif mt.get("ihm"):
         L.append(mt["ihm"] + ".")
-    if mt.get("contatos"):
+    if mt.get("contatos") and cmd_ext:              # v1.52.0: sem comando externo, nenhum contato seco é ligado
         L.append("Contatos secos " + mt["contatos"] + ".")
     _bullets(d, L)
     dip = mt.get("enderecos_dip_400v")
-    if dip and ped.tensao_v <= 480:
+    if dip and ped.tensao_v <= 480 and not sic:
         n_s = pn["tc"].get("n_por_sistema") or esc["n"]
         _tab(d, ["Módulo", "Chave DIP (8421) ligada"], [(i + 1, dip[i] if i < len(dip) else "consultar o fabricante")
                                                        for i in range(min(n_s, max(len(dip), n_s)))], [3, 6])
@@ -382,7 +419,11 @@ def secao_montagem(d, ped, res, pn, num):
 
     num += 1
     d.add_heading(f"{num}. Antes de energizar, ensaios e entrega", 1)
-    L = list(mt.get("antes_de_energizar") or [])
+    L = [x for x in (mt.get("antes_de_energizar") or [])
+         if not (sic and _re_min.search(str(x)))]  # v1.52.0: tempo de descarga do IGBT não vale para o SiC
+    if sic:
+        L.append("Antes de mexer depois de desligar: esperar o tempo de descarga dos capacitores do barramento CC indicado no manual "
+                 "do módulo SiC (a confirmar com o fabricante).")
     if mt.get("inspecao"):
         L.append(mt["inspecao"])
     L += ["Ensaios de rotina IEC 61439-2 (cap. 11): inspeção visual e de fiação, continuidade do PE, torque, ensaio dielétrico "
@@ -393,6 +434,66 @@ def secao_montagem(d, ped, res, pn, num):
     _bullets(d, L)
     return num + 1
 
+
+
+def _sem_marca(ped, res, pn, cat=None):
+    """v1.52.0 (REQ-ATV-030) – pedido do usuário 24/12/2026: "não deve ter nenhuma informação sobre a coepower no rfq de montagem
+    do painel e rfq de instalação ... eles não devem saber o nome do fornecedor do módulo". Cópias de ped/res/pn/cat sem a marca
+    e sem o código do módulo: fabricante → "Electric" (quem entrega módulos e IHM) e modelo → "AHF 150 A" / "SVG 100 kvar".
+    Vale para desenhos, esquema, listas, ET, e-mail e RFQs da montadora e da instaladora (os documentos ao fabricante usam o real)."""
+    import copy as _cp
+    import re as _re
+    from . import doc_mestre as DM
+    m = (res.get("escolha") or {}).get("modulo") or {}
+    fab = str(getattr(ped, "fabricante", "") or "")
+    troca = []                                      # (regex, texto) – modelos do fabricante e o nome dele
+    try:
+        from . import ativo_catalogo as _AC
+        mods = (_AC.carregar().get(fab) or {}).get("modulos") or []
+    except Exception:                               # noqa: BLE001
+        mods = []
+    for x in list(mods) + [m]:
+        md = str(x.get("modelo") or "")
+        if md:
+            neu = (f"SVG {float(x.get('kvar') or 0):g} kvar" if str(x.get("familia", "")).upper() == "SVG" and x.get("kvar")
+                   else f"{x.get('familia', 'AHF')} {float(x.get('corrente_a') or 0):g} A")
+            troca.append((_re.compile(_re.escape(md), _re.I), neu))
+    troca.sort(key=lambda t: -len(t[0].pattern))
+    nomes = {fab} | {f for f in DM.FABRICANTES_FILTRO if _re.sub(r"\W", "", f).lower() == _re.sub(r"\W", "", fab).lower()}
+    nomes |= {"CoEpower", "CoePower", "Coe Power", "COEPOWER"} if "coe" in fab.lower() else set()
+    for n in sorted((n for n in nomes if n), key=len, reverse=True):
+        troca.append((_re.compile(r"\b" + _re.escape(n).replace(r"\ ", r"\s*") + r"\b", _re.I), "Electric"))
+    for f in sorted(DM.FABRICANTES_FILTRO, key=len, reverse=True):     # nenhum outro fabricante de filtro nos locais
+        if _re.sub(r"\W", "", f).lower() != _re.sub(r"\W", "", fab).lower():
+            troca.append((_re.compile(r"\b" + _re.escape(f) + r"\s*/\s*Electric\b", _re.I), "Electric"))
+            troca.append((_re.compile(r"(?:\bd[ao]s?\s+)?\b" + _re.escape(f) + r"\b", _re.I), "do fabricante"))
+    troca += [(_re.compile(r"\bE-(AHF|SVG)\b"), r"\1"), (_re.compile(r"\bSiC\s+Edge\b|\bEdge\s+series\b", _re.I), "SiC")]
+
+    def tx(o, vis=None):
+        if isinstance(o, str):
+            for rx, t in troca:
+                o = rx.sub(t, o)
+            return o
+        if isinstance(o, dict):
+            return {k: tx(v) for k, v in o.items()}
+        if isinstance(o, list):
+            return [tx(v) for v in o]
+        if isinstance(o, tuple):
+            return tuple(tx(v) for v in o)
+        return o
+    pd = _cp.copy(ped)
+    for k, v in list(vars(ped).items()):
+        if isinstance(v, (str, dict, list, tuple)):
+            setattr(pd, k, tx(v))
+    pd.fabricante_cat = fab                         # catálogo continua achável (montagem, TC) – o texto passa por tx
+    pd._tx_marca = tx
+    pd.fabricante = "Electric"
+    pd.marca_oculta = True
+    rs = tx(res)
+    pnn = tx(pn) if pn is not None else None
+    if pnn is not None:
+        rs["painel"] = pnn
+    return pd, rs, pnn, (tx(cat) if cat is not None else None), tx
 
 def et_painel(ped, res, pn, pasta, cod, cat):
     """ET + lista de material para a montadora (o fabricante dos módulos fornece os módulos via Electric)."""
@@ -528,13 +629,13 @@ def _bloco_temperatura(ped, res, L):
               f"- Air at the module inlet ≈ {tl['ar_min']:.0f} … {tl['ar_max']:.0f} °C; above {tl['Ta_max']:g} °C for {tl['h_fora']} h/year "
               f"({_meses(tl['meses_fora'], lg)})" + (f"; worst case without room inertia: {cv['T_ar_max']:.0f} °C" if cv else "") + "."),
             L(f"- Pedimos, por gentileza, a curva corrente do módulo × ar de entrada de 0 a {Tm} °C (a cada 5 °C) e, se possível, a "
-              f"confirmação técnica abaixo junto com a cotação. Uma redução nas horas mais quentes é perfeitamente aceitável para nós, "
-              f"desde que a conheçamos agora para incluí-la no projeto. Sem a curva, entenderemos que a corrente nominal está "
-              f"disponível até {tl['ar_max_ext']:.0f} °C – por favor, avisem se não for o caso.",
+              f"confirmação técnica abaixo, quando for conveniente. Uma redução nas horas mais quentes é perfeitamente aceitável para nós; "
+              "só precisamos conhecê-la para incluí-la no projeto. Se a curva ainda não estiver disponível, mantemos a premissa "
+              "conservadora do estudo e atualizamos assim que recebermos os dados de vocês.",
               f"- We would kindly ask for the module current × inlet air curve from 0 to {Tm} °C (5 °C steps) and, if possible, the "
-              f"technical confirmation below together with the quotation. A derating in the hottest hours is perfectly acceptable to "
-              f"us, as long as we know it now and can include it in the design. Without the curve, we will understand that the rated "
-              f"current is available up to {tl['ar_max_ext']:.0f} °C – please let us know if this is not the case."),
+              f"technical confirmation below, whenever convenient. A derating in the hottest hours is perfectly acceptable to us; we "
+              "only need to know it to include it in the design. If the curve is not available yet, we will keep the conservative "
+              "assumption of our study and update it as soon as we receive your data."),
             "  \"" + declaracao_temperatura(tl, L) + "\"",
             ""]
 
@@ -545,13 +646,13 @@ def _perg_sala(ped, res, L):
     pr = an.get("principal") or {}
     if (getattr(ped, "sala", "climatizada") or "climatizada") == "climatizada" or not pr:
         return [L("Se o ar-condicionado da sala falhar e o ar chegar a 40–47 °C: o módulo reduz a corrente sozinho ou desliga? Em qual "
-                  "temperatura do IGBT/dissipador (limiar de proteção e de rearme)?",
+                  "temperatura do semicondutor/dissipador (limiar de proteção e de rearme)?",
                   "If the room air conditioning fails and the air reaches 40–47 °C: does the module reduce its current by itself or trip? "
-                  "At which IGBT/heatsink temperature (protection and reset thresholds)?")]
+                  "At which semiconductor/heatsink temperature (protection and reset thresholds)?")]
     return [L("Acima de 40 °C o módulo reduz a corrente sozinho (quanto, em quanto tempo) ou desarma? Limiares de proteção e de rearme "
-              "do IGBT/dissipador? Volta sozinho quando o ar esfria? No inverno, há temperatura ou umidade mínima "
+              "do semicondutor/dissipador? Volta sozinho quando o ar esfria? No inverno, há temperatura ou umidade mínima "
               "para ligar o módulo (condensação), sem aquecimento no painel? Vida esperada de capacitores e ventiladores nessa faixa?",
-              "Above 40 °C does the module derate by itself (how much, how fast) or trip? IGBT/heatsink protection and reset "
+              "Above 40 °C does the module derate by itself (how much, how fast) or trip? Semiconductor/heatsink protection and reset "
               "thresholds? Does it recover by itself when the air cools? In winter, is there a minimum temperature or humidity "
               "to start the module (condensation), with no heater in the cabinet? Expected capacitor and fan life in this range?")]
 
@@ -567,6 +668,10 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
     import re as _re                                  # v1.49.7 (auditoria E2): observação interna (cliente, preço) não vai ao fabricante
     so_geral = not pn["protecao"].get("por_modulo", True)
     fsw = (res.get("catalogo") or {}).get("freq_chaveamento_khz")
+    fsw = (esc.get("modulo") or {}).get("freq_chaveamento_khz") or fsw      # v1.52.0: SiC 40 kHz
+    sic = str((esc.get("modulo") or {}).get("tecnologia") or "IGBT") == "SiC"
+    n_fis = len([c for c in (pn.get("colunas") or []) if c.get("tipo") == "modulos"]) or None   # gabinetes FÍSICOS
+    alim2 = any(c.get("alim2") for c in (pn.get("colunas") or []))
     gabs = pn.get("gabinetes") or pn["protecao"].get("gabinetes") or [dict(n=esc["n"])]
     n_gab = len(gabs)
     tc = pn.get("tc") or {}
@@ -586,10 +691,14 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
                ((L(" e ", " and ") if ped.tipo == "ahf" else "") + f"FP {ped.fp_alvo:g}" if nec["Q_comp"] else "")
         arr = " + ".join(str(g.get("n", 0)) for g in gabs)
         t = [L(f"Prezada equipe {ped.fabricante},", f"Dear {ped.fabricante} team,"), "",
-             L(f"Pedimos cotação e confirmação da seleção abaixo (nossa ref. {cod}). Juntamos num só e-mail todas as dúvidas "
-               "técnicas do projeto.",
-               f"Please quote and confirm the selection below (our ref. {cod}). We have put all our technical questions for this "
-               "project in this single e-mail."), "",
+             L(f"Muito obrigado pelo apoio e pelas informações que vocês já nos enviaram. Segue o nosso projeto (ref. {cod}). Para "
+               "facilitar o trabalho da sua equipe, separamos as perguntas em duas partes: a parte A tem só o que precisamos para a "
+               "cotação; a parte B pode vir depois, no projeto executivo, quando for conveniente para vocês. Seguiremos as "
+               "recomendações de vocês em tudo o que diz respeito aos módulos.",
+               f"Thank you very much for your support and for the information you have already shared with us. Please find our project "
+               f"below (ref. {cod}). To make your team's work easier, we have split our questions in two parts: part A has only what we "
+               "need for the quotation; part B can follow later, during the detailed design, whenever convenient for you. We will "
+               "follow your recommendations in everything that concerns the modules."), "",
              *_bloco_temperatura(ped, res, L),
              L("DADOS DO PROJETO", "PROJECT DATA"),
              f"- {L('Aplicação', 'Application')}: {app}, {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}, "
@@ -602,8 +711,10 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
              + (L(f"(espectral); o pior caso do estudo ATP ({_sg_I:.0f} A) é o que governa", f"(spectral); the ATP worst case ({_sg_I:.0f} A) governs")
                 if (_sg_I := float(((res.get("estudo_hf") or {}).get("sugestao") or {}).get("I") or 0)) > nec["I_proj"] else ""),
              f"- {L('Proposto', 'Proposed')}: {esc['n']} × {m['modelo']} ({L('montagem ' + ped.montagem, ped.montagem + ' mount')}) = {esc['I_total']:.0f} A, "
-             + L(f"em {n_gab} gabinete(s) ({arr} módulos) no mesmo transformador",
-                 f"in {n_gab} cabinet(s) ({arr} modules) on the same transformer"),
+             + (L(f"em {n_fis} gabinete(s) 800 × 800 × 2200 mm, cada um com 2 disjuntores gerais ({arr} módulos) e uma IHM",
+                  f"in {n_fis} cabinet{'s' if (n_fis or 1) > 1 else ''} of 800 × 800 × 2200 mm, each with 2 main breakers ({arr} modules) and one HMI") if alim2 else
+                L(f"em {n_gab} gabinete(s) ({arr} módulos) no mesmo transformador",
+                  f"in {n_gab} cabinet(s) ({arr} modules) on the same transformer")),
              f"- {L('Módulos', 'Modules')}: {esc.get('n_necessario', esc['n'])} {L('necessários', 'needed')} + "
              f"{esc['n'] - esc.get('n_necessario', esc['n'])} {L('redundante (N+1), todos ligados', 'redundant (N+1), all running')} – "
              + (L(f"caso pior do {esc['fonte_n_necessario']}", "worst case of the " + _re.sub(r"^estudo ATP caso (\S+) \((\d+) A\)$",
@@ -640,134 +751,150 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
             t += ["", L("Há bancos de capacitores na mesma barra: ", "There are capacitor banks on the same bus: ")
                   + ", ".join(f"{b.get('kvar', 0):g} kvar " + (L("com reator de dessintonia", "with detuning reactor") if b.get("reator")
                                                                  else L("SEM reator", "WITHOUT reactor")) for b in ped.bancos_existentes) + "."]
-        q = []                                         # (seção, [perguntas])
-        q.append((L("1. Seleção dos módulos", "1. Module selection"), [
-            L(f"Confirmar {esc['n']} × {m['modelo']} para a meta acima, ou a sua recomendação.",
-              f"Please confirm {esc['n']} × {m['modelo']} for the target above, or give your recommendation."),
-            L(f"Faixa de ordens compensadas, tempo de resposta e capacidade de reativos do módulo {_TP}.",
-              f"Compensated harmonic order range, response time and reactive power capability of the {_TP} module."),
-            L("Inversores de 6 pulsos: exigência de reator CA de entrada ou indutor CC (impedância mínima, %), limite de di/dt / área "
-              "de notch; como o módulo se comporta com retificador SEM reator (numa rodada preliminar do nosso estudo, não incluída "
-              "neste relatório, a corrente pedida pelo controle saturou o filtro – por isso o reator ≥ 3 % é condição).",
-              "6-pulse drives: requirement for an AC input reactor or DC choke (minimum impedance, %), di/dt / notch-area limit; "
-              "how the module behaves with a rectifier WITHOUT reactor (in a preliminary run of our study, not included in this "
-              "report, the current requested by the control saturated the filter – hence the ≥ 3 % reactor condition)."),
-            L("Comportamento com inversores com filtro RFI (capacitores X/Y) na mesma barra; casos de referência.",
-              "Behaviour with drives fitted with RFI filters (X/Y capacitors) on the same bus; reference cases."),
-            L("Com um módulo em falha, os outros continuam compensando (redundância N+1)? A corrente se divide igualmente entre os módulos?",
-              "With one module failed, do the others keep compensating (N+1 redundancy)? Is the current shared equally between modules?")]))
-        q.append((L("2. Temperatura e ventilação", "2. Temperature and ventilation"), [
-            L("Curva de redução de corrente (derating) com a temperatura do ar: o módulo entrega 100 % com ar a 40 °C na entrada? "
-              "Quanto entrega a 45 °C e a 50 °C? Qual a temperatura máxima de operação?",
-              "Current derating curve versus air temperature: does the module deliver 100 % with 40 °C air at its inlet? How much "
-              "at 45 °C and at 50 °C? What is the maximum operating temperature?"),
-            *_perg_sala(ped, res, L),
-            L("Valor de fábrica do parâmetro 'Current limit' (% da nominal) e se podemos ajustar para 100 %."
-              + (f" Usamos {lim:g} % no estudo." if lim else ""),
-              "Factory value of the 'Current limit' parameter (% of rated) and whether it can be set to 100 %."
-              + (f" We used {lim:g} % in the study." if lim else "")),
-            L(f"Perdas a plena carga e vazão de ar por módulo (usamos: {vaz}); confirmar para o {m['modelo']}.",
-              f"Full-load losses and air flow per module (we used: {_trd(vaz, 'en') if vaz else 'n/a'}); please confirm for the {m['modelo']}."),
-            L("Peso de cada módulo.", "Weight of each module.")]))
+        q = []                                         # (seção, [perguntas]) – v1.52.0: parte A (cotação) × parte B (projeto)
         tc_rel = tc.get("relacao", "")
-        q.append((L("3. Transformadores de corrente (TC)", "3. Current transformers (CT)"), [
-            L(f"Um único conjunto de 3 TCs ({tc_rel}, classe {tc.get('classe', '')}) serve aos {esc['n']} módulos dos {n_gab} gabinetes, "
-              "com o laço do secundário passando em série por todos os módulos (S1 → S2), de um gabinete para o outro? Qual o número "
-              "máximo de módulos num mesmo laço?",
-              f"Does a single set of 3 CTs ({tc_rel}, class {tc.get('classe', '').replace(',', '.')}) serve all {esc['n']} modules of the "
-              f"{n_gab} cabinets, with the secondary loop running in series through every module (S1 -> S2), from one cabinet to the "
-              "other? What is the maximum number of modules in one loop?"),
-            L(f"Posição dos TCs para o {_TP}: lado da rede (entrada do trafo/QGBT, medindo carga + filtro) ou lado da carga? "
-              + ("Usamos o lado da rede. " if lado_rede else "Usamos o lado da carga. ")
-              + f"No lado da rede o {_TP} precisa de um segundo conjunto de TCs na saída do filtro (ligado em oposição)?",
-              f"CT position for the {_TP}: grid side (transformer/main switchboard incomer, measuring load + filter) or load side? "
-              + ("We used the grid side. " if lado_rede else "We used the load side. ")
-              + f"On the grid side, does the {_TP} need a second CT set on the filter output (connected in opposition)?"),
-            L("Carga (VA) de cada módulo no laço do TC, relação e classe recomendadas, seção máxima/comprimento do cabo do secundário "
-              "entre os gabinetes; ajuste da relação e da polaridade pela IHM; a ordem de fases do TC precisa casar com a da tensão?",
-              "Burden (VA) of each module in the CT loop, recommended ratio and class, maximum secondary cable size/length between "
-              "cabinets; setting the ratio and polarity on the HMI; must the CT phase sequence match the voltage sequence?"),
-            L("Os TCs e os bornes de curto do TC são comprados por nós no Brasil: confirme a relação, a classe e a carga que o módulo exige.",
-              "The CTs and the CT shorting terminals are purchased by us in Brazil: please confirm the ratio, class and burden the module requires.")]))
-        q.append((L("4. Comunicação e IHM", "4. Communication and HMI"), [
-            (L(f"Propomos uma IHM por gabinete ({n_gab} IHMs): cada IHM comanda os módulos do seu gabinete pela RS485-1 e o supervisório "
-               "do cliente lê todas as IHMs pela RS485-2 (Modbus RTU) ou Ethernet, cada uma num endereço, sem ligar uma IHM na outra. "
-               "Está correto? Se as IHMs precisarem ser ligadas entre si, por qual porta, protocolo e cabo? Se uma IHM ou o cabo falhar, "
-               "os módulos desse gabinete continuam compensando?",
-               f"We propose one HMI per cabinet ({n_gab} HMIs): each HMI controls the modules of its own cabinet through RS485-1, and the "
-               "customer's BMS reads all HMIs through RS485-2 (Modbus RTU) or Ethernet, each at its own address, without linking the HMIs "
-               "together. Is this correct? If the HMIs must be linked, through which port, protocol and cable? If one HMI or its cable fails, "
-               "do the modules of that cabinet keep compensating?") if n_gab > 1 else
-             L("Uma IHM para todos os módulos: cabo, protocolo e comprimento máximo da RS485 entre a IHM e os módulos.",
-               "One HMI for all modules: cable, protocol and maximum RS485 length between the HMI and the modules.")),
-            (L(f"Módulos por gabinete: propomos {math.ceil(esc['n'] / max(1, n_gab))} por gabinete 800 × 800 × 2200 – confirme que é a "
-               "quantidade recomendada para este modelo de módulo (ventilação).",
-               f"Modules per cabinet: we propose {math.ceil(esc['n'] / max(1, n_gab))} per 800 × 800 × 2200 cabinet – please confirm "
-               "this is the recommended quantity for this module model (cooling).") if n_gab > 1 else ""),
-            L("Mapa Modbus da IHM para o supervisório do cliente (alarmes, THD, corrente por módulo) e preço de cada IHM.",
-              "Modbus map of the HMI for the customer's BMS (alarms, THD, current per module) and the price of each HMI.")]))
-        q.append((L("5. Proteção e ligação de potência", "5. Protection and power connection"), [
-            (L("Fusível interno de cada módulo (corrente, tipo, I²t, capacidade de interrupção) e confirmação por escrito de que UM "
-               "disjuntor geral por gabinete (sem disjuntor por módulo) é aceito na garantia.",
-               "Internal fuse of each module (rating, type, I²t let-through, breaking capacity) and written confirmation that ONE main "
-               "breaker per cabinet (no breaker per module) is accepted for warranty.") if so_geral else
-             L("Disjuntor recomendado por módulo.", "Recommended breaker per module.")),
-            L("Cabo recomendado por módulo; corrente de energização (pré-carga do barramento CC) para ajustar o instantâneo do disjuntor geral.",
-              "Recommended cable per module; energizing inrush current (DC-bus pre-charge) to set the instantaneous trip of the main breaker."),
-            L("Suportabilidade de curto-circuito do módulo/fusível com Ik3 da ordem de 45–55 kA na barra.",
-              "Short-circuit withstand of the module/fuse with Ik3 of about 45–55 kA at the busbar.")]))
-        q.append((L("6. Alta frequência", "6. High frequency"), [
-            L(f"Frequência de chaveamento (parâmetro de fábrica{'; catálogo: ' + format(fsw, 'g') + ' kHz' if fsw else ''}), topologia 2 ou 3 "
-              "níveis, valores do filtro de saída (L1, C, R, L2), ressonância e ondulação injetada na rede – simulamos com valores "
-              "típicos e refazemos o estudo com os reais.",
-              f"Switching frequency (factory parameter{'; brochure: ' + format(fsw, 'g') + ' kHz' if fsw else ''}), 2- or 3-level topology, "
-              "output filter values (L1, C, R, L2), resonance and switching ripple injected into the grid – we simulated with typical "
-              "values and will rerun the study with the real ones."),
-            L("Os módulos em paralelo intercalam as portadoras? Medição da emissão conduzida na faixa 2–150 kHz (que norma/método) e "
-              "ensaio de emissão acima de 150 kHz (IEC 61000-6-4 / IEC 61800-3); comparamos com os níveis de compatibilidade da "
-              "IEC 61000-2-2 (2–150 kHz).",
-              "Do paralleled modules interleave their carriers? Conducted emission measured in the 2–150 kHz range (which standard/"
-              "method) and emission test report above 150 kHz (IEC 61000-6-4 / IEC 61800-3); we compare with the IEC 61000-2-2 "
-              "compatibility levels (2–150 kHz).")]))
+        _cl = str(tc.get("classe", "")).replace(",", ".")
+        _arrA = (L(f"Prevemos os {esc['n']} módulos em {n_fis} gabinete(s) 800 × 800 × 2200 mm, com 2 disjuntores gerais embaixo "
+                   f"({arr} módulos) e uma IHM, ar de frente para trás. Esse arranjo está de acordo com as recomendações de vocês?",
+                   f"We plan the {esc['n']} modules in {n_fis} cabinet{'s' if (n_fis or 1) > 1 else ''} of 800 × 800 × 2200 mm, with 2 main breakers at the bottom "
+                   f"({arr} modules) and one HMI, air front-to-back. Does this arrangement suit your recommendations?") if alim2 else
+                 L(f"Prevemos {arr} módulos por gabinete ({n_gab} gabinete(s)), ar de frente para trás. Esse arranjo está de acordo com "
+                   "as recomendações de vocês para este modelo?",
+                   f"We plan {arr} modules per cabinet ({n_gab} cabinet(s)), air front-to-back. Does this arrangement suit your "
+                   "recommendations for this model?"))
+        q.append((L("A1. Para a cotação – seleção e arranjo", "A1. For the quotation – selection and arrangement"), [
+            L(f"Por favor, confirmem {esc['n']} × {m['modelo']} para a meta acima, ou nos deem a sua recomendação.",
+              f"Please confirm {esc['n']} × {m['modelo']} for the target above, or give us your recommendation."),
+            _arrA,
+            L(f"Sistema {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}: por favor, confirmem o ajuste do módulo para este sistema.",
+              f"{ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios} system: please confirm the module setting for this system.")]))
         com = [L("Preço unitário, prazo, garantia (início no embarque ou no comissionamento) e certificados (CE / IEC 62477-1 / "
                  "IEC 61000-6-2/-4).",
                  "Unit price, lead time, warranty (starting at shipment or commissioning) and certificates (CE / IEC 62477-1 / "
                  "IEC 61000-6-2/-4).")]
         if ped.montagem == "rack":
-            com = [L(f"Escopo de fornecimento: os {esc['n']} módulos {m['modelo']} em rack e a IHM, com os acessórios dos módulos e da "
-                     "IHM, da China. Todo o resto – gabinetes, "
-                     "disjuntores, barramentos, TCs, cabos, fiação, comando, montagem e ensaios – é fornecido e feito no Brasil pela "
-                     "Electric, seguindo o seu manual e o documento mestre anexo. Não é preciso cotar nada do painel.",
-                     f"Supply scope: the {esc['n']} rack-mounted {m['modelo']} modules and the HMI, with the module and HMI accessories, "
-                     "from China. Everything else – cabinets, "
-                     "breakers, busbars, CTs, cables, wiring, control, assembly and tests – is supplied and built in Brazil by Electric, "
-                     "following your manual and the attached master design document. Nothing of the panel needs to be quoted."),
-                   L(f"Preço unitário do módulo {m['modelo']} em rack, quantidade {esc['n']}, EXW e FOB porto chinês; CIF Brasil (marítimo "
-                     f"e aéreo) se possível – destino final: {getattr(ped, 'destino_entrega', '') or 'a informar'} (indique o porto/aeroporto).",
-                     f"Unit price of the {m['modelo']} rack-mounted module, quantity {esc['n']}, EXW and FOB Chinese port; also CIF Brazil "
-                     f"(sea and air) if possible – final destination: {getattr(ped, 'destino_entrega', '') or 'to be informed'} "
-                     "(please state the port/airport)."),
-                   L("Kit de montagem em rack (trilhos, suportes, parafusos): incluso ou preço; desenho de montagem e modelo 3D (STEP).",
-                     "Rack mounting kit (rails, brackets, screws): included or price; rack mounting drawing and 3D model (STEP)."),
-                   L("Documentos de importação: fatura comercial, packing list, certificado de origem, código NCM/HS, pesos líquido/bruto e "
-                     "dimensões da embalagem por módulo (embalagem marítima).",
-                     "Import documents: commercial invoice, packing list, certificate of origin, HS code, net/gross weight and packing "
-                     "dimensions per module (seaworthy packing)."),
-                   L("Opcional, separado dos módulos: peças de reposição recomendadas do módulo (ventiladores, placa de controle, fusíveis) com preços; suporte remoto no "
-                     "comissionamento (lista de parâmetros, versão de firmware).",
-                     "Optional, separate from the modules: recommended module spare parts (fans, control board, fuses) with prices; remote support for commissioning (parameter "
-                     "list, firmware version)."),
-                   L("Prazo de entrega, garantia (início no embarque ou no comissionamento) e certificados (CE / IEC 62477-1 / "
-                     "IEC 61000-6-2/-4).",
-                     "Lead time, warranty (starting at shipment or commissioning) and certificates (CE / IEC 62477-1 / "
-                     "IEC 61000-6-2/-4).")]
-        q.append((L("7. Comercial e importação", "7. Commercial and import"), com))
-        duv = [f"- {m['modelo']}: {(m['obs'] if lg == 'pt' else _trd(m['obs'], 'en'))}"
-               for m in [m] if m.get("obs") and not _re.search(r"Electric|Ecoplan|client|preço|price|cotação|quotation", m["obs"], _re.I)]
+            com = [L(f"Escopo: os {esc['n']} módulos {m['modelo']} em rack e a IHM, com os acessórios dos módulos e da IHM. Gabinetes, "
+                     "disjuntores, barramentos, TCs, cabos, montagem e ensaios são feitos no Brasil pela Electric, seguindo o manual de "
+                     "vocês – não é preciso cotar nada do painel.",
+                     f"Scope: the {esc['n']} rack-mounted {m['modelo']} modules and the HMI, with the module and HMI accessories. Cabinets, "
+                     "breakers, busbars, CTs, cables, assembly and tests are done in Brazil by Electric, following your manual – nothing "
+                     "of the panel needs to be quoted."),
+                   L(f"Preço unitário do módulo, quantidade {esc['n']}, EXW e FOB porto chinês; CIF Brasil (marítimo e aéreo), se for "
+                     f"possível – destino final: {getattr(ped, 'destino_entrega', '') or 'a informar'}.",
+                     f"Unit price of the module, quantity {esc['n']}, EXW and FOB Chinese port; CIF Brazil (sea and air), if possible – "
+                     f"final destination: {getattr(ped, 'destino_entrega', '') or 'to be informed'}."),
+                   L("Kit de montagem em rack (trilhos, suportes, parafusos): incluso ou preço.",
+                     "Rack mounting kit (rails, brackets, screws): included or price."),
+                   L("Prazo de entrega, garantia e certificados disponíveis (CE / IEC 62477-1 / IEC 61000-6-2/-4).",
+                     "Lead time, warranty terms and available certificates (CE / IEC 62477-1 / IEC 61000-6-2/-4)."),
+                   L("Opcional, à parte: peças de reposição recomendadas, com preços.",
+                     "Optional, quoted separately: recommended spare parts, with prices.")]
+        q.append((L("A2. Para a cotação – comercial", "A2. For the quotation – commercial"), com))
+        q.append(("_B_", []))
+        q.append((L("B1. Projeto executivo – temperatura e ventilação", "B1. Detailed design – temperature and ventilation"), [
+            L("Curva de corrente do módulo × temperatura do ar na entrada (a partir de qual temperatura reduz e quanto) e a temperatura "
+              "máxima de operação" + (" – e o manual do modelo SiC." if sic else "."),
+              "Module current × inlet air temperature curve (from which temperature it derates and how much) and the maximum "
+              "operating temperature" + (" – and the manual of the SiC model." if sic else ".")),
+            *_perg_sala(ped, res, L),
+            L("Valor de fábrica do parâmetro 'Current limit' (% da nominal) e se pode ser ajustado para 100 %."
+              + (f" Usamos {lim:g} % no estudo." if lim else ""),
+              "Factory value of the 'Current limit' parameter (% of rated) and whether it can be set to 100 %."
+              + (f" We used {lim:g} % in the study." if lim else "")),
+            L(f"Perdas a plena carga, vazão de ar e peso de cada módulo (usamos: {vaz}).",
+              f"Full-load losses, air flow and weight of each module (we used: {_trd(vaz, 'en') if vaz else 'n/a'}).")]))
+        q.append((L("B2. Projeto executivo – aplicação", "B2. Detailed design – application"), [
+            L(f"Faixa de ordens compensadas, tempo de resposta e capacidade de reativos do módulo {_TP}.",
+              f"Compensated harmonic order range, response time and reactive power capability of the {_TP} module."),
+            L("Inversores de 6 pulsos: qual reator CA de entrada ou indutor CC vocês recomendam (impedância mínima, %)? No nosso estudo, "
+              "sem reator, a corrente pedida ao filtro ficou acima da capacidade; por isso adotamos reator ≥ 3 % como condição.",
+              "6-pulse drives: which AC input reactor or DC choke do you recommend (minimum impedance, %)? In our study, without a "
+              "reactor, the current requested from the filter was above its capacity; therefore we adopted a reactor ≥ 3 % as a condition."),
+            L("Experiência de vocês com inversores com filtro RFI (capacitores X/Y) na mesma barra.",
+              "Your experience with drives fitted with RFI filters (X/Y capacitors) on the same bus."),
+            L("Com um módulo em falha, os demais continuam compensando (redundância N+1), com a corrente dividida igualmente?",
+              "With one module failed, do the others keep compensating (N+1 redundancy), sharing the current equally?")]))
+        if sic:
+            _tcq = [L(f"Pelo comparativo de vocês, um único jogo de 3 TCs ({tc_rel}, classe {tc.get('classe', '')}) do lado da rede, ligado "
+                      "só ao módulo mestre, atende a todos os módulos. Poderiam nos informar a carga (VA) da entrada de TC do mestre, a classe "
+                      "recomendada e o comprimento máximo do cabo do secundário?",
+                      f"As explained in your comparison, a single set of 3 CTs ({tc_rel}, class {_cl}) on the grid side, connected only to "
+                      "the master unit, serves all modules. Could you please let us know the burden (VA) of the master CT input, the "
+                      "recommended class and the maximum secondary cable length?"),
+                    L("CAN entre os módulos: pinagem, cabo, terminação e comprimento máximo; e a ligação da IHM (uma IHM para todos).",
+                      "CAN between the modules: pinout, cable, termination and maximum length; and how the HMI is connected (one HMI for all).")]
+            if alim2:
+                _tcq.append(L("Se um dos 2 disjuntores gerais abrir, metade dos módulos fica sem tensão. Entendemos que o sistema para "
+                              "sozinho (falha) e é religado manualmente no local – está correto? Como a falha aparece na IHM e no Modbus?",
+                              "If one of the 2 main breakers opens, half of the modules lose power. We understand the system stops by "
+                              "itself (fault) and is restarted manually on site – is this correct? How is the fault shown on the HMI and "
+                              "on Modbus?"))
+        else:
+            _tcq = [L(f"Um único jogo de 3 TCs ({tc_rel}, classe {tc.get('classe', '')}) pode servir aos {esc['n']} módulos, com o laço do "
+                      "secundário passando em série pelos módulos? Qual o máximo de módulos num laço?",
+                      f"Can a single set of 3 CTs ({tc_rel}, class {_cl}) serve all {esc['n']} modules, with the secondary loop running "
+                      "in series through the modules? What is the maximum number of modules in one loop?"),
+                    L(f"Posição dos TCs: " + ("usamos o lado da rede (medindo carga + filtro)" if lado_rede else "usamos o lado da carga")
+                      + " – vocês recomendam outra posição ou um segundo jogo de TCs?",
+                      "CT position: " + ("we used the grid side (measuring load + filter)" if lado_rede else "we used the load side")
+                      + " – do you recommend another position or a second CT set?"),
+                    L("Carga (VA) de cada módulo no laço do TC e comprimento máximo do cabo do secundário.",
+                      "Burden (VA) of each module in the CT loop and maximum secondary cable length."),
+                    (L(f"Comunicação com {n_gab} gabinetes: uma IHM por gabinete, lidas pelo supervisório pela RS485-2/Ethernet – é o arranjo "
+                       "recomendado por vocês?",
+                       f"Communication with {n_gab} cabinets: one HMI per cabinet, each read by the BMS through RS485-2/Ethernet – is this "
+                       "your recommended arrangement?") if n_gab > 1 else
+                     L("Cabo, protocolo e comprimento máximo da RS485 entre a IHM e os módulos.",
+                       "Cable, protocol and maximum RS485 length between the HMI and the modules."))]
+        q.append((L("B3. Projeto executivo – TCs e comunicação", "B3. Detailed design – CTs and communication"), _tcq + [
+            L("Mapa Modbus da IHM (alarmes, THD, corrente por módulo) para a supervisão do cliente.",
+              "Modbus map of the HMI (alarms, THD, current per module) for the customer's supervision system.")]))
+        q.append((L("B4. Projeto executivo – proteção e ligação", "B4. Detailed design – protection and connection"), [
+            (L("Fusível interno de cada módulo (corrente, tipo, I²t, capacidade de interrupção). Queremos seguir a recomendação de "
+               "vocês para que a instalação fique plenamente coberta pela garantia: um disjuntor geral por grupo de módulos, sem "
+               "disjuntor por módulo, é aceitável para vocês?",
+               "Internal fuse of each module (rating, type, I²t, breaking capacity). We would like to follow your recommendation so that "
+               "the installation is fully covered by your warranty: is one main breaker per group of modules, with no breaker per "
+               "module, acceptable to you?") if so_geral else
+             L("Disjuntor recomendado por módulo.", "Recommended breaker per module.")),
+            L("Cabo e terminal recomendados por módulo; corrente de energização (pré-carga do barramento CC); tempo de descarga dos "
+              "capacitores do barramento CC.",
+              "Recommended cable and terminal per module; energizing inrush current (DC-bus pre-charge); discharge time of the DC-bus "
+              "capacitors."),
+            L("Suportabilidade de curto-circuito do módulo/fusível com Ik3 da ordem de 45–55 kA na barra.",
+              "Short-circuit withstand of the module/fuse with Ik3 of about 45–55 kA at the busbar."),
+            L("Desenho de montagem em rack (furação, bornes de potência atrás, espaço livre atrás do módulo) e modelo 3D (STEP), se houver.",
+              "Rack mounting drawing (fixing points, rear power terminals, free space behind the module) and 3D model (STEP), if available.")]))
+        q.append((L("B5. Projeto executivo – alta frequência", "B5. Detailed design – high frequency"), [
+            L(f"Chaveamento{' de ' + format(fsw, 'g') + ' kHz' if fsw else ''}: topologia e valores do filtro de saída (L1, C, R, L2) – "
+              "simulamos com valores típicos e refazemos o estudo com os reais. Os módulos em paralelo intercalam as portadoras?",
+              f"Switching{' at ' + format(fsw, 'g') + ' kHz' if fsw else ''}: topology and output filter values (L1, C, R, L2) – we "
+              "simulated with typical values and will rerun the study with the real ones. Do paralleled modules interleave their carriers?"),
+            L("Relatório de emissão conduzida (2–150 kHz e acima de 150 kHz, IEC 61000-6-4 / IEC 61800-3), se disponível.",
+              "Conducted emission test report (2–150 kHz and above 150 kHz, IEC 61000-6-4 / IEC 61800-3), if available.")]))
+        _imp = [L("Documentos de importação: fatura comercial, packing list, certificado de origem, código HS, pesos e dimensões da "
+                  "embalagem (marítima).",
+                  "Import documents: commercial invoice, packing list, certificate of origin, HS code, weights and packing dimensions "
+                  "(seaworthy packing)."),
+                L("Suporte remoto no comissionamento (lista de parâmetros, versão de firmware).",
+                  "Remote support for commissioning (parameter list, firmware version).")]
+        if sic:
+            _imp.append(L("Há instalações do SiC em operação que possamos citar ao nosso cliente?",
+                          "Are there SiC installations in operation that we could mention to our customer?"))
+        q.append((L("B6. Importação e referências", "B6. Import and references"), _imp))
+        duv = []
+        if m.get("obs") and not _re.search(r"Electric|Ecoplan|client|preço|price|cotação|quotation|até o manual|IGBT", m["obs"], _re.I):
+            _ob = m["obs"] if lg == "pt" else _trd(m["obs"], "en")
+            if lg == "pt" or _ob != m["obs"]:            # v1.52.0: sem tradução revisada, não vai (nunca PT no texto EN)
+                duv = [_ob]
         if duv:
-            q.append((L("8. Itens do manual a confirmar", "8. Items in your manual to confirm"), [d[2:] for d in duv]))
+            q.append((L("B7. Itens do manual a confirmar", "B7. Items in your manual to confirm"), duv))
         t += ["", L("POR FAVOR, CONFIRME / INFORME", "PLEASE CONFIRM / INFORM")]
         for sec, itens in q:
+            if sec == "_B_":
+                t += ["", L("Os itens da parte B não são necessários para a cotação; podem vir depois, quando for conveniente para a sua equipe.",
+                            "The items in part B are not needed for the quotation; they can follow later, whenever convenient for your team.")]
+                continue
             itens = [x for x in itens if x]
             t += ["", sec] + [f"   {chr(97 + i)}) {x}" for i, x in enumerate(itens)]
         t += ["", L("Anexos: documento mestre (inglês), unifilar, layout do gabinete, esquema elétrico"
@@ -802,12 +929,12 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
                     "diagnóstico de qualidade de energia, estudos e soluções de correção de fator de potência e de harmônicas.")
     d.add_heading("1. FUNCIONAMENTO", 1)
     if ped.tipo == "ahf":
-        d.add_paragraph("O filtro ativo mede a corrente da carga pelos TC e injeta, por conversor IGBT, a mesma corrente harmônica em "
+        d.add_paragraph("O filtro ativo mede a corrente da carga pelos TC e injeta, por conversor eletrônico (IGBT ou SiC), a mesma corrente harmônica em "
                         "oposição de fase, cancelando-a na rede em tempo real. Não entra em ressonância com a rede, não sobrecarrega "
                         "com o crescimento das harmônicas (limita na corrente nominal) e pode também corrigir o fator de potência e o "
                         "desequilíbrio com a capacidade que sobrar.")
     else:
-        d.add_paragraph("O SVG gera reativo capacitivo ou indutivo de forma contínua (sem degraus) por conversor IGBT, com resposta em "
+        d.add_paragraph("O SVG gera reativo capacitivo ou indutivo de forma contínua (sem degraus) por conversor eletrônico (IGBT ou SiC), com resposta em "
                         "milissegundos, corrigindo o fator de potência de cargas variáveis sem risco de ressonância e sem sobrecompensar.")
     d.add_heading("2. DIAGNÓSTICO E RESULTADO ESPERADO", 1)
     lin = [("Potência ativa da carga", f"{cg['P_kw']:.0f} kW", "–"), ("Fator de potência", f"{cg['fp_desl']:.2f}",
@@ -871,7 +998,7 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
         d.add_paragraph(
             f"Com {tm['n_sim']} módulos ligados, a corrente harmônica de projeto ({tm['I_proj']:.0f} A) carrega cada módulo a "
             f"{tm['carga_proj']:.0f} % da nominal. Pelo regime térmico calculado no estudo (modelo calibrado em medição de campo de "
-            f"módulo do mesmo fabricante), o ar na entrada dos módulos deve ficar em até {tm['T_ar_max_proj']:.0f} °C para o IGBT "
+            f"módulo do mesmo fabricante), o ar na entrada dos módulos deve ficar em até {tm['T_ar_max_proj']:.0f} °C para o semicondutor "
             f"não passar de {tm['T_lim']:.0f} °C – sala do filtro até ≈ {Ts:.0f} °C, com o painel ventilado conforme o fabricante.")
         v_, f_ = cz["ventilada"], cz["fechada"]
         _bullets(d, [
@@ -1048,6 +1175,9 @@ def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
     arqs["memorial"] = memorial(ped, res, os.path.join(sub["01_Engenharia"], f"Memorial_{cod}.docx"), fig, cat, pn)
     log("1/4 Memorial de cálculo")
     if pn:
+        _pr, _pp = ped, pn                          # v1.52.0 (REQ-ATV-030): locais sem a marca do módulo
+        ped, res_r, pn, cat_r = None, res, None, cat
+        ped, res, pn, cat, _tx = _sem_marca(_pr, res_r, _pp, cat_r)
         try:
             arqs["painel_pdf"] = DW.vistas_painel(pn, ped, res, cod, os.path.join(sub["05_Desenhos"], f"Painel_{cod}.pdf"),
                                                   os.path.join(sub["05_Desenhos"], f"Painel_{cod}.png"), versao)
@@ -1092,7 +1222,7 @@ def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
                 shutil.copy(arqs[k], sub["04_Montadora"])
                 anx.append(arqs[k])
         with open(os.path.join(sub["04_Montadora"], "Email_Montadora.txt"), "w", encoding="utf-8") as fh:
-            fh.write(_email_montadora(ped, res, pn, cod, anx))
+            fh.write((getattr(ped, "_tx_marca", None) or (lambda x_: x_))(_email_montadora(ped, res, pn, cod, anx)))
         if pn.get("tipo") == "rack":                 # v1.50.0 (REQ-ATV-023): RFQ da montadora no padrão RTM-QEE
             try:
                 from . import rfq_montadora as RM
@@ -1113,6 +1243,14 @@ def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             except Exception as ex:                 # noqa: BLE001
                 import traceback
                 log(f"   (RFQ da instalação não gerado: {type(ex).__name__}: {ex})\n{traceback.format_exc()[-800:]}")
+        for _k, _v in pn.items():                   # o que os desenhos acrescentaram ao painel volta ao real
+            if _k not in _pp:
+                _pp[_k] = _v
+        for _k, _v in res.items():
+            if _k not in res_r:
+                res_r[_k] = _v
+        ped, res, pn, cat = _pr, res_r, _pp, cat_r
+        res["painel"] = pn
         arqs["email_fabricante"] = consulta_fabricante(ped, res, pn, sub["03_Fabricante"], cod, cat)
         for k in ("painel_pdf", "unifilar_pdf"):
             if arqs.get(k):

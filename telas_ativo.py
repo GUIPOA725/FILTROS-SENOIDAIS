@@ -153,6 +153,10 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     p.fabricante = c3.selectbox("Fabricante dos módulos", fabs, index=fabs.index(p.fabricante), key=f"at_fab_{tipo}", format_func=lambda f: f + (" (padrão)" if f == A.FABRICANTE_PADRAO else " (principal)" if f in A.FABRICANTES_PRINCIPAIS else ""), help="CoePower (padrão) e Sinexcel são as duas opções principais da Electric em baixa tensão; os demais fabricantes do catálogo (pasta CATALOGO_ATIVOS no Drive) aparecem na comparação.")
     _mts = ["rack", "armario", "parede"]
     p.montagem = c4.selectbox("Montagem", _mts, index=_mts.index(p.montagem) if p.montagem in _mts else 0, key=f"at_mont_{tipo}", format_func=lambda v: {"rack": "rack (módulos em painel Electric)", "armario": "armário completo do fabricante", "parede": "módulos de parede"}[v], help="rack = módulos em painel montado pela Electric; armário = gabinete pronto do fabricante; parede = módulos avulsos na parede. Se o módulo não tiver a montagem pedida, usa a próxima que o fabricante oferece.")
+    _tecs = ["auto", "SiC", "IGBT"]                  # v1.51.0 (REQ-ATV-028): SiC padrão, IGBT 2ª opção
+    _tv = str(getattr(p, "tecnologia", "auto") or "auto")
+    _fmt_tec = {"auto": "automático (SiC – padrão)", "SiC": "SiC MOSFET", "IGBT": "IGBT (2ª opção)"}
+    p.tecnologia = st.radio("Tecnologia dos módulos", _tecs, index=_tecs.index(_tv) if _tv in _tecs else 0, horizontal=True, key=f"at_tec_{tipo}", format_func=lambda v: _fmt_tec[v], help="SiC: rendimento 98,5–99 %, operação até 55 °C, TC só no módulo mestre (CAN), módulo de 104,5 mm de altura e 28 kg. IGBT: linha antiga (97 %, até 50 °C). Se o fabricante não tiver a tecnologia pedida, usa a outra e avisa.")
     p.destino_entrega = st.text_input("Local de entrega dos módulos (cidade / obra)", getattr(p, "destino_entrega", "") or "", key=f"at_dest_{tipo}", help="v1.49.9: vai no pedido de cotação ao fabricante (destino final do frete). Ex.: Porto Alegre – RS, Brasil (Fraport). Em branco = 'a informar'.")
     c1, c2, c3, c4 = st.columns(4)
     p.tensao_v = c1.number_input("Tensão de linha (V)", 200.0, 1000.0, float(p.tensao_v), key=f"at_v_{tipo}", help="Tensão nominal da barra onde o equipamento será ligado.")
@@ -348,10 +352,12 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     p.garantia_meses = int(c9.number_input("Garantia (meses)", 6, 60, int(getattr(p, "garantia_meses", 12) or 12), key=f"at_gar_{tipo}"))
     p.relatorios_garantia = c10.text_input("Relatórios na garantia", getattr(p, "relatorios_garantia", "") or "", key=f"at_rel_{tipo}")
     _gv = int(getattr(p, "mod_por_gabinete", 0) or 0)
-    p.mod_por_gabinete = c2.selectbox("Módulos por gabinete (máx.)", [0, 3, 4, 5, 6], index=[0, 3, 4, 5, 6].index(_gv) if _gv in (0, 3, 4, 5, 6) else 0,
+    p.mod_por_gabinete = c2.selectbox("Módulos por gabinete (máx.)", [0, 3, 4, 5, 6, 8], index=[0, 3, 4, 5, 6, 8].index(_gv) if _gv in (0, 3, 4, 5, 6, 8) else 0,
                                       key=f"at_gab_{tipo}", format_func=lambda v: "automático (catálogo do fabricante)" if v == 0 else f"até {v}",
                                       help="Limite por gabinete 800 × 800. Os módulos são divididos por igual (7 com máx. 5 → 4 + 3). "
                                            "A altura e a ventilação também limitam: a plataforma usa o menor e avisa.")
+    _av = int(getattr(p, "alim_por_gabinete", 1) or 1)       # v1.52.0 (REQ-ATV-029): 2 alimentadores no mesmo gabinete
+    p.alim_por_gabinete = c2.selectbox("Alimentadores por gabinete", [1, 2], index=[1, 2].index(_av) if _av in (1, 2) else 0, key=f"at_alim_{tipo}", format_func=lambda v: "1 – um disjuntor geral" if v == 1 else "2 – dois disjuntores embaixo, um barramento vertical cada", help="2 = metade dos módulos em cada disjuntor geral (embaixo, lado a lado), cada um com o seu barramento vertical e o seu alimentador do QGBT; serve quando o QGBT só tem reservas menores que o total do gabinete (ex.: 8 × 150 A com 2 reservas de 1000 A). Porta com as duas manoplas intertravadas; para intervir, desligar as 2 reservas do QGBT. Só no padrão vertical.")
     _pp = ["auto", "vertical_geral", "modulo_geral_gab"]   # v1.49.6: 1ª só geral; 2ª DJ por módulo + geral (cliente que pede)
     p.protecao_painel = c3.selectbox("Disjuntores", _pp, index=_pp.index(getattr(p, "protecao_painel", "auto")) if getattr(p, "protecao_painel", "auto") in _pp else 0,
                                      key=f"at_prot_{tipo}", format_func=lambda v: {"auto": "automático (padrão vertical)",

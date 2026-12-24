@@ -152,7 +152,10 @@ class PedidoAtivo:
     tc_posicao: str = "auto"              # v1.44.0: "auto" | "carga" (TC depois do ponto de ligação) | "rede" (TC na entrada)
     # v1.45.0 – decisões de montagem do painel rack: "auto"/-1/0 = a plataforma recomenda; o engenheiro pode trocar
     modulos_reserva: int = -1             # módulos a mais (N+1); -1 = automático (1 reserva a partir de 3 módulos)
+    tecnologia: str = "auto"              # v1.51.0 (REQ-ATV-028): "auto" = padrão do fabricante (SiC); "SiC" | "IGBT" (2ª opção)
     mod_por_gabinete: int = 0             # máx. de módulos por gabinete; 0 = automático (catálogo do fabricante / altura)
+    alim_por_gabinete: int = 1            # v1.52.0 (REQ-ATV-029): 1 = um disjuntor geral por gabinete; 2 = dois disjuntores embaixo, cada um com
+                                          # seu barramento vertical (metade dos módulos) e seu alimentador do QGBT (padrão vertical)
     protecao_painel: str = "auto"         # v1.49.6: "auto" = "vertical_geral" (1ª: só disjuntor geral) | "modulo_geral_gab" (2ª: arranjo
     #                                       anterior, MCCB por módulo + geral por gabinete); "modulo_geral_unico"/"geral_gab" só p/ projetos antigos
     disj_qgbt_a: float = 0.0              # disjuntor de saída disponível no QGBT para o filtro (A); 0 = não informado
@@ -375,6 +378,17 @@ def reserva_auto(n_nec):
     return 1 if n_nec >= 3 else 0
 
 
+def tecnologia_de(m):
+    """SiC | IGBT do módulo (catálogo; sem o campo = IGBT, a linha antiga dos fabricantes)."""
+    return str(m.get("tecnologia") or "IGBT")
+
+
+def tecnologia_alvo(ped, cat_fab):
+    """Tecnologia preferida: a do pedido; "auto" = padrão do fabricante (tecnologia_padrao do catálogo); vazio = sem preferência."""
+    t = str(getattr(ped, "tecnologia", "auto") or "auto")
+    return (cat_fab.get("tecnologia_padrao") or "") if t.lower() == "auto" else t
+
+
 def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
     """Menor combinação de módulos do catálogo (mesmo modelo em paralelo, até o máximo do fabricante) que atende I_proj."""
     familia = "SVG" if ped.tipo == "svg" else "AHF"
@@ -412,8 +426,13 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
                            sobra_pct=(n * I_ef / I_proj - 1) * 100 if I_proj else 0.0,
                            perdas_kw=n * float(m.get("perdas_pct") or cat_fab.get("perdas_pct") or 3.0) / 100 * RAIZ3 * ped.tensao_v * float(m["corrente_a"]) / 1000,
                            dim=mont.get("dim_mm"), peso_kg=mont.get("peso_kg")))
-    # critério: menos sistemas → menos módulos (menos disjuntores, painel menor, menor custo) → menor corrente instalada
-    opcoes.sort(key=lambda o: (not o["cabe"], not o["cabe_painel"], o["n_sistemas"], o["n"], o["I_total"]))
+    # v1.51.0 (REQ-ATV-028): tecnologia pedida (auto = padrão do fabricante, SiC) vem antes; a outra fica como 2ª opção
+    tec = tecnologia_alvo(ped, cat_fab)
+    for o in opcoes:
+        o["tecnologia"] = tecnologia_de(o["modulo"])
+    # critério: tecnologia → menos sistemas → menos módulos (menos disjuntores, painel menor, menor custo) → menor corrente instalada
+    opcoes.sort(key=lambda o: (not o["cabe"], not o["cabe_painel"], bool(tec) and o["tecnologia"].lower() != tec.lower(),
+                               o["n_sistemas"], o["n"], o["I_total"]))
     return opcoes
 
 
@@ -428,6 +447,16 @@ def conferencias(ped, cg, rd, nec, esc):
         c("Corrente instalada (módulos × derating)", f"{esc['I_total']:.0f} A ({esc['n']} × {esc['modulo']['modelo']})",
           f"≥ {nec['I_proj']:.0f} A (necessário {nec['I_req']:.0f} A × margem {ped.margem:g})", esc["I_total"] >= nec["I_proj"] - 1e-6,
           "Dimensionamento")
+        try:                                         # v1.51.0 (REQ-ATV-028): tecnologia pedida × usada
+            from . import ativo_catalogo as _AC
+            _ta = tecnologia_alvo(ped, (_AC.carregar().get(ped.fabricante) or {}))
+        except Exception:
+            _ta = ""
+        _tu = tecnologia_de(esc["modulo"])
+        if _ta and _tu.lower() != _ta.lower():
+            c("Tecnologia do módulo", _tu, f"{_ta} (pedida/padrão)", False, f"{ped.fabricante} não tem módulo {_ta} para esta tensão/ligação – usado {_tu}", "ATENÇÃO")
+        else:
+            c("Tecnologia do módulo", _tu, _ta or "sem preferência", True, "Catálogo do fabricante (SiC = padrão da plataforma, IGBT = 2ª opção)")
         if esc["n_sistemas"] > 1:
             c("Módulos em paralelo", f"{esc['n']}" + (f" ({esc['n_necessario']} necessários + {esc['n_reserva']} redundante, N+1 ativo)" if esc.get("n_reserva") else ""),
               f"≤ {esc['nmax']} por sistema (catálogo)", True, "Catálogo do fabricante – confirmar se todos cabem num laço de TC só; "

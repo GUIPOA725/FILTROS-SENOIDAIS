@@ -1,5 +1,5 @@
 {
- "versao": "1.50.1",
+ "versao": "1.52.0",
  "data": "2026-12-24",
- "resumo": "Clima de Chapecó, leitura do .stat sem tabela ASHRAE e ano típico no relatório do comparador (CASAN)"
+ "resumo": "2 alimentadores por gabinete, fornecedor do módulo oculto nos locais, RFQ ao fabricante em duas partes e lista de material quantificada"
 }

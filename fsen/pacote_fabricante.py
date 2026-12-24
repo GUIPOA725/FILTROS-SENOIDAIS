@@ -221,11 +221,11 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en", res=None):
         h += [tab([[T(f"Fornecimento {fab}", f"Supplied by {fab}"), T("Fornecido e feito no Brasil pela Electric", "Supplied and built in Brazil by Electric")],
                    [T(f"Os módulos {_tp}{_qtd_pt} e a IHM que controla os módulos em paralelo (quantidade conforme a sua "
                       "recomendação para o nosso arranjo de gabinetes), com os acessórios dos módulos e da IHM (kit de montagem em rack, cabos de "
-                      "comunicação RS485 entre IHM e módulos e entre gabinetes, conectores de sinal), o manual, a curva de temperatura "
+                      "comunicação entre a IHM e os módulos, conectores de sinal), o manual, a curva de temperatura "
                       "e os documentos de importação. Opcional, cotado à parte: peças de reposição.",
                       f"The {_tp} modules{_qtd_en} and the HMI that controls the modules in parallel (quantity as you recommend "
                       "for our cabinet arrangement), with the module and HMI accessories (rack mounting kit, RS485 communication cables between HMI "
-                      "and modules and between cabinets, signal connectors), the manual, the temperature curve and the import documents. "
+                      "and the modules, signal connectors), the manual, the temperature curve and the import documents. "
                       "Optional, quoted separately: spare parts."),
                     T("Gabinetes, disjuntores, barramentos, TCs, cabos e fiação, comando e sinalização, montagem, ensaios e "
                       "comissionamento. Pedimos a sua revisão e aprovação técnica do painel, não a cotação dele.",
@@ -240,20 +240,18 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en", res=None):
               "(reactor/DC choke), switching frequency, output filter and thermal data. Wherever your real data differ, please let "
               "us know and we will update the study."),
             T("Aprovar o painel que vamos montar no Brasil para os seus módulos (vistas, montagem 2D cotada e 3D: arranjo em rack, "
-              "espaçamentos, entrada e saída de ar, disjuntor de cada módulo, ligação dos TC e comunicação), ou nos dizer o que ajustar "
+              "espaçamentos, entrada e saída de ar, disjuntores, ligação dos TC e comunicação), ou nos dizer o que ajustar "
               "para que atenda plenamente às suas recomendações e condições de garantia. O comando e a fiação do painel são nossos.",
               "Approve the panel we will build in Brazil for your modules (views, dimensioned 2D assembly and 3D: rack arrangement, "
-              "clearances, air inlet and outlet, breaker per module, CT wiring and communication), or let us know what to adjust so that "
+              "clearances, air inlet and outlet, breakers, CT wiring and communication), or let us know what to adjust so that "
               "it fully meets your recommendations and warranty conditions. The panel control and wiring are supplied by us."),
             T("Confirmar a seleção dos módulos ou nos dar a sua recomendação.", "Confirm the module selection, or give us your recommendation."),
             T(f"Cotar os módulos{_qtd_pt}, a IHM e os acessórios dos módulos e da IHM. Nada do painel precisa ser cotado.",
               f"Quote the modules{_qtd_en}, the HMI and the module and HMI accessories. Nothing of the panel needs to be quoted."),
-            T("Responder às perguntas da seção 4 – reunimos todas aqui para facilitar o trabalho da sua equipe. Nada aqui é definitivo antes "
-              "da confirmação da sua equipe; para o orçamento bastam "
-              "a 1a (seleção) e a seção 7 (comercial); as demais podem vir depois, no projeto executivo.",
-              "Answer the questions in section 4 – we gathered all of them here to make your team's work easier. Nothing in this document is "
-              "final until your team has confirmed it; for the quotation, "
-              "question 1a (selection) and section 7 (commercial) are enough; the others may follow in the detailed design."))]
+            T("Para a cotação bastam as perguntas da parte A da seção 4; as da parte B podem vir depois, no projeto executivo, quando "
+              "for conveniente para a sua equipe. Nada aqui é definitivo antes da confirmação de vocês.",
+              "For the quotation, only part A of section 4 is needed; part B can follow later, during the detailed design, whenever "
+              "convenient for your team. Nothing in this document is final until you have confirmed it."))]
         h.append(Paragraph(T("2. Conteúdo", "2. Contents"), E["h1"]))
         lin = [[T("Parte / seção", "Part / section"), T("Página", "Page")],
                [T("Parte A – pedido de revisão e perguntas", "Part A – review request and questions"), "1"]]
@@ -283,7 +281,7 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en", res=None):
                 continue
             if re.match(rf"^[{MAI}][{MAI}0-9 \-–()/,.×]+$", s.strip()) and not sec_q:
                 h.append(Paragraph(_limpa(s.strip().capitalize()), E["h2"]))
-            elif re.match(r"^\d+\. ", s.strip()):
+            elif re.match(r"^(\d+|[AB]\d)\. ", s.strip()):
                 h.append(Paragraph(_limpa(s.strip()), E["h2"]))
             elif s.lstrip().startswith("- "):
                 h.append(Paragraph(_limpa(s.strip()[2:]), E["bul"], bulletText="•"))
@@ -292,9 +290,9 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en", res=None):
             else:
                 h.append(Paragraph(_limpa(s.strip()), E["base"]))
         h += [Spacer(1, 6 * mm), Paragraph(T(
-            "Os dados marcados como PREMISSA na parte B (entrada dos inversores, capacitância do trafo, filtro de saída, modelo térmico) "
+            "Os dados marcados como PREMISSA no documento mestre (entrada dos inversores, capacitância do trafo, filtro de saída, modelo térmico) "
             "não são dados do fabricante; se puderem nos enviar os seus valores, rodamos o estudo de novo.",
-            "Data marked as ASSUMPTION in Part B (drive input, transformer capacitance, output filter, thermal model) are not "
+            "Data marked as ASSUMPTION in the master design document (drive input, transformer capacitance, output filter, thermal model) are not "
             "manufacturer data; if you can send us your values, we will rerun the study."), E["peq"])]
         return h
 

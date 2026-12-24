@@ -613,3 +613,30 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
 - Decisão: pode publicar
 
 **Análise (v1.50.1):** o .stat de Chapecó não tem a tabela ASHRAE (estatística só do arquivo) – o leitor falhava em silêncio e devolvia vazio; agora lê os dois formatos e marca a fonte. Sala da CASAN sem dados: ventilada (ar externo + 5 °C) como PREMISSA, dita no relatório. Pendente: tela do comparador, dados da sala de painéis da ERAB, preço do AHF/150.
+
+## Revisão – v1.51.0 – 2026-12-24 09:03
+- Requisitos: 198 | APROVADO 118 | ATENÇÃO 51 | REPROVADO 29
+- Projetos conferidos: AHF-1200A-380V_20261224_0853 (filtro ativo: AHF-1200A-380V_20261224_0853 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-USO-002 REGREDIU (APROVADO→REPROVADO); REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+## Revisão – v1.51.0 – 2026-12-24 09:03
+- Requisitos: 198 | APROVADO 119 | ATENÇÃO 51 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261224_0853 (filtro ativo: AHF-1200A-380V_20261224_0853 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-USO-002 MELHOROU (REPROVADO→APROVADO); REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+- **Análise (v1.51.0):** SiC é o padrão para AHF/SVG (CoePower Edge e Sinexcel Ultra), IGBT 2ª opção. A 1ª rodada regrediu o REQ-USO-002 (botão novo "Tecnologia dos módulos" sem ajuda reconhecida – corrigido e republicado). REQ-PNL-033 em ATENÇÃO só porque o teste de banco não teve projeto nesta rodada (não é regressão do código). Fraport SiC: 2 gabinetes 800 × 800 × 2200 com 4 módulos E-AHF/150 cada, 2 × 800 A nas reservas de 1000 A (105 e 107 do unifilar), 0 reprovados. PREMISSAS: folgas do gabinete SiC (frente 74 mm, canaletas 99 mm) até o desenho de rack; 100 % até 40 °C no SiC; nome E-SVG. Perdas SiC = 1,5 % (fabricante, decisão do usuário); referência Danfoss ≈ 2 % registrada na análise. Pendente: desenho de rack e curva 0–55 °C do SiC (pedidos à CoePower), linha IGBT da Sinexcel, modelo térmico com RDS(on)(T).
+
+## Revisão – v1.52.0 – 2026-12-24 10:23
+- Requisitos: 202 | APROVADO 123 | ATENÇÃO 51 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261224_1011 (filtro ativo: AHF-1200A-380V_20261224_1011 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.52.0):** 0 críticos falhados ou regredidos. A "regressão" do REQ-PNL-033 é artefato de ID duplicado (canaleta 25/11 × exaustão 22/11): os dois deram o mesmo resultado na 1.51.0 e na 1.52.0. Próxima revisão: renumerar o de 22/11. Projeto de teste Fraport 1 × 8 SiC com 2 alimentadores: 0 reprovados, 15 ATENÇÃO (temperatura até 44 °C e crista de curto exigindo geral limitador, já conhecidas).

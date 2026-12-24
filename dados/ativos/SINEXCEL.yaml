@@ -4,7 +4,13 @@
 #         Mode2&Mode3 introduction, Proposta Bree CIA 7.042.2023. "pág" = página do PDF. conferir: true = dado conflitante/ausente.
 # Os documentos NÃO dão código de modelo: nomes abaixo montados como "P5 AHF <A>-<V>". Sem modelos 690 V detalhados.
 fabricante: SINEXCEL
-revisao: "2026-12-16b"
+revisao: "2026-12-24"
+# v1.51.0 (REQ-ATV-028) – P5 = série Ultra = SiC MOSFET (en.sinexcel.com/power/P5.php "Revolutionary SiC Mosfet Technology"; caso Wolfspeed
+#   07/2023: "over 50% reduction in size and over 40% reduction in weight" × IGBT de 97 %). SiC = PADRÃO da plataforma. A linha IGBT da
+#   Sinexcel (Standard ≥ 97 % e PRO 98,5 %, 20 kHz; única com 600/690 V – en.sinexcel.com/power/ahf.php e /svg.php) ainda NÃO está
+#   catalogada: faltam correntes, medidas e pesos por modelo (pedir as fichas). Datasheets Ultra (distribuidor Fortop/UK):
+#   shop.fortop.co.uk/files/ultra-ahf-specification_3826264438083.pdf; ultra-svg-specification_3826264440210.pdf; manual AHF V3 e SVG V1.1.
+tecnologia_padrao: SiC
 responsavel: "extraído dos catálogos/manual pela plataforma – conferir com a Sinexcel antes da proposta"
 fonte: "Ultra AHF Specification 230330; Ultra AHF User Manual V01; AHF Brochure v7 (Fuseco); Ultra series presentation 20230224"
 max_paralelo: 16                # inferido: fabricante declara paralelo "Unlimited" (Spec pág 1, Manual pág 52, Brochure pág 9/19);
@@ -55,41 +61,41 @@ cotacoes:
      garantia: "12 meses da entrada em serviço ou 18 meses da liberação na fábrica"}
 modulos:
   # ---------------- AHF 380/400/415 V – P5 "blade" (só citados; sem dimensões)
-  - {familia: AHF, modelo: "P5 AHF 5A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 5,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 5A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 5,
      montagens: {rack: {}, parede: {}}, status: ativo, conferir: true, fonte: "Manual pág 6; Apres. pág 19",
      obs: "listado como 5/10/15A 400 V CE (parede LCD / rack LED); sem dimensões, peso ou dados elétricos nos documentos"}
-  - {familia: AHF, modelo: "P5 AHF 10A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 10,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 10A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 10,
      montagens: {rack: {}, parede: {}}, status: ativo, conferir: true, fonte: "Manual pág 6; Apres. pág 19", obs: "sem dimensões nos documentos"}
-  - {familia: AHF, modelo: "P5 AHF 15A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 15,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 15A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 15,
      montagens: {rack: {}, parede: {}}, status: ativo, conferir: true, fonte: "Manual pág 6; Apres. pág 19", obs: "sem dimensões nos documentos"}
   # ---------------- AHF 380/400/415 V – 25 a 75 A (Brochure; Apres. pág 19: 25/35/50/75 A lançamento out/2023)
-  - {familia: AHF, modelo: "P5 AHF 25A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 25, corrente_neutro_a: 75,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 25A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 25, corrente_neutro_a: 75,
      perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 50, cabo_mm2: 16,
      montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
      fonte: "Brochure pág 4, 19; Manual pág 13", obs: "180 W de perdas e 180 CFM (Brochure pág 19); não consta da tabela de modelos do Manual (pág 6)"}
-  - {familia: AHF, modelo: "P5 AHF 35A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 35, corrente_neutro_a: 105,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 35A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 35, corrente_neutro_a: 105,
      perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 50, cabo_mm2: 16,
      montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
      fonte: "Brochure pág 4, 19; Manual pág 13", obs: "252 W de perdas (Brochure pág 19); não consta da tabela do Manual (pág 6)"}
-  - {familia: AHF, modelo: "P5 AHF 50A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 50, corrente_neutro_a: 150,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 50A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 50, corrente_neutro_a: 150,
      perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 80, cabo_mm2: 25,
      montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
      fonte: "Brochure pág 4, 19; Manual pág 13", obs: "360 W de perdas (Brochure pág 19); não consta da tabela do Manual (pág 6)"}
-  - {familia: AHF, modelo: "P5 AHF 60A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 60, corrente_neutro_a: 180,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 60A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 60, corrente_neutro_a: 180,
      perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 80, cabo_mm2: 25,
      montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
      fonte: "Brochure pág 4, 19; Manual pág 13", obs: "432 W de perdas; 60 A só aparece na Brochure (não na Apres. pág 19 nem no Manual)"}
-  - {familia: AHF, modelo: "P5 AHF 75A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 75, corrente_neutro_a: 225,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 75A-400", tamanho: "25-75A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 75, corrente_neutro_a: 225,
      perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 306, ip: IP20, disjuntor_a: 160, cabo_mm2: 35,
      montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}, parede: {dim_mm: [500, 88, 470], peso_kg: 24}}, status: ativo, conferir: true,
      fonte: "Brochure pág 4, 19; Manual pág 13", obs: "540 W de perdas (Brochure pág 19); não consta da tabela do Manual (pág 6)"}
   # ---------------- AHF 380/400/415 V – 100 e 150 A (modelos padrão P5, desde mar/2023)
-  - {familia: AHF, modelo: "P5 AHF 100A-400", tamanho: "P5 100A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 100A-400", tamanho: "P5 100A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, corrente_neutro_a: 300,
      perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 280, ip: IP20, disjuntor_a: 160, cabo_mm2: 35,
      montagens: {rack: {dim_mm: [500, 520, 88], peso_kg: 18}, parede: {dim_mm: [500, 88, 520], peso_kg: 27}}, status: ativo, conferir: true,
      fonte: "Spec pág 1; Manual pág 6, 13, 52; Brochure pág 4, 19; Apres. pág 8",
      obs: "55 CFM×3 = 165 CFM; 719 W de perdas (Brochure). Peso: 18 kg (Spec/Manual) × 27 kg (Brochure, parede e rack) – conferir"}
-  - {familia: AHF, modelo: "P5 AHF 150A-400", tamanho: "P5 150A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 150A-400", tamanho: "P5 150A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, corrente_neutro_a: 450,
      perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 408, ip: IP20, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [500, 520, 100], peso_kg: 25}, parede: {dim_mm: [500, 100, 520], peso_kg: 32}}, status: ativo, conferir: true,
      fonte: "Spec pág 1; Manual pág 6, 13, 52; Brochure pág 4, 19; Apres. pág 9",
@@ -99,30 +105,38 @@ modulos:
      perdas_pct: 1.6, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 816, ip: IP20, disjuntor_a: 350, cabo_mm2: 70,
      montagens: {rack: {dim_mm: [500, 646, 220], peso_kg: 63}, parede: {dim_mm: [500, 220, 646], peso_kg: 63}}, status: ativo, conferir: true,
      fonte: "Brochure pág 4, 19; Manual pág 13",
-     obs: "2157 W de perdas e 480 CFM (Brochure pág 19) → ≈1,6 % a 400 V (perdas_pct calculado); provavelmente não é P5 SiC – conferir série"}
-  - {familia: AHF, modelo: "AHF 300A-400", tamanho: "200-300A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 300, corrente_neutro_a: 900,
+     obs: "2157 W de perdas e 480 CFM (Brochure pág 19) → ≈1,6 % a 400 V (perdas_pct calculado); provavelmente não é P5 SiC – conferir série (o 200 A não aparece na ficha Ultra; sem tecnologia definida)"}
+  - {familia: AHF, tecnologia: SiC, modelo: "AHF 300A-400", tamanho: "200-300A", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 300, corrente_neutro_a: 900,
      perdas_pct: 1.6, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 816, ip: IP20, disjuntor_a: 400,
      montagens: {rack: {dim_mm: [500, 646, 220], peso_kg: 63}, parede: {dim_mm: [500, 220, 646], peso_kg: 63}}, status: ativo, conferir: true,
      fonte: "Brochure pág 4, 7, 19; Manual pág 13",
-     obs: "cabo de fase 2×50 mm², N 2×70 mm² (Manual pág 13); 3235 W de perdas e 480 CFM → ≈1,6 %; mesma caixa e peso do 200 A – conferir"}
+     obs: "cabo de fase 2×50 mm², N 2×70 mm² (Manual pág 13); 3235 W de perdas e 480 CFM → ≈1,6 %; ficha Ultra 300A v1.1 (Fortop): SiC, 98,5 %, 500×646×220, 50–63 kg – conferir"}
   # ---------------- AHF 380–480 V (ETL, só 3P3W)
-  - {familia: AHF, modelo: "P5 AHF 150A-480", tamanho: "P5 150A", tensao_v: [400, 480], fios: [3P3W], corrente_a: 150,
+  - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 150A-480", tamanho: "P5 150A", tensao_v: [400, 480], fios: [3P3W], corrente_a: 150,
      perdas_pct: 1.0, faixa_harmonicas: [2, 50], tempo_resposta_ms: 5, vazao_m3h: 408, ip: IP20, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [500, 520, 100], peso_kg: 25}, parede: {dim_mm: [500, 100, 520], peso_kg: 32}}, status: ativo, conferir: true,
      fonte: "Manual pág 6; Spec pág 1; Apres. pág 19",
      obs: "Manual pág 6: 150A 480V 3P3W ETL; Apres.: 'compatible 380~480V 3P3W (ETL)' também para 100 A – não confirmado no Manual. Dimensões/peso assumidos iguais ao 150A-400 e faixa de tensão 480 V não declarada – conferir"}
   # ---------------- SVG 380/400/415 V (Apres. pág 20; corrente = kvar/(√3·400), calculada; sem dimensões nos documentos)
-  - {familia: SVG, modelo: "P5 SVG 10kvar-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 10, corrente_a: 14.4,
+  - {familia: SVG, tecnologia: SiC, modelo: "P5 SVG 10kvar-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 10, corrente_a: 14.4,
      montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 20", obs: "só citado (lançado em 2017); sem dimensões/dados elétricos"}
-  - {familia: SVG, modelo: "P5 SVG 15kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 15, corrente_a: 21.7,
+  - {familia: SVG, tecnologia: SiC, modelo: "P5 SVG 15kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 15, corrente_a: 21.7,
      montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 20", obs: "lançamento previsto out/2023; sem dimensões"}
-  - {familia: SVG, modelo: "P5 SVG 30kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 30, corrente_a: 43.3,
-     montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 20", obs: "lançamento previsto out/2023; sem dimensões"}
-  - {familia: SVG, modelo: "P5 SVG 50kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 50, corrente_a: 72.2,
-     montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 20", obs: "lançamento previsto out/2023; sem dimensões"}
-  - {familia: SVG, modelo: "P5 SVG 100kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 144.3,
-     perdas_pct: 1.0, vazao_m3h: 408, montagens: {rack: {}}, status: ativo, conferir: true, fonte: "Apres. pág 5, 6, 20",
+  - {familia: SVG, tecnologia: SiC, modelo: "P5 SVG 30kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 30, corrente_a: 43.3, perdas_pct: 1.0,
+     montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}}, status: ativo, conferir: true,
+     fonte: "Ultra SVG Specification (Fortop): 30/50 kvar 500×470×88 mm, 24 kg, 99 %; manual SVG V1.1 dá 500×520×88, 25 kg – conferir"}
+  - {familia: SVG, tecnologia: SiC, modelo: "P5 SVG 50kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 50, corrente_a: 72.2, perdas_pct: 1.0,
+     montagens: {rack: {dim_mm: [500, 470, 88], peso_kg: 24}}, status: ativo, conferir: true,
+     fonte: "Ultra SVG Specification (Fortop): 30/50 kvar 500×470×88 mm, 24 kg, 99 %; manual SVG V1.1 dá 500×520×88, 25 kg – conferir"}
+  - {familia: SVG, tecnologia: SiC, modelo: "P5 SVG 100kvar-400", tamanho: "P5", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 144.3,
+     perdas_pct: 1.0, vazao_m3h: 408, montagens: {rack: {dim_mm: [500, 520, 100], peso_kg: 32}}, status: ativo, conferir: true,
+     fonte: "Apres. pág 5, 6, 20; Ultra SVG Specification (Fortop): 100 kvar 500×520×100 mm, 32 kg",
      obs: "produção desde mar/2023; eficiência 99 %, 240 CFM (Apres. pág 6); versão 380~480 V 3P3W (ETL) citada sem detalhes; sem dimensões/peso"}
+
+  - {familia: SVG, tecnologia: SiC, modelo: "P5 SVG 200kvar-400", tamanho: "200-300A", tensao_v: [400], fios: [3P3W, 3P4W], kvar: 200, corrente_a: 288.7,
+     perdas_pct: 1.5, montagens: {rack: {dim_mm: [500, 646, 220], peso_kg: 63}}, status: ativo, conferir: true,
+     fonte: "Ultra SVG Specification (Fortop): 200 kvar 98,5 %, 500×646×220 mm, 63 kg; en.sinexcel.com/power/ultra-svg.php",
+     obs: "v1.51.0; corrente = kvar/(√3·400); sem preço"}
 
 # v1.49.5 – gabinete (padrão vertical) – levantamento dos manuais 21/12/2026
 montagem:

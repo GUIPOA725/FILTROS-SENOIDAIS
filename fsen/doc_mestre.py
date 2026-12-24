@@ -173,6 +173,8 @@ _RX = [
     (r"Dados do módulo (.+?)(?: – (.+))?", lambda m: f"Module data {m[1]}" + (f" – {traduzir(m[2])}" if m[2] else "")),
     (r"(\d+) × (.+) – medidas do desenho do fabricante    FSEN v(\S+)",
      lambda m: f"{m[1]} × {m[2]} – dimensions from the manufacturer drawing    FSEN v{m[3]}"),
+    (r"(\d+) × (.+) – medidas da ficha do fabricante    FSEN v(\S+)",                     # v1.51.0: SiC sem desenho de rack
+     lambda m: f"{m[1]} × {m[2]} – dimensions from the manufacturer data sheet    FSEN v{m[3]}"),
     (r'IHM (\d+)" do fabricante dos módulos \((.+?)\) – (.+?) \+ porta para BMS',
      lambda m: f'{m[1]}" HMI from the module manufacturer ({m[2]}) – {m[3]} + port for BMS'),
     (r"(.+?) – (.+?) \((.+)\)", None),   # 'grandeza – valor (critério)': cada parte pela tabela (ver abaixo)
@@ -859,14 +861,15 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                       f"above {_tl['Ta_max']:g} °C for {_tl['h_fora']} h/year (summer afternoons). Taken into account in the sizing (ATP study, "
                       "section 3.5)."))],
               [P(T(L, f"Pedimos, por gentileza, que a cotação traga a corrente do módulo com ar de entrada de 0 a {_Tm} °C (a cada 5 °C) "
-                      f"e, se estiverem de acordo, a confirmação técnica abaixo: “{declaracao_temperatura(_tl, lambda a, b: a)}” Sem a curva, "
-                      f"entenderemos que a corrente nominal está disponível até {_tl['ar_max_ext']:.0f} °C – por favor, avisem se não for o caso.",
+                      f"e, se for conveniente, a confirmação técnica abaixo: “{declaracao_temperatura(_tl, lambda a, b: a)}” Se a curva ainda "
+                      "não estiver disponível, não há problema: mantemos a premissa conservadora do estudo e atualizamos o projeto assim que "
+                      "recebermos os dados de vocês.",
                       f"We would kindly ask that the quotation includes the module current with inlet air from 0 to {_Tm} °C (5 °C steps) "
-                      f"and, if you agree, the technical confirmation below: “{declaracao_temperatura(_tl, lambda a, b: b)}” Without the "
-                      f"curve, we will understand that the rated current is available up to {_tl['ar_max_ext']:.0f} °C – please let us know "
-                      f"if this is not the case."))],
-              [P(T(L, "Confirmado por (nome / data / carimbo): ______________________________",
-                      "Confirmed by (name / date / company stamp): ______________________________"))]]
+                      f"and, if convenient, the technical confirmation below: “{declaracao_temperatura(_tl, lambda a, b: b)}” If the curve "
+                      "is not available yet, that is no problem: we will keep the conservative assumption of our study and update the "
+                      "design as soon as we receive your data."))],
+              [P(T(L, "Uma breve confirmação por e-mail é suficiente para nós.",
+                      "A short confirmation by e-mail is perfectly sufficient for us."))]]
         _tq = Table(_q, colWidths=[170 * mm])
         _tq.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1.0, colors.HexColor("#1F3A5F")),
                                  ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#fde8e8")),
@@ -1069,9 +1072,14 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
     st.append(tab([T(L, "Dado", "Data"), T(L, "Valor", "Value")], fd, [60, 110]))
     perg = [T(L, "Confirmar que a seleção atende o espectro e a meta acima, com a temperatura e a altitude do local.",
               "Confirm the selection meets the spectrum and target above at the site temperature and altitude."),
-            T(L, f"Confirmar se os {esc.get('n', 0)} módulos podem operar num único laço de TC (um sistema) ou se precisam ser divididos; coeficiente de compensação e endereços.",
-              f"Confirm whether the {esc.get('n', 0)} modules can run on a single CT loop (one system) or must be split; compensation coefficient and addressing."),
-            (T(L, "Confirmar o esquema dos TC auxiliares (relação, oposição de polaridade) e a carga máxima em VA da entrada de TC do módulo.",
+            (T(L, "Confirmar a ligação do jogo de TC só no módulo mestre e a CAN entre os módulos (pinagem, cabo, terminação, endereços); "
+                  "carga máxima em VA da entrada de TC do mestre.",
+               "Confirm the CT set connected only to the master unit and the CAN link between the modules (pinout, cable, termination, "
+               "addressing); maximum VA burden of the master CT input.") if (esc.get("modulo") or {}).get("tc_so_mestre") else None),
+            (None if (esc.get("modulo") or {}).get("tc_so_mestre") else
+             T(L, f"Confirmar se os {esc.get('n', 0)} módulos podem operar num único laço de TC (um sistema) ou se precisam ser divididos; coeficiente de compensação e endereços.",
+              f"Confirm whether the {esc.get('n', 0)} modules can run on a single CT loop (one system) or must be split; compensation coefficient and addressing.")),
+            (None if (esc.get("modulo") or {}).get("tc_so_mestre") else T(L, "Confirmar o esquema dos TC auxiliares (relação, oposição de polaridade) e a carga máxima em VA da entrada de TC do módulo.",
                "Confirm the auxiliary CT scheme (ratio, opposite polarity) and the maximum VA burden of the module CT input.")
              if tcd.get("auxiliar") else      # v1.49.7 (auditoria E1): sem TC auxiliar – um jogo de TC passando por todos os módulos
              T(L, "Confirmar o laço único de TC passando por todos os módulos (" + traduzir(tcd.get("posicao_txt", ""), L)
@@ -1081,7 +1089,7 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
             (T(L, "Informar vazão de ar, perdas e peso reais do módulo; fusível interno do módulo (corrente, tipo, I²t) e aceite de UM "
                   "disjuntor geral por gabinete sem disjuntor por módulo; seção de cabo.",
                "State actual module airflow, losses and weight; internal fuse of the module (rating, type, I²t) and acceptance of ONE "
-               "main breaker per cabinet with no breaker per module; cable size.")
+               "main breaker per group of modules with no breaker per module; cable size.")
              if not (pn.get("protecao") or {}).get("por_modulo", True) else
              T(L, "Informar vazão de ar, perdas e peso reais do módulo; recomendação de disjuntor/fusível por módulo e seção de cabo.",
                "State actual module airflow, losses and weight; recommended breaker/fuse per module and cable size.")),
@@ -1100,7 +1108,11 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                       "HMI fails, do the modules of that cabinet keep compensating?"))
         perg.append(T(L, f"Confirmar {_kp} módulos por gabinete 800 × 800 × 2200 como a quantidade recomendada para este modelo (ventilação).",
                       f"Confirm {_kp} modules per 800 × 800 × 2200 cabinet as the recommended quantity for this model (cooling)."))
+    if str((esc.get("modulo") or {}).get("tecnologia") or "IGBT") == "SiC":      # v1.51.0 (REQ-ATV-028): perguntas do SiC
+        for _pt, _en in [('Módulo SiC em paralelo: pelo comparativo, os módulos falam pela CAN e o TC entra só no módulo mestre. Confirme a pinagem, o cabo, a terminação e o comprimento máximo da CAN, inclusive entre gabinetes, e como fica a IHM nesse arranjo (uma por gabinete ou uma para todos).', 'SiC modules in parallel: per your comparison, the modules communicate over CAN and the CT goes only to the master unit. Please confirm the CAN pinout, cable, termination and maximum length, including between cabinets, and the HMI arrangement (one per cabinet or one for all).'), ('A brochura indica mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200: confirme o máximo por gabinete e por IHM para este modelo SiC e a vazão de ar do módulo.', 'The brochure states more than 8 modules of 150 A in one 800 × 800 × 2200 cabinet: please confirm the maximum per cabinet and per HMI for this SiC model and the module airflow.'), ('Envie o manual do E-AHF/E-SVG e a curva de corrente × temperatura do ar de 0 a 55 °C (a partir de qual temperatura reduz e quanto).', 'Please send the E-AHF/E-SVG manual and the current × inlet air temperature curve from 0 to 55 °C (from which temperature it derates and how much).'), ('Sistema 380 V 60 Hz 3 fios (3P3W): confirme que o mesmo módulo é ajustado para 3P3W no software (a cotação diz 3P4W).', '380 V 60 Hz 3-wire system (3P3W): please confirm the same module is set to 3P3W by software (the quotation states 3P4W).'), ('Há instalações do SiC em operação que possam servir de referência?', 'Are there SiC installations in operation that we could use as a reference?')]:
+            perg.append(T(L, _pt, _en))
     st.append(P(T(L, "Perguntas ao fabricante", "Questions to the manufacturer"), sH2))
+    perg = [x for x in perg if x and not str(x).startswith(("SiC modules in parallel", "Módulo SiC em paralelo"))]   # v1.52.0
     for k_, q in enumerate(perg, 1):
         st.append(P(f"{k_}. {q}"))
         hp.append(T(L, "Fabricante: ", "Manufacturer: ") + q)
@@ -1555,7 +1567,18 @@ def base_tecnica(ped, res, L, T, P, tab, sH2=None):
          "inspeção de montagem", "record at assembly inspection")),
     ]
     secoes.append((T(L, "Painel, montagem e ventilação", "Panel, assembly and ventilation"), pn_))
-    te = [
+    _sic = str(((res.get("escolha") or {}).get("modulo") or {}).get("tecnologia") or "IGBT") == "SiC"   # v1.51.0 (REQ-ATV-028)
+    te = ([
+        (T(L, "Faixa de temperatura do módulo (SiC)", "Module temperature range (SiC)"), T(L, "100 % até 40 °C (PREMISSA); operação até 55 °C",
+         "100 % up to 40 °C (ASSUMPTION); operation up to 55 °C"), T(L, "comparativo do fabricante IGBT × SiC (24/12/2026): operação abaixo de 55 °C "
+         "(IGBT 50 °C); sem manual do SiC – 100 % até 40 °C adotado como no IGBT", "manufacturer's IGBT × SiC comparison (24/12/2026): operation "
+         "below 55 °C (IGBT 50 °C); no SiC manual yet – 100 % up to 40 °C assumed as for the IGBT"), F, T(L, "curva 0–55 °C do SiC pedida ao fabricante",
+         "SiC 0–55 °C curve requested from the manufacturer")),
+        (T(L, "Modelo térmico do módulo (SiC)", "Module thermal model (SiC)"), T(L, "perdas 1,5 % (rendimento 98,5 %)", "losses 1.5 % (98.5 % efficiency)"),
+         T(L, "comparativo do fabricante: rendimento 98,5–99 % (adotado o menor); o ponto de campo medido no IGBT não vale para o SiC",
+           "manufacturer's comparison: 98.5–99 % efficiency (lower value used); the field point measured on the IGBT does not apply to the SiC"),
+         F, T(L, "substituir pela curva do fabricante", "to be replaced by the manufacturer's curve")),
+    ] if _sic else [
         (T(L, "Faixa de temperatura do módulo", "Module temperature range"), "−10 … 40 °C", T(L, "manual AHF pág. 7 / SVG pág. 8 – sem curva acima de 40 °C",
          "AHF manual p. 7 / SVG manual p. 8 – no curve above 40 °C"), F, T(L, "curva 0–55 °C e declaração assinada pedidas ao fabricante",
          "0–55 °C curve and signed statement requested from the manufacturer")),
@@ -1563,6 +1586,7 @@ def base_tecnica(ped, res, L, T, P, tab, sH2=None):
          T(L, "leitura na IHM de um módulo AHF/150 em ensaio de campo (Temp1 82 °C); perdas ≤ 3 % (manual)", "HMI reading of an AHF/150 module in a "
          "field test (Temp1 82 °C); losses ≤ 3 % (manual)"), D, T(L, "ar ambiente do ensaio (22 °C) é PREMISSA – não foi medido; substituir pela "
          "curva do fabricante", "test ambient (22 °C) is an ASSUMPTION – not measured; to be replaced by the manufacturer's curve")),
+    ]) + [
         (T(L, "Redução de corrente acima de 40 °C", "Current derating above 40 °C"), T(L, "−3 %/°C de 40 a 50 °C; 0 acima de 50 °C",
          "−3 %/°C from 40 to 50 °C; 0 above 50 °C"),
          T(L, "regra publicada nos manuais de fabricantes de AHF (valores publicados entre −2 e −3,5 %/°C; usado −3 %/°C)",

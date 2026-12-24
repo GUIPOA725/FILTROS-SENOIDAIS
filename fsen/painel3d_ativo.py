@@ -277,7 +277,12 @@ def modelo(ped, res, pn):
     for f, zz in zbar.items():
         if por_gab:                                           # barramento de cada gabinete (alimentadores separados)
             for i_, c_ in enumerate(cols):
-                _cx(p, "frente", xs[i_] + 40, Y_BARRA_DISJ - 95, zz, c_["largura"] - 80, 10, 30, C_BARRA)
+                if c_.get("alim2"):                           # v1.52.0: 2 alimentadores – barra dividida (esquerda / direita)
+                    Lh = c_["largura"] / 2
+                    _cx(p, "frente", xs[i_] + 40, Y_BARRA_DISJ - 95, zz, Lh - 70, 10, 30, C_BARRA)
+                    _cx(p, "frente", xs[i_] + Lh + 30, Y_BARRA_DISJ - 95, zz, Lh - 70, 10, 30, C_BARRA)
+                else:
+                    _cx(p, "frente", xs[i_] + 40, Y_BARRA_DISJ - 95, zz, c_["largura"] - 80, 10, 30, C_BARRA)
         else:
             _cx(p, "frente", 40, Y_BARRA_DISJ - 95, zz, W - 80, 10, 30, C_BARRA)
     for x in [xs[0] + 80] + [xs[i] + cols[i]["largura"] / 2 for i in range(len(cols))] + [xs[-1] - 80]:
@@ -304,7 +309,23 @@ def modelo(ped, res, pn):
             for zz in range(int(z_ini[i]), int(z_top_mod[i]), 300):                                            # isoladores
                 _cx(p, "tras", x0c + PERFIL / 2 + 2, y_vb + 40, zz, passo_b * nf_ + 8, 14, 30, "#7a1d1d")
             p.append(dict(t="rotulo", g="tras", x=x0c + PERFIL / 2 + 50, y=y_vb + 70, z=z_top_mod[i] + 50,
-                          txt=f"barramento vertical {pn['protecao']['barramento']['barra']} mm Cu"))
+                          txt=f"barramento vertical {pn['protecao']['barramento']['barra']} mm Cu" + (" – ESQUERDO (-Q01)" if c.get("alim2") else "")))
+            if c.get("alim2"):                                # v1.52.0: 2º barramento vertical (lado direito, mais atrás) + barreira
+                y_vb2 = D - 62
+                for k, f in enumerate(fases):
+                    xk = x0c + c["largura"] - PERFIL / 2 - 18 - (nf_ - 1 - k) * passo_b
+                    xv[(i, f, 2)] = xk
+                    zf = zbar[f]
+                    z_lo, z_hi = min(z_ini[i], zf), max(z_top_mod[i], zf + 30)
+                    _cx(p, "tras", xk, y_vb2, z_lo, 10, 40, z_hi - z_lo, C_BARRA)
+                    _cx(p, "tras", xk, Y_BARRA_DISJ - 95, zf, 10, y_vb2 - (Y_BARRA_DISJ - 95), 30, C_BARRA)
+                for zz in range(int(z_ini[i]), int(z_top_mod[i]), 300):
+                    _cx(p, "tras", x0c + c["largura"] - PERFIL / 2 - 26 - passo_b * nf_, y_vb2 - 14, zz, passo_b * nf_ + 8, 14, 30, "#7a1d1d")
+                _cx(p, "frente", x0c + c["largura"] / 2 - 2, Y_BARRA_DISJ - 120, BASE + 40, 4, 160, zbar[fases[-1]] + 60 - BASE - 40, "#e0e0e0")
+                p.append(dict(t="rotulo", g="tras", x=x0c + c["largura"] - 120, y=y_vb2 + 50, z=z_top_mod[i] + 90,
+                              txt=f"barramento vertical {pn['protecao']['barramento']['barra']} mm Cu – DIREITO (-Q02)"))
+                p.append(dict(t="rotulo", g="frente", x=x0c + c["largura"] / 2, y=Y_BARRA_DISJ - 150, z=zbar[fases[-1]] + 90,
+                              txt="barreira isolante entre os 2 alimentadores"))
     # ---------- barra PE embaixo, atrás
     y_pe = D - 45 if vert else D - 150
     _cx(p, "tras", 60, y_pe, BASE + 70, W - 120, 10, 40, C_BARRA)
@@ -388,6 +409,11 @@ def modelo(ped, res, pn):
                     xt, yt, zt_ = pts[f]
                     zc_ = zt_ + 25 + kf * (D_f + 4)
                     yc_ = y_vb + 58
+                    if c.get("alim2") and j >= int(c["partes"][0]) and (i, f, 2) in xv:      # v1.52.0: metade direita
+                        yc2 = D - 70
+                        _tubo(p, "tras", [(xt, yt - 8, zt_), (xt, yt + 6, zt_), (xt, yc2, zc_), (xv[(i, f, 2)] + 5, yc2, zc_),
+                                          (xv[(i, f, 2)] + 5, D - 62 + 2, zc_)], D_f, C_FORCA)
+                        continue
                     _tubo(p, "tras", [(xt, yt - 8, zt_), (xt, yt + 6, zt_), (xt, yc_, zc_), (xv[(i, f)] + 5, yc_, zc_),
                                       (xv[(i, f)] + 5, y_vb + 40, zc_)], D_f, C_FORCA)
                 xt, yt, zt_ = pts["PE"]
@@ -479,9 +505,14 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
     xc = x0 + Lc / 2
     for zt_ in (z0 + 55, z0 + 270, z0 + 330):                       # v1.46.2: travessas de montagem (geral + trilhos DIN)
         _cx(p, "placa", xa, Y_BARRA_DISJ, zt_, xb - xa, 30, 40, C_GALV)
-    if c.get("geral"):
+    gl = c.get("gerais") or [g]                                      # v1.52.0: 2 alimentadores no gabinete → 2 gerais lado a lado
+    for i_g, g in enumerate(gl if c.get("geral") else []):
         L, A, P = float(g.get("L", 210)), float(g.get("A", 327)), 160.0
-        xq, zq = xa + 30, z0 + 25
+        xq, zq = (xa + 30) if i_g == 0 else (x0 + Lc / 2 + 40), z0 + 25      # 2º geral na metade direita (barra direita)
+        try:
+            n_feed = int(str(g.get("tag", "-Q01"))[3:] or 1) - 1
+        except ValueError:
+            n_feed = i
         _disjuntor(p, xq, Y_BARRA_DISJ, zq, L, A, P, f"{g.get('tag', '-Q0')} {g.get('In', '')} A")
         _manopla(p, xq + L / 2, zq + A * 0.4 + 35, f"{g.get('tag', '-Q0')} GERAL")
         if "disjuntor geral: medidas orientativas (marca/modelo da montadora)" not in faltam:
@@ -515,11 +546,11 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
                     y_tc = Y_BARRA_DISJ - 80 if cima else (Y_BARRA_DISJ + 190 if vert else D - 45)
                     x_tc = xf if (cima or vert) else xa + 15 + (k * ncab + (ncab - 1) / 2) * (Dc + 6)
                     _cx(p, "frente" if cima else "tras", x_tc - 55, y_tc - 40, z_tc, 110, 80, 45, "#2b2b2b")
-                    _rot(p, "frente" if cima else "tras", x_tc, y_tc - 50, z_tc - 30, f"-T{3 * i + 4 + k}")
+                    _rot(p, "frente" if cima else "tras", x_tc, y_tc - 50, z_tc - 30, f"-T{3 * (n_feed if len(gl) > 1 else i) + 4 + k}")
             p.append(dict(t="rotulo", g="frente", x=xq + L / 2, y=Y_BARRA_DISJ - 200, z=zq + A + 60 if cima else zq - 60,
                           txt=f"Alimentador {ncab} × {int(pn['protecao']['alimentacao'].get('secao_mm2', 240))} mm²/fase por {'CIMA' if cima else ('BAIXO' if vert else 'BAIXO (sobe atrás)')}"))
     # trilho de comando à direita do geral: DPS, fusíveis, bornes de TC e de comunicação
-    xr0 = xa + 30 + 230
+    xr0 = (xa + 30 + 230) if len(gl) == 1 else (x0 + Lc / 2 + 40 + float(gl[-1].get("L", 210)) + 10)
     larg_r = xb - 10 - xr0
     # v1.49.7 (auditoria C4): tags iguais às do esquema – DPS -F?1, retaguarda do DPS -F?4, fusíveis do comando -F?2
     cmd_ext = bool(getattr(ped, "comando_externo", False))      # v1.50.0 (REQ-ATV-025): sem comando externo, só bornes TC/RS485
@@ -949,7 +980,9 @@ def gerar(ped, res, pn, pasta, cod, versao="", log=print):
         c.drawString(x0 + 3 * mm, y0 + 11.5 * mm, f"Projeto: {cod}    Cliente: {getattr(ped, 'cliente', '') or '-'}")
         c.drawString(x0 + 3 * mm, y0 + 7 * mm, f"Painel {m['W']:.0f} × {m['H']:.0f} × {m['D']:.0f} mm (L × A com base × P) – "
                                                f"{len(m['colunas'])} coluna(s) – RAL 7035, rack galvanizado")
-        c.drawString(x0 + 3 * mm, y0 + 2.5 * mm, f"{m['n']} × {res['escolha']['modulo']['modelo']} – medidas do desenho do fabricante    {versao}")
+        c.drawString(x0 + 3 * mm, y0 + 2.5 * mm, f"{m['n']} × {res['escolha']['modulo']['modelo']} – "
+                     + ("medidas do desenho do fabricante" if res['escolha']['modulo'].get("desenho_rack") else "medidas da ficha do fabricante")
+                     + f"    {versao}")
         if logo:
             try:
                 c.drawImage(logo, x0 - 45 * mm, y0 + 2 * mm, width=40 * mm, height=14 * mm, preserveAspectRatio=True, mask="auto")

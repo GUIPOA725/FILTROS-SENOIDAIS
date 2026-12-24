@@ -139,7 +139,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
     dim, pr = pn["dim_mm"], pn["protecao"]
     tc = pn["tc"]
     gabs = [g for g in (el.get("gabinetes") or []) if g.get("cabo")]
-    n_gab = len(pn.get("gabinetes") or pn.get("colunas") or [1])
+    n_gab = len([c for c in (pn.get("colunas") or []) if c.get("tipo") == "modulos"]) or len(pn.get("gabinetes") or [1])   # v1.52.0: gabinetes FÍSICOS
+    alim2 = any(c.get("alim2") for c in (pn.get("colunas") or []))
     Lal, Ltc = float(getattr(ped, "dist_qgbt_m", 0) or 0), float(getattr(ped, "dist_tc_m", 0) or 0)
     od = getattr(ped, "origem_dados", None) or {}
     prem = lambda k: "" if od.get(k) else " (PREMISSA – confirmar na vistoria)"            # noqa: E731
@@ -187,6 +188,9 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
               ["Ar de refrigeração", "entra pela frente e sai por trás (portas perfuradas): não encostar o fundo na parede"],
               ["Afastamentos", "frente ≥ 1000 mm (retirada de módulo), trás ≥ 800 mm, acima ≥ 500 mm"],
               ["Entrada de cabos", "por baixo, pelas placas de passagem com prensa-cabos"],
+              *([["Duas alimentações no mesmo gabinete", "cada gabinete recebe 2 alimentadores (um por disjuntor geral, cada um de uma "
+                  "reserva do QGBT); identificar os cabos e as 2 reservas com o nome do disjuntor do painel; para qualquer intervenção, "
+                  "abrir e bloquear (cadeado e etiqueta) AS DUAS reservas do QGBT – NR-10 10.5"]] if alim2 else []),
               ["Perdas (calor na sala)", f"{_v(pn['termica']['perdas_w']['total'] / 1000, 1)} kW"]], [150, 330])
     for t in ["Movimentar em pé, sem inclinar, com os módulos montados (mais de 40 kg cada): içamento pelos olhais ou paleteira na base; "
               "prever o caminho até a sala (portas, rampas, piso) e informar o equipamento de movimentação na proposta.",
@@ -225,7 +229,9 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                                       + (f"; ajuste Ir = {', '.join(f'{x:g}' for x in ir)} A" if ir else "")],
               ["Capacidade de interrupção", f"Icu ≥ {_v(Ik, 1)} kA em {ped.tensao_v:g} V (Ik3 máximo calculado na barra do QGBT, IEC 60909)"
                                             if Ik else "conforme o curto do QGBT"],
-              ["Acessórios", "contatos auxiliares de estado e de disparo para a supervisão, intertravamento e bloqueio por cadeado"]],
+              ["Acessórios", "bloqueio por cadeado; entre o QGBT e o filtro vão SÓ as 3 fases e o PE (nenhum contato, comando ou sinal "
+                              "do disjuntor do QGBT para o filtro); contatos auxiliares só se o cliente pedir para a supervisão dele"],
+              ["Ligação ao filtro", "somente 3 fases + PE por alimentador (sem neutro, sem cabo de comando)"]],
              [150, 330])
     D.item("Confirmar na vistoria, pela plaqueta do chassi, o modelo, a corrente nominal, a versão de capacidade de interrupção e o "
            "tipo de unidade de proteção compatíveis; a capacidade de interrupção do disjuntor não pode ser menor que o curto da barra.")
@@ -254,8 +260,11 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
         D.item(t)
 
     D.titulo(1, "10", "Comunicação e medidor")
-    D.item("Cabo de comunicação blindado da IHM do painel até o ponto da rede de supervisão indicado pelo cliente, com "
-           "eletroduto/eletrocalha e identificação.")
+    D.item("Toda a monitoração do filtro (estado, alarmes, falhas, medições) é feita pela IHM do filtro: Modbus RTU pela RS485 ou "
+           "Modbus TCP pela Ethernet – sem nenhum contato ou comando por fio. Cabo de comunicação blindado (RS485: par trançado "
+           "blindado; Ethernet: Cat6 F/UTP) da IHM até o ponto da rede de supervisão indicado pelo cliente, com eletroduto/eletrocalha "
+           "e identificação; onde o sistema do cliente não aceitar Modbus diretamente, cotar à parte um gateway (protocolo a confirmar "
+           "com o cliente).")
     if getattr(ped, "medidor_fixo", False):      # v1.50.0 (REQ-ATV-026): medidor permanente pedido pela ET do cliente
         cl = (getattr(ped, "medidor_classe", "A") or "A").upper()
         loc = getattr(ped, "medidor_local", "") or "entrada do QGBT, junto ao disjuntor geral do transformador"

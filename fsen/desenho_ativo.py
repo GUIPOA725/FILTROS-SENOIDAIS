@@ -192,7 +192,7 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
                        + f" – {tm.get('vazao_total_m3h', '–')} m³/h – {pn['ip']}"),
            (f"TC ({pn['tc'].get('posicao_txt', 'lado da rede')})", f"{pn['tc']['qtd']} × {pn['tc']['relacao']} cl. {pn['tc']['classe']}"
             + (f" + {pn['tc']['qtd_aux']} auxiliares {pn['tc'].get('relacao_aux')} no(s) alimentador(es) do filtro, em oposição"
-               if pn["tc"].get("auxiliar") else "") + " – secundários em série por todos os módulos")]
+               if pn["tc"].get("auxiliar") else "") + " – " + (pn["tc"].get("serie") or "secundários em série por todos os módulos"))]
     for i, (a, b) in enumerate(lin):
         axt.text(0.0, 0.92 - i * 0.15, a, fontsize=8, weight="bold", transform=axt.transAxes)
         axt.text(0.16, 0.92 - i * 0.15, b, fontsize=8, transform=axt.transAxes)
@@ -386,16 +386,20 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
             x_mods.append(xm)
             mi += 1
         ax.add_patch(Rectangle((x0g - 7, 18), max(x1g - x0g, 0) + 14, 47, fill=False, ls="--", lw=1, ec="#1F3A5F"))
-        ax.text(x0g - 6, 63.5, f"GABINETE {j + 1}", fontsize=6.5, color="#1F3A5F", weight="bold")
+        ax.text(x0g - 6, 63.5, (f"GABINETE {g.get('coluna')} – {g['lado'].upper()}" if g.get("lado") else f"GABINETE {j + 1}"),
+                fontsize=6.5, color="#1F3A5F", weight="bold")
         x = x1g + passo + gap_g + 8
-    ax.text(xp - 6, 15.5, f"Painel {ped.tipo.upper()}  {cod}  –  {len(gabs)} gabinete(s), total {pn['dim_mm']['largura']:.0f} × "
+    _n_fis = len({g.get("coluna") or k for k, g in enumerate(gabs)})            # v1.52.0: gabinetes físicos
+    ax.text(xp - 6, 15.5, f"Painel {ped.tipo.upper()}  {cod}  –  {_n_fis} gabinete(s)"
+            + (f" com {len(gabs)} alimentadores" if _n_fis < len(gabs) else "") + ", total {pn['dim_mm']['largura']:.0f} × "
                           f"{pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm"
             + (f"  –  {esc['n_necessario']} módulos necessários + {esc['n_reserva']} redundante (N+{esc['n_reserva']} ativo, todos ligados)" if esc.get("n_reserva") else ""),
             fontsize=7.2, color="#1F3A5F")
     ax.plot([x_mods[0], x_mods[-1]], [22, 22], color="#888", lw=0.8, ls=":")
     ax.annotate("", (30, 85.5), (xp - 7, 22), arrowprops=dict(arrowstyle="-", color="#888", lw=0.8, ls=":",
                                                               connectionstyle="angle,angleA=0,angleB=90"))
-    ax.text(xp - 6, 19.5, "secundários dos TC em série por TODOS os módulos (um laço) + RS485 (linha pontilhada)", fontsize=6.3, color="#666")
+    ax.text(xp - 6, 19.5, ("TC só no módulo mestre; CAN entre todos os módulos + RS485 (linha pontilhada)" if esc["modulo"].get("tc_so_mestre")
+                           else "secundários dos TC em série por TODOS os módulos (um laço) + RS485 (linha pontilhada)"), fontsize=6.3, color="#666")
     # quadro
     ax.text(118, 2, f"{ped.cliente or ''} – {ped.projeto or ''}\nDiagrama unifilar {cod}\n{n} × {esc['modulo']['modelo']} = {esc['I_total']:.0f} A / "
                      f"{esc['kvar_total']:.0f} kvar\nFSEN {versao} – Electric Service", fontsize=8, bbox=dict(fc="#f4f4f4", ec="k"))

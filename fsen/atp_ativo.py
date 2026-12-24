@@ -15,7 +15,7 @@ Mesmo método da dupla checagem do filtro senoidal (fsen/atp.py): a plataforma e
 
 A referência do filtro ativo é a parcela harmônica da corrente dos inversores (h = 2…50) tirada de uma rodada SEM o filtro
 (rodada 1) e refinada com a rodada COM o filtro (rodada 2 → 3): é o que o AHF faz com o TC (corrente de carga menos a
-fundamental). O conversor real é de 3 níveis e os módulos não chaveiam sincronizados: o modelo de 2 níveis com portadoras
+fundamental). A topologia real (2 ou 3 níveis) e a intercalação das portadoras não são publicadas: o modelo de 2 níveis com portadoras
 em fase dá MAIS ondulação de chaveamento que o real (lado da segurança).
 
 Dados que os fabricantes NÃO publicam (frequência de chaveamento, L1/C/L2 do filtro de saída do módulo, capacitores EMC
@@ -808,7 +808,7 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     r = RedeHF(V=float(ped.tensao_v), f1=float(ped.freq_hz), S_tr=float(ped.trafo_kva or 1000) * 1e3,
                z_pct=float(ped.trafo_z_pct or 6.0), P_drv=P_proj or float(ped.p_kw or 0) * 1e3, n_drv=n_drv,
                n_mod=n_at, I_mod=float(md.get("corrente_a") or 100) * (lim_pct / 100 if 0 < lim_pct < 100 else 1.0),
-               fs=float(fs_cat or 20) * 1e3,
+               fs=float(md.get("freq_chaveamento_khz") or fs_cat or 20) * 1e3,   # v1.52.0: SiC 40 kHz
                cabo_m=float(getattr(ped, "dist_qgbt_m", 0) or 30))
     dr = drive_real(ped)                           # v1.49.7: o caso base É o inversor real de campo
     r = dataclasses.replace(r, lac_pct=dr["lac"], ldc_pct=dr["ldc"], fsw_inv=dr["fsw_khz"] * 1e3)
@@ -837,7 +837,7 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Filtro de saída do módulo", f"L1 {r.L1_mod * 1e6:.0f} µH, C {r.C_mod * 1e6:.0f} µF + {r.Rd_mod:g} Ω, L2 {r.L2_mod * 1e6:.0f} µH",
          "premissa típica de AHF – fabricante não publica"),
         ("Barramento CC do AHF", f"{r.Vdc_ahf:.0f} V", "premissa típica (400 V)"),
-        ("Conversor do AHF", "2 níveis, portadoras em fase", "lado da segurança: o real é 3 níveis e não sincronizado"),
+        ("Conversor do AHF", "2 níveis, portadoras em fase", "PREMISSA do lado da segurança (mais ondulação que 3 níveis ou portadoras intercaladas) – topologia real e intercalação a confirmar com o fabricante"),
         ("Saída dos inversores", f"ponte IGBT 2 níveis SVPWM {r.fsw_inv / 1e3:g} kHz, {r.f_mot:g} Hz, chaves reais no barramento CC",
          ("PREMISSA – Danfoss FC102 grande 1,5–2 kHz, Schneider ATV600 2,5/4 kHz – confirmar no inversor"
           if "chaveamento 2 kHz" in dr["premissas"] else f"frequência do inversor real: {_fd}")),
@@ -1063,6 +1063,7 @@ def anual_termico(est, a, ti, pj, I_pj, n_sim):
 def graf_termico(a, arq, lang="pt"):
     """v1.49.1: IGBT × carga (0–100 %) e corrente máxima × temperatura do ar, com o ponto de operação."""
     plt = _plt()
+    SW = a["d"].get("sw", "IGBT")
     fig, ax = plt.subplots(1, 2, figsize=(14, 5.5))
     cs = [r["carga_pct"] for r in a["tabela"]]
     cor = {"manual": "#2471a3", "campo": "#c0392b"}
@@ -1071,16 +1072,16 @@ def graf_termico(a, arq, lang="pt"):
         ax[0].plot(cs, [r["T_" + k] for r in a["tabela"]], "-o", color=cor[k], ms=3, label=nm[k])
         ax[1].plot([c["T_ar"] for c in a["curva"]], [c["I_" + k] for c in a["curva"]], "-o", color=cor[k], ms=3, label=nm[k])
     d = a["d"]
-    ax[0].axhline(d["T_lim"], color="#d35400", ls="--", lw=1, label=T(lang, f"limite IGBT {d['T_lim']:.0f} °C", f"IGBT limit {d['T_lim']:.0f} °C"))
+    ax[0].axhline(d["T_lim"], color="#d35400", ls="--", lw=1, label=T(lang, f"limite {SW} {d['T_lim']:.0f} °C", f"{SW} limit {d['T_lim']:.0f} °C"))
     ax[0].axvline(a["limite_pct"], color="#7f8c8d", ls=":", lw=1, label=T(lang, f"set point {a['limite_pct']:.0f} %", f"set point {a['limite_pct']:.0f} %"))
     if a["op"]:
         ax[0].plot([a["op"]["carga_pct"]], [a["op"]["T_igbt"]], "k*", ms=14, label=T(lang, "ponto de operação (pior caso)", "operating point (worst case)"))
     ax[0].set_xlabel(T(lang, "Carga do módulo (% da corrente nominal)", "Module loading (% of rated current)"))
-    ax[0].set_ylabel(T(lang, f"Temperatura do IGBT (°C) – ar a {a['T_ar']:.0f} °C", f"IGBT temperature (°C) – air at {a['T_ar']:.0f} °C"))
+    ax[0].set_ylabel(T(lang, f"Temperatura do {SW} (°C) – ar a {a['T_ar']:.0f} °C", f"{SW} temperature (°C) – air at {a['T_ar']:.0f} °C"))
     ax[1].axhline(a["I_limite"], color="#7f8c8d", ls=":", lw=1, label=T(lang, "set point", "set point"))
     ax[1].axvline(a["T_ar"], color="#7f8c8d", ls="--", lw=1, label=T(lang, "ar de projeto", "design air"))
     ax[1].set_xlabel(T(lang, "Temperatura do ar na entrada do módulo (°C)", "Air temperature at module inlet (°C)"))
-    ax[1].set_ylabel(T(lang, f"Corrente máxima com IGBT ≤ {d['T_lim']:.0f} °C (A)", f"Max current with IGBT ≤ {d['T_lim']:.0f} °C (A)"))
+    ax[1].set_ylabel(T(lang, f"Corrente máxima com {SW} ≤ {d['T_lim']:.0f} °C (A)", f"Max current with {SW} ≤ {d['T_lim']:.0f} °C (A)"))
     for a_ in ax:
         a_.grid(alpha=0.3)
         a_.legend(fontsize=8)
@@ -1482,35 +1483,36 @@ def conclusoes(est, lang="pt") -> List[str]:
         nm_ = sg["nome"] if lang == "pt" else sg["nome_en"]
         out.append(frase_modulos(sg, nm_, est, lang))
     rt = regime_termico(est)
+    SW = ((rt or {}).get("d") or {}).get("sw", "IGBT")
     if rt and rt.get("op"):                             # v1.49.1: regime térmico no pior caso
         o, d = rt["op"], rt["d"]
         ok = o["T_igbt"] <= d["T_lim"] + 0.5 and not o["limitado"]
         out.append(T(lang,
             f"{'✔' if ok else '✖'} Térmica dos módulos (pior caso, ar a {rt['T_ar']:.0f} °C, set point {rt['limite_pct']:.0f} % = "
-            f"{rt['I_limite']:.0f} A): {o['I']:.0f} A por módulo = {o['carga_pct']:.0f} % → IGBT ≈ {o['T_igbt']:.0f} °C "
+            f"{rt['I_limite']:.0f} A): {o['I']:.0f} A por módulo = {o['carga_pct']:.0f} % → {SW} ≈ {o['T_igbt']:.0f} °C "
             f"(limite {d['T_lim']:.0f} °C, {d['fonte_T_lim']}); corrente máxima nessa temperatura do ar ≈ {rt['I_max_T_ar']:.0f} A"
             + ("; o set point CORTA a corrente necessária." if o["limitado"] else ".")
-            + f" De 80 % para 100 % o IGBT sobe ≈ {rt['dT_80_100']:.0f} °C."
-            + "".join(f" Sensibilidade (modelo pelo ponto de campo – ar do ensaio e limite do IGBT são PREMISSAS): ≈ {v['I_max_T_ar']:.0f} A "
+            + f" De 80 % para 100 % o {SW} sobe ≈ {rt['dT_80_100']:.0f} °C."
+            + "".join(f" Sensibilidade (modelo pelo ponto de campo – ar do ensaio e limite do {SW} são PREMISSAS): ≈ {v['I_max_T_ar']:.0f} A "
                       f"por módulo a {rt['T_ar']:.0f} °C = {v['I_max_T_ar'] * rt['n_sim'] * 0.98:.0f} A com {rt['n_sim']} módulos – por isso "
                       "pedimos ao fabricante a curva e os limiares de proteção." for v in (rt.get("sens") or {}).values()
                       if rt.get("base") == "fabricante"),
             f"{'✔' if ok else '✖'} Module thermal regime (worst case, air at {rt['T_ar']:.0f} °C, set point {rt['limite_pct']:.0f} % = "
-            f"{rt['I_limite']:.0f} A): {o['I']:.0f} A per module = {o['carga_pct']:.0f} % → IGBT ≈ {o['T_igbt']:.0f} °C "
+            f"{rt['I_limite']:.0f} A): {o['I']:.0f} A per module = {o['carga_pct']:.0f} % → {SW} ≈ {o['T_igbt']:.0f} °C "
             f"(limit {d['T_lim']:.0f} °C); maximum current at this air temperature ≈ {rt['I_max_T_ar']:.0f} A"
             + ("; the set point CUTS the needed current." if o["limitado"] else ".")
-            + f" From 80 % to 100 % the IGBT rises ≈ {rt['dT_80_100']:.0f} °C."
-            + "".join(f" Sensitivity (model from the field point – test air and IGBT limit are ASSUMPTIONS): ≈ {v['I_max_T_ar']:.0f} A "
+            + f" From 80 % to 100 % the {SW} rises ≈ {rt['dT_80_100']:.0f} °C."
+            + "".join(f" Sensitivity (model from the field point – test air and {SW} limit are ASSUMPTIONS): ≈ {v['I_max_T_ar']:.0f} A "
                       f"per module at {rt['T_ar']:.0f} °C = {v['I_max_T_ar'] * rt['n_sim'] * 0.98:.0f} A with {rt['n_sim']} modules – this is why "
                       "we ask the manufacturer for the curve and the protection thresholds." for v in (rt.get("sens") or {}).values()
                       if rt.get("base") == "fabricante")))
     if rt and rt.get("cenarios"):                       # v1.49.4: sala → painel → módulo
         cz = {c_["sala"]: c_ for c_ in rt["cenarios"]}
         okc = all(c_["ok"] for c_ in rt["cenarios"] if c_["sala"] == "climatizada")
-        sal = lambda c_, l_: (f"{c_['T_sala']:.0f} °C → módulo {c_['T_ar']:.0f} °C → IGBT {c_['T_igbt']:.0f} °C, "   # noqa: E731
+        sal = lambda c_, l_: (f"{c_['T_sala']:.0f} °C → módulo {c_['T_ar']:.0f} °C → {SW} {c_['T_igbt']:.0f} °C, "   # noqa: E731
                               + (f"{c_['n_nec']} módulos ligados necessários" if c_["n_nec"] else ("nenhuma quantidade atende" if l_ == "pt" else "no quantity works"))
                               if l_ == "pt" else
-                              f"{c_['T_sala']:.0f} °C → module {c_['T_ar']:.0f} °C → IGBT {c_['T_igbt']:.0f} °C, "
+                              f"{c_['T_sala']:.0f} °C → module {c_['T_ar']:.0f} °C → {SW} {c_['T_igbt']:.0f} °C, "
                               + (f"{c_['n_nec']} running modules needed" if c_["n_nec"] else "no quantity works"))
         out.append(T(lang,
             f"{'✔' if okc else '✖'} Sala do filtro (caso de projeto {rt['I_proj']:.0f} A, {rt['n_sim']} módulos ligados a "
@@ -1885,8 +1887,9 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
     rt = regime_termico(est)
     if rt:                                              # v1.49.1: 3.3 regime térmico
         d = rt["d"]
+        SW = d.get("sw", "IGBT")
         ks = list(rt["mods"])
-        nm = {"manual": T(lang, "IGBT – manual (°C)", "IGBT – manual (°C)"), "campo": T(lang, "IGBT – medição (°C)", "IGBT – measured cal. (°C)")}
+        nm = {"manual": T(lang, f"{SW} – manual (°C)", f"{SW} – manual (°C)"), "campo": T(lang, f"{SW} – medição (°C)", f"{SW} – measured cal. (°C)")}
         lt = [[T(lang, "Carga (%)", "Loading (%)"), T(lang, "Corrente (A)", "Current (A)"), T(lang, "Perdas (W)", "Losses (W)")]
               + [nm[k] for k in ks] + [T(lang, "Vida relativa a 80 %", "Life relative to 80 %")]]
         for r_ in rt["tabela"]:
@@ -1900,12 +1903,12 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                   [T(lang, "Set point usado no estudo", "Set point used in the study"), f"{rt['limite_pct']:.0f} % = {rt['I_limite']:.0f} A", T(lang, "escolha do engenheiro", "engineer's choice")],
                   [T(lang, "Perdas a plena carga", "Full-load losses"), f"{d['P_n']:.0f} W", tr_(d["fonte_perdas"])],
                   [T(lang, "Ambiente máximo sem derating", "Max ambient without derating"), f"{d['Ta_max']:.0f} °C", T(lang, "manual", "manual")],
-                  [T(lang, "Limite do IGBT (redução/desarme)", "IGBT limit (derating/trip)"), f"{d['T_lim']:.0f} °C", tr_(d["fonte_T_lim"])],
+                  [T(lang, f"Limite do {SW} (redução/desarme)", f"{SW} limit (derating/trip)"), f"{d['T_lim']:.0f} °C", tr_(d["fonte_T_lim"])],
                   [T(lang, "Alarme / referência do manual", "Alarm / manual reference"), f"{d['t_alarme']:.0f} °C" if d["t_alarme"] else "–", tr_(d["fonte_alarme"] or "–")]]
         if "campo" in rt["mods"]:
             pc = rt["mods"]["campo"]["campo"]
             fontes.append([T(lang, "Ponto medido no módulo", "Point measured on the module"),
-                           f"{pc['carga_pct']:.1f} % → IGBT {pc['T_igbt']:.0f} °C, " + T(lang, "ar", "air") + f" {pc['T_amb']:.0f} °C" + (T(lang, " (ar = premissa)", " (air = assumption)") if pc.get("amb_premissa") else ""),
+                           f"{pc['carga_pct']:.1f} % → {SW} {pc['T_igbt']:.0f} °C, " + T(lang, "ar", "air") + f" {pc['T_amb']:.0f} °C" + (T(lang, " (ar = premissa)", " (air = assumption)") if pc.get("amb_premissa") else ""),
                            f"{pc.get('data', '')} – {tr_(pc.get('fonte', ''))}"])
         fontes.append([T(lang, "Modelo usado (base declarada pelo fabricante; o outro = sensibilidade)" if rt.get("base") == "fabricante"
                          else "Modelo usado (o mais quente)",
@@ -1935,7 +1938,7 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
             nsl = {"climatizada": T(lang, "climatizada", "air-conditioned"), "ventilada": T(lang, "ventilada (ar externo + 5 °C)", "ventilated (outdoor + 5 °C)"),
                    "fechada": T(lang, "fechada, sem climatização (ar externo + 10 °C)", "closed, not conditioned (outdoor + 10 °C)")}
             lc = [[T(lang, "Sala", "Room"), T(lang, "Ar da sala (°C)", "Room air (°C)"), T(lang, "Ar no módulo (°C)", "Module inlet (°C)"),
-                   T(lang, "IGBT (°C)", "IGBT (°C)"), T(lang, "I adm. modelo (A)", "Adm. I model (A)"), T(lang, "I adm. regra europeia (A)", "Adm. I European rule (A)"),
+                   T(lang, f"{SW} (°C)", f"{SW} (°C)"), T(lang, "I adm. modelo (A)", "Adm. I model (A)"), T(lang, "I adm. regra europeia (A)", "Adm. I European rule (A)"),
                    T(lang, "Módulos ligados necessários", "Running modules needed"), T(lang, "Vida capacitores (× 35 °C)", "Capacitor life (× 35 °C)"),
                    T(lang, "Calor a retirar (kW)", "Heat to remove (kW)")]]
             for c_ in rt["cenarios"]:
