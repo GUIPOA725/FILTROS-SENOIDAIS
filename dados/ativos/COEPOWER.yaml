@@ -52,7 +52,7 @@ montagem:
   vazao_modulo_cfm: {"AHF/150-0.4": 760, "SVG/100-0.4": 760, "SVG/120-0.69": 760}   # 4 × 190 CFM (brochura IGBT; e-mail Flavia 22/12/2026)
   vazao_gabinete_fator: 0.7     # vazão do gabinete = 0,7 × soma dos módulos (e-mail Flavia 22/12/2026; a Sinexcel pede 1,5×: conflito)
   # v1.45.0 – cotação CoePower de 18/12/2026 (Flavia Feng, SVG rack, opções 1 e 2): gabinete "free standing" IP20
-  #   800 × 800 × 2200 com IHM 7", 1 MCCB por gabinete (630 A p/ 4 × 100 kvar; 1000 A p/ 5 × 100 kvar) e acessórios = US$ 3.200 EXW;
+  #   800 × 800 × 2200 com IHM 7", 1 MCCB por gabinete (630 A p/ 4 × 100 kvar; 1000 A p/ 5 × 100 kvar) e acessórios (preço: dados/precos_local.yaml);
   #   máx. 5 módulos de 400 V (caixa 540 × 551 × 219) e 4 de 690 V (540 × 743 × 250) por gabinete ("adequate cooling")
   max_por_gabinete: {"400": 5, "480": 5, "690": 4}
   # v1.50.0 – cruzamento das fontes (24/12/2026): catálogo CoePower (coepowers.com, pág. 3/11): "Up to 750A capability from a single
@@ -61,11 +61,9 @@ montagem:
   #   nota 11 "number of installed modules depends on the project"; manual AHF V1.5.3 Fig. 4-6: exemplo 3 + 3.
   por_gabinete_desenho: 4       # posições do gabinete A no desenho do fabricante: acima disso, confirmar com o fabricante
   por_gabinete_fonte: "catálogo CoePower (até 750 A por gabinete); cotação 18/12/2026; desenho do gabinete 800×800×2200 V1.1 (4 posições)"
-  gabinete: {dim_mm: [800, 800, 2200], ip: IP20, ihm: "7 pol. por gabinete", disjuntor: "1 MCCB geral por gabinete",
-             preco: {valor: 3200, moeda: USD, data: "2026-12-18", fonte: "cotação CoePower 18/12/2026 (EXW, gabinete + MCCB + IHM + acessórios)"}}
+  gabinete: {dim_mm: [800, 800, 2200], ip: IP20, ihm: "7 pol. por gabinete", disjuntor: "1 MCCB geral por gabinete"}
   tc_serie: "secundários S1 → CT1/CT2/CT3 de cada módulo, saída CT1N/CT2N/CT3N para o módulo seguinte, retorno ao S2 (AHF pág 128-129)"
   enderecos_dip_400v: ["4", "3", "3+4", "2", "2+4", "2+3"]   # chave DIP 8421 de cada módulo (AHF pág 130); endereço não pode repetir
-  ihm_preco: {valor: 180, moeda: USD, data: "2026-12-24", fonte: "cotação CoePower Fraport 24/12/2026 (7\" LCD controller, EXW)"}
   # v1.51.0 – paralelo do SiC (comparativo 24/12/2026): "Units communicate over CAN. Connect the CTs only to the master unit"; um jogo
   #   de TC a 100 % de compensação. IGBT no mesmo comparativo: "Grid-side CTs for multiple AHFs: use two sets of CTs or reduce the
   #   compensation ratio" – CONFLITA com o e-mail Wayne 22/12/2026 ("One sets CT is enough"): perguntar à CoePower.
@@ -104,7 +102,6 @@ modulos:
      montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo,
      perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
      paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8,
-     preco: {valor: 2300, moeda: USD, data: "2026-12-24", fonte: "cotação CoePower Fraport 24/12/2026 (E-AHF/150-0.4-D, EXW, kit rack incluso; embalagem 679 × 629 × 229 mm, 40 kg)"},
      fonte: "cotação CoePower 24/12/2026 (E-AHF/150-0.4-D); comparativo IGBT vs SiC: 150A/100kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      obs: "disjuntor e cabo iguais ao IGBT de 150 A até o manual do SiC"}
   - {familia: SVG, modelo: E-SVG/75-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 75, corrente_a: 108.3, disjuntor_a: 125, cabo_mm2: 35,
@@ -132,8 +129,7 @@ modulos:
   - {familia: AHF, modelo: AHF/150-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [540, 551, 219], peso_kg: 42}, parede: {dim_mm: [503, 222, 609]}}, status: ativo,
      fonte: "v1.49.7: AHF User Manual 2603 V1.5.3 §2.2.8 tamanho G (rack 540 × 551 × 219) e brochura AHF/SVG IGBT (42 kg, 4 × 190 CFM); a V1.2 dava tamanho F 497 × 507 × 201",
-     tecnologia: IGBT, preco: {valor: 2100, moeda: USD, data: "2026-12-24", fonte: "cotação CoePower Fraport 24/12/2026 (AHF/150-0.4-D, EXW, kit rack incluso)"},
-     obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I); IGBT: cada ligação (3P3W/3P4W) é um hardware diferente (comparativo CoePower 24/12/2026) – pedir a versão certa",
+     tecnologia: IGBT, obs: "módulo usado pela Electric (Ecoplan); ~99 kvar a 380 V (√3·U·I); IGBT: cada ligação (3P3W/3P4W) é um hardware diferente (comparativo CoePower 24/12/2026) – pedir a versão certa",
      desenho_rack: {largura_mm: 500, largura_orelhas_mm: 540, altura_frente_mm: 219, profundidade_mm: 515, profundidade_alcas_mm: 551,
                     recorte_mm: [508, 224], furos_mm: [526, 110], fixacao: "4 porcas flutuantes M6 (furo 9 × 9) na placa frontal; cantoneiras laterais com parafuso M4 × 8",
                     fonte: "150A rack mounted APF dimension V1.1 – confere com o manual V1.5.3 tamanho G (540 × 551 × 219)"}}
@@ -169,7 +165,6 @@ modulos:
      fonte: "SVG pág 29-32, 55", obs: "dimensões iguais às do tamanho E no manual – conferir"}
   - {familia: SVG, modelo: SVG/100-0.4, tamanho: G, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 144.3, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [540, 551, 219], peso_kg: 42}, parede: {dim_mm: [504, 221, 609]}}, status: ativo,
-     preco: {valor: 2000, moeda: USD, data: "2026-12-18", fonte: "cotação CoePower 18/12/2026 (EXW, 3P4W 60 Hz rack)"},
      fonte: "SVG pág 33-36, 55; cotação CoePower 18/12/2026 (540 × 551 × 219 mm, 42 kg)"}
   - {familia: SVG, modelo: SVG/150-0.4, tamanho: H, tensao_v: [400], fios: [3P4W], kvar: 150, corrente_a: 216.5, disjuntor_a: 250, cabo_mm2: 90,
      montagens: {rack: {dim_mm: [662, 688, 239]}, parede: {dim_mm: [682, 239, 610]}}, status: ativo, fonte: "SVG pág 37-40, 55",
@@ -182,6 +177,5 @@ modulos:
   # ---------------- SVG 690 V
   - {familia: SVG, modelo: SVG/120-0.69, tamanho: K, tensao_v: [690], fios: [3P3W, 3P4W], kvar: 120, corrente_a: 100.4, disjuntor_a: 125, cabo_mm2: 35,
      montagens: {rack: {dim_mm: [540, 743, 250], peso_kg: 64}, parede: {dim_mm: [504, 252, 769]}}, max_paralelo: 8, status: ativo,
-     preco: {valor: 2700, moeda: USD, data: "2026-12-18", fonte: "cotação CoePower 18/12/2026 (EXW, 3P4W 60 Hz rack)"},
      fonte: "SVG pág 45-48, 55; cotação CoePower 18/12/2026: 120 kvar, 540 × 743 × 250 mm, 64 kg",
      obs: "a cotação confirma 120 kvar (o manual também cita SVG/100-0.69); corrente = 120 kvar/(√3·690)"}

@@ -1,6 +1,6 @@
 {
-"versao": "1.52.0",
-"gerado_em": "2026-12-24 10:23",
+"versao": "1.52.1",
+"gerado_em": "2026-12-24 10:29",
 "arquivos": {
 "ABRIR_FSEN.bat": "bf6bee2502b7d1ce9f886e3da40cd5aa6e1c59b5d1ed52ce008c397a04b61619",
 "INICIAR.bat": "4fa4033815487ec63ab3bfdc816fef360c24b513253f979066d46b86f285632a",
@@ -14,7 +14,7 @@
 "fsen/alternativa_l.py": "9a829008064b62b7ad2a07f92ffe6b7676ec5733b93cd91b52f4284e739a3be0",
 "fsen/arco.py": "cf2eeb799479db68bfb7a7ebe8debdb1c9af1d85905a99d0fba6d7824839c474",
 "fsen/ativo.py": "0a3a8aaac7662fbec73ec22cecbcd4674af8692141e67b5062dea8c0e13b3632",
-"fsen/ativo_catalogo.py": "159128a5c90a0a10e3ce1c97d751c590efad41b0e23a1fe88010d00bd58cf523",
+"fsen/ativo_catalogo.py": "979ca9ccbd95dfd08c9df187214cb82557ddbeefd887b2dd302d8a1feb1500ec",
 "fsen/ativo_eletrico.py": "97ab78dfc69ccfd4c360efdca86d90eeaed97ecebca66d92c91dc36ff00bc0c1",
 "fsen/ativo_medicao.py": "9f656bd4d84e0eb9afe73774059615778f4b1b6bfb209b805e6b02e0cda9798b",
 "fsen/ativo_operacao.py": "23d42bbe958bfe87c0bbdfe7ed0b634e8b602f73cecf01709a78f79ad46d45a3",

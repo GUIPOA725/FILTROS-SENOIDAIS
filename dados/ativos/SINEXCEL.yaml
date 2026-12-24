@@ -43,22 +43,7 @@ notas:
   - "Mode2 (ajuste automático de ângulo, TC no lado rede, Comp.Mode 'Sequential') e Mode3 (supressão de ressonância por ordem e controle de THDu sem TC) exigem software ≥ D021 (Mode2&Mode3 pág 3, 7)."
   - "Rack com LED (IHM 7\" no armário); parede com LCD 4,3\" (Manual pág 9; Brochure pág 19). Prioridade programável: desequilíbrio ou reativo (Brochure pág 8)."
   - "Peso: Spec/Manual dão 18 kg (100 A) e 25 kg (150 A); Brochure dá 27 kg e 32 kg (mesmo valor para parede e rack) – conferir."
-  - "Proposta Bree CIA 7.042.2023 (16/06/2023, BRL): sistemas FABREE200A380V (100A+100A) R$ 119.560,00 e FABREE300A380V (150A+150A) R$ 172.334,00 por unidade, parede, 3 fios, com disjuntor geral e 3 TCs; a proposta não cita a marca dos módulos. Ver bloco 'cotacoes' – NÃO usado como preço de módulo (marca não citada)."
-cotacoes:
-  - {fornecedor: "Bree Eficiência Energética S.A.", ref: "CIA 7.042.2023", data: "2023-06", moeda: BRL, fonte: "Proposta Bree pág 5-6, 11-16",
-     itens: [{item: "1.01", modelo: FABREE200A380V, descricao: "Filtro ativo 200 A (100A+100A), 380 V ±10 %, 3 fios, 60 Hz, parede, disjuntor geral, 3 TCs XXXX-5A",
-              qtd: 2, preco_unit: 119560.00, total: 239120.00},
-             {item: "1.02", modelo: FABREE300A380V, descricao: "Filtro ativo 300 A (150A+150A), 380 V ±10 %, 3 fios, 60 Hz, parede, disjuntor geral, 3 TCs XXXX-5A",
-              qtd: 2, preco_unit: 172334.00, total: 344668.00},
-             {item: "1.03", descricao: "Supervisão de montagem, medição de harmônicos, parametrização, start-up, medição comprobatória e relatório",
-              qtd: 1, preco_unit: 49517.00, total: 49517.00}],
-     conferir: true,
-     obs: "pág 6 diz 'Quantidade: 01' em cada item, mas a tabela de preços (pág 11) traz QTD 02 para 1.01 e 1.02 (totais = 2× unitário); rótulos de total repetidos ('TOTAL ITEM 1.01' 2×, 'TOTAL ITEM 1.02' no serviço)",
-     impostos: "equipamento: ICMS 4 % incluso, PIS 1,65 % e COFINS 7,6 % inclusos, IPI 9,75 % (não diz incluso), DIFAL/FCP não incluso, NCM 8537.10.19; serviço: ISSQN 5 %, PIS/COFINS inclusos",
-     prazo: "equipamentos 150 dias corridos após OC (contados do pagamento do 1º evento); relatório até 30 dias após medições",
-     pagamento: "equip.: 10 % pedido, 20 % envio do desenho, 40 % pronto p/ embarque, 30 % a 30 DDL (juros 3 % a.m.); serviço: 100 % na entrega do relatório",
-     validade: "30 dias", frete: "não informado (garantia prevê equipamento entregue e retirado na fábrica, Quatro Barras-PR)",
-     garantia: "12 meses da entrada em serviço ou 18 meses da liberação na fábrica"}
+  - "Proposta comercial de terceiro (2023, BRL, sistemas com módulos sem marca citada): preços em dados/precos_local.yaml – NÃO usada como preço de módulo."
 modulos:
   # ---------------- AHF 380/400/415 V – P5 "blade" (só citados; sem dimensões)
   - {familia: AHF, tecnologia: SiC, modelo: "P5 AHF 5A-400 (blade)", tamanho: "P5 blade", tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 5,

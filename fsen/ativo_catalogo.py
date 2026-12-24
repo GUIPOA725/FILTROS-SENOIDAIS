@@ -79,12 +79,43 @@ def validar(d):
     return erros
 
 
+PRECOS_LOCAL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dados", "precos_local.yaml")
+
+
+def _aplicar_precos(cat):
+    """v1.52.1: preços de cotação ficam fora do código publicado (GitHub) – em CATALOGO_ATIVOS/_PRECOS.yaml (Drive) ou
+    dados/precos_local.yaml (PC). Estrutura: FAB: {modulos: {modelo: preco}, campos: {caminho.com.pontos: valor}}."""
+    arqs = [os.path.join(PASTA_DRIVE, "_PRECOS.yaml"), PRECOS_LOCAL]
+    P = None
+    for a in arqs:
+        if os.path.isfile(a):
+            try:
+                P = _ler(a) or {}
+                break
+            except Exception:                                  # noqa: BLE001 – sem preço não derruba a plataforma
+                continue
+    if not P:
+        return
+    for fab, d in cat.items():
+        pf = P.get(fab) or {}
+        for m in d.get("modulos") or []:
+            if m.get("modelo") in (pf.get("modulos") or {}) and not m.get("preco"):
+                m["preco"] = pf["modulos"][m["modelo"]]
+        for cam, v in (pf.get("campos") or {}).items():
+            ks = cam.split("."); alvo = d
+            for k in ks[:-1]:
+                if not isinstance(alvo.get(k), dict):
+                    alvo[k] = {}
+                alvo = alvo[k]
+            alvo.setdefault(ks[-1], v)
+
+
 def carregar(incluir_descontinuados=False):
     """{fabricante: dados} – revisão mais nova de cada fabricante entre Drive e reserva local; `_erros` e `_origem` anotados."""
     melhor = {}
     for pasta in _pastas():
         for arq in sorted(glob.glob(os.path.join(pasta, "*.yaml"))):
-            if os.path.basename(arq).upper().startswith("MODELO"):
+            if os.path.basename(arq).upper().startswith(("MODELO", "_")):     # _PRECOS.yaml: preços locais (v1.52.1)
                 continue
             try:
                 d = _ler(arq)
@@ -97,6 +128,7 @@ def carregar(incluir_descontinuados=False):
             atual = melhor.get(fab)
             if atual is None or str(d.get("revisao", "")) > str(atual.get("revisao", "")):
                 melhor[fab] = d
+    _aplicar_precos(melhor)
     for fab, d in melhor.items():
         d.setdefault("_erros", validar(d))
         if not incluir_descontinuados:

@@ -640,3 +640,19 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
 - Decisão: pode publicar
 
 **Análise (v1.52.0):** 0 críticos falhados ou regredidos. A "regressão" do REQ-PNL-033 é artefato de ID duplicado (canaleta 25/11 × exaustão 22/11): os dois deram o mesmo resultado na 1.51.0 e na 1.52.0. Próxima revisão: renumerar o de 22/11. Projeto de teste Fraport 1 × 8 SiC com 2 alimentadores: 0 reprovados, 15 ATENÇÃO (temperatura até 44 °C e crista de curto exigindo geral limitador, já conhecidas).
+
+## Revisão – v1.52.1 – 2026-12-24 10:29
+- Requisitos: 202 | APROVADO 123 | ATENÇÃO 51 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261224_1011 (filtro ativo: AHF-1200A-380V_20261224_1011 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+## Revisão – v1.52.1 – 2026-12-24 10:29
+- Requisitos: 202 | APROVADO 123 | ATENÇÃO 51 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261224_1011 (filtro ativo: AHF-1200A-380V_20261224_1011 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
