@@ -6,6 +6,15 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.53.0 – 24/12/2026 – ATP do filtro ativo (SiC e IGBT) mais real e conferido
+- Controle digital do AHF/SVG: amostragem com retenção (2 × fs) e atraso compensado com erro residual calibrado pela eficiência declarada na 50ª (PREMISSA).
+- Topologia por tecnologia lida do catálogo do fabricante: CoePower IGBT 3 níveis NPC (brochura, catálogo do site, manual do SVG §13.3); SiC Edge 3 níveis NPC (mesma plataforma – confirmação pedida na B5). Modulação PD-PWM; portadoras intercaladas opcionais.
+- Caso de comparação automático com a linha IGBT do mesmo fabricante (20 kHz, 3 níveis NPC) quando o módulo escolhido é SiC.
+- SVG simulado pela corrente reativa da carga; AHF pelas harmônicas (e reativo se corrigir FP).
+- Rede em alta frequência: cabos em π com efeito pelicular (IEC 60287-1-1), alimentador real do painel do filtro, capacitância à terra e série do trafo.
+- Conferência do modelo: varredura de impedância no ATP × cálculo analítico (desvio máx. 1,0 %), sensibilidade das premissas desconhecidas (robusto) e reprodução de caso publicado (Energies 18(3):556, 2025).
+- Corrigido: comprimento do cabo dos inversores (era usada a distância do filtro).
+
 ## v1.52.1 – 24/12/2026 – preços de cotação fora do código publicado
 - Preços de cotação dos fabricantes de filtro ativo (módulos, IHM, gabinete, propostas de terceiros) saem dos catálogos e do CHANGELOG e passam para CATALOGO_ATIVOS/_PRECOS.yaml (Drive) ou dados/precos_local.yaml (PC), fora do GitHub (.gitignore). O catálogo junta os preços ao carregar: a comparação de custo não muda.
 

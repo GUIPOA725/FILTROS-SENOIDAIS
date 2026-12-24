@@ -265,3 +265,13 @@ Data da pesquisa: 24/12/2026. Escopo: o que a literatura aberta permite fixar no
 6. Paralelo por CAN: latência mestre → escravo, rateio da referência, defasagem das portadoras entre módulos.
 7. Relatório de ensaio com carga de 6 pulsos (com e sem indutor CC): Ssc do ensaio, THDi antes e depois, espectro até a 50ª e emissões de 2 a 150 kHz e > 150 kHz (CISPR 11, classe).
 8. dv/dt típico de chaveamento e módulo SiC usado (fabricante/série), para o subestudo de modo comum.
+
+---
+
+## 8. Implementado na v1.53.0 e resultados (24/12/2026)
+
+- Controle digital (ZOH a 2·fs, erro de fase residual calibrado por η = 95 % na 50ª), opção de 3 níveis (PD-PWM) e grupos com portadoras intercaladas, SVG (corrente reativa), cabos em π com pelicular pela IEC 60287-1-1 (célula de Foster ajustada a R(3 kHz) e R(fs)), alimentador real do filtro e capacitância série do trafo.
+- Fraport (8 × SiC 40 kHz, inversores com indutor CC 3 %): THDi da rede 1,18 % (contínuo) → 1,28 % (digital); 3 níveis e intercalação reduzem a ondulação do conversor em fs de 6,2 A para 1,5 A e 0,04 A, mas a corrente da rede de 9 a 150 kHz não muda (5,5 A): a faixa é dominada pelos inversores.
+- Conferência ATP × analítico (varredura de impedância, 71 frequências de 100 Hz a 150 kHz): desvio máximo 1,0 %.
+- Sensibilidade (13 variações das premissas): nenhuma ressonância a ±20 % de 40 kHz ou de 80 kHz; ondulação ao trafo de 1,3 a 6,4 %. Conclusão ROBUSTA.
+- Caso A (Energies 18(3):556): medido 29,1 → 5,6 %; modelo 30,9 → 8,0 % (5 iterações), pessimista em 2,4 pontos. Calibração da fonte por THDv instável com o barramento CC quase nulo: usado 800 kVA (THDv 0,43 % contra 0,9 % do artigo).

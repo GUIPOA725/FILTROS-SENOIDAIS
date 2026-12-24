@@ -866,10 +866,12 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
             L("Desenho de montagem em rack (furação, bornes de potência atrás, espaço livre atrás do módulo) e modelo 3D (STEP), se houver.",
               "Rack mounting drawing (fixing points, rear power terminals, free space behind the module) and 3D model (STEP), if available.")]))
         q.append((L("B5. Projeto executivo – alta frequência", "B5. Detailed design – high frequency"), [
-            L(f"Chaveamento{' de ' + format(fsw, 'g') + ' kHz' if fsw else ''}: topologia e valores do filtro de saída (L1, C, R, L2) – "
-              "simulamos com valores típicos e refazemos o estudo com os reais. Os módulos em paralelo intercalam as portadoras?",
+            L(f"Chaveamento{' de ' + format(fsw, 'g') + ' kHz' if fsw else ''}: valores do filtro de saída (L1, C, R, L2) – "
+              "simulamos com valores típicos e refazemos o estudo com os reais. A brochura e o manual da linha IGBT indicam 3 níveis NPC; "
+              "a linha SiC também é 3 níveis (NPC ou T-type)? Os módulos em paralelo intercalam as portadoras?",
               f"Switching{' at ' + format(fsw, 'g') + ' kHz' if fsw else ''}: topology and output filter values (L1, C, R, L2) – we "
-              "simulated with typical values and will rerun the study with the real ones. Do paralleled modules interleave their carriers?"),
+              "simulated with typical values and will rerun the study with the real ones. The IGBT brochure and manual state a 3-level NPC "
+              "topology; is the SiC line also 3-level (NPC or T-type)? Do paralleled modules interleave their carriers?"),
             L("Relatório de emissão conduzida (2–150 kHz e acima de 150 kHz, IEC 61000-6-4 / IEC 61800-3), se disponível.",
               "Conducted emission test report (2–150 kHz and above 150 kHz, IEC 61000-6-4 / IEC 61800-3), if available.")]))
         _imp = [L("Documentos de importação: fatura comercial, packing list, certificado de origem, código HS, pesos e dimensões da "
@@ -1320,7 +1322,7 @@ def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
     from . import atp_ativo as HF, ativo_catalogo as AC
     modo = str(getattr(ped, "estudo_hf", "auto") or "auto")
     vfd = [c for c in (ped.cargas or []) if "vfd" in str(c.get("tipo", ""))]
-    if modo == "nao" or "ahf" not in str(ped.tipo) or not res.get("escolha"):
+    if modo == "nao" or str(ped.tipo) not in ("ahf", "svg") or not res.get("escolha"):    # v1.53.0: SVG também
         return {}
     from .ativo_medicao import usa_medicao
     if not vfd and not HF.modelo_carga(ped, usa_medicao(ped))["med"]:     # v1.49.7: carga medida (cargas mistas) também roda

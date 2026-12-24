@@ -29,6 +29,9 @@ termico:
 grau_poluicao: 2                # AHF pág 7-8: grau de poluição 2 (GB 14048.1) – só pó NÃO condutivo; umidade < 95 % sem condensação
 umidade_max_pct: 95
 freq_chaveamento_khz: 20        # v1.49.7: brochura AHF/SVG IGBT "IGBT Switching Frequency 20kHz" (ajustável no parâmetro de fábrica P5)
+topologia:                      # v1.53.0 – topologia do conversor por tecnologia (estudo ATP)
+  IGBT: {niveis: 3, tipo: NPC, confirmado: true, fonte: "brochura AHF/SVG IGBT: 'Topology Design – 3 level topology' (rack/gabinete); catálogo coepowers.com pág. 7: '3-level NPC topology'; SVG User Manual V1.6.3 §13.3: 'Our SVG is NPC topology', §13.4: 'LCL filter inside'"}
+  SiC: {niveis: 3, tipo: NPC, confirmado: false, fonte: "PREMISSA – mesma plataforma da linha IGBT (3 níveis NPC); a brochura SiC Edge e o comparativo IGBT × SiC (24/12/2026) não informam o número de níveis – confirmar com o fabricante (RFQ B5)"}
 tempo_resposta_ms: 10           # v1.49.7 brochura: "Full Response Time <10ms" (resposta instantânea 50 us)
 manutencao: "inspeção diária (ventiladores, temperatura, CT, tensão) e periódica; encurtar o intervalo com calor, pó/pó metálico e corrosivos (AHF pág 190-198)"
 tc: {secundario_a: 5, classe: "0,5 split core", primario: "1,2 × corrente da barra", carga_va_por_modulo: 0.8,
