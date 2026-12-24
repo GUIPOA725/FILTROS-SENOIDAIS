@@ -603,3 +603,13 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
 - Decisão: pode publicar
 
 **Análise (v1.50.0):** 3 RFQs padrão AHF/SVG (fabricante, montadora, instalação) gerados e conferidos na Fraport – nenhum outro fabricante de filtro, sem DPS/sinaleiro/emergência/resistência/termostato; IHM por gabinete no esquema; medidor classe A no RFQ da instalação. Os 6 testes do filtro ativo que regrediram na 1ª rodada eram do formato antigo (marcadores 'Annex – …' e DPS obrigatório) e 19 textos novos sem tradução – testes ajustados ao padrão RTM/sem comando externo e traduções acrescentadas. Comparador: N−1 anual e relatório novo, testado na CASAN (AHF 5 × 150 A atende; sintonizado do estudo manual não atende a TDD com a calibração pela medição). Pendente: tela do comparador, clima de Chapecó, térmica anual dos passivos no projeto detalhado, preço do AHF/150.
+
+## Revisão – v1.50.1 – 2026-12-24 08:04
+- Requisitos: 197 | APROVADO 118 | ATENÇÃO 51 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261224_0140 (filtro ativo: AHF-1200A-380V_20261224_0140 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.50.1):** o .stat de Chapecó não tem a tabela ASHRAE (estatística só do arquivo) – o leitor falhava em silêncio e devolvia vazio; agora lê os dois formatos e marca a fonte. Sala da CASAN sem dados: ventilada (ar externo + 5 °C) como PREMISSA, dita no relatório. Pendente: tela do comparador, dados da sala de painéis da ERAB, preço do AHF/150.

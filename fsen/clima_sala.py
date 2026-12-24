@@ -103,8 +103,15 @@ def ler_stat(arq_epw: str) -> Dict[str, Any]:
         return out
     with open(st, encoding="latin-1") as f:
         ln = f.read().splitlines()
+    so_arquivo = any("calculated from this weather source data" in l for l in ln)   # v1.50.0: estação sem tabela ASHRAE (ex.: Chapecó)
     for i, l in enumerate(ln):
-        p = [x for x in l.strip().split("\t") if x != ""]
+        p = [x.strip() for x in l.strip().split("\t") if x.strip() != ""]
+        if so_arquivo:      # formato "calculado do próprio arquivo": Cooling | mês | CDB 0,4 | 1 | 2 | CDP 0,4 | 1 | 2 | amplitude
+            if p[:1] == ["Cooling"] and len(p) >= 9:
+                out.update(mes_quente=int(float(p[1])), tbs_04=float(p[2]), tbs_1=float(p[3]), tbs_2=float(p[4]), amplitude_c=float(p[8]))
+            if p[:1] == ["Heating"] and len(p) >= 4:
+                out.update(mes_frio=int(float(p[1])), aq_996=float(p[2]), aq_99=float(p[3]))
+            continue
         if p[:1] == ["Cooling"] and len(p) >= 8:
             out.update(mes_quente=int(float(p[1])), amplitude_c=float(p[2]), tbs_04=float(p[3]), tbs_1=float(p[5]), tbs_2=float(p[7]))
         if p[:1] == ["Extremes"] and len(p) >= 8:
@@ -113,6 +120,9 @@ def ler_stat(arq_epw: str) -> Dict[str, Any]:
             out.update(mes_frio=int(float(p[1])), aq_996=float(p[2]), aq_99=float(p[3]))
         if "ASHRAE Handbook" in l:
             out["fonte"] = l.strip().lstrip("- ").strip()
+    if so_arquivo and out:
+        out["fonte"] = "calculado só do ano típico TMYx da estação (a estação não tem tabela do ASHRAE Handbook; sem extremos de retorno)"
+        out["so_arquivo"] = True
     if "ext_max_media" in out:
         for n in (5, 10, 20, 50):
             out[f"ext_{n}anos"] = retorno(out["ext_max_media"], out["ext_max_dp"], n)

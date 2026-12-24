@@ -1,5 +1,5 @@
 {
- "versao": "1.50.0",
+ "versao": "1.50.1",
  "data": "2026-12-24",
- "resumo": "Filtro ativo: 3 RFQs padrão (fabricante, montadora, instalação), painel rack sem comando externo, IHM por gabinete, medidor classe A; comparador de soluções com relatório"
+ "resumo": "Clima de Chapecó, leitura do .stat sem tabela ASHRAE e ano típico no relatório do comparador (CASAN)"
 }

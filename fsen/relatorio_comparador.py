@@ -112,7 +112,17 @@ def gerar(E, R, pasta, cliente, local, referencia=None, anual=None, versao="", l
     an = R.get("anual")
     if an:
         D.titulo(1, "3", "Ano típico – temperatura do ar", quebra=True)
-        D.par(f"Clima horário de {an['clima'].get('local', '')} (8760 h), sala {an.get('sala', '')}, carga {an.get('carga', '')}. "
+        _sl = {"ventilada": "ventilada – ar da sala = ar externo + 5 °C (PREMISSA, sem dados da sala)",
+               "fechada": "fechada – ar da sala = ar externo + 10 °C (PREMISSA, sem dados da sala)",
+               "climatizada": f"climatizada – {_v((an.get('p_sala') or {}).get('setpoint_c', 25), 0)} °C",
+               "abrigada": "abrigada não climatizada (massa térmica, calor interno e ventilação)"}.get(an.get("sala"), an.get("sala", ""))
+        _cg = {"constante": "100 % o ano todo (conservador)"}.get(an.get("carga"), an.get("carga", ""))
+        st_ = an.get("stat") or {}
+        _pj = (f" Dados de projeto do local: TBS 0,4 % = {_v(st_['tbs_04'])} °C, 1 % = {_v(st_['tbs_1'])} °C, mínima 99,6 % = "
+               f"{_v(st_.get('aq_996'))} °C ({'ASHRAE Handbook Fundamentals 2025, cap. 14' if not st_.get('so_arquivo') else 'calculados só do ano típico da estação, que não tem tabela ASHRAE'})."
+               if st_.get("tbs_04") else "")
+        D.par(f"Clima horário de {an['clima'].get('local', '')} (ano típico TMYx, 8760 h, arquivo {an['clima'].get('arquivo', '')}).{_pj} "
+              f"Sala {_sl}; carga {_cg}. "
               "No AHF e no SVG a corrente admissível do módulo cai com o ar de entrada (curva do fabricante e −3 %/°C acima de 40 °C); "
               "N−1 = um módulo em falha. No passivo o limite é a categoria de temperatura do capacitor (IEC 60831-1 §4.1).")
         t = [["Opção", "Equip.", "Ar máx. (°C)", "Horas limitado (N)", "Cobertura mín. (N)", "Horas limitado (N−1)", "Cobertura mín. (N−1)"]]

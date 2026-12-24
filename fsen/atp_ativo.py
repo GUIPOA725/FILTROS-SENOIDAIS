@@ -960,7 +960,13 @@ def _secao_anual(an_, rt, lang, pasta, suf, T, Paragraph, Image, Spacer, tab, sH
               f"Design data (ASHRAE Handbook Fundamentals 2025, ch. 14 – same basis as Brazilian NBR 16401-1): cooling DB 0.4 % = "
               f"{st_['tbs_04']:.1f} °C, 1 % = {st_['tbs_1']:.1f} °C, 2 % = {st_['tbs_2']:.1f} °C; daily range of the hottest month "
               f"{st_['amplitude_c']:.1f} °C; mean annual extreme {st_['ext_max_media']:.1f} °C (s.d. {st_['ext_max_dp']:.1f} °C) → "
-              f"20-year return {st_['ext_20anos']:.1f} °C, 50-year {st_['ext_50anos']:.1f} °C.") if st_.get("tbs_04") else "")
+              f"20-year return {st_['ext_20anos']:.1f} °C, 50-year {st_['ext_50anos']:.1f} °C.") if st_.get("ext_20anos") else
+            T(lang, f"Dados de projeto calculados só do ano típico da estação (sem tabela do ASHRAE Handbook para ela): TBS 0,4 % = "
+                    f"{st_['tbs_04']:.1f} °C, 1 % = {st_['tbs_1']:.1f} °C, 2 % = {st_['tbs_2']:.1f} °C; amplitude diária do mês mais quente "
+                    f"{st_['amplitude_c']:.1f} °C; sem extremos de retorno.",
+                    f"Design data computed only from the station's typical year (no ASHRAE Handbook table for it): cooling DB 0.4 % = "
+                    f"{st_['tbs_04']:.1f} °C, 1 % = {st_['tbs_1']:.1f} °C, 2 % = {st_['tbs_2']:.1f} °C; daily range of the hottest month "
+                    f"{st_['amplitude_c']:.1f} °C; no return-period extremes.") if st_.get("tbs_04") else "")
     vol = ps.get("volume_m3") or 0
     out = [Paragraph(T(lang, "3.5 Sala do filtro ao longo do ano (ano climático típico, 8760 h)",
                        "3.5 Filter room over the year (typical climatic year, 8760 h)"), sH2),
