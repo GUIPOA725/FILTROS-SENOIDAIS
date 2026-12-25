@@ -785,11 +785,23 @@ def render_pdf(proj, arq, pdf_extra=None, png_dir=None):
                     ax.text(xm + (0.9 if vert else 0), ym + (2.2 if vert else 0.7), c["num"], fontsize=F_BOR * 0.85, rotation=90 if vert else 0,
                             ha="left" if vert else "center", va="bottom", color="k", zorder=3)
             if cmd_sec:                              # comando: nota geral (como no EPLAN), sem marcar fio a fio
-                cores = {"VM": "vermelho", "AZ": "azul", "PT": "preto", "CZ": "cinza", "VD/AM": "verde/amarelo"}
-                secs = sorted({k[0] for k in cmd_sec})
-                cs = sorted({cores.get(k[1], k[1]) for k in cmd_sec if k[1]})
-                ax.text(16, 30.5, f"Fiação de comando: {' / '.join(x + ' mm²' for x in secs)} – cabo flexível 750 V, cores: "
-                        f"{', '.join(cs)} (fase vermelho, neutro azul, sinal/alarme cinza), salvo indicação.", fontsize=F_BOR, color="0.25", zorder=5)
+                # v1.53.1 (auditoria RFQ 27): legenda só com as cores USADAS na folha, cada uma com a sua função; o laço de TC
+                # (marca PT fora da força) é descrito à parte – nada de "neutro" onde não há neutro (sistema 3F + PE)
+                sig = {"VM": "vermelho = fase ou +24 Vcc do comando", "AZ": "azul = retorno do comando (N do trafo de comando ou 0 V)",
+                       "CZ": "cinza = alarme / contato seco", "BR": "branco = sinal RS485/CAN (par trançado blindado)",
+                       "VD/AM": "verde-amarelo = PE"}
+                if getattr(proj, "sem_comando", False):   # v1.53.1 (auditoria RFQ 2ª rodada, achado 22): painel sem comando externo
+                    sig.update(VM="vermelho = +24 Vcc (alimentação da IHM)", AZ="azul = 0 V (alimentação da IHM)")
+                tc_secs = sorted({k[0] for k in cmd_sec if k[1] == "PT"})
+                ou = {k: v for k, v in cmd_sec.items() if k[1] != "PT"}
+                partes = []
+                if ou:
+                    secs = sorted({k[0] for k in ou})
+                    cs = [sig.get(m_, m_) for m_ in sorted({k[1] for k in ou if k[1]})]
+                    partes.append(f"Comando/sinal: {' / '.join(x + ' mm²' for x in secs)} – cabo flexível 750 V; " + "; ".join(cs))
+                if tc_secs:
+                    partes.append(f"Laço de TC: {' / '.join(x + ' mm²' for x in tc_secs)} preto, par trançado blindado (secundário 5 A – nunca abrir com carga)")
+                ax.text(16, 30.5, " · ".join(partes) + " – salvo indicação.", fontsize=F_BOR, color="0.25", zorder=5)
             ocupados, sem_lugar = [], []            # caixas de texto já colocadas (mm) – evita colisão entre marcas
 
             def livre(bx):

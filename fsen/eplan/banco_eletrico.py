@@ -329,6 +329,18 @@ def construir(ped, res, cod, versao, n_banco=1):
     return P
 
 
+def _tr_antes(v):
+    """No EN (doc_mestre.traduzindo('en')) a tradução usa o texto inteiro: traduz antes de cortar com '…'."""
+    s = str(v)
+    try:
+        from .. import doc_mestre as _DM
+        if _DM.LANG_ATIVO == "en":
+            return _DM.traduzir(s, "en")
+    except Exception:                               # noqa: BLE001
+        pass
+    return s
+
+
 def listas_folhas(P, conexoes=None):
     """Folhas de tabela: régua de bornes, lista de cabos, lista de material (no próprio PDF do esquema)."""
     def tabela(titulo, cab, larg, linhas, funcao):
@@ -347,9 +359,19 @@ def listas_folhas(P, conexoes=None):
                 f.lin(x, yy, x + sum(larg), yy, lw=0.15, cam="MOLDURA", cor="0.6")
                 cx = x
                 for v, w in zip(lin, larg):
-                    s = str(v)
+                    s = _tr_antes(v)                # v1.53.1 (3ª auditoria I3): traduz o texto INTEIRO antes de cortar
                     lim = int(w / 1.25)
-                    f.txt(cx + 1.2, yy + 1.6, s if len(s) <= lim else s[:lim - 1] + "…", fs=1.9)
+                    if len(s) <= lim:
+                        f.txt(cx + 1.2, yy + 1.6, s, fs=1.9)
+                    else:                           # v1.53.1 (4ª auditoria): quebra em 2 linhas (fonte menor) em vez de cortar
+                        l2 = int(w / 1.05)
+                        cut = s.rfind(" ", 0, l2 + 1)
+                        cut = cut if cut > l2 // 2 else l2
+                        a_, b_ = s[:cut].rstrip(), s[cut:].strip()
+                        if len(b_) > l2:
+                            b_ = b_[:l2 - 1] + "…"
+                        f.txt(cx + 1.2, yy + 3.1, a_, fs=1.55)
+                        f.txt(cx + 1.2, yy + 0.9, b_, fs=1.55)
                     cx += w
             f.ret(x, y - (min(porf, len(linhas) - k0) + 1) * h, sum(larg), (min(porf, len(linhas) - k0) + 1) * h, lw=0.4)
     tabela("Régua de bornes", ["Régua", "Borne", "Fio", "De", "Para", "Função"], [20, 18, 22, 60, 60, 200],
@@ -359,7 +381,7 @@ def listas_folhas(P, conexoes=None):
                conexoes, "=CONEXOES")
     tabela("Lista de cabos", ["Cabo", "De", "Para", "Tipo", "Seção (mm²)", "Condutores", "Comprimento (m)", "Função"],
            [18, 34, 34, 120, 26, 24, 32, 90],
-           [(c["id"], c["de"], c["para"], c["tipo"], c["secao"], c["n_cond"] or "–", f"{c['comp_m']:.1f}", c["funcao"]) for c in P.cabos], "=CABOS")
+           [(c["id"], c["de"], c["para"], c["tipo"], c["secao"], c["n_cond"] or "–", f"{c['comp_m']:.1f}".replace(".", ","), c["funcao"]) for c in P.cabos], "=CABOS")
     tabela("Lista de peças", ["Item", "Tag", "Descrição", "Fabricante", "Código", "Qtd", "Un.", "Grupo"],
            [12, 20, 185, 50, 38, 14, 14, 47], lista_material(P), "=MATERIAL")
 
@@ -388,8 +410,10 @@ def lista_consolidada(P):
     return list(acc.values())
 
 
-def planilha(P, arq, conexoes=None):
-    """Lista de material, bornes e cabos em XLSX (para cotação e para a montadora)."""
+def planilha(P, arq, conexoes=None, cotacao=None, nao_cotar=None):
+    """Lista de material, bornes e cabos em XLSX (para cotação e para a montadora).
+    v1.53.1 (auditoria RFQ 2ª rodada, achado 10): cotacao = [(grupo, especificação, referência, qtd, un)] substitui a aba consolidada
+    (filtro ativo: só o escopo da montadora); nao_cotar = [(tag, descrição, quem fornece)] vai numa aba à parte."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
     wb = Workbook()
@@ -411,10 +435,19 @@ def planilha(P, arq, conexoes=None):
     aba(ws, "Lista de material (por tag)", ["Item", "Tag", "Descrição", "Fabricante", "Código", "Qtd", "Un.", "Grupo"], lista_material(P),
         (6, 10, 95, 28, 20, 6, 7, 16))
     ws = wb.create_sheet("Cotação (consolidada)")
-    aba(ws, "Material consolidado para cotação", ["Item", "Descrição", "Fabricante sugerido", "Código", "Qtd", "Un.", "Tags", "Preço unit. (R$)",
-                                                   "Total (R$)"],
-        [(k + 1, a["descr"], a["fab"], a["cod"] or "a cotar", a["qtd"], a["unid"], " ".join(a["tags"]), None, f"=E{k+4}*H{k+4}")
-         for k, a in enumerate(lista_consolidada(P))], (6, 95, 28, 20, 6, 7, 30, 15, 15))
+    if cotacao is not None:
+        aba(ws, "Material da montadora para cotação", ["Item", "Grupo", "Especificação técnica", "Referência de mercado / norma", "Qtd", "Un.",
+                                                        "Preço unit. (R$)", "Total (R$)"],
+            [(k + 1, g_, e_, r_, q_, u_, None, f"=E{k+4}*G{k+4}") for k, (g_, e_, r_, q_, u_) in enumerate(cotacao)],
+            (6, 16, 110, 45, 8, 6, 15, 15))
+    else:
+        aba(ws, "Material consolidado para cotação", ["Item", "Descrição", "Fabricante sugerido", "Código", "Qtd", "Un.", "Tags", "Preço unit. (R$)",
+                                                       "Total (R$)"],
+            [(k + 1, a["descr"], a["fab"], a["cod"] or "a cotar", a["qtd"], a["unid"], " ".join(a["tags"]), None, f"=E{k+4}*H{k+4}")
+             for k, a in enumerate(lista_consolidada(P))], (6, 95, 28, 20, 6, 7, 30, 15, 15))
+    if nao_cotar:
+        ws = wb.create_sheet("Não cotar")
+        aba(ws, "Itens do esquema que NÃO entram na cotação da montadora", ["Tag", "Descrição", "Fornecimento"], nao_cotar, (12, 95, 40))
     ws = wb.create_sheet("Bornes")
     aba(ws, "Régua de bornes", ["Régua", "Borne", "Fio", "De", "Para", "Função"],
         [(b["regua"], b["n"], b["fio"], b["de"], b["para"], b["funcao"]) for b in P.bornes], (8, 8, 8, 22, 22, 40))

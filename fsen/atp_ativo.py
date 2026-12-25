@@ -1111,7 +1111,7 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Frequência de chaveamento", f"{r.fs / 1e3:g} kHz", "catálogo" if fs_cat else "premissa – fabricante não publica"),
         ("Filtro de saída do módulo", f"L1 {r.L1_mod * 1e6:.0f} µH, C {r.C_mod * 1e6:.0f} µF + {r.Rd_mod:g} Ω, L2 {r.L2_mod * 1e6:.0f} µH",
          "premissa típica de AHF – fabricante não publica"),
-        ("Barramento CC do AHF", f"{r.Vdc_ahf:.0f} V", "premissa típica (400 V)"),
+        ("Barramento CC do AHF", f"{r.Vdc_ahf:.0f} V", "PREMISSA – valor típico de conversor 3 níveis em rede de 380–400 V; o fabricante não publica"),
         ("Conversor do AHF", f"{_tec}, {r.niveis} níveis" + (f" {_top.get('tipo')}" if _top.get("tipo") else "") + ", "
          + ("portadoras em fase" if r.grupos == 1 else f"{r.grupos} grupos com portadoras intercaladas"),
          (("fabricante: " + _top["fonte"]) if _top.get("confirmado") else (_top.get("fonte") or
@@ -1153,7 +1153,7 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     thd_med = (float(getattr(ped, "med_thdi_pct", 0) or 0) or None) if um else None
     lst.append(("Trafo em alta frequência", f"R em paralelo = {r.Rp_tr_fator:g} × X(60 Hz)", "premissa – amortecimento usual em estudos de harmônicas"))
     if not um:
-        lst.append(("Medição de campo", "não usada (base da carga = dados de placa)", "escolha do engenheiro"))
+        lst.append(("Base da carga", "dados de placa (lista de cargas e tipo de conversor)", "escolha do engenheiro"))   # v1.53.1 (M19)
     hv_med = {int(h): float(v) for h, v in ((getattr(ped, "harm_v_pct", {}) or {}) if um else {}).items() if float(v or 0) > 0}
     if um and not hv_med:
         lst.append(("Tensão harmônica de fundo", "rede senoidal (medição sem tensões por ordem)", "premissa – medir as tensões harmônicas por ordem"))
@@ -1803,7 +1803,7 @@ def conclusoes(est, lang="pt") -> List[str]:
                       if rt.get("base") == "fabricante"),
             f"{'✔' if ok else '✖'} Module thermal regime (worst case, air at {rt['T_ar']:.0f} °C, set point {rt['limite_pct']:.0f} % = "
             f"{rt['I_limite']:.0f} A): {o['I']:.0f} A per module = {o['carga_pct']:.0f} % → {SW} ≈ {o['T_igbt']:.0f} °C "
-            f"(limit {d['T_lim']:.0f} °C); maximum current at this air temperature ≈ {rt['I_max_T_ar']:.0f} A"
+            f"(limit {d['T_lim']:.0f} °C{', ASSUMPTION' if 'premissa' in str(d.get('fonte_T_lim', '')).lower() else ''}); maximum current at this air temperature ≈ {rt['I_max_T_ar']:.0f} A"
             + ("; the set point CUTS the needed current." if o["limitado"] else ".")
             + f" From 80 % to 100 % the {SW} rises ≈ {rt['dT_80_100']:.0f} °C."
             + "".join(f" Sensitivity (model from the field point – test air and {SW} limit are ASSUMPTIONS): ≈ {v['I_max_T_ar']:.0f} A "
@@ -1813,24 +1813,48 @@ def conclusoes(est, lang="pt") -> List[str]:
     if rt and rt.get("cenarios"):                       # v1.49.4: sala → painel → módulo
         cz = {c_["sala"]: c_ for c_ in rt["cenarios"]}
         okc = all(c_["ok"] for c_ in rt["cenarios"] if c_["sala"] == "climatizada")
+        # v1.53.1 (auditoria RFQ, achado 18): com N instalados, cenário que pede mais (ou nenhum atende) = ATENÇÃO, não OK
+        _nok = [c_ for c_ in rt["cenarios"] if not c_["n_nec"] or c_["n_nec"] > rt["n_sim"]]
+        _sim = "✖" if not okc else ("⚠" if _nok else "✔")
+        # v1.53.1 (auditoria 2, achado 1): a conclusão vale para a SALA REAL; os outros tipos de sala são só informativos
+        _ti = (est.get("base") or {}).get("term_in") or {}
+        _sr = _ti.get("sala", "climatizada")
+        _pr_an = ((rt.get("anual") or {}).get("principal") or {})
+        if _sr in cz:
+            c_r = cz[_sr]
+            _sim = "✔" if (c_r["n_nec"] and c_r["n_nec"] <= rt["n_sim"]) else "⚠"
+        elif _pr_an.get("n"):
+            _sim = "✔" if _pr_an.get("h_atende") == _pr_an.get("n") else "⚠"
+        _info = _sr not in ("climatizada",) or bool(_nok)
         sal = lambda c_, l_: (f"{c_['T_sala']:.0f} °C → módulo {c_['T_ar']:.0f} °C → {SW} {c_['T_igbt']:.0f} °C, "   # noqa: E731
                               + (f"{c_['n_nec']} módulos ligados necessários" if c_["n_nec"] else ("nenhuma quantidade atende" if l_ == "pt" else "no quantity works"))
+                              + (f" – NÃO atende com os {rt['n_sim']} instalados" if (not c_["n_nec"] or c_["n_nec"] > rt["n_sim"]) else "")
                               if l_ == "pt" else
                               f"{c_['T_sala']:.0f} °C → module {c_['T_ar']:.0f} °C → {SW} {c_['T_igbt']:.0f} °C, "
-                              + (f"{c_['n_nec']} running modules needed" if c_["n_nec"] else "no quantity works"))
+                              + (f"{c_['n_nec']} running modules needed" if c_["n_nec"] else "no quantity works")
+                              + (f" – NOT met with the {rt['n_sim']} installed" if (not c_["n_nec"] or c_["n_nec"] > rt["n_sim"]) else ""))
         out.append(T(lang,
-            f"{'✔' if okc else '✖'} Sala do filtro (caso de projeto {rt['I_proj']:.0f} A, {rt['n_sim']} módulos ligados a "
+            f"{_sim} Sala do filtro (caso de projeto {rt['I_proj']:.0f} A, {rt['n_sim']} módulos ligados a "
             f"{rt['carga_proj']:.0f} %; painel +{rt['dT_painel']:.0f} °C): o ar na entrada dos módulos admite no máximo "
             f"{rt['T_ar_max_proj']:.0f} °C (pior caso {rt['T_ar_max']:.0f} °C), ou seja, sala até ≈ {rt['T_ar_max_proj'] - rt['dT_painel']:.0f} °C. "
-            f"Climatizada {sal(cz['climatizada'], 'pt')}; ventilada (ar externo {rt['T_ext']:.0f} + 5 °C) {sal(cz['ventilada'], 'pt')}; "
+            + (f"Sala real: {NOME_SALA.get(_sr, (_sr, _sr))[0]}"
+               + (f" – {_pr_an['h_atende']} de {_pr_an['n']} h/ano com a TDD no limite (ano típico, seção 3.5). " if _pr_an.get("n") and _sr not in cz else ". ")
+               + "Outros tipos de sala, só informativo: " if _info else "")
+            + f"Climatizada {sal(cz['climatizada'], 'pt')}; ventilada (ar externo {rt['T_ext']:.0f} + 5 °C) {sal(cz['ventilada'], 'pt')}; "
             f"fechada sem climatização (+10 °C) {sal(cz['fechada'], 'pt')}. Capacitores e ventiladores: vida ≈ {cz['climatizada']['vida']:.1f} / "
             f"{cz['ventilada']['vida']:.1f} / {cz['fechada']['vida']:.1f} × a de 35 °C – mais módulos não recuperam essa vida, só ar mais frio.",
-            f"{'✔' if okc else '✖'} Filter room (design case {rt['I_proj']:.0f} A, {rt['n_sim']} running modules at "
+            f"{_sim} Filter room (design case {rt['I_proj']:.0f} A, {rt['n_sim']} running modules at "
             f"{rt['carga_proj']:.0f} %; panel +{rt['dT_painel']:.0f} °C): the module inlet air can be at most "
             f"{rt['T_ar_max_proj']:.0f} °C (worst case {rt['T_ar_max']:.0f} °C), i.e. room up to ≈ {rt['T_ar_max_proj'] - rt['dT_painel']:.0f} °C. "
-            f"Air-conditioned {sal(cz['climatizada'], 'en')}; ventilated (outdoor {rt['T_ext']:.0f} + 5 °C) {sal(cz['ventilada'], 'en')}; "
-            f"closed, not conditioned (+10 °C) {sal(cz['fechada'], 'en')}. Capacitors and fans: life ≈ {cz['climatizada']['vida']:.1f} / "
-            f"{cz['ventilada']['vida']:.1f} / {cz['fechada']['vida']:.1f} × that at 35 °C – more modules do not recover this life, only cooler air."))
+            + (f"Actual room: {NOME_SALA.get(_sr, (_sr, _sr))[1]}"
+               + (f" – {_pr_an['h_atende']} of {_pr_an['n']} h/year with TDD within the limit (typical year, section 3.5)." if _pr_an.get("n") and _sr not in cz else ".")
+               if _info else "")
+            # v1.53.1 (auditoria RFQ, M20): ao fabricante só a sala real – os outros tipos de sala ficam no documento PT
+            + ((f" {sal(cz[_sr], 'en')}. Capacitors and fans: life ≈ {cz[_sr]['vida']:.1f} × that at 35 °C." if _sr in cz else "")
+               if _info else
+               f"Air-conditioned {sal(cz['climatizada'], 'en')}; ventilated (outdoor {rt['T_ext']:.0f} + 5 °C) {sal(cz['ventilada'], 'en')}; "
+               f"closed, not conditioned (+10 °C) {sal(cz['fechada'], 'en')}. Capacitors and fans: life ≈ {cz['climatizada']['vida']:.1f} / "
+               f"{cz['ventilada']['vida']:.1f} / {cz['fechada']['vida']:.1f} × that at 35 °C – more modules do not recover this life, only cooler air.")))
     cal = (est.get("base") or {}).get("calib") or {}
     if cal:                                             # v1.48.9: o modelo do inversor confere com a literatura?
         out.append(T(lang, f"{'✔' if cal['ok'] else '✖'} Calibração do modelo dos inversores em barra firme: THDi {cal[0]:.0f} % sem reator "
@@ -1957,7 +1981,7 @@ def carregamento(est, lang="pt"):
         r = c["r"]
         cap, nec = c["cap"], c["I_nec"]
         ent = float(c["com"].get("I AHF saída (A rms)", 0) or 0)
-        carga = 100 * ent / cap if cap else 0
+        carga = 100 * ent / (cap * 0.98) if cap else 0          # v1.53.1 (achado 18): mesma base da térmica (limite 0,98)
         lim_cap = c["lim"] < 0.999
         lim_didt = ent < 0.9 * min(cap, nec)
         lim = (T(lang, "capacidade", "capacity") if lim_cap else "") + (" + " if lim_cap and lim_didt else "") + \
@@ -2186,16 +2210,16 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
     st += [Paragraph(T(lang, "3.2 Carregamento do filtro ativo", "3.2 Active filter loading"), sH2),
            tab(carregamento(est, lang), [14, 26, 17, 17, 17, 17, 18, 26, 28]),
            Paragraph(T(lang,
-               "Carga dos módulos = corrente entregue ÷ capacidade simulada (100 % = trabalhando no limite). Referência atendida = "
+               "Carga dos módulos = corrente entregue ÷ (capacidade simulada × 0,98) – a mesma base da análise térmica (100 % = trabalhando no limite). Referência atendida = "
                "parte da corrente harmônica necessária que o controle pediu (< 100 % = limitado pela capacidade). Di/dt: o conversor "
                "não acompanha os pulsos estreitos de retificadores sem reator – mais módulos não resolvem. Módulos necessários = "
                "necessária ÷ (corrente do módulo × 0,98), mais o redundante (N+1). 0,98 = limite da referência no modelo (2 % de folga "
-               "antes da saturação do controle) – PREMISSA Electric; o ajuste real é o parâmetro 'Current limit' do módulo (pergunta 2c).",
-               "Module loading = delivered current ÷ simulated capacity (100 % = working at the limit). Reference met = share of "
+               "antes da saturação do controle) – PREMISSA Electric; o ajuste real é o parâmetro 'Current limit' do módulo (pergunta B1 – 'Current limit').",
+               "Module loading = delivered current ÷ (simulated capacity × 0.98) – the same basis as the thermal analysis (100 % = working at the limit). Reference met = share of "
                "the needed harmonic current the control asked for (< 100 % = capacity-limited). Di/dt: the converter cannot follow "
                "the narrow pulses of rectifiers without reactors – more modules do not fix it. Modules needed = needed ÷ (module "
                "current × 0.98), plus the redundant one (N+1). 0.98 = reference limit in the model (2 % headroom before the control "
-               "saturates) – Electric ASSUMPTION; the actual setting is the module 'Current limit' parameter (question 2c)."), sS)]
+               "saturates) – Electric ASSUMPTION; the actual setting is the module 'Current limit' parameter (question B1 – 'Current limit')."), sS)]
     rt = regime_termico(est)
     if rt:                                              # v1.49.1: 3.3 regime térmico
         d = rt["d"]
@@ -2216,7 +2240,8 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
                   [T(lang, "Perdas a plena carga", "Full-load losses"), f"{d['P_n']:.0f} W", tr_(d["fonte_perdas"])],
                   [T(lang, "Ambiente máximo sem derating", "Max ambient without derating"), f"{d['Ta_max']:.0f} °C", T(lang, "manual", "manual")],
                   [T(lang, f"Limite do {SW} (redução/desarme)", f"{SW} limit (derating/trip)"), f"{d['T_lim']:.0f} °C", tr_(d["fonte_T_lim"])],
-                  [T(lang, "Alarme / referência do manual", "Alarm / manual reference"), f"{d['t_alarme']:.0f} °C" if d["t_alarme"] else "–", tr_(d["fonte_alarme"] or "–")]]
+                  [T(lang, "Alarme / referência do manual", "Alarm / manual reference"), (T(lang, f"{d['t_alarme']:.0f} °C – PREMISSA", f"{d['t_alarme']:.0f} °C – ASSUMPTION") if d["t_alarme"] else "–"),
+                   tr_(d["fonte_alarme"] or "–")]]          # v1.53.1 (auditoria RFQ, achado 31): o manual não dá o valor
         if "campo" in rt["mods"]:
             pc = rt["mods"]["campo"]["campo"]
             fontes.append([T(lang, "Ponto medido no módulo", "Point measured on the module"),
@@ -2328,8 +2353,12 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
         for p in pngs[c["id"]]:
             st.append(Image(p, W * mm, W * mm * (10.5 / 15 if "ondas" in p else 11 / 14 if "alta_freq" in p else 9 / 14)))
     st += [PageBreak(), Paragraph(T(lang, "7. Perguntas ao fabricante do filtro ativo", "7. Questions to the active filter manufacturer"), sH1)]
-    for pt_, en_ in PERGUNTAS:
-        st.append(Paragraph("• " + T(lang, pt_, en_), sN))
+    if lang == "en":                    # v1.53.1 (auditoria RFQ, achado 31): uma lista só – a do RFQ (parte A para cotar, B depois)
+        st.append(Paragraph("The questions raised by this study are consolidated in the RFQ: part A (needed to quote) and part B "
+                            "(detailed design, after the order). They are not repeated here.", sN))
+    else:
+        for pt_, en_ in PERGUNTAS:
+            st.append(Paragraph("• " + T(lang, pt_, en_), sN))
     st += [Spacer(1, 3 * mm), Paragraph(T(lang, "Arquivos ATP: ", "ATP files: ") + ", ".join(os.path.basename(x) for c in est["casos"] for x in c["decks"]), sS)]
     doc = SimpleDocTemplate(arq, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=14 * mm,
                             title=nome)
@@ -2457,7 +2486,7 @@ def validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
                "resonance with LCL/EMI capacitors; a 2000 kVA transformer damaged by > 10 kHz switching of active filters"),
              T(lang, "ressonâncias e correntes EMC/Y medidas em todos os casos", "resonances and EMC/Y currents evaluated in every case"), "[8] [9] [10]"]]
     out = [Paragraph(T(lang, "3.1 Validação contra a literatura e a medição", "3.1 Validation against literature and measurement") if tem_m else
-                     T(lang, "3.1 Validação contra a literatura (medição de campo não usada)", "3.1 Validation against literature (field measurement not used)"), sH2),
+                     T(lang, "3.1 Validação contra a literatura (medição de campo não usada)", "3.1 Validation against literature"), sH2),
            tab(lin, [42, 58, 40, 40]),
            Paragraph(T(lang,
                "VALIDADO: corrente de entrada dos inversores (comutação dos diodos, notches, THDi com e sem reator) contra "
@@ -2483,8 +2512,8 @@ def conferencia_modelo(est, lang, Paragraph, sS, sH2, tab):
     v, sn = est.get("varredura") or {}, est.get("sens") or {}
     if not v and not sn:
         return out
-    out.append(Paragraph(T(lang, "3.2 Conferência independente do modelo de alta frequência",
-                           "3.2 Independent check of the high-frequency model"), sH2))
+    out.append(Paragraph(T(lang, "3.1.1 Conferência independente do modelo de alta frequência",
+                           "3.1.1 Independent check of the high-frequency model"), sH2))
     if v.get("ok"):
         out.append(Paragraph(T(lang,
             f"Impedância da barra medida NO ATP (mesmo deck do estudo, rede linear, fonte em curto, injeção de corrente em "
@@ -2500,12 +2529,12 @@ def conferencia_modelo(est, lang, Paragraph, sS, sH2, tab):
                "ATTENTION: deviation above 5 % – review the deck before using the high-frequency figures.")), sS))
     if sn.get("linhas"):
         fs = sn["fs"]
-        lin = [[T(lang, "Variação (premissa)", "Variation (assumption)"), T(lang, "Ressonâncias da barra (Hz)", "Bus resonances (Hz)"),
+        lin = [[T(lang, "Variação (premissa)", "Variation (assumption)"), T(lang, "Ressonâncias da barra (kHz)", "Bus resonances (kHz)"),
                 T(lang, f"Perto de {fs / 1e3:g} / {2 * fs / 1e3:g} kHz", f"Near {fs / 1e3:g} / {2 * fs / 1e3:g} kHz"),
                 T(lang, "Ondulação ao trafo", "Ripple to transformer")]]
         for o in sn["linhas"]:
-            lin.append([o["nome"] if lang == "pt" else o["nome_en"], ", ".join(f"{x:,.0f}".replace(",", ".") for x in o["ress"]) or "–",
-                        ", ".join(f"{x:,.0f}".replace(",", ".") for x in o["perto_fs"]) or T(lang, "nenhuma", "none"),
+            lin.append([o["nome"] if lang == "pt" else o["nome_en"], ", ".join((f"{x / 1e3:.2f}".replace(".", ",") if lang == "pt" else f"{x / 1e3:.2f}") for x in o["ress"]) or "–",   # achado 24
+                        ", ".join((f"{x / 1e3:.2f} kHz".replace(".", ",") if lang == "pt" else f"{x / 1e3:.2f} kHz") for x in o["perto_fs"]) or T(lang, "nenhuma", "none"),
                         (f"{o['k_trafo_fs'] * 100:.1f} %" if lang != "pt" else f"{o['k_trafo_fs'] * 100:.1f} %".replace(".", ","))])
         out.append(tab(lin, [60, 50, 35, 35]))
         out.append(Paragraph(T(lang,
@@ -2525,7 +2554,7 @@ def conferencia_modelo(est, lang, Paragraph, sS, sH2, tab):
         "A redução é reproduzida; o modelo fica 2,4 pontos acima do ensaio nas ordens altas (lado da segurança: o controle real é mais "
         "rápido que o equivalente P + antecipação, e a impedância da fonte do ensaio não foi publicada).",
         "Reproduction of a published experimental case (Energies 18(3):556, 2025 – 6-pulse diode bridge, 25 A active filter, 15 kHz, "
-        "380 V; script gestao/validacao/atp_caso_energies2025.py): measured 29.1 % → 5.6 %; this model 30.9 % → 8.0 % (5 iterations). "
+        "380 V): measured 29.1 % → 5.6 %; this model 30.9 % → 8.0 % (5 iterations). "
         "The reduction is reproduced; the model stays 2.4 points above the test at the high orders (safe side: the real control is "
         "faster than the P + feed-forward equivalent, and the test source impedance was not published)."), sS))
     out.append(Paragraph(T(lang,

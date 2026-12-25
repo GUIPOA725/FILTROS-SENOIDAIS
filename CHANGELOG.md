@@ -6,6 +6,14 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.53.1 – 24/12/2026 – RFQs do filtro ativo (fabricante, montadora, instaladora) auditadas e coerentes
+- 5 auditorias independentes das 3 RFQs da Fraport (8 × AHF 150 A SiC): todos os achados críticos e importantes corrigidos na fonte.
+- Painel: 1 gabinete com 2 alimentadores (-Q01/-Q02 embaixo, manoplas na porta inferior, IHM na porta superior), barramento vertical na faixa REAL por dentro das colunas, vão entre isoladores escolhido pela IEC 60865-1 com margem de 10 % (critério Electric), comprimento de barra e suportes tirados do desenho; desenho geral, 2D (PDF e DXF cotados, corte do barramento), 3D e ET do mesmo modelo.
+- Elétrico: cabos, gerais e barramento verificados no ar do ano extremo (47 °C); TC só no módulo mestre (SiC), Ith/Idyn arredondados para cima; opção de alimentador sem proteção de sobrecarga (IEC 60364-4-43 §433.3.1 b) – Iz ≥ IB, um leito por alimentador, PREMISSA até a confirmação do fabricante (pergunta B4) e cabo opcional na RFQ da instaladora (REQ-ATV-036).
+- Esquema: CAN e RS485 condutor a condutor com terminações, -X16, Ir/Ii dos gerais, DE/PARA interno × externo, placas de arco e de duas alimentações, índice completo.
+- RFQ da montadora/instaladora sem identificação do fabricante dos módulos (texto, fontes e metadados); RFQ ao fabricante sem dados internos do cliente, com esquema anexo e tabela de normas igual às usadas nos cálculos.
+- Tradução EN: 39 modelos com número fixo corrigidos; vírgula decimal PT sem afetar tags, normas, fios e classe 8.8.
+
 ## v1.53.0 – 24/12/2026 – ATP do filtro ativo (SiC e IGBT) mais real e conferido
 - Controle digital do AHF/SVG: amostragem com retenção (2 × fs) e atraso compensado com erro residual calibrado pela eficiência declarada na 50ª (PREMISSA).
 - Topologia por tecnologia lida do catálogo do fabricante: CoePower IGBT 3 níveis NPC (brochura, catálogo do site, manual do SVG §13.3); SiC Edge 3 níveis NPC (mesma plataforma – confirmação pedida na B5). Modulação PD-PWM; portadoras intercaladas opcionais.

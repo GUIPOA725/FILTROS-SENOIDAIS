@@ -1,5 +1,5 @@
 {
- "versao": "1.53.0",
+ "versao": "1.53.1",
  "data": "2026-12-24",
- "resumo": "ATP do filtro ativo revisado: controle digital, topologia 3 níveis NPC por tecnologia (SiC e IGBT), SVG, rede em alta frequência, varredura, sensibilidade e caso publicado"
+ "resumo": "RFQs do filtro ativo auditadas 5 vezes: painel, esquema, ET, instalação e fabricante coerentes; cabo do alimentador sem sobrecarga (Iz ≥ IB)"
 }

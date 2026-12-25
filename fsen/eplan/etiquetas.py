@@ -25,6 +25,36 @@ from collections import defaultdict
 PORTA = ("-S", "-H", "-U", "-P")     # componentes de porta (comando, sinalização, controlador, medidor)
 
 
+class literal_pt:
+    """v1.53.1 (auditoria RFQ 2ª rodada, achado 21): dentro do contexto doc_mestre.traduzindo("pt") todo texto do reportlab passa
+    por virgula_pt (reportlab e matplotlib) – e o número de fio "3.01" virava "3,01" no PDF (a planilha continua "3.01"). As listas do esquema já saem com a
+    vírgula decimal aplicada na fonte (ativo_qet._virgula); aqui o PT volta a desenhar o texto LITERAL. O contexto EN (tradução)
+    não é tocado: só desfaz o gancho cuja conversão é a virgula_pt."""
+
+    def __enter__(self):
+        from reportlab.pdfgen import canvas as rc
+        from reportlab.pdfgen import textobject as rt
+        import matplotlib.text as mt
+        self.troca = []
+        for cls, nome in [(rc.Canvas, n) for n in ("drawString", "drawRightString", "drawCentredString", "drawAlignedString")] + \
+                         [(rt.PDFTextObject, "textLine"), (rt.PDFTextObject, "textOut"), (mt.Text, "draw")]:
+            fn = getattr(cls, nome, None)
+            orig = fn
+            while (orig is not None and getattr(orig, "__closure__", None) and "doc_mestre" in getattr(orig, "__module__", "")
+                   and any(getattr(c.cell_contents, "__name__", "") == "virgula_pt" for c in orig.__closure__)):
+                orig = next((c.cell_contents for c in orig.__closure__
+                             if callable(c.cell_contents) and getattr(c.cell_contents, "__name__", "") == nome), None)
+            if orig is not None and orig is not fn:
+                self.troca.append((cls, nome, fn))
+                setattr(cls, nome, orig)
+        return self
+
+    def __exit__(self, *exc):
+        for cls, nome, fn in reversed(self.troca):
+            setattr(cls, nome, fn)
+        return False
+
+
 def _nome_term(t):
     """Nome do borne: o do símbolo; senão a ordem do terminal no elemento."""
     e, nm = t[3], t[4]
@@ -291,7 +321,7 @@ def etiquetas_fios(lin):
     return out
 
 
-def etiquetas_componentes(Q, extra=()):
+def etiquetas_componentes(Q, extra=(), porta=PORTA):
     """Plaquetas: uma por tag (IEC 81346) com a descrição. extra = [(tag, descrição, local)] (ex.: placa do painel)."""
     vistos, out = set(), []
     for f in Q.folios:
@@ -306,7 +336,7 @@ def etiquetas_componentes(Q, extra=()):
             desc = (e.info.get("designation") or e.d.pt or e.d.nome).strip()
             if e.d.nome == "borne_continuite":
                 desc = "Régua de bornes"
-            local = "Porta" if base.startswith(PORTA) else "Placa de montagem"
+            local = "Porta" if base.startswith(tuple(porta)) else "Placa de montagem"
             out.append(dict(tag=base, descricao=desc, local=local, folha=f.n, coluna=Q.coluna(e.x) if hasattr(Q, "coluna") else ""))
     for tag, desc, local in extra:
         out.append(dict(tag=tag, descricao=desc, local=local, folha="", coluna=""))
@@ -318,27 +348,38 @@ def _chave_tag(t):
     return (m.group(1), int(m.group(2) or 0), int(m.group(3) or 0)) if m else (t, 0, 0)
 
 
-def gerar(Q, pasta, cod, cabos_externos=(), extra_componentes=(), versao="", titulo="", funcoes=None, pe_massas=(), secao_pe="6"):
+def gerar(Q, pasta, cod, cabos_externos=(), extra_componentes=(), versao="", titulo="", funcoes=None, pe_massas=(), secao_pe="6",
+          local_interno="Placa de montagem", porta=PORTA, sem_plaqueta=(), extra_fios=None, placas=(), com_comando=True):
     """Gera XLSX + PDF de DE/PARA e etiquetas.
     cabos_externos = [dict(tag, de, para, formacao, funcao)]; funcoes = {tag: texto da plaqueta de porta, ex. 'ESTÁGIO 1'};
     pe_massas = tags cujas carcaças vão ao PE (reatores, porta, placa) – entram na DE/PARA como fios PE.n."""
     lin = de_para(Q)
+    if extra_fios:                                 # v1.53.1: troca/acrescenta fios montados fora do desenho (ex.: RS485/CAN condutor a condutor)
+        lin = extra_fios(lin)
     barra_pe = next((l["para"] for l in lin if l["tipo"] == "PE" and l["para"].startswith("-PE")), "-PE")
     for i, tg in enumerate(pe_massas):
         lin.append(dict(fio=f"PE.{i + 1}", de=f"{tg}:PE", para=barra_pe, secao=secao_pe, cor="VD/AM", tipo="PE",
                         folha_de="", folha_para="", potencial=barra_pe))
+    if any(l.get("escopo") for l in lin):          # v1.53.1: PE das massas é fiação interna; externos (instaladora) no fim
+        for l in lin:
+            l.setdefault("escopo", "montadora (interno)")
+            l["escopo"] = l["escopo"] or "montadora (interno)"
+        lin.sort(key=lambda l: str(l["escopo"]).startswith("instaladora"))
     ef = etiquetas_fios(lin)
-    ec = etiquetas_componentes(Q, extra_componentes)
+    ec = [c for c in etiquetas_componentes(Q, extra_componentes, porta) if c["tag"] not in set(sem_plaqueta)]   # v1.53.1: equipamento do cliente
     for c in ec:
         c["funcao"] = (funcoes or {}).get(c["tag"], "")
+        if c["local"] == "Placa de montagem":      # v1.53.1: painel em rack sem placa (filtro ativo) → local real dentro do painel
+            c["local"] = local_interno
     arq_x = os.path.join(pasta, f"Lista_DePara_Etiquetas_{cod}.xlsx")
-    _xlsx(arq_x, lin, ef, ec, cabos_externos, cod, versao, titulo)
+    _xlsx(arq_x, lin, ef, ec, cabos_externos, cod, versao, titulo, local_interno, placas=placas, com_comando=com_comando)
     arq_p = os.path.join(pasta, f"Etiquetas_{cod}.pdf")
-    _pdf(arq_p, lin, ef, ec, cabos_externos, cod, versao, titulo)
+    with literal_pt():                             # v1.53.1: nº de fio "3.01" igual na planilha e no PDF
+        _pdf(arq_p, lin, ef, ec, cabos_externos, cod, versao, titulo, local_interno, placas=placas)
     return dict(xlsx=arq_x, pdf=arq_p, de_para=lin, n_fios=len(lin), n_etq_fios=len(ef), n_componentes=len(ec))
 
 
-def _xlsx(arq, lin, ef, ec, cabos, cod, versao, titulo):
+def _xlsx(arq, lin, ef, ec, cabos, cod, versao, titulo, local_interno="Placa de montagem", placas=(), com_comando=True):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     wb = Workbook()
@@ -359,9 +400,12 @@ def _xlsx(arq, lin, ef, ec, cabos, cod, versao, titulo):
 
     ws = wb.active
     ws.title = "DE-PARA"
-    aba(ws, ["Nº fio", "DE (tag:borne)", "PARA (tag:borne)", "Seção (mm²)", "Cor", "Tipo", "Folha DE", "Folha PARA", "Potencial"],
-        [[l["fio"], l["de"], l["para"], l["secao"], l["cor"], l["tipo"], l["folha_de"], l["folha_para"], l["potencial"]] for l in lin],
-        [10, 22, 22, 11, 9, 10, 9, 10, 16])
+    _esc = any(l.get("escopo") for l in lin)        # v1.53.1 (3ª auditoria M10): quem faz cada fio (montadora × instaladora)
+    aba(ws, ["Nº fio", "DE (tag:borne)", "PARA (tag:borne)", "Seção (mm²)", "Cor", "Tipo", "Folha DE", "Folha PARA", "Potencial"]
+        + (["Quem faz"] if _esc else []),
+        [[l["fio"], l["de"], l["para"], l["secao"], l["cor"], l["tipo"], l["folha_de"], l["folha_para"], l["potencial"]]
+         + ([l.get("escopo", "")] if _esc else []) for l in lin],
+        [10, 22, 22, 11, 9, 10, 9, 10, 16] + ([20] if _esc else []))
     aba(wb.create_sheet("Etiquetas fios"), ["Nº fio", "Ponta (onde colar)", "Linha1", "Linha2", "Seção", "Cor", "Tipo"],
         [[e["fio"], e["ponta"], e["linha1"], e["linha2"], e["secao"], e["cor"], e["tipo"]] for e in ef], [10, 22, 10, 24, 8, 8, 10])
     aba(wb.create_sheet("Etiquetas componentes"), ["Tag", "Descrição", "Local", "Folha", "Coluna", "Linha1", "Linha2"],
@@ -370,11 +414,15 @@ def _xlsx(arq, lin, ef, ec, cabos, cod, versao, titulo):
     aba(wb.create_sheet("Etiquetas cabos"), ["Tag do cabo", "DE", "PARA", "Formação", "Função", "Linha1", "Linha2"],
         [[c["tag"], c["de"], c["para"], c["formacao"], c.get("funcao", ""), c["tag"], f"{c['de']} → {c['para']}"] for c in cabos],
         [12, 26, 26, 22, 26, 12, 40])
+    if placas:                                      # v1.53.1 (4ª auditoria): placas de segurança pedidas no RFQ (arco, duas alimentações)
+        aba(wb.create_sheet("Placas de segurança"), ["Placa", "Texto", "Local", "Formato"],
+            [[pl["titulo"], " | ".join(pl["linhas"]), pl.get("local", ""), pl.get("formato", "")] for pl in placas], [26, 110, 30, 30])
     wi = wb.create_sheet("Como usar")
     for t in ("Lista DE/PARA e etiquetas geradas pela plataforma FSEN a partir do esquema elétrico (mesmos números do desenho).",
               "Fios: uma etiqueta em CADA ponta – Linha1 = número do fio, Linha2 = destino da outra ponta (ponto a ponto).",
-              "Força ≥ 6 mm²: anilha/etiqueta termorretrátil; comando 1,5 mm²: anilha tipo luva ou etiqueta de bandeira.",
-              "Componentes: plaqueta de acrílico/poliéster gravada (porta: 70×20 mm; placa de montagem: 40×12 mm), junto do componente.",
+              ("Força ≥ 6 mm²: anilha/etiqueta termorretrátil; comando 1,5 mm²: anilha tipo luva ou etiqueta de bandeira." if com_comando else
+               "Força ≥ 6 mm²: anilha/etiqueta termorretrátil; sinal (TC, RS485, CAN): anilha tipo luva ou etiqueta de bandeira."),
+              f"Componentes: plaqueta de acrílico/poliéster gravada (porta: 70×20 mm; {local_interno.lower()}: 40×12 mm), junto do componente.",
               "Cabos externos (cliente): etiqueta de cabo nas duas pontas.",
               "Importar no software da impressora (Brady Workstation, Hellermann TAGPRINT, Phoenix PROJECT complete): colunas Linha1/Linha2.",
               "Norma: identificação IEC 81346-2 / NBR IEC 61439-1 (cl. 6 – marcação), cores de condutor NBR 5410 / IEC 60445."):
@@ -384,7 +432,8 @@ def _xlsx(arq, lin, ef, ec, cabos, cod, versao, titulo):
     wb.save(arq)
 
 
-def _pdf(arq, lin, ef, ec, cabos, cod, versao, titulo):
+def _pdf(arq, lin, ef, ec, cabos, cod, versao, titulo, local_interno="Placa de montagem", placas=()):
+    from .banco_eletrico import _tr_antes
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.units import mm
     from reportlab.pdfgen import canvas
@@ -403,7 +452,9 @@ def _pdf(arq, lin, ef, ec, cabos, cod, versao, titulo):
     cols = [("Nº fio", 18), ("DE", 40), ("PARA", 40), ("Seção", 15), ("Cor", 14), ("Tipo", 16), ("Fl. DE", 12), ("Fl. PARA", 14)]
     i = 0
     while i < len(lin) or i == 0:
-        cabec("LISTA DE / PARA – fiação interna do painel", pag)
+        _ext_i = i < len(lin) and str(lin[i].get("escopo", "")).startswith("instaladora")
+        cabec("LISTA DE / PARA – ligações externas no QGBT do cliente (instaladora)" if _ext_i else
+              "LISTA DE / PARA – fiação interna do painel" + (" (montadora)" if any(x.get("escopo") for x in lin) else ""), pag)
         y = H - 28 * mm
         x = 15 * mm
         c.setFont("Helvetica-Bold", 7)
@@ -415,9 +466,12 @@ def _pdf(arq, lin, ef, ec, cabos, cod, versao, titulo):
         c.setFont("Helvetica", 7)
         while i < len(lin) and y > 15 * mm:
             l = lin[i]
+            if str(l.get("escopo", "")).startswith("instaladora") != _ext_i:
+                break                                  # muda de escopo → página nova com o título certo
             x = 15 * mm
             for v, (_, w) in zip((l["fio"], l["de"], l["para"], l["secao"], l["cor"], l["tipo"], l["folha_de"], l["folha_para"]), cols):
-                c.drawString(x, y, str(v)[:28])
+                from .banco_eletrico import _tr_antes
+                c.drawString(x, y, _tr_antes(v)[:28])
                 x += w * mm
             y -= 4.2 * mm
             i += 1
@@ -438,7 +492,7 @@ def _pdf(arq, lin, ef, ec, cabos, cod, versao, titulo):
             c.drawString(cx + 2 * mm, cy + 5 * mm, e["linha1"])
             c.setFont("Helvetica", 6)
             c.drawRightString(cx + lw - 2 * mm, cy + 5.2 * mm, f"{e['secao']} {e['cor']}".strip())
-            c.drawString(cx + 2 * mm, cy + 1.6 * mm, f"{e['ponta']}  {e['linha2']}"[:40])
+            c.drawString(cx + 2 * mm, cy + 1.6 * mm, _tr_antes(f"{e['ponta']}  {e['linha2']}")[:40])
         c.showPage()
         pag += 1
     # ---------------- plaquetas de componentes (3 colunas de 60×18 mm)
@@ -446,7 +500,7 @@ def _pdf(arq, lin, ef, ec, cabos, cod, versao, titulo):
     nr = int((H - 40 * mm) // lh)
     x0, y0 = (W - nc * lw) / 2, H - 25 * mm
     for k0 in range(0, len(ec), nc * nr):
-        cabec("PLAQUETAS DE IDENTIFICAÇÃO DOS COMPONENTES (porta e placa de montagem)", pag)
+        cabec(f"PLAQUETAS DE IDENTIFICAÇÃO DOS COMPONENTES (porta e {local_interno.lower()})", pag)
         for j, e in enumerate(ec[k0:k0 + nc * nr]):
             cx, cy = x0 + (j % nc) * lw, y0 - (j // nc + 1) * lh
             c.setStrokeGray(0.6)
@@ -455,12 +509,39 @@ def _pdf(arq, lin, ef, ec, cabos, cod, versao, titulo):
             c.drawCentredString(cx + lw / 2, cy + 9.5 * mm, e["tag"])
             if e.get("funcao"):
                 c.setFont("Helvetica-Bold", 7)
-                c.drawCentredString(cx + lw / 2, cy + 5 * mm, e["funcao"][:40])
+                c.drawCentredString(cx + lw / 2, cy + 5 * mm, _tr_antes(e["funcao"])[:40])
             else:
                 c.setFont("Helvetica", 6)
-                c.drawCentredString(cx + lw / 2, cy + 5 * mm, e["descricao"][:46])
+                c.drawCentredString(cx + lw / 2, cy + 5 * mm, _tr_antes(e["descricao"])[:46])
             c.setFont("Helvetica-Oblique", 5)
             c.drawCentredString(cx + lw / 2, cy + 2.2 * mm, e["local"])
+        c.showPage()
+        pag += 1
+    # ---------------- placas de segurança (v1.53.1, 4ª auditoria: arco elétrico e duas alimentações – item do RFQ)
+    if placas:
+        cabec("PLACAS DE SEGURANÇA (fixar na porta, conforme o local indicado)", pag)
+        y = H - 30 * mm
+        for pl in placas:
+            hb = (14 + 5 * len(pl["linhas"])) * mm
+            c.setStrokeColorRGB(*pl.get("cor", (0.85, 0.1, 0.1)))
+            c.setLineWidth(1.6)
+            c.rect(20 * mm, y - hb, W - 40 * mm, hb)
+            c.setFillColorRGB(*pl.get("cor", (0.85, 0.1, 0.1)))
+            c.rect(20 * mm, y - 10 * mm, W - 40 * mm, 10 * mm, fill=1, stroke=0)
+            c.setFillColorRGB(1, 1, 1)
+            c.setFont("Helvetica-Bold", 12)
+            c.drawCentredString(W / 2, y - 7 * mm, _tr_antes(pl["titulo"]))
+            c.setFillColorRGB(0, 0, 0)
+            c.setFont("Helvetica", 8)
+            yy = y - 15 * mm
+            for t in pl["linhas"]:
+                c.drawString(24 * mm, yy, _tr_antes(t)[:120])
+                yy -= 5 * mm
+            c.setFont("Helvetica-Oblique", 6)
+            c.drawString(24 * mm, y - hb + 2 * mm, _tr_antes(f"Local: {pl.get('local', '')} – formato: {pl.get('formato', '')}"))
+            c.setLineWidth(1)
+            c.setStrokeColorRGB(0, 0, 0)
+            y -= hb + 8 * mm
         c.showPage()
         pag += 1
     # ---------------- cabos externos

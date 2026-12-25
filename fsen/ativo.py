@@ -174,6 +174,8 @@ class PedidoAtivo:
     dist_qgbt_m: float = 20.0             # comprimento do alimentador QGBT → painel do filtro (m)
     dist_tc_m: float = 30.0               # comprimento do cabo dos TC (barramento do QGBT → bornes do painel) (m)
     bandeja_compartilhada: bool = True    # os alimentadores dos gabinetes na mesma bandeja (fator de agrupamento)
+    alimentador_sem_sobrecarga: bool = False   # v1.53.1 (REQ-ATV-036): cabo por Iz ≥ IB – os módulos limitam a própria corrente
+    #                                            (IEC 60364-4-43 §433.3.1 b); o disjuntor do QGBT protege só contra curto
     # v1.47.0 – DOCUMENTO MESTRE: unifilar do cliente e dados de campo, cada valor com a sua FONTE (arquivo/página/foto);
     # o que não tem fonte fica "a confirmar" e vira ponto de espera no documento (nada é inventado).
     unifilar_cliente: Dict = field(default_factory=dict)   # {trafo, entrada, barramento, tc_principal, medidor, rede, ponto_ligacao,
@@ -462,7 +464,7 @@ def conferencias(ped, cg, rd, nec, esc):
               f"≤ {esc['nmax']} por sistema (catálogo)", True, "Catálogo do fabricante – confirmar se todos cabem num laço de TC só; "
               f"senão, {esc['n_sistemas']} sistemas (um por gabinete) com o coeficiente de compensação ajustado", "ATENÇÃO")
         else:
-            c("Módulos em paralelo", f"{esc['n']}", f"≤ {esc['nmax']} (fabricante)", True, "Catálogo do fabricante")
+            c("Módulos em paralelo", f"{esc['n']}", f"≤ {esc['nmax']} (fabricante)", True, (esc.get("modulo") or {}).get("fonte_paralelo") or "Catálogo do fabricante")
         ac = str(getattr(ped, "acionamento_cargas", "desconhecido") or "desconhecido")
         _de = str(getattr(ped, "drv_entrada", "auto") or "auto")       # v1.49.7: a tecnologia do inversor de campo define
         if ac == "desconhecido" and _de != "auto":
@@ -493,7 +495,7 @@ def conferencias(ped, cg, rd, nec, esc):
           "limites por ordem pela Isc/IL", not ruim, "IEEE 519-2022 tab. 2")
     tv_a = thdv(cg["harm"], rd["X_ohm"], ped.freq_hz, V)
     tv_d = thdv(nec["harm_res"], rd["X_ohm"], ped.freq_hz, V)
-    c("THDv na barra (só pela carga)", f"{tv_d:.1f} % (antes {tv_a:.1f} %)", "≤ 8 % (IEEE 519, ≤ 1 kV) e DTT95 % ≤ 10 % (PRODIST M8)",
+    c("THDv na barra (cálculo espectral, só pela carga; o estudo ATP no domínio do tempo dá o valor com amortecimento)", f"{tv_d:.1f} % (antes {tv_a:.1f} %)", "≤ 8 % (IEEE 519, ≤ 1 kV) e DTT95 % ≤ 10 % (PRODIST M8)",
       tv_d <= 8.0, "IEEE 519-2022 tab. 1 / PRODIST Módulo 8")
     if ped.parte == "ahf_misto":
         c("Reativo e desequilíbrio", "compensados pelo SVG da composição", "AHF dedicado às harmônicas", True,

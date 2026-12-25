@@ -23,14 +23,14 @@ ANEXOS = {  # (padrão no pacote do idioma, título do marcador, vai ao fabrican
            ("05_Drawings/Panel_*.pdf", "Panel views and arrangement", True),
            ("05_Drawings/Panel_3D/Panel_2D_Assembly_*.pdf", "Panel 2D assembly (dimensioned)", True),
            ("05_Drawings/Panel_3D/Panel_3D_*.pdf", "Panel 3D views", True),
-           ("05_Drawings/Schematics/Electrical_Schematic_*.pdf", "Electrical schematic", False),
+           ("05_Drawings/Schematics/Electrical_Schematic_*.pdf", "Electrical schematic (CT, power and communication wiring for approval)", False),
            ("05_Drawings/Schematics/Labels_*.pdf", "Identification labels", False),
            ("01_Engineering/ATP_High_Frequency_Study/HF_Interaction_Study_*_EN.pdf", "ATP high-frequency study (active filter × drives × transformer)", True)],
     "pt": [("05_Desenhos/Unifilar_*.pdf", "Unifilar", True),
            ("05_Desenhos/Painel_*.pdf", "Painel – vistas e arranjo", True),
            ("05_Desenhos/Painel_3D/Painel_2D_Montagem_*.pdf", "Painel – montagem 2D cotada", True),
            ("05_Desenhos/Painel_3D/Painel_3D_*.pdf", "Painel – vistas 3D", True),
-           ("05_Desenhos/Esquema_Eletrico/Esquema_Eletrico_*.pdf", "Esquema elétrico", False),
+           ("05_Desenhos/Esquema_Eletrico/Esquema_Eletrico_*.pdf", "Esquema elétrico (ligação de TC, força e comunicação para aprovação)", False),
            ("05_Desenhos/Esquema_Eletrico/Etiquetas_*.pdf", "Etiquetas de identificação", False),
            ("01_Engenharia/Estudo_ATP_Alta_Frequencia/Estudo_Alta_Frequencia_*_PT.pdf", "Estudo ATP de alta frequência (filtro ativo × inversores × trafo)", True)],
 }
@@ -184,6 +184,15 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en", res=None):
     _tp = "SVG" if _svg else "AHF"
     _qtd_pt = f": {_esc['n']} × {_mm} em rack" if _esc.get("n") and _mm else ""
     _qtd_en = f": {_esc['n']} × rack-mounted {_mm}" if _esc.get("n") and _mm else ""
+    try:                                   # v1.53.1 (auditoria 2, achado 15): nº real de IHM (1 por gabinete físico)
+        from . import painel_ativo as _PA
+        _nihm = _PA.n_fisicos((res or {}).get("painel") or {}) if (res or {}).get("painel") else 0
+    except Exception:
+        _nihm = 0
+    _ihm_pt = (f"{_nihm} IHM" + (" (uma por gabinete físico)" if _nihm > 1 else " para o painel inteiro") if _nihm else
+               "a IHM que controla os módulos em paralelo (quantidade conforme a sua recomendação para o nosso arranjo de gabinetes)")
+    _ihm_en = (f"{_nihm} HMI" + (" (one per physical cabinet)" if _nihm > 1 else " for the whole panel") if _nihm else
+               "the HMI that controls the modules in parallel (quantity as you recommend for our cabinet arrangement)")
 
     def historia(nA):
         h = [Spacer(1, 30 * mm), Paragraph(_limpa(titulo.upper()), E["cap"]), Spacer(1, 6 * mm),
@@ -219,13 +228,12 @@ def gerar(pasta, cod, ped, versao="", log=print, lang="en", res=None):
                  "welcome and we will update the study accordingly.")), E["base"]), Spacer(1, 4 * mm),
              Paragraph(T("1. Escopo da revisão e do orçamento", "1. Requested review and quotation scope"), E["h1"])]
         h += [tab([[T(f"Fornecimento {fab}", f"Supplied by {fab}"), T("Fornecido e feito no Brasil pela Electric", "Supplied and built in Brazil by Electric")],
-                   [T(f"Os módulos {_tp}{_qtd_pt} e a IHM que controla os módulos em paralelo (quantidade conforme a sua "
-                      "recomendação para o nosso arranjo de gabinetes), com os acessórios dos módulos e da IHM (kit de montagem em rack, cabos de "
+                   [T(f"Os módulos {_tp}{_qtd_pt} e {_ihm_pt}, que controla os módulos em paralelo, com os acessórios dos módulos e da IHM (kit de montagem em rack, cabos de "
                       "comunicação entre a IHM e os módulos, conectores de sinal), o manual, a curva de temperatura "
                       "e os documentos de importação. Opcional, cotado à parte: peças de reposição.",
-                      f"The {_tp} modules{_qtd_en} and the HMI that controls the modules in parallel (quantity as you recommend "
-                      "for our cabinet arrangement), with the module and HMI accessories (rack mounting kit, RS485 communication cables between HMI "
-                      "and the modules, signal connectors), the manual, the temperature curve and the import documents. "
+                      f"The {_tp} modules{_qtd_en} and {_ihm_en}, which controls the modules in parallel, with the module and HMI accessories "
+                      "(rack mounting kit, communication cables between the modules and to the HMI – CAN / RS485 as your design – "
+                      "signal connectors), the manual, the temperature curve and the import documents. "
                       "Optional, quoted separately: spare parts."),
                     T("Gabinetes, disjuntores, barramentos, TCs, cabos e fiação, comando e sinalização, montagem, ensaios e "
                       "comissionamento. Pedimos a sua revisão e aprovação técnica do painel, não a cotação dele.",

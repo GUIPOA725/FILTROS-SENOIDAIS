@@ -1040,15 +1040,30 @@ def _portas_abertas(pl, m, lado):
         y0 = -18 if lado == "f" else D + 18
         dx = (Lc - 8) * math.cos(ang) * (1 if esq else -1)
         dy = (Lc - 8) * math.sin(ang) * s
-        p0 = (xh, y0, BASE + 6)
-        pts = [p0, (xh + dx, y0 + dy, BASE + 6), (xh + dx, y0 + dy, H - 6), (xh, y0, H - 6)]
-        porta = pv.PolyData(pts, faces=[4, 0, 1, 2, 3])
-        pl.add_mesh(porta, color=C_PORTA, show_edges=True, edge_color="#3d3d3d")
-        # espelho interno da porta (lado de dentro mais claro)
+        zdv = (m.get("z_div_porta") or {}).get(i) if lado == "f" else None   # v1.53.1 (auditoria 4): frente em DUAS portas
+        faixas = [(BASE + 6, zdv - 4), (zdv + 4, H - 6)] if zdv else [(BASE + 6, H - 6)]
         fr = 0.06
-        pin = [(xh + dx * fr, y0 + dy * fr, BASE + 120), (xh + dx * (1 - fr), y0 + dy * (1 - fr), BASE + 120),
-               (xh + dx * (1 - fr), y0 + dy * (1 - fr), H - 120), (xh + dx * fr, y0 + dy * fr, H - 120)]
-        pl.add_mesh(pv.PolyData(pin, faces=[4, 0, 1, 2, 3]), color="#a3a8ac")
+        for za_, zb_ in faixas:
+            pts = [(xh, y0, za_), (xh + dx, y0 + dy, za_), (xh + dx, y0 + dy, zb_), (xh, y0, zb_)]
+            pl.add_mesh(pv.PolyData(pts, faces=[4, 0, 1, 2, 3]), color=C_PORTA, show_edges=True, edge_color="#3d3d3d")
+            pin = [(xh + dx * fr, y0 + dy * fr, za_ + 60), (xh + dx * (1 - fr), y0 + dy * (1 - fr), za_ + 60),
+                   (xh + dx * (1 - fr), y0 + dy * (1 - fr), zb_ - 60), (xh + dx * fr, y0 + dy * fr, zb_ - 60)]
+            pl.add_mesh(pv.PolyData(pin, faces=[4, 0, 1, 2, 3]), color="#a3a8ac")     # espelho interno (lado de dentro mais claro)
+        if zdv:                                                           # IHM na porta de cima e recortes das manoplas na de baixo
+            L_ = Lc - 8
+            n_ = (-dy / max(1e-9, math.hypot(dx, dy)), dx / max(1e-9, math.hypot(dx, dy)))
+            def _ret(x0_, x1_, z0_, z1_, cor, s_=-4.0):
+                t0_, t1_ = sorted((abs(x0_ - xh) / L_, abs(x1_ - xh) / L_))
+                q = [(xh + dx * t + n_[0] * s_, y0 + dy * t + n_[1] * s_, z) for t, z in ((t0_, z0_), (t1_, z0_), (t1_, z1_), (t0_, z1_))]
+                pl.add_mesh(pv.PolyData(q, faces=[4, 0, 1, 2, 3]), color=cor)
+            for ih in (m.get("ihm") or []):
+                if x0 <= ih["x"] < x0 + Lc:
+                    for s_ in (-4.0, 4.0):
+                        _ret(ih["x"], ih["x"] + ih["L"], ih["z"], ih["z"] + ih["A"], "#20384e", s_)
+            for mn in (m.get("manoplas") or []):
+                if x0 <= mn["x"] < x0 + Lc:
+                    for s_ in (-4.0, 4.0):
+                        _ret(mn["x"] - 66, mn["x"] + 66, mn["z"] - 66, mn["z"] + 66, "#1f1f1f", s_)
         _furos_porta_aberta(pl, m, i, lado, xh, y0, dx, dy, Lc)          # v1.49.5: só quando o modelo traz "furos_porta" (filtro ativo)
         import numpy as np                                               # cordoalha de aterramento estrutura → porta (REQ-PNL-031)
         zc_ = BASE + 172
@@ -1091,15 +1106,26 @@ def _furos_porta_aberta(pl, m, i, lado, xh, y0, dx, dy, Lc):
                 pl.add_mesh(pv.PolyData(np.array(pts, dtype=float), lines=np.array(lin)), color="#cfd3d1", line_width=3)
 
 
+def _dec(t):
+    """v1.53.1 (auditoria RFQ): vírgula decimal no PT; ponto quando o desenho é gerado no contexto EN (doc_mestre.traduzindo)."""
+    try:
+        from . import doc_mestre as _DM
+        if getattr(_DM, "LANG_ATIVO", "pt") == "en":
+            return t
+    except Exception:
+        pass
+    return t.replace(".", ",")
+
+
 def _cotas(pl, m):
     """Cotas gerais na isométrica (largura, altura, profundidade) – como no layout SolidWorks AGCO."""
     import numpy as np
     import pyvista as pv
     W, H, D = m["W"], m["H"], m["D"]
     off = 220
-    linhas = [((0, -off, 0), (W, -off, 0), f"{W / 1000:.2f} m".replace(".", ",")),
-              ((W + off, 0, 0), (W + off, D, 0), f"{D / 1000:.2f} m".replace(".", ",")),
-              ((W + off, -off * 0.3, 0), (W + off, -off * 0.3, H), f"{H / 1000:.2f} m".replace(".", ","))]
+    linhas = [((0, -off, 0), (W, -off, 0), _dec(f"{W / 1000:.2f} m")),
+              ((W + off, 0, 0), (W + off, D, 0), _dec(f"{D / 1000:.2f} m")),
+              ((W + off, -off * 0.3, 0), (W + off, -off * 0.3, H), _dec(f"{H / 1000:.2f} m"))]
     for a, b, txt in linhas:
         pl.add_mesh(pv.Line(a, b), color="#444444", line_width=1.5)
         for q in (a, b):
@@ -1227,7 +1253,7 @@ def _topo(c, m, x0, y0, w, h, mm):
     c.setFont("Helvetica", 9)
     c.drawCentredString(X(W / 2), Y(-Lmax) - 14, "Portas frontais")
     c.drawCentredString(X(W / 2), Y(D + Lmax) + 6, "Portas traseiras")
-    c.drawCentredString(X(W / 2), Y(D / 2) - 4, f"{W / 1000:.2f} m × {D / 1000:.2f} m".replace(".", ","))
+    c.drawCentredString(X(W / 2), Y(D / 2) - 4, _dec(f"{W / 1000:.2f} m × {D / 1000:.2f} m"))
     xcota = X(W) + 25
     for ya, yb, t in ((-Lmax, 0, f"{Lmax / 1000:.2f} m"), (0, D, f"{D / 1000:.2f} m"), (D, D + Lmax, f"{Lmax / 1000:.2f} m")):
         c.line(xcota, Y(ya), xcota, Y(yb))

@@ -83,14 +83,133 @@ def _layout_frente(pn):
     return out
 
 
+def _plural(txt):
+    """'2 alimentador(es)' → '2 alimentadores'; '1 gabinete(s)' → '1 gabinete' (v1.53.1, auditoria RFQ)."""
+    import re as _re
+    def f(m_):
+        n_, pal, suf = m_.group(1), m_.group(2), m_.group(3)
+        return f"{n_} {pal}" if n_ == "1" else f"{n_} {pal}{suf}"
+    return _re.sub(r"\b(\d+) (\w+)\((es|s)\)", f, str(txt))
+
+
+def _vistas_modelo(fig, ped, res, pn, axs):
+    """v1.53.1 (auditoria RFQ, achado C1): frontal, lateral e planta desenhadas do MESMO modelo do 2D/3D (painel3d_ativo.modelo):
+    gerais embaixo, barramentos laterais, IHM e manoplas na porta (tracejado), tags dos módulos com o MESTRE marcado."""
+    from matplotlib.patches import Rectangle
+    from . import painel3d_ativo as P3
+    from . import painel2d as P2
+    m = P3.modelo(ped, res, pn)
+    W, H, D = m["W"], m["H"], m["D"]
+    esc = res["escolha"]
+    so_mestre = bool((esc.get("modulo") or {}).get("tc_so_mestre"))
+    tag1 = PA.tag_modulo(pn, 0)
+    cores = {"estrutura": "#6b6b6b", "base": "#333333", "placa": "#c0631e", "frente": "#1F3A5F", "tras": "#555555"}
+    axf, axl, axp = axs
+
+    def caixas(ax, grupos, eixo, filtro=None, fill_frente=True):
+        bx, tubos = P2._caixas(m, grupos)
+        ordem = {"estrutura": 0, "base": 0, "placa": 1, "tras": 2, "frente": 3}
+        for b in sorted(bx, key=lambda b: ordem.get(b[6], 2)):
+            if filtro and not filtro(b):
+                continue
+            u0, u1, w0, w1 = P2._proj(b, eixo)
+            g, cor = b[6], (b[7] or "")
+            fc = "none"
+            if fill_frente and g == "frente" and cor.startswith("#"):
+                fc = cor
+            ax.add_patch(Rectangle((u0, w0), u1 - u0, w1 - w0, fc=fc, alpha=(0.35 if fc != "none" else 1),
+                                   ec=cores.get(g, "#222222"), lw=(0.9 if g in ("estrutura", "base") else 0.45)))
+        k0, k1 = P2._IDX[eixo[0]][0] // 2, P2._IDX[eixo[1]][0] // 2
+        for pts, g, cor, Dt in tubos:
+            ax.plot([q[k0] for q in pts], [q[k1] for q in pts], color=(cor if (cor or "").startswith("#") else "#444444"), lw=0.6)
+
+    # frontal (sem porta) + IHM/manoplas da porta tracejadas
+    caixas(axf, {"estrutura", "base", "placa", "frente"}, ("x", "z"))
+    ocup = []
+    for pc in m["pecas"]:
+        if pc.get("t") != "rotulo" or pc.get("g") not in ("frente", "porta_f"):
+            continue
+        txt = str(pc["txt"])
+        if pc["g"] == "porta_f":
+            if "GABINETE" in txt.upper():
+                continue
+            axf.add_patch(Rectangle((pc["x"] - 110, pc["z"] - 70), 220, 140, fill=False, ls="--", ec="#7b1fa2", lw=0.9))
+            txt = txt + (" (porta superior)" if "IHM" in txt.upper() else "\nmanopla na porta inferior")
+            cor = "#7b1fa2"
+        else:
+            cor = "#0d0d6b"
+            if so_mestre and txt.startswith(tag1 + " "):
+                txt = txt + " – MESTRE (TC)"
+        if len(txt) > 30 and "\n" not in txt:                  # rótulo longo em 2 linhas (não invade o vizinho)
+            _sp = [i for i, ch in enumerate(txt) if ch == " "]
+            if _sp:
+                _i = min(_sp, key=lambda i: abs(i - len(txt) / 2))
+                txt = txt[:_i] + "\n" + txt[_i + 1:]
+        x, y = pc["x"], pc["z"]
+        _hw = 6.5 * max(len(l_) for l_ in txt.split("\n")) + 5       # meia largura do rótulo em mm (fonte 4,6 pt ≈ 13 mm/letra)
+        _hh = 14 * (txt.count("\n") + 1) + 4
+        _y0 = y
+        for _dy in (0, -40, 40, -80, 80, -120, 120):             # rótulos sem sobreposição (v1.53.1: pela largura real do texto),
+            y = _y0 + _dy                                          # perto do lugar original – nunca fora do desenho
+            if not any(abs(y - yy) < (_hh + hh) and abs(x - xx) < (_hw + hw) for xx, yy, hw, hh in ocup):
+                break
+        else:
+            y = _y0
+        ocup.append((x, y, _hw, _hh))
+        axf.text(x, y, txt, ha="center", va="center", fontsize=4.6, color=cor,
+                 bbox=dict(fc="white", ec="none", pad=0.4, alpha=0.9))
+    _cota(axf, 0, H + 90, W, H + 90, f"{W:.0f}")
+    _cota(axf, -110, 0, -110, H, f"{H - m['base']:.0f} + {m['base']:.0f}")
+    axf.set_xlim(-280, W + 160)
+    axf.set_ylim(-200, H + 220)
+    # lateral (corte)
+    caixas(axl, {"estrutura", "base", "placa", "frente", "tras"}, ("y", "z"),
+           filtro=lambda b: (b[1] - b[0] < W * 0.95) or b[6] in ("placa", "estrutura", "base"), fill_frente=False)
+    axl.annotate("", (60, H * 0.55), (-160, H * 0.55), arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=1.2))
+    axl.annotate("", (D + 170, H * 0.55), (D - 20, H * 0.55), arrowprops=dict(arrowstyle="->", color="#d62728", lw=1.2))
+    axl.text(-170, H * 0.50, "ar frio\n(frente)", fontsize=6, color="#1f77b4")
+    axl.text(D + 20, H * 0.50, "ar quente\n(trás)", fontsize=6, color="#d62728")
+    _cota(axl, 0, H + 90, D, H + 90, f"{D:.0f}")
+    axl.set_xlim(-260, D + 260)
+    axl.set_ylim(-200, H + 220)
+    # planta
+    caixas(axp, {"estrutura", "base", "placa", "frente", "tras"}, ("x", "y"), fill_frente=False)
+    axp.text(W / 2, -110, "FRENTE", ha="center", fontsize=7)
+    _cota(axp, 0, D + 80, W, D + 80, f"{W:.0f}")
+    axp.set_xlim(-100, W + 100)
+    axp.set_ylim(-200, D + 180)
+    for a in axs:
+        a.set_aspect("equal")
+        a.axis("off")
+    return m
+
+
 def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
     plt = _plt()
+    dxf_painel._res = res                          # v1.53.1: o DXF usa o mesmo modelo 3D (precisa do res)
     fig = plt.figure(figsize=(16.5, 11.7))        # A3 paisagem
     L, A, P = pn["dim_mm"]["largura"], pn["dim_mm"]["altura"], pn["dim_mm"]["profundidade"]
     w, d, h = pn["modulo"]["dim"]
     ax = fig.add_axes([0.03, 0.30, 0.46, 0.64])
     ax.set_title("Vista frontal (portas removidas)", fontsize=9)
-    if pn["tipo"] == "rack":
+    from . import painel_ativo as PA
+    _mod3d = None
+    if pn["tipo"] == "rack" and (pn.get("arranjo") or {}).get("barramento_vertical"):
+        ax.set_title("Vista frontal (portas removidas; IHM e manoplas da porta em tracejado)", fontsize=9)
+        ax2 = fig.add_axes([0.50, 0.30, 0.17, 0.64])
+        ax2.set_title("Vista lateral (corte)", fontsize=9)
+        ax3 = fig.add_axes([0.70, 0.62, 0.28, 0.28])
+        ax3.set_title("Planta (entrada de cabos " + ("por baixo" if getattr(ped, "entrada_cabos", "baixo") != "cima" else "por cima") + ")",
+                      fontsize=9)
+        try:
+            _mod3d = _vistas_modelo(fig, ped, res, pn, (ax, ax2, ax3))
+        except Exception:
+            _mod3d = None
+            for a_ in (ax2, ax3):
+                a_.remove()
+    if _mod3d is not None:
+        pass
+    elif pn["tipo"] == "rack":
         for x, y, ww, hh, t, r in _layout_frente(pn):
             if t == "coluna":
                 _rect(ax, x, 0, ww, hh, ec=COR_EST, lw=1.4)
@@ -131,8 +250,10 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
     ax.set_aspect("equal")
     ax.axis("off")
 
-    if pn["tipo"] == "rack":
-        from . import painel_ativo as PA
+    if _mod3d is not None:
+        ax4 = fig.add_axes([0.70, 0.30, 0.28, 0.30])
+        _iso(ax4, pn)
+    elif pn["tipo"] == "rack":
         # lateral
         ax2 = fig.add_axes([0.50, 0.30, 0.17, 0.64])
         ax2.set_title("Vista lateral (corte)", fontsize=9)
@@ -158,7 +279,7 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
         ax2.set_aspect("equal")
         ax2.axis("off")
         # planta
-        ax3 = fig.add_axes([0.70, 0.62, 0.28, 0.32])
+        ax3 = fig.add_axes([0.70, 0.62, 0.28, 0.28])
         ax3.set_title("Planta (entrada de cabos " + ("por baixo" if getattr(ped, "entrada_cabos", "baixo") != "cima" else "por cima") + ")", fontsize=9)
         x0 = 0
         for c in pn["colunas"]:
@@ -179,9 +300,9 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
     axt.axis("off")
     pr, tm = pn["protecao"], pn["termica"]
     lin = [("Equipamento", f"{ped.tipo.upper()} – {pn['modulo']['n']} × {pn['modulo']['modelo']} = {res['escolha']['I_total']:.0f} A / "
-                           f"{res['escolha']['kvar_total']:.0f} kvar – {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}"),
+                           f"{res['escolha']['kvar_total']:.0f} kvar – {ped.tensao_v:g} V {ped.freq_hz:g} Hz {_fios_pt(ped)}"),
            ("Dimensões (L × A × P)", f"{L:.0f} × {A:.0f} × {P:.0f} mm" + (" + base 100 mm" if pn["tipo"] == "rack" else "")
-            + f" – {len(pn['colunas'])} gabinete(s) – peso ≈ {pn['peso_kg']} kg" + (" (estimado)" if pn["peso_estimado"] else "")),
+            + f" – {len(pn['colunas'])} {'gabinete' if (len(pn['colunas'])) == 1 else 'gabinetes'} – peso ≈ {pn['peso_kg']} kg" + (" (estimado)" if pn["peso_estimado"] else "")),
            ("Proteção", (" + ".join(f"{g['geral']['tag']} {g['geral']['In']} A" for g in pn.get("gabinetes") or [] if g.get("alimentador"))
                          or f"-Q0 {pr['geral']['In']} A") + f" {pr['geral']['tipo']}"
                         + (f" / módulos {pr['modulo']['In']} A" if pr.get("por_modulo", True) else " / sem disjuntor por módulo")
@@ -192,10 +313,14 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
                        + f" – {tm.get('vazao_total_m3h', '–')} m³/h – {pn['ip']}"),
            (f"TC ({pn['tc'].get('posicao_txt', 'lado da rede')})", f"{pn['tc']['qtd']} × {pn['tc']['relacao']} cl. {pn['tc']['classe']}"
             + (f" + {pn['tc']['qtd_aux']} auxiliares {pn['tc'].get('relacao_aux')} no(s) alimentador(es) do filtro, em oposição"
-               if pn["tc"].get("auxiliar") else "") + " – " + (pn["tc"].get("serie") or "secundários em série por todos os módulos"))]
+               if pn["tc"].get("auxiliar") else "") + " – " + (f"só no módulo mestre {PA.tag_modulo(pn, 0)} (os demais pela CAN)"
+                       if (res["escolha"].get("modulo") or {}).get("tc_so_mestre")
+                       else (pn["tc"].get("serie") or "secundários em série por todos os módulos")))]
+    lin = [(a, _plural(b)) for a, b in lin]
     for i, (a, b) in enumerate(lin):
         axt.text(0.0, 0.92 - i * 0.15, a, fontsize=8, weight="bold", transform=axt.transAxes)
-        axt.text(0.16, 0.92 - i * 0.15, b, fontsize=8, transform=axt.transAxes)
+        _fs = 8 if len(b) <= 120 else max(5.5, 8 * 120 / len(b))      # v1.53.1 (auditoria 4): linha longa não invade o carimbo
+        axt.text(0.16, 0.92 - i * 0.15, b, fontsize=_fs, transform=axt.transAxes)
     axt.text(0.80, 0.30, f"{ped.cliente or ''}\n{ped.projeto or ''}\nDesenho: Painel {cod}\nFSEN {versao} – Electric Service\n"
                          "Medidas em mm – orientativo para cotação", fontsize=8, transform=axt.transAxes,
              bbox=dict(fc="#f4f4f4", ec="k"))
@@ -257,7 +382,42 @@ def dxf_painel(pn, ped, cod, arq):
         if txt:
             msp.add_text(txt, height=alt, dxfattribs={"layer": "TEXTO"}).set_placement((x + w / 2, y + h / 2), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
     L, A, P = pn["dim_mm"]["largura"], pn["dim_mm"]["altura"], pn["dim_mm"]["profundidade"]
-    if pn["tipo"] == "rack":
+    _m3 = None
+    if pn["tipo"] == "rack" and (pn.get("arranjo") or {}).get("barramento_vertical") and getattr(dxf_painel, "_res", None):
+        try:                                        # v1.53.1 (auditoria RFQ, C1): o MESMO modelo do 2D/3D
+            from . import painel3d_ativo as P3
+            from . import painel2d as P2
+            _m3 = P3.modelo(ped, dxf_painel._res, pn)
+        except Exception:
+            _m3 = None
+    if _m3 is not None:
+        so_m = bool(((dxf_painel._res.get("escolha") or {}).get("modulo") or {}).get("tc_so_mestre"))
+        lay_g = {"estrutura": "ESTRUTURA", "base": "ESTRUTURA", "placa": "ESTRUTURA", "frente": "MODULOS", "tras": "BARRAMENTO"}
+        W3, H3, D3 = _m3["W"], _m3["H"], _m3["D"]
+        for vista, eixo, dx, grupos in (("F", ("x", "z"), 0, {"estrutura", "base", "placa", "frente"}),
+                                        ("L", ("y", "z"), W3 + 600, {"estrutura", "base", "placa", "frente", "tras"})):
+            bx, tubos = P2._caixas(_m3, grupos)
+            for b in bx:
+                if vista == "L" and not ((b[1] - b[0] < W3 * 0.95) or b[6] in ("placa", "estrutura", "base")):
+                    continue
+                u0, u1, w0, w1 = P2._proj(b, eixo)
+                ret(dx + u0, w0, u1 - u0, w1 - w0, lay_g.get(b[6], "ESTRUTURA"))
+        from . import painel_ativo as PA
+        t1 = PA.tag_modulo(pn, 0)
+        for pc in _m3["pecas"]:
+            if pc.get("t") == "rotulo" and pc.get("g") in ("frente", "porta_f") and "GABINETE" not in str(pc["txt"]).upper():
+                txt = str(pc["txt"]) + (" - MESTRE (TC)" if so_m and str(pc["txt"]).startswith(t1 + " ") else "") \
+                    + (" (porta)" if pc["g"] == "porta_f" else "")
+                msp.add_text(txt, height=22, dxfattribs={"layer": "TEXTO"}).set_placement(
+                    (pc["x"], pc["z"]), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+        for (a, b) in (((0, H3 + 150), (W3, H3 + 150)), ((W3 + 600, H3 + 150), (W3 + 600 + D3, H3 + 150))):
+            msp.add_linear_dim(base=a, p1=(a[0], H3), p2=(b[0], H3), dimstyle="EZDXF", override={"dimtxt": 40},
+                               dxfattribs={"layer": "COTAS"}).render()
+        msp.add_linear_dim(base=(-200, 0), p1=(0, 0), p2=(0, H3), angle=90, dimstyle="EZDXF", override={"dimtxt": 40},
+                           dxfattribs={"layer": "COTAS"}).render()
+        msp.add_text(f"VISTA FRONTAL (sem portas) / VISTA LATERAL – {cod} – {ped.cliente or ''}", height=60,
+                     dxfattribs={"layer": "TEXTO"}).set_placement((0, -400))
+    elif pn["tipo"] == "rack":
         lay = {"coluna": "ESTRUTURA", "mod": "MODULOS", "disj": "DISJUNTORES", "barra": "BARRAMENTO", "pe": "PE"}
         for x, y, w, h, t, r in _layout_frente(pn):
             ret(x, y, w, h, lay[t], (r.replace("\n", " ") or None) if t != "coluna" else None, 30 if t == "mod" else 25)
@@ -309,7 +469,12 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
     # trafo
     ax.add_patch(Circle((30, 103), 3.2, fill=False, lw=lw))
     ax.add_patch(Circle((30, 98.5), 3.2, fill=False, lw=lw))
-    ax.text(35, 100.5, f"TR  {ped.trafo_kva:g} kVA\nZ = {ped.trafo_z_pct:g} %\n– / {ped.tensao_v:g} V", fontsize=8, va="center")
+    _uc = getattr(ped, "unifilar_cliente", None) or {}
+    _vp = ((_uc.get("trafo") or {}).get("tensoes") if isinstance(_uc.get("trafo"), dict) else None)
+    if not _vp:
+        _vk = (_uc.get("rede") or {}).get("v_kv") if isinstance(_uc.get("rede"), dict) else None
+        _vp = (f"{_vk:g} kV / {ped.tensao_v:g} V" if _vk else f"AT / {ped.tensao_v:g} V")
+    ax.text(35, 100.5, f"TR  {ped.trafo_kva:g} kVA\nZ = {ped.trafo_z_pct:g} %\n{_vp}", fontsize=8, va="center")
     ax.plot([30, 30], [95.3, 80], "k", lw=lw)
     # TC no lado da fonte
     ax.add_patch(Circle((30, 88), 1.6, fill=False, lw=1.0))
@@ -318,7 +483,8 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
     ax.text(33.5, 88, f"TC {tc['relacao']} cl. {tc['classe']} (3×)\n{tc.get('posicao_txt', 'lado da rede')}" + (f" + {tc['qtd_aux']} TC auxiliares" if tc.get("auxiliar") else "") + f" – sinal ao {ped.tipo.upper()}", fontsize=7.5, va="center")
     # barra
     ax.plot([8, 150], [80, 80], "k", lw=3)
-    ax.text(9, 81.5, f"Barra {ped.projeto or 'QGBT'}  {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}  –  Ik3 máx. {(res['rede'].get('Ik_iec_a') or res['rede']['Isc_a']) / 1000:.1f} kA (IEC 60909)",
+    ax.text(31.5, 83.2, "-QF0 entrada do QGBT (existente)", fontsize=5.6, va="center")       # v1.53.1 (auditoria 4)
+    ax.text(9, 81.5, f"Barra {ped.projeto or 'QGBT'}  {ped.tensao_v:g} V {ped.freq_hz:g} Hz {_fios_pt(ped)}  –  Ik3 máx. {(res['rede'].get('Ik_iec_a') or res['rede']['Isc_a']) / 1000:.1f} kA (IEC 60909)",
             fontsize=8)
     # cargas
     cg = res["carga"]
@@ -356,7 +522,13 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
         if g["alimentador"]:
             I_al = g["I"] if n_al > 1 else sum(gg["I"] for gg in gabs)
             ax.plot([xg, xg], [80, 77.5], "k", lw=lw)
-            _disj_sym(ax, xg, 77.5, f"saída QGBT Ir ≥ {1.25 * I_al:.0f} A\n(ajuste: memória elétrica)", fs=5.8)
+            _ge = [x for x in ((res.get("eletrico") or {}).get("gabinetes") or []) if x.get("alimentador") and x.get("Ir_qgbt")]
+            _ir = (_ge[min(j, len(_ge) - 1)]["Ir_qgbt"] if _ge else None)     # v1.53.1 (auditoria RFQ, achado 11): o Ir da memória
+            _jq = len([gg for gg in gabs[:j + 1] if gg["alimentador"]])
+            _djs = __import__("re").findall(r"DJ\d+[A-Z]?-\d+", str((getattr(ped, "unifilar_cliente", {}) or {}).get("ponto_ligacao", "")))
+            _dj = (f" ({_djs[_jq - 1]})" if len(_djs) >= _jq else "")
+            _disj_sym(ax, xg, 77.5, (f"-QF{_jq}{_dj} saída QGBT\nIr = {_ir:.0f} A" if _ir else
+                                     f"-QF{_jq}{_dj} saída QGBT\nIr ≥ {1.25 * I_al:.0f} A"), fs=5.6)
             ax.plot([xg, xg], [73.5, 62.5], "k", lw=lw)
             if tc.get("auxiliar"):
                 ax.add_patch(Circle((xg, 68), 1.3, fill=False, lw=1.0))
@@ -382,23 +554,35 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
             res_ = ""                                 # v1.50.0: N+1 ativo – nenhum módulo é "o reserva"
             ax.text(xm, 32, f"{PA.tag_modulo(pn, mi)}\n{esc['modulo']['modelo'].split('/')[0]}\n{esc['modulo']['corrente_a']:g} A{res_}", ha="center",
                     va="center", fontsize=5.6)
-            ax.plot([xm, xm], [26, 22], color="#888", lw=0.8, ls=":")
+            if not (esc["modulo"].get("tc_so_mestre") and mi > 0):        # v1.53.1: TC só ao mestre
+                ax.plot([xm, xm], [26, 22], color="#888", lw=0.8, ls=":")
             x_mods.append(xm)
             mi += 1
-        ax.add_patch(Rectangle((x0g - 7, 18), max(x1g - x0g, 0) + 14, 47, fill=False, ls="--", lw=1, ec="#1F3A5F"))
-        ax.text(x0g - 6, 63.5, (f"GABINETE {g.get('coluna')} – {g['lado'].upper()}" if g.get("lado") else f"GABINETE {j + 1}"),
-                fontsize=6.5, color="#1F3A5F", weight="bold")
+        _mg = PA.mesmo_gabinete(pn)
+        ax.add_patch(Rectangle((x0g - 7, 19), max(x1g - x0g, 0) + 14, 48 if _mg else 47, fill=False, ls=(":" if _mg else "--"),
+                               lw=(0.8 if _mg else 1), ec="#1F3A5F"))
+        ax.text(x0g + 1.2 if _mg else x0g - 6, 65 if _mg else 63.5,
+                ((f"ALIMENTADOR {g['lado'].upper()}" if _mg else f"GABINETE {g.get('coluna')} – {g['lado'].upper()}")
+                 if g.get("lado") else f"GABINETE {j + 1}"), fontsize=6.2 if _mg else 6.5, color="#1F3A5F", weight="bold")
         x = x1g + passo + gap_g + 8
     _n_fis = len({g.get("coluna") or k for k, g in enumerate(gabs)})            # v1.52.0: gabinetes físicos
-    ax.text(xp - 6, 15.5, f"Painel {ped.tipo.upper()}  {cod}  –  {_n_fis} gabinete(s)"
-            + (f" com {len(gabs)} alimentadores" if _n_fis < len(gabs) else "") + ", total {pn['dim_mm']['largura']:.0f} × "
+    if PA.mesmo_gabinete(pn) and _n_fis == 1:                                  # v1.53.1: 1 gabinete com os 2 alimentadores
+        ax.add_patch(Rectangle((xp - 9, 17), (x - passo - gap_g - 8) - xp + 18, 53, fill=False, ls="--", lw=1.2, ec="#1F3A5F"))
+        ax.text(xp - 8, 68.2, "GABINETE 1", fontsize=7, color="#1F3A5F", weight="bold")
+    ax.text(xp - 6, 15.5, f"Painel {ped.tipo.upper()}  {cod}  –  {_n_fis} {'gabinete' if (_n_fis) == 1 else 'gabinetes'}"
+            + (f" com {len(gabs)} alimentadores" if _n_fis < len(gabs) else "") + ", total " + f"{pn['dim_mm']['largura']:.0f} × "
                           f"{pn['dim_mm']['altura']:.0f} × {pn['dim_mm']['profundidade']:.0f} mm"
             + (f"  –  {esc['n_necessario']} módulos necessários + {esc['n_reserva']} redundante (N+{esc['n_reserva']} ativo, todos ligados)" if esc.get("n_reserva") else ""),
             fontsize=7.2, color="#1F3A5F")
-    ax.plot([x_mods[0], x_mods[-1]], [22, 22], color="#888", lw=0.8, ls=":")
+    if esc["modulo"].get("tc_so_mestre"):                     # v1.53.1: TC só no mestre; CAN entre os módulos (traço-ponto)
+        ax.plot([x_mods[0], x_mods[-1]], [24, 24], color="#2e7d32", lw=0.8, ls="-.")
+        ax.text(x_mods[-1] + 1, 24, "CAN", fontsize=5.6, color="#2e7d32", va="center")
+        ax.plot([xp - 7, x_mods[0]], [22, 22], color="#888", lw=0.8, ls=":")
+    else:
+        ax.plot([x_mods[0], x_mods[-1]], [22, 22], color="#888", lw=0.8, ls=":")
     ax.annotate("", (30, 85.5), (xp - 7, 22), arrowprops=dict(arrowstyle="-", color="#888", lw=0.8, ls=":",
                                                               connectionstyle="angle,angleA=0,angleB=90"))
-    ax.text(xp - 6, 19.5, ("TC só no módulo mestre; CAN entre todos os módulos + RS485 (linha pontilhada)" if esc["modulo"].get("tc_so_mestre")
+    ax.text(xp - 6, 19.5 if not esc["modulo"].get("tc_so_mestre") else 18, (f"TC só no módulo mestre {PA.tag_modulo(pn, 0)} (pontilhado); CAN entre todos os módulos (traço-ponto)" if esc["modulo"].get("tc_so_mestre")
                            else "secundários dos TC em série por TODOS os módulos (um laço) + RS485 (linha pontilhada)"), fontsize=6.3, color="#666")
     # quadro
     ax.text(118, 2, f"{ped.cliente or ''} – {ped.projeto or ''}\nDiagrama unifilar {cod}\n{n} × {esc['modulo']['modelo']} = {esc['I_total']:.0f} A / "
@@ -409,6 +593,12 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
         fig.savefig(arq_png, dpi=110)
     plt.close(fig)
     return arq_pdf
+
+
+def _fios_pt(ped):
+    """v1.53.1 (auditoria 4): '3P3W' é sigla em inglês – no PT, '3F + PE (sem neutro)' (o EN traduz de volta)."""
+    f = str(getattr(ped, "fios", "") or "")
+    return {"3P3W": "3F + PE (sem neutro)", "3P4W": "3F + N + PE"}.get(f.upper(), f)
 
 
 def _disj_sym(ax, x, y, txt, fs=7):

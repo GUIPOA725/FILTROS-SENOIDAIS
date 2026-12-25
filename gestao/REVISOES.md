@@ -665,3 +665,21 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
 - Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
 - Decisão: pode publicar
 **Análise (v1.53.0):** ATP do filtro ativo revisado – controle digital, topologia 3 níveis NPC por tecnologia lida do catálogo (CoePower IGBT confirmado; SiC premissa até a B5, sem caso automático de 2 níveis por decisão do engenheiro), comparação SiC × IGBT, rede em AF, varredura ATP × analítico (1,0 %), sensibilidade robusta e caso publicado (30,9 → 8,0 % contra 29,1 → 5,6 % medido). Fraport: THDi 28,1 → 1,5 % (SiC) / 1,4 % (IGBT), THDv 8,3 → 0,9 %. Regressão do REQ-PNL-033 = ID duplicado (canaleta × exaustão), sem mudança real.
+
+## Revisão – v1.53.1 – 2026-12-24 22:35
+- Requisitos: 207 | APROVADO 123 | ATENÇÃO 51 | REPROVADO 33
+- Projetos conferidos: AHF-1200A-380V_20261224_2222 (filtro ativo: AHF-1200A-380V_20261224_2222 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-004 REGREDIU (APROVADO→REPROVADO); REQ-ATV-015 REGREDIU (APROVADO→REPROVADO); REQ-ATV-016 REGREDIU (APROVADO→REPROVADO); REQ-ATV-017 REGREDIU (APROVADO→REPROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): REQ-ATV-004 | regredidos: REQ-ATV-004
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: NÃO PUBLICAR
+
+## Revisão – v1.53.1 – 2026-12-24 22:52
+- Requisitos: 207 | APROVADO 127 | ATENÇÃO 51 | REPROVADO 29
+- Projetos conferidos: AHF-1200A-380V_20261224_2236 (filtro ativo: AHF-1200A-380V_20261224_2236 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-004 MELHOROU (REPROVADO→APROVADO); REQ-ATV-015 MELHOROU (REPROVADO→APROVADO); REQ-ATV-016 MELHOROU (REPROVADO→APROVADO); REQ-ATV-017 MELHOROU (REPROVADO→APROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.53.1):** RFQs do filtro ativo da Fraport (fabricante EN, montadora e instaladora PT) auditadas 5 vezes por revisor independente até zerar os críticos; correções na fonte (painel, desenho geral, 2D/DXF, 3D, ET, esquema, planilhas, instalação, EN). Engenharia: verificação a 47 °C (ano extremo), barramento na faixa real por dentro das colunas com vão da IEC 60865-1 e margem de 10 %, e, por decisão do engenheiro, alimentador 2 × 185 mm² por fase sem proteção de sobrecarga (IEC 60364-4-43 §433.3.1 b) – um leito por alimentador, PREMISSA até a B4, cabo opcional na instaladora. Esquema continua fora do pacote do fabricante (REQ-ATV-017). REQ-PNL-033 "regressão" = ID duplicado (conhecido).

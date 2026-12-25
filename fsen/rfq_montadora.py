@@ -131,10 +131,19 @@ def _so_filtros(s):
     return s
 
 
+def _pt(t):
+    """Texto livre do pedido num documento em português: Brazil → Brasil (v1.53.1, auditoria RFQ)."""
+    import re
+    return re.sub(r"(?i)\bbrazil\b", "Brasil", str(t or ""))
+
+
 def _loc(local):
-    """PORTO ALEGRE - RS → Porto Alegre – RS."""
+    """PORTO ALEGRE - RS → Porto Alegre – RS (documento em português: Brazil → Brasil)."""
+    import re
     c, _, uf = str(local).partition(" - ")
-    return c.title() + (f" – {uf.upper()}" if uf else "")
+    uf = re.sub(r"(?i)\bbrazil\b", "Brasil", uf)
+    uf = uf[:2].upper() + uf[2:] if len(uf) > 2 else uf.upper()
+    return c.title() + (f" – {uf}" if uf else "")
 
 
 def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
@@ -153,7 +162,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
     local = (getattr(ped, "local", "") or getattr(ped, "cidade", "") or "PORTO ALEGRE - RS").upper()
     hoje = _dt.date.today()
     _I = int(round(float(esc.get("I_total") or 0)))
-    cod_doc = f"RFQ-MONT-{tipo}-{_I}-{ped.tensao_v:g}"
+    cod_doc = f"RFQ-MONT-{_I}-{ped.tensao_v:g}"    # v1.53.1: ≤ 17 caracteres – cabe no campo do cabeçalho RTM (antes saía cortado)
     fab_ant = DM.FAB_ALVO
     DM.FAB_ALVO = ped.fabricante
     neutro = _so_filtros                     # v1.52.0: montadora precisa das marcas de componentes; sai só fabricante de filtro
@@ -184,7 +193,10 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
 
             D.titulo(1, "2", "Escopo de fornecimento", quebra=True)
             D.tabela([["Montadora (esta cotação)", "Electric", ("Módulos e IHM (fornecimento Electric)" if getattr(ped, "marca_oculta", False) else f"Fabricante dos módulos ({fab})")],
-                      ["Gabinetes, estrutura, placa frontal e trilhos dos módulos, portas, barramentos, disjuntor geral, bornes "
+                      ["Gabinete" + ("s" if n_gab > 1 else "") + (", estrutura, placa frontal e trilhos dos módulos, portas, barramentos, " if (m.get("desenho_rack") or {}).get("recorte_mm")
+                          else ", estrutura, montantes, trilhos e tampas cegas dos módulos, portas, barramentos, ")
+                       + ("disjuntores gerais (um por alimentador)" if PA.mesmo_gabinete(pn) or len(pn.get("gabinetes") or []) > 1 else "disjuntor geral")
+                       + ", bornes "
                        "seccionáveis de TC e de RS485, cabos e fiação internos de força e de sinal, canaletas, portas perfuradas, identificação, montagem "
                        "mecânica e ligação dos módulos e da IHM, ensaios de rotina (IEC 61439-2 cap. 11), embalagem, transporte até o "
                        "local e documentação da montagem.",
@@ -198,27 +210,29 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                   pequeno=True)
 
             D.titulo(1, "3", "Dados do projeto", quebra=True)
-            Ik3 = float(((res.get("eletrico") or {}).get("curto") or {}).get("Ik_ka") or 0)
+            _cu = ((res.get("eletrico") or {}).get("curto") or {})
+            Ik3 = float(_cu.get("Ik_ka") or 0)
+            c_max = float(_cu.get("c_max") or 1.1)           # v1.53.1: o mesmo fator c da memória de cálculo (antes texto fixo 1,05)
             _v = lambda x, n=1: f"{x:.{n}f}".replace(".", ",")      # noqa: E731
             dados = [["Item", "Valor"],
                      ["Cliente / local", f"{cli} – {_loc(local)}"],
                      ["Equipamento", f"{nome_eq} – {esc['n']} × {m['modelo']} ({esc.get('I_total', 0):.0f} A)"],
                      ["Sistema elétrico", f"{ped.tensao_v:g} V, {ped.freq_hz:g} Hz, trifásico"
                       + (" sem neutro (3F + PE)" if not getattr(ped, "neutro", False) else " com neutro")],
-                     ["Curto-circuito no ponto de ligação", (f"Ik3 máx. {_v(Ik3, 1)} kA (IEC 60909, c = 1,05); disjuntores do painel com Icu ≥ "
+                     ["Curto-circuito no ponto de ligação", (f"Ik3 máx. {_v(Ik3, 1)} kA (IEC 60909, c = {_v(c_max, 2)}); disjuntores do painel com Icu ≥ "
                                                              f"{pr['geral']['Icu_ka']} kA" if Ik3 else f"Icu ≥ {pr['geral']['Icu_ka']} kA")],
-                     ["Painel", f"{n_gab} gabinete(s), {dim['largura']:.0f} × {dim['altura']:.0f} × {dim['profundidade']:.0f} mm "
-                                f"(L × A × P) + base {dim.get('base', 100)} mm; peso ≈ {pn['peso_kg']} kg com os módulos"],
+                     ["Painel", f"{n_gab} gabinete{'s' if n_gab > 1 else ''}, {dim['largura']:.0f} × {dim['profundidade']:.0f} × {dim['altura']:.0f} mm "
+                                f"(L × P × A), mais base de {dim.get('base', 100)} mm; peso ≈ {pn['peso_kg']} kg com os módulos"],
                      *([["Alimentação do gabinete", "2 alimentadores no mesmo gabinete: 2 disjuntores gerais embaixo, lado a lado, cada um com manopla "
                          "rotativa na porta e intertravamento (a porta só abre com OS DOIS em OFF), cada um com o seu barramento vertical traseiro "
                          "(metade dos módulos), barreira isolante entre os dois barramentos, tampa IP2X nos bornes de entrada e placa "
                          "\"DUAS ALIMENTAÇÕES – desligar os 2 disjuntores do QGBT antes de intervir\""]] if alim2 else []),
-                     ["Perdas totais (calor para a sala)", f"{tm['perdas_w']['total'] / 1000:.2f} kW"],
+                     ["Perdas totais (calor para a sala)", f"{tm['perdas_w']['total'] / 1000:.2f} kW".replace(".", ",")],
                      ["Grau de proteção", pn["ip"]],
                      ["Local de instalação", ((f"sala abrigada sem climatização; ar na entrada dos módulos de {tl.get('ar_min', 0):.0f} a "
                                                f"{tl.get('ar_max', 0):.0f} °C no ano típico e até {tl.get('ar_max_ext', 0):.0f} °C no "
                                                "ano extremo") if tl else "abrigado (confirmar as condições com a Electric)")],
-                     ["Entrega", getattr(ped, "destino_entrega", "") or "a combinar"]]
+                     ["Entrega", _pt(getattr(ped, "destino_entrega", "")) or "a combinar"]]
             D.tabela(dados, [150, 330])
 
             D.titulo(1, "4", "Requisitos do cliente final que tocam o painel", quebra=True)
@@ -255,9 +269,12 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                       "pode acompanhar.",
                       "Ensaios de rotina da NBR IEC 61439-2 (cap. 11): inspeção visual, de fiação e de identificação; continuidade do PE; "
                       "torque marcado; tensão aplicada e resistência de isolamento com os módulos desconectados.",
-                      ("Conferência da polaridade do jogo de TC (só no módulo mestre), da CAN entre os módulos e dos endereços; "
+                      ("Conferência da fiação de TC dos bornes -X1 ao módulo mestre (S1/S2 de cada fase, sequência L1-L2-L3, ponte de "
+                       "curto dos bornes fechada – a polaridade dos TCs do QGBT é conferida no comissionamento, com carga), da CAN entre "
+                       "os módulos (cadeia, resistores de terminação 120 Ω nas pontas) e dos endereços; "
                        if str(m.get("tecnologia") or "") == "SiC" else
-                       "Conferência da polaridade e do laço dos TCs, da cadeia RS485 da IHM e dos endereços dos módulos; ")
+                       "Conferência da fiação e do laço de TC pelos bornes -X1 (a polaridade dos TCs do QGBT é conferida no "
+                       "comissionamento, com carga), da cadeia RS485 da IHM e dos endereços dos módulos; ")
                       + "funcionamento da IHM com todos os módulos e da comunicação Modbus (RS485 e TCP) com a supervisão (sem "
                       "comando externo: tudo pela IHM).",
                       "Relatório de ensaios assinado pelo responsável técnico da montadora, com os instrumentos usados e a calibração."]:
@@ -277,10 +294,11 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
             num += 1
 
             D.titulo(1, str(num), "Embalagem, transporte e entrega")
-            for t in [f"Entrega: {getattr(ped, 'destino_entrega', '') or 'a combinar'}. Informar na proposta se o frete e o seguro "
-                      "estão incluídos.",
-                      "Transporte em pé, sobre base de madeira, com proteção contra umidade e impacto. Os módulos podem ir montados "
-                      "no painel ou embalados à parte, conforme o manual do fabricante – indicar na proposta a forma prevista.",
+            for t in [f"Entrega: {_pt(getattr(ped, 'destino_entrega', '')) or 'a combinar'}, com frete e seguro incluídos no preço "
+                      "(transporte até o local faz parte do escopo da seção 2).",
+                      "Transporte em pé, sobre base de madeira, com proteção contra umidade e impacto. Os módulos vão MONTADOS e "
+                      "ligados no painel (o TAF é feito com eles), travados nos trilhos e nas orelhas para o transporte; a instaladora "
+                      "só movimenta o painel completo no local.",
                       "Olhais de içamento e indicação do centro de gravidade e do peso na embalagem."]:
                 D.item(t)
             num += 1
@@ -298,6 +316,9 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
             for t in ["Preço por item da lista de material da seção acima (na mesma ordem e numeração), com marca e modelo de cada "
                       "componente, e da mão de obra de montagem, com impostos destacados.",
                       "Resposta à matriz de requisitos da seção 4 (atende / alternativa / não atende).",
+                      *([f"Preço base com o gabinete de {dim['profundidade']:.0f} mm de profundidade e, como OPÇÃO, o adicional para "
+                         f"{dim['profundidade'] + 100:.0f} mm (se o desenho de rack do fabricante dos módulos pedir câmara fria maior "
+                         "na frente – a Electric confirma antes do pedido)."] if float(dim.get("profundidade") or 0) < 900 else []),
                       "Desvios em relação a esta especificação e marcas equivalentes propostas.",
                       "Prazo de fabricação, condições de pagamento, validade da proposta e garantia."]:
                 D.item(t)

@@ -45,7 +45,7 @@ montagem:
   disjuntor_fator: [1.2, 1.5]   # disjuntor externo 1,2 a 1,5 × In do módulo (Installation Guide)
   cabo_aumentar_uma_bitola: true   # corrente de alta frequência: aumentar uma bitola do cabo de força (AHF pág 46-47)
   torque_nm: {M6: 5, M8: 6}     # terminais de força (AHF pág 52)
-  cabo_sinal_tc: "RVVSP par trançado blindado 2 × 2,5 mm² até 15 m; 2 × 4 mm² de 15 a 30 m (AHF pág 53)"
+  cabo_sinal_tc: "par trançado blindado 300/500 V 2 × 2,5 mm² até 15 m; 2 × 4 mm² de 15 a 30 m (AHF pág 53)"
   consumo_tc_va_por_modulo: 0.8 # "about 0.8VA" (AHF V1.5.3 pág 70, item 3.4; e-mail Wayne 22/12/2026). V1.2 dizia 0,2 VA
   tc_multimodulo: rede_ou_carga # V1.5.3 Fig. 4-4/4-6: um jogo de TC (rede ou carga) passando por todos os módulos de todos os gabinetes;
                                 # e-mail Wayne 22/12/2026: "One sets CT is enough"; SVG sem 2º jogo. (V1.2 pág 129 pedia 2º jogo no lado da rede)
@@ -98,25 +98,25 @@ modulos:
   - {familia: AHF, modelo: E-AHF/100-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, disjuntor_a: 150, cabo_mm2: 35,
      montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo,
      perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
-     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8,
+     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8, fonte_paralelo: "IHM: até 8 módulos por controlador (manual da IHM 7\", PREMISSA para a linha SiC até a A1 c); brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      fonte: "comparativo CoEpower IGBT vs SiC MOSFET (24/12/2026): 100A/75kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC pág. 2-10",
      obs: "sem preço (cotação 24/12/2026 só do 150 A); disjuntor e cabo iguais ao IGBT de 100 A até o manual do SiC"}
   - {familia: AHF, modelo: E-AHF/150-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo,
      perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
-     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8,
+     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8, fonte_paralelo: "IHM: até 8 módulos por controlador (manual da IHM 7\", PREMISSA para a linha SiC até a A1 c); brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      fonte: "cotação CoePower 24/12/2026 (E-AHF/150-0.4-D); comparativo IGBT vs SiC: 150A/100kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      obs: "disjuntor e cabo iguais ao IGBT de 150 A até o manual do SiC"}
   - {familia: SVG, modelo: E-SVG/75-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 75, corrente_a: 108.3, disjuntor_a: 125, cabo_mm2: 35,
      montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo, conferir: true,
      perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
-     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8,
+     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8, fonte_paralelo: "IHM: até 8 módulos por controlador (manual da IHM 7\", PREMISSA para a linha SiC até a A1 c); brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      fonte: "comparativo CoEpower IGBT vs SiC MOSFET (24/12/2026): 100A/75kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC (AHF e SVG)",
      obs: "nome do modelo por analogia (E-AHF) – confirmar; sem preço"}
   - {familia: SVG, modelo: E-SVG/100-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 144.3, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo, conferir: true,
      perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
-     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8,
+     paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8, fonte_paralelo: "IHM: até 8 módulos por controlador (manual da IHM 7\", PREMISSA para a linha SiC até a A1 c); brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      fonte: "comparativo CoEpower IGBT vs SiC MOSFET (24/12/2026): 150A/100kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC: mais de oito SVG de 100 kvar por gabinete 800 × 800 × 2200",
      obs: "nome do modelo por analogia (E-AHF) – confirmar; sem preço"}
   # ---------------- AHF 380/400 V (IGBT – 2ª opção desde a v1.51.0)

@@ -123,6 +123,29 @@ GLOSS = [
     ("do", "of the"), ("da", "of the"), ("dos", "of the"), ("das", "of the"), ("em", "in"), ("por", "per"), ("é", "is"),
     ("não", "not"), ("mín.", "min."), ("máx.", "max."), ("Rede", "Network"), ("rede", "network"), ("carga", "load"),
     ("Carga", "Load"), ("cargas", "loads"), ("Cargas", "Loads"), ("Ligação", "Connection"), ("ligação", "connection"),
+    # v1.53.1 (auditoria RFQ, I3): esquema, plaquetas e listas do EN
+    ("GERAL ALIMENTADOR ESQUERDO", "MAIN – LEFT FEEDER"), ("GERAL ALIMENTADOR DIREITO", "MAIN – RIGHT FEEDER"),
+    ("ALIMENTADOR ESQUERDO", "LEFT FEEDER"), ("ALIMENTADOR DIREITO", "RIGHT FEEDER"), ("ALIMENTADOR", "FEEDER"),
+    ("ESTRUTURA DO GABINETE", "CABINET FRAME"), ("ESTRUTURA DOS GABINETES", "CABINET FRAMES"), ("GABINETE", "CABINET"),
+    ("BMS do cliente", "client BMS"), ("do cliente", "of the client"), ("cliente", "client"), ("Cliente", "Client"),
+    ("porta 2 da IHM", "port 2 of the HMI"), ("porta 1 da IHM", "port 1 of the HMI"), ("IHM do painel", "Panel HMI"),
+    ("IHM", "HMI"), ("Fl. DE", "Sheet FROM"), ("Fl. PARA", "Sheet TO"), ("DE", "FROM"), ("PARA", "TO"),
+    ("mestre (TC)", "master (CT)"), ("(mestre)", "(master)"), ("MESTRE (TC)", "MASTER (CT)"), ("MESTRE", "MASTER"),
+    ("módulo mestre", "master module"), ("mestre", "master"), ("escravo", "slave"), ("escravos", "slaves"),
+    ("120 Ω nas 2 pontas", "120 Ω at both ends"), ("120 Ω nas pontas", "120 Ω at both ends"), ("nas pontas", "at both ends"),
+    ("pontas", "ends"), ("compensam juntos", "compensate together"),
+    ("fornecimento Electric (não cotar)", "supplied by Electric Service (not to be quoted)"),
+    ("fornecimento Electric (módulos e IHM)", "supplied by Electric Service (modules and HMI)"),
+    ("fornecimento Electric", "supplied by Electric Service"), ("(não cotar)", "(not to be quoted)"), ("não cotar", "not to be quoted"),
+    ("fornecimento do fabricante do", "supplied by the manufacturer"), ("fornecimento", "supply"),
+    ("fornecido e instalado pela instaladora", "supplied and installed by the installer"), ("instaladora", "installer"),
+    ("montadora", "panel builder"), ("NOVO no chassi reserva existente", "NEW in the existing spare chassis"),
+    ("ajustar", "set"), ("comparativo do fabricante", "manufacturer's comparison"), ("comparativo", "comparison"),
+    ("regra do fabricante dos módulos", "module manufacturer's rule"), ("peso", "weight"), ("Peso", "Weight"),
+    ("manopla na porta inferior", "handle on the lower door"), ("porta inferior", "lower door"), ("porta superior", "upper door"),
+    ("Porta CAN do módulo", "Module CAN port"), ("cada um", "each"), ("cada uma", "each"), ("topo", "top"),
+    ("do(s) disjuntor(es) geral(is)", "of the main breaker(s)"), ("disjuntor(es) geral(is)", "main breaker(s)"),
+    ("da(s) manopla(s) rotativa(s)", "of the rotary handle(s)"), ("manopla(s) rotativa(s)", "rotary handle(s)"), ("CAN de paralelo módulo a módulo", "module-to-module parallel CAN"),
 ]
 _GL = sorted(GLOSS, key=lambda kv: -len(kv[0]))
 _FALTA = set()
@@ -175,10 +198,26 @@ _RX = [
      lambda m: f"{m[1]} × {m[2]} – dimensions from the manufacturer drawing    FSEN v{m[3]}"),
     (r"(\d+) × (.+) – medidas da ficha do fabricante    FSEN v(\S+)",                     # v1.51.0: SiC sem desenho de rack
      lambda m: f"{m[1]} × {m[2]} – dimensions from the manufacturer data sheet    FSEN v{m[3]}"),
-    (r'IHM (\d+)" do fabricante dos módulos \((.+?)\) – (.+?) \+ porta para BMS',
-     lambda m: f'{m[1]}" HMI from the module manufacturer ({m[2]}) – {m[3]} + port for BMS'),
+    (r'IHM (\d+)" do fabricante dos módulos \((.+?)\) – (.+?) \+ porta para BMS(, 24 Vcc de um módulo)?',       # v1.53.1: cauda 24 Vcc
+     lambda m: f'{m[1]}" HMI from the module manufacturer ({m[2]}) – {m[3]} + port for BMS' + (", 24 VDC from one module" if m[4] else "")),
+    # v1.53.1 (auditoria RFQ, achado 5): grupo/alimentador do esquema ("Cabinet 1 – feeder esquerdo" saía misturado)
+    (r"Disjuntor de saída do QGBT para o gabinete (\d+)(?: – alimentador (esquerdo|direito))? \(reserva existente\) – ajustar Ir = (\d+) A",
+     lambda m: f"MDB outgoing breaker for cabinet {m[1]}" + (f" – {_LADO_EN[m[2]]} feeder" if m[2] else "")
+               + f" (client MDB spare position) – set Ir = {m[3]} A"),
+    (r"[Gg]abinete (\d+) – alimentador (esquerdo|direito)", lambda m: f"Cabinet {m[1]} – {_LADO_EN[m[2]]} feeder"),
+    (r"[Aa]limentador (esquerdo|direito)", lambda m: f"{_LADO_EN[m[1]].capitalize()} feeder"),
+    (r"SiC: menor perda por comutação permite chavear alto; filtro de saída menor e ondulação mais longe das harmônicas",
+     lambda m: "SiC: lower loss per commutation allows high switching; smaller output filter and ripple further from the harmonics"),
+    (r"(\d+) kHz \(SiC: menor perda por comutação permite chavear alto; filtro de saída menor e ondulação mais longe das harmônicas\)",
+     lambda m: f"{m[1]} kHz (SiC: lower loss per commutation allows high switching; smaller output filter and ripple further from the harmonics)"),
+    (r"THDv na barra \(cálculo espectral, só pela carga; o estudo ATP no domínio do tempo dá o valor com amortecimento\)",
+     lambda m: "THDv at the busbar (spectral estimate, load contribution only; the time-domain ATP study gives the damped value)"),
+    (r"saída QGBT Ir (=|≥) (\d+) A", lambda m: f"MDB outgoing breaker Ir {m[1]} {m[2]} A"),       # v1.53.1 unifilar
+    (r"\(memória elétrica\)", lambda m: "(electrical calculation)"),
+    (r"\(ajuste: memória elétrica\)", lambda m: "(setting: electrical calculation)"),
     (r"(.+?) – (.+?) \((.+)\)", None),   # 'grandeza – valor (critério)': cada parte pela tabela (ver abaixo)
 ]
+_LADO_EN = {"esquerdo": "left", "direito": "right"}
 _RXC = [(re.compile(r"^" + p + r"$", re.S), fn) for p, fn in _RX]
 
 
@@ -416,6 +455,18 @@ def neutro_en(s):
 
 
 _POS_EN = [  # v1.50.0: palavras de rótulo que o glossário deixava em português nos desenhos 2D/3D do pacote EN
+    (r"\(per dentro of the columns( of the cabinet)?\)", "(inside the cabinet uprights)"), (r"per dentro of the columns", "inside the cabinet uprights"),
+    (r"3F \+ PE \((?:without|sem) neutro\)", "3 ph + PE (no neutral)"),        # v1.53.1 (auditoria 5)
+    (r"\b1 (\w+?)\((?:s|es)\)", r"1 \1"), (r"\b([02-9]|\d{2,}) (\w+?)\((?:s|es)\)", r"\1 \2s"),   # v1.53.1 (M22): plural resolvido
+    (r"\b(\w+)\(es\)", r"\1(s)"), (r"\bof the\(s\)", "of the"),
+    (r"\s*[–-]?\s*photos?\s+IMG_\d+(?:_\d+)?(?:/\d+)*\s*\+?", ""), (r"\s*\(\s*\)", ""),        # v1.53.1 (M19): sem nomes de foto
+    (r"(-Q\d+) GERAL\b", r"\1 MAIN"),
+    (r"(?<![\d.,])\b1 (module|cabinet|feeder|system|breaker|unit|column)s\b", r"1 \1"),          # v1.53.1 (auditoria 4): singular
+    (r"\bTrafo (\d+)", r"Transformer \1"), (r"\bgerais\b", "main breakers"), (r"\bmain breaker a (\d+)", r"main breaker at \1"),
+    (r"\bbusbar a (\d+)", r"busbar at \1"), (r"\(orientativo\)", "(indicative)"), (r"\bfolga (\d+)", r"gap \1"),
+    (r"\bfornecimento Electric(?: Service)?\b", "supplied by Electric Service"), (r"\binstaladora\b", "installer"),
+    (r"\bum per (feeder|cabinet|module)", r"one per \1"),                                        # v1.53.1 (auditoria)
+    (r";\s*chassis \w+ existente, breaker removed after the flood of \d{4}", ""),                 # dado interno do cliente
     (r"\(ar = ", "(air = "), (r"\(valor (?:of the|da) razão Isc/IL (?:of the|da) IEEE 519\)", "(value of the IEEE 519 Isc/IL ratio)"),
     (r"\bseria\b", "would be"), (r"limitação \(instalado (\d+)\s*mm², suporta", r"limitation (installed \1 mm², withstands"),
     (r"\bsem limitação\b", "without limitation"),
@@ -432,7 +483,32 @@ _POS_EN = [  # v1.50.0: palavras de rótulo que o glossário deixava em portugu�
     (r"\b(?:per|por) BAIXO\b", "from BELOW"), (r"\b(?:per|por) CIMA\b", "from ABOVE"), (r"(?<=\d)  end\. ", "  addr. "),
     (r"(?<=\S) end\. (?=\d)", " addr. "), (r"cable duct SINAL", "SIGNAL cable duct"), (r"cable duct FORÇA", "POWER cable duct"), (r"duct SINAL", "SIGNAL duct"), (r"duct FORÇA", "POWER duct"), (r"\((?:um|one) per cabinet\)", "(one per cabinet)"),
     (r"canaleta SINAL", "SIGNAL duct"), (r"canaleta FORÇA", "POWER duct"), (r"^a cotar$", "local supply (Brazil)"),
-    (r"\(um por gabinete\)", "(one per cabinet)"), (r"-PE barra de terra", "-PE earth bar"), (r"^tampa cega$", "blanking plate")]
+    (r"\(um por gabinete\)", "(one per cabinet)"), (r"-PE barra de terra", "-PE earth bar"), (r"^tampa cega$", "blanking plate"),
+    # v1.53.1 (auditoria RFQ, achado 5): restos em PT vistos no EN e termo local QGBT → MDB (designação IEC +QGBT/=QGBT fica)
+    (r"(?<![+=\w])QGBT\b", "MDB"), (r"\+ door for BMS", "+ port for BMS"), (r"\bof um module\b", "of one module"),
+    (r"manuais (?:of|de) fabricantes (?:of|de) filtro ativo (?:in|em) rack \(canal traseiro livre\)",
+     "rack-type active filter manufacturers' manuals (rear channel kept free)"),
+    (r"barreira isolante (?:between|entre) os 2 alimentadores", "insulating barrier between the 2 feeders"),
+    (r"\b2 alimentadores\b", "2 feeders"), (r"\bGABINETE (\d+) ESQUERDO\b", r"CABINET \1 LEFT"), (r"\bGABINETE (\d+) DIREITO\b", r"CABINET \1 RIGHT"),
+    (r"\bGABINETE (\d+)\b", r"CABINET \1"), (r"\bESQUERDO\b", "LEFT"), (r"\bDIREITO\b", "RIGHT"),
+    (r"\bfeeder esquerdo\b", "left feeder"), (r"\bfeeder direito\b", "right feeder"),
+    (r"instalados (?:and|e) ligados", "installed and running"), (r"\ball dividem a load\b|todos dividem a carga", "all share the load"),
+    (r"\bof the Dicel transformer\b", "of the transformer"), (r"\bThe Dicel field measurement\b", "The previous field measurement"),
+    (r"\bDicel measurement\b", "previous field measurement"), (r"\bDicel\b", "previous survey"),   # achado 31: sem a empresa terceira
+    # v1.53.1 (auditoria 2, achado 18): EN ao fabricante sem a medição descartada, sem nome de terceiros, sem duplicação
+    (r"\s*\(previous field measurement discarded\)", ""),
+    (r"\bAHF/SVG CTs\b", "CTs"), (r"active filter \(AHF/SVG\)", "active filter"),     # achado 18: resto do código interno
+    # v1.53.1 (auditoria 2, achado 7): carimbo dos anexos 3D/2D do pacote EN
+    (r"\(L × P × A, (?:with a|com a) base\)", "(W × D × H, incl. base)"), (r"\(L × P × A\)", "(W × D × H)"),
+    (r"\b(\d+) coluna\(s\)", r"\1 column(s)"), (r"\brack galvanizado\b", "galvanised rack"),
+    (r"\bmedidas d[ao] (?:desenho|ficha) do fabricante\b", "dimensions from the manufacturer data sheet"),
+    (r"(?<![\d,])(\d),(\d{2}) m\b", r"\1.\2 m"),
+    (r"\s*–\s*previous field measurement \(\d+/\d+\) discarded by the engineer – not representative", ""),
+    (r"nameplate data – nameplate data, field measurement not used", "nameplate data (load list and converter type)"),
+    (r"\s*–\s*\d+ physical inconsistenc(?:y|ies|y\(ies\)) in the measurement: size by nameplate – the field measurement is not used", ""),
+    (r",\s*Eletrorio rev \w+", ""), (r"\bEletrorio rev \w+", "customer drawing"), (r"\bEletrorio\b", "customer"),
+    (r"\bprevious survey p\. ", "site survey report p. "), (r"\bprevious survey (?=\w)", ""),
+    (r"\(alta: menos losses and menos ar\)", "(SiC: lower loss per commutation allows high switching; smaller output filter)")]
 
 
 def traduzir(txt, lang="en"):
@@ -484,9 +560,19 @@ def _traduzir(txt, lang="en"):
         s = s.replace("\x00", tg, 1)
     s = re.sub(r"(\d{1,3}(?:\.\d{3})+)(?= BTU)", lambda m_: m_.group(1).replace(".", ","), s)   # milhar PT → EN
     _SAIDAS.add(s)
-    if re.search(r"[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔ]", s):
+    if re.search(r"[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔ]", s) or _PT_RESTO.search(s):
         _FALTA.add(str(txt))            # v1.50.0: texto inteiro (a chave da tradução precisa dele)
     return s
+
+
+# v1.53.1 (auditoria RFQ, achado 5): palavras portuguesas SEM acento que sobram depois do glossário ("manuais of fabricantes of
+# filtro", "for o cabinet") – só palavras que não existem em inglês; o texto vai para textos_sem_traducao_EN.txt
+_PT_RESTO = re.compile(r"(?<![\w\-/])(?:o|os|dos|das|um|uma|uns|para|com|pelo|pela|pelos|pelas|ao|aos|nos|nas|todos|todas|cada|"
+                       r"entre|sem|mesmo|menos|mais|manuais|fabricantes?|filtros?|ligados?|desligados?|esquerdo|direito|existente|"
+                       r"ajustar|alimentadores?|dividem|carga|gabinetes?|painel|barramento|disjuntor(?:es)?|cabos?|saida|entrada|"
+                       r"alta|baixa|canal|traseiro|livre|barreira|isolante|instalados?|corrente|tensao|placa|porta|ou|seu|sua|"
+                       r"apenas|tambem|quando|onde|ainda|sobre|ate|mestre|escravos?|pontas|fornecimento|fornecido|cotar|compensam|"
+                       r"juntos|comparativo|cliente|peso|estrutura|instaladora|montadora|novo|chassi)(?![\w\-/])")
 
 
 def nao_traduzidos():
@@ -525,6 +611,20 @@ def _v(lang, val, fmt="{}", unid=""):
     return traduzir(out, lang) if isinstance(val, str) else out
 
 
+def _icw_aviso(lang, br, res):
+    """v1.53.1 (auditoria 2, achado 6): barramento do cliente com kA abaixo do Ik3 máx. calculado – registrar, não esconder."""
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*kA", str(br.get("descricao") or ""))
+    ik = ((res.get("rede") or {}).get("Ik_iec_a") or 0) / 1000
+    if not m or not ik:
+        return ""
+    ka = float(m[1].replace(",", "."))
+    if ka >= ik:
+        return ""
+    return T(lang, f" – ATENÇÃO: {ka:g} kA < Ik3 máx. {str(round(ik, 1)).replace('.', ',')} kA (IEC 60909-0, c 1,10): confirmar Icw do barramento e Z% do trafo com o cliente",
+             f" – note: {ka:g} kA < calculated Ik3 max {ik:.1f} kA (IEC 60909-0, c 1.10) – client's busbar, being checked by the client; "
+             "it does not change the module selection")
+
+
 def campo(ped, res, pn, lang):
     """Tabelas do sistema elétrico do cliente: (seção, [(grandeza, valor, fonte)]). Valor sem fonte → 'a confirmar'."""
     u = dict(getattr(ped, "unifilar_cliente", {}) or {})
@@ -536,7 +636,7 @@ def campo(ped, res, pn, lang):
     tc = dict(u.get("tc_principal") or {})
     me = dict(u.get("medidor") or {})
     rd = dict(u.get("rede") or {})
-    F = lambda k, alt="": traduzir(fx.get(k) or od.get(k) or alt, lang) or CONF[lang]  # noqa: E731
+    F = lambda k, alt="": _fonte_cli(traduzir(fx.get(k) or od.get(k) or alt, lang), lang) or CONF[lang]  # noqa: E731
     secs = []
     secs.append((T(lang, "Rede a montante", "Upstream network"), [
         (T(lang, "Tensão de fornecimento", "Supply voltage"), _v(lang, rd.get("v_kv"), "{:g}", "kV"), F("rede.v_kv")),
@@ -559,14 +659,21 @@ def campo(ped, res, pn, lang):
     secs.append((T(lang, "Quadro geral (QGBT) – entrada e barramento", "Main LV switchboard (MDB) – incomer and busbar"), [
         (T(lang, "Disjuntor de entrada", "Incoming breaker"), _v(lang, en.get("descricao") or (f"{en['In_a']:g} A" if en.get("In_a") else "")), F("entrada")),
         (T(lang, "Capacidade de interrupção (Icu)", "Breaking capacity (Icu)"), _v(lang, en.get("Icu_ka"), "{:g}", "kA"), F("entrada.Icu_ka")),
-        (T(lang, "Barramento", "Busbar"), _v(lang, br.get("descricao") or (f"{br['In_a']:g} A" if br.get("In_a") else "")), F("barramento")),
+        (T(lang, "Barramento", "Busbar"), _v(lang, br.get("descricao") or (f"{br['In_a']:g} A" if br.get("In_a") else ""))
+         + _icw_aviso(lang, br, res), F("barramento")),
         (T(lang, "Sistema / aterramento", "System / earthing"), f"{ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}" + (f" – {u['aterramento']}" if u.get("aterramento") else ""),
          F("aterramento", T(lang, "pedido", "order"))),
         (T(lang, "TC principal (medição da rede)", "Main CTs (network metering)"), _v(lang, tc.get("descricao") or tc.get("relacao")), F("tc_principal")),
         (T(lang, "Posição do TC principal", "Main CT location"), _v(lang, tc.get("posicao")), F("tc_principal.posicao")),
         (T(lang, "Multimedidor existente", "Existing power meter"), _v(lang, me.get("descricao")), F("medidor", F("painel"))),
-        (T(lang, "Disjuntor reservado para o filtro", "Breaker reserved for the filter"), _v(lang, ped.disj_qgbt_a, "{:g}", "A"), F("disj_qgbt_a")),
-        (T(lang, "Ponto de ligação do filtro", "Filter point of connection"), _v(lang, u.get("ponto_ligacao")), F("ponto_ligacao")),
+        ((T(lang, "Gavetas reserva para o filtro", "Spare cubicles for the filter"),          # v1.53.1 (auditoria RFQ, I2)
+          T(lang, f"{_n_al_(pn)} × {ped.disj_qgbt_a:g} A, sem disjuntor (chassi NT10 existente); {_n_al_(pn)} Masterpact NT10 novos "
+                  "fornecidos no local", f"{_n_al_(pn)} spare drawout cubicles {ped.disj_qgbt_a:g} A (NT10 chassis in place, breakers "
+                  f"removed); {_n_al_(pn)} new Masterpact NT10 supplied locally"), F("disj_qgbt_a"))
+         if _sem_disj_(u) and ped.disj_qgbt_a else
+         (T(lang, "Disjuntor reservado para o filtro", "Breaker reserved for the filter"), _v(lang, ped.disj_qgbt_a, "{:g}", "A"), F("disj_qgbt_a"))),
+        (T(lang, "Ponto de ligação do filtro", "Filter point of connection"), _v(lang, _reservas_2alim(u.get("ponto_ligacao"), pn) or None),
+         F("ponto_ligacao")),
     ]))
     alim = list(u.get("alimentadores") or [])
     if not alim and ped.cargas:
@@ -581,7 +688,70 @@ def campo(ped, res, pn, lang):
                                              traduzir(a.get("tipo_carga", ""), lang)] if x) or CONF[lang],
                        traduzir(a.get("fonte") or od.get("cargas") or CONF[lang], lang)))
     secs.append((T(lang, "Alimentadores e cargas do QGBT", "MDB outgoing feeders and loads"), linhas))
+    if lang == "en":
+        secs = _campo_fabricante(secs, pn, alim)
     return secs
+
+
+def _campo_fabricante(secs, pn, alim):
+    """v1.53.1 (auditoria RFQ 4, achado 14): o EN vai ao fabricante dos módulos – do QGBT do cliente fica só o que muda a
+    seleção ou a ligação (sistema, ponto de ligação) e, dos alimentadores, só as cargas (drives); fora o modelo do disjuntor de
+    entrada, o medidor, os TCs de medição do cliente, as gavetas/chassis, as reservas sem carga e a nota do barramento do QGBT."""
+    n_al = len([g for g in ((pn or {}).get("gabinetes") or []) if g.get("alimentador", True)]) or 1
+    out = []
+    for tit, ls in secs:
+        if tit == "Main LV switchboard (MDB) – incomer and busbar":
+            keep = [x for x in ls if x[0] == "System / earthing"]
+            keep.append(("Filter point of connection",
+                         (f"{n_al} spare feeders of the client MDB (one per filter feeder), transformer secondary" if n_al > 1
+                          else "1 spare feeder of the client MDB, transformer secondary"),
+                         "client single-line drawing"))
+            out.append(("Main LV switchboard (MDB) – filter connection", keep))
+        elif tit == "MDB outgoing feeders and loads":
+            ls2 = [ls[k] for k, a in enumerate(alim) if k < len(ls) and a.get("carga_kw")]
+            out.append((tit if ls2 else tit, ls2 or ls))
+        else:
+            out.append((tit, ls))
+    return out
+
+
+_REQ_SO_LOCAL = re.compile(r"^(?:Entregáveis|Janela de trabalho|Folha de dados do proponente|Prazo)$", re.I)
+_SO_CLIENTE = re.compile(r"enchente|PM5300|medidor|Micrologic|seletividade|[Bb]arramento do QGBT|[Dd]isjuntores reserva|Dicel|"
+                         r"medição.{0,40}(?:descartada|não foi usada|não usada)|tens(?:ão|oes|ões) harmônicas? de fundo|fundo harmônico")
+
+
+def _fonte_cli(t, lang):
+    """v1.53.1 (auditoria RFQ, M19): no EN as fontes dos dados do cliente sem nomes de foto (IMG_…) nem páginas de relatórios
+    de terceiros – só o documento do cliente (desenho/questionário)."""
+    if lang != "en" or not t:
+        return t
+    t = str(t)
+    t = re.sub(r"\s*\+?\s*photos?\s+IMG_\d+(?:_\d+)?(?:\s*/\s*IMG_\d+(?:_\d+)?)*\s*\+?\s*", " ", t)
+    t = re.sub(r"\s*\([^()]*\breport\b[^()]*\)", "", t)
+    t = re.sub(r"\s*[;/]\s*[^;/()]*\breport\b,?\s*p\.\s*\d+(?:\s*-\s*\d+)?", "", t)
+    t = re.sub(r"^[^;()]*\breport\b,?\s*p\.\s*\d+(?:\s*-\s*\d+)?\s*(?:\([^()]*\))?", "client documentation", t)
+    t = re.sub(r"\s{2,}", " ", t).strip(" +;/–-")
+    return t or "client documentation"
+
+
+def _sem_disj_(u):
+    """v1.53.1: as gavetas reserva do QGBT estão sem disjuntor (ponto_ligacao diz 'retirado' / 'sem disjuntor')."""
+    t = str((u or {}).get("ponto_ligacao") or "").lower()
+    return "retirad" in t or "sem disjuntor" in t
+
+
+def _n_al_(pn):
+    return len([g for g in ((pn or {}).get("gabinetes") or []) if g.get("alimentador")]) or 1
+
+
+def _reservas_2alim(t, pn):
+    """v1.53.1 (auditoria RFQ, achado 15): com 2 alimentadores as DUAS reservas do QGBT são usadas, uma por alimentador."""
+    t = str(t or "")
+    if len([g for g in ((pn or {}).get("gabinetes") or []) if g.get("alimentador", True)]) < 2:
+        return t
+    t = re.sub(r"disjuntor reserva (\d+) A \((DJ[\w-]+) ou (DJ[\w-]+)( – a confirmar)?\)",
+               r"2 disjuntores reserva \1 A (\2 e \3, um por alimentador\4)", t)
+    return re.sub(r"definir qual reserva \((DJ[\w-]+) ou (DJ[\w-]+)\)", r"confirmar as reservas \1 e \2 (uma por alimentador)", t)
 
 
 def pendencias_campo(secs, lang):
@@ -712,7 +882,7 @@ def unifilar_cliente(ped, res, pn, arq, lang="pt"):
     ax.text(xf - 4, 18, T(lang, "FILTRO ATIVO (este projeto)", "ACTIVE FILTER (this project)") +
             f"\n{esc.get('n', '?')} × {(esc.get('modulo') or {}).get('modelo', '')} = {esc.get('I_total', 0):.0f} A" +
             f"\n{T(lang, 'disjuntor reservado', 'reserved breaker')}: {_v(lang, ped.disj_qgbt_a, '{:g}', 'A')}"
-            "\n" + wr(f"{T(lang, 'ponto de ligação', 'point of connection')}: {_v(lang, u.get('ponto_ligacao'))}", 60),
+            "\n" + wr(f"{T(lang, 'ponto de ligação', 'point of connection')}: {_v(lang, _reservas_2alim(u.get('ponto_ligacao'), pn) or None)}", 60),
             fontsize=8, color="#c62828", va="top")
     ax.text(3, 4, T(lang, "Resumo do unifilar do cliente para o projeto do filtro – valores com fonte na seção 4; 'a confirmar' = ponto de espera.",
                     "Summary of the client single-line diagram for the filter design – values with source in section 4; "
@@ -726,13 +896,20 @@ def unifilar_cliente(ped, res, pn, arq, lang="pt"):
 NORMAS = [
     ("IEEE 519-2022", "Harmonic control in electric power systems – current (TDD) and voltage (THD) limits at the PCC",
      "Controle de harmônicas – limites de corrente (TDD) e de tensão (THD) no PAC"),
-    ("IEC 61000-2-4 / 61000-3-6", "EMC – compatibility levels, emission limits and summation of harmonics",
-     "EMC – níveis de compatibilidade, limites de emissão e soma de harmônicas"),
+    ("IEC 61000-2-2", "EMC – compatibility levels in public LV networks (voltage distortion, 2–9 kHz) – used in the ATP study",
+     "EMC – níveis de compatibilidade em redes BT públicas (distorção de tensão, 2–9 kHz) – usada no estudo ATP"),
+    ("IEC TR 61000-3-6", "Summation of harmonics (α exponents) and grid background – used in the ATP study",
+     "Soma de harmônicas (expoentes α) e fundo da rede – usada no estudo ATP"),
+    ("IEEE C57.110", "Transformer capability with non-sinusoidal currents (eddy-current loss factor) – used in the ATP study",
+     "Capacidade do transformador com correntes não senoidais (fator de perdas parasitas) – usada no estudo ATP"),
     ("IEC 61000-4-7 / 61000-4-30", "Harmonic measurement methods and power-quality measurement (class A)",
      "Métodos de medição de harmônicas e de qualidade de energia (classe A)"),
     ("IEC 61439-1/-2 (NBR IEC 61439)", "LV switchgear assemblies – design verification, temperature rise, short circuit",
      "Conjuntos de manobra BT – verificação de projeto, elevação de temperatura, curto-circuito"),
     ("IEC 60909-0", "Short-circuit currents in three-phase AC systems", "Correntes de curto-circuito em sistemas trifásicos"),
+    ("IEC 60865-1", "Short-circuit currents – electromagnetic effects on rigid busbars (stress, support forces)",
+     "Correntes de curto – efeitos eletrodinâmicos em barramentos rígidos (tensão, força nos apoios)"),
+    ("IEEE 1584-2018", "Arc-flash incident energy calculation", "Cálculo da energia incidente de arco elétrico"),
     ("IEC 60947-1/-2", "LV switchgear – circuit-breakers (Icu, Ics, Icm)", "Disjuntores BT (Icu, Ics, Icm)"),
     ("IEC 60364-5-52 / NBR 5410", "Selection of wiring systems – current-carrying capacity, derating, voltage drop",
      "Seleção de linhas – capacidade de condução, fatores de correção, queda de tensão"),
@@ -743,11 +920,36 @@ NORMAS = [
      "Segurança de conversores; EMC imunidade/emissão (fabricante dos módulos)"),
     ("IEC/TR 60890 · IEC 60529", "Temperature-rise calculation of assemblies · degrees of protection (IP)",
      "Cálculo de elevação de temperatura de conjuntos · graus de proteção (IP)"),
-    ("VDE 0660-600 · NR-10", "German adoption of IEC 61439 · Brazilian electrical safety regulation",
-     "Adoção alemã da IEC 61439 · norma regulamentadora brasileira de segurança em eletricidade"),
-    ("UL 508A / NEC (USA only)", "NOT covered by this design – a UL/NEC version requires a separate review",
-     "NÃO coberto por este projeto – versão UL/NEC exige revisão própria"),
-]
+    ("NR-10", "Brazilian electrical safety regulation", "Norma regulamentadora brasileira de segurança em eletricidade"),
+]                                                   # v1.53.1 (auditoria RFQ, M18): só normas aplicadas (sem VDE 0660-600 nem UL/NEC)
+
+
+def _comunic_txt(L, pn, esc):
+    """v1.53.1 (auditoria 2, achado 15): comunicação conforme o módulo (CAN entre módulos no SiC) e nº real de IHM."""
+    from . import painel_ativo as PA
+    n_ihm = PA.n_fisicos(pn)
+    can = bool((esc.get("modulo") or {}).get("tc_so_mestre"))
+    if L == "en":
+        return (("CAN between all modules (single daisy chain, 120 Ω at both ends) for paralleling; " if can else "")
+                + "RS485-1 from the modules to the HMI (shielded twisted pair, 120 Ω at the last one); RS485-2 or Ethernet "
+                  "(Modbus RTU / TCP) from the HMI to the client BMS – "
+                + ("one HMI for the panel" if n_ihm == 1 else f"one HMI per physical cabinet ({n_ihm})"))
+    return (("CAN entre todos os módulos (cadeia única, 120 Ω nas pontas) para o paralelo; " if can else "")
+            + "RS485-1 dos módulos para a IHM (par trançado blindado, 120 Ω no último); RS485-2 ou Ethernet (Modbus RTU / TCP) "
+              "da IHM para o BMS do cliente – "
+            + ("uma IHM só para o painel" if n_ihm == 1 else f"uma IHM por gabinete físico ({n_ihm})"))
+
+
+def tc_ref_ok(s, esc):
+    """v1.53.1 (auditoria 2, achado 2): com módulo de TC só no mestre (SiC/CAN), a referência antiga da linha IGBT
+    ('um jogo de TC … em série por todos os módulos') não vale – troca pela regra do comparativo do fabricante."""
+    if not s or not (esc.get("modulo") or {}).get("tc_so_mestre"):
+        return s
+    t = str(s)
+    if "em série por todos" in t or "passando por todos os módulos" in t:
+        return ("comparativo do fabricante IGBT × SiC (24/12/2026): TC só no módulo mestre; os demais módulos recebem a "
+                "referência pela CAN")
+    return t
 
 
 def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos=None):
@@ -935,6 +1137,10 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
         lr = []
         for k_, v_ in req.items():
             val, fon = (v_[0], v_[1] if len(v_) > 1 else "") if isinstance(v_, (list, tuple)) else (v_, "")
+            if L == "en" and _REQ_SO_LOCAL.search(str(k_)):     # v1.53.1 (auditoria 2, achado 18): requisito da obra/instalação,
+                continue                                        # não do fabricante (janela, ART, folha do proponente, prazo de obra)
+            if L == "en":
+                val = re.sub(r"\s*\((?:licenças|licences)[^)]*\)", "", str(val))
             lr.append([traduzir(k_, L), traduzir(val, L), traduzir(fon, L) or CONF[L]])
         st.append(tab([T(L, "Requisito", "Requirement"), T(L, "Valor", "Value"), T(L, "Fonte", "Source")], lr, [45, 75, 50]))
     # ---------------- 4 sistema do cliente
@@ -953,7 +1159,9 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
         st.append(tab([T(L, "Grandeza", "Parameter"), T(L, "Valor", "Value"), T(L, "Fonte", "Source")],
                       [list(x) for x in ls] or [[CONF[L], CONF[L], CONF[L]]], [55, 55, 60]))
     hp += [T(L, "Dado de campo: ", "Field data: ") + x for x in pendencias_campo(secs, L)]
-    obs = list((getattr(ped, "unifilar_cliente", {}) or {}).get("pendencias") or [])
+    obs = [_reservas_2alim(x, pn) for x in ((getattr(ped, "unifilar_cliente", {}) or {}).get("pendencias") or [])]
+    if L == "en":                    # v1.53.1 (auditoria RFQ, achado 31): o pacote EN vai ao fabricante – fora as condições do cliente
+        obs = [x for x in obs if not _SO_CLIENTE.search(str(x))]       # que não mudam o módulo (QGBT, medidor, enchente, medição)
     if obs:
         st.append(P(T(L, "Divergências e lacunas nos documentos de campo", "Discrepancies and gaps in the field documents"), sH2))
         for k_, o_ in enumerate(obs, 1):
@@ -967,16 +1175,18 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                   f"IEEE 519 Isc/IL = {nec.get('isc_il', 0):.1f}."), sN))
     # ---------------- 5 medições
     st.append(PageBreak())
-    st.append(P(T(L, "5. Medições de campo", "5. Field measurements"), sH1))
     from .ativo_medicao import usa_medicao
     um = usa_medicao(ped)                          # v1.48.2: 'Dados de placa' → medição descartada, não entra no projeto
-    if not um:
+    _so_proj = (L == "en" and not um)              # v1.53.1 (auditoria RFQ, M19): ao fabricante só o espectro de projeto
+    st.append(P(T(L, "5. Medições de campo", "5. Design current spectrum" if _so_proj else "5. Field measurements"), sH1))
+    if not um and not _so_proj:
         st.append(P(T(L, "A medição de campo NÃO foi usada neste projeto: a base da carga são os dados de placa (lista de cargas e "
                          "tipo de conversor). Motivo: ", "The field measurement was NOT used in this design: the load basis is the "
-                         "nameplate data (load list and converter type). Reason: ")
-                    + traduzir((ped.origem_dados or {}).get("base_carga", ""), L), sN))
-        hp.append(T(L, "Medição: nova medição classe A (IEC 61000-4-30) com todas as cargas em operação antes de fabricar",
-                    "Measurement: new class A measurement (IEC 61000-4-30) with all loads running before manufacturing"))
+                         "nameplate data (load list and converter type).")
+                    + (" " + T(L, "Motivo: ", "") + traduzir((ped.origem_dados or {}).get("base_carga", ""), L) if L != "en" else ""), sN))
+        if L != "en":                              # v1.53.1 (auditoria 2, achado 18): nova medição é assunto do cliente
+            hp.append(T(L, "Medição: nova medição classe A (IEC 61000-4-30) com todas as cargas em operação antes de fabricar",
+                        "Measurement: new class A measurement (IEC 61000-4-30) with all loads running before manufacturing"))
     if not getattr(ped, "scc_rede_mva", 0):                     # v1.50.0: Isc/IL só pelo trafo – faixa da IEEE 519 a confirmar
         hp.append(T(L, f"Rede: nível de curto-circuito da concessionária no ponto de entrega – Isc/IL = {nec.get('isc_il', 0):.1f} foi "
                        "calculado só pelo trafo; se a Isc/IL real ficar < 20, o limite de TDD da IEEE 519-2022 tab. 2 passa de 8 % para 5 %",
@@ -1009,7 +1219,8 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
         st.append(tab([T(L, "Item", "Item"), T(L, "Valor", "Value"), T(L, "Resultado", "Result")],
                       [[traduzir(i.get("item", ""), L), traduzir(i.get("valor", ""), L), traduzir(i.get("resultado", ""), L)]
                        for i in conf_m["itens"]], [70, 70, 30], st_col=2))
-    st.append(P(T(L, "Espectro de corrente usado no projeto (por ordem)", "Current spectrum used for the design (per order)"), sH2))
+    if not _so_proj:
+        st.append(P(T(L, "Espectro de corrente usado no projeto (por ordem)", "Current spectrum used for the design (per order)"), sH2))
     I1 = cg.get("I1") or 1
     harm_proj = cg.get("harm") or {}
     harm_med = (getattr(ped, "harm_a_medido", {}) or {}) if um else {}
@@ -1025,14 +1236,18 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                     f"{float(harm_med.get(h, 0)):.0f}" if harm_med.get(h) else "–",
                     f"{Ih:.0f}", f"{100 * Ih / I1:.1f}", f"{float(comp.get(h, 0) or 0):.0f}", f"{float(resid.get(h, 0) or 0):.0f}",
                     f"{float(hv[h]):.2f}" if h in hv else "–"])
-    st.append(tab(["h", T(L, "Informado (A)", "Input (A)"), T(L, "Medido orig. (A)", "Measured orig. (A)"),
-                   T(L, "Projeto (A)", "Design (A)"), "% I1", T(L, "Compensado (A)", "Compensated (A)"),
-                   T(L, "Residual (A)", "Residual (A)"), T(L, "Tensão (% U1)", "Voltage (% U1)")], lin, [12, 22, 24, 22, 16, 26, 24, 24]))
+    if _so_proj:
+        st.append(tab(["h", "Design (A)", "% I1", "Compensated (A)", "Residual (A)"], [[r_[0], r_[3], r_[4], r_[5], r_[6]] for r_ in lin],
+                      [16, 30, 24, 34, 30]))
+    else:
+        st.append(tab(["h", T(L, "Informado (A)", "Input (A)"), T(L, "Medido orig. (A)", "Measured orig. (A)"),
+                       T(L, "Projeto (A)", "Design (A)"), "% I1", T(L, "Compensado (A)", "Compensated (A)"),
+                       T(L, "Residual (A)", "Residual (A)"), T(L, "Tensão (% U1)", "Voltage (% U1)")], lin, [12, 22, 24, 22, 16, 26, 24, 24]))
     st.append(P(T(L, f"I1 (fundamental de projeto) = {I1:.0f} A; THDi de projeto = {cg.get('thdi', 0):.1f} %. Base da carga: "
                      f"{traduzir(ped.base_carga, L)} – {traduzir((ped.origem_dados or {}).get('base_carga', ''), L)}",
                   f"I1 (design fundamental) = {I1:.0f} A; design THDi = {cg.get('thdi', 0):.1f} %. Load basis: "
                   f"{traduzir(ped.base_carga, L)} – {traduzir((ped.origem_dados or {}).get('base_carga', ''), L)}"), sS))
-    if not hv:
+    if not hv and not _so_proj:
         hp.append(T(L, "Medição: tensões harmônicas por ordem (% U1) no ponto de ligação", "Measurement: harmonic voltages per order (% U1) at the point of connection"))
     esp = os.path.join(pasta, "01_Engenharia", f"Espectro_documento_mestre_{L.upper()}.png")
     try:
@@ -1046,7 +1261,9 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                   "6. Data sheet for the module manufacturer (please confirm the selection)"), sH1))
     mod = esc.get("modulo") or {}
     fd = [[T(L, "Sistema", "System"), f"{ped.tensao_v:g} V ±10 %, {ped.freq_hz:g} Hz, {ped.fios}"],
-          [T(L, "Transformador / Ik3 no barramento", "Transformer / Ik3 at busbar"), f"{ped.trafo_kva:g} kVA, Z {ped.trafo_z_pct:g} % / {rd.get('Isc_a', 0) / 1000:.1f} kA"],
+          [T(L, "Transformador / Ik3 no barramento", "Transformer / Ik3 at busbar"), f"{ped.trafo_kva:g} kVA, Z {ped.trafo_z_pct:g} % / "
+           + T(L, f"Ik3 máx. {(rd.get('Ik_iec_a') or rd.get('Isc_a', 0)) / 1000:.1f} kA (IEC 60909-0, c 1,1); Isc {rd.get('Isc_a', 0) / 1000:.1f} kA (base da Isc/IL)",
+               f"Ik3 max {(rd.get('Ik_iec_a') or rd.get('Isc_a', 0)) / 1000:.1f} kA (IEC 60909-0, c 1.1); Isc {rd.get('Isc_a', 0) / 1000:.1f} kA (Isc/IL basis)")],
           [T(L, "Cargas", "Loads"), "; ".join(f"{int(c.get('qtd', 1))} × {c.get('kw', 0):g} kW {nome_carga(c.get('tipo', ''), L)}" for c in ped.cargas) or CONF[L]],
           [T(L, "Corrente fundamental de projeto", "Design fundamental current"), f"{I1:.0f} A"],
           [T(L, "Espectro de corrente (A)", "Current spectrum (A)"), ", ".join(f"h{h}: {float(harm_proj[h]):.0f}" for h in sorted(harm_proj, key=int))],
@@ -1059,9 +1276,10 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
           [T(L, "Seleção proposta", "Proposed selection"), f"{esc.get('n', 0)} × {mod.get('modelo', '')} ({esc.get('n_necessario', 0)} + "
            f"{esc.get('n_reserva', 0)} {T(L, 'redundante, N+1 ativo, todos ligados', 'redundant, active N+1, all running')}) = "
            f"{esc.get('I_total', 0):.0f} A {T(L, 'nominal', 'rated')}, {esc.get('n_sistemas', 1)} "
-           + T(L, "sistema(s)", "system(s)")],
+           + (T(L, "sistema", "system") if int(esc.get("n_sistemas", 1) or 1) == 1 else T(L, "sistemas", "systems"))],
           [T(L, "Posição dos TC", "CT position"), traduzir(tcd.get("local", ""), L)],
-          [T(L, "TC principal / auxiliares", "Main / auxiliary CTs"), f"{tcd.get('qtd', 3)} × {tcd.get('relacao', '')} cl. {tcd.get('classe', '')}"
+          [(T(L, "TC principal / auxiliares", "Main / auxiliary CTs") if tcd.get("auxiliar") else T(L, "TC principal", "Main CTs")),
+           f"{tcd.get('qtd', 3)} × {tcd.get('relacao', '')} cl. {tcd.get('classe', '')}"
            + (f" + {tcd.get('qtd_aux')} × {tcd.get('relacao_aux')}" if tcd.get("auxiliar") else "")],
           [T(L, "Condições", "Conditions"), (f"{ped.amb_c:g} °C, " if not _tl else
            T(L, f"{ped.amb_c:g} °C nominal; ar no local {_tl['ar_min']:.0f} … {_tl['ar_max']:.0f} °C (capa e estudo ATP 3.5), ",
@@ -1109,13 +1327,17 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
         perg.append(T(L, f"Confirmar {_kp} módulos por gabinete 800 × 800 × 2200 como a quantidade recomendada para este modelo (ventilação).",
                       f"Confirm {_kp} modules per 800 × 800 × 2200 cabinet as the recommended quantity for this model (cooling)."))
     if str((esc.get("modulo") or {}).get("tecnologia") or "IGBT") == "SiC":      # v1.51.0 (REQ-ATV-028): perguntas do SiC
-        for _pt, _en in [('Módulo SiC em paralelo: pelo comparativo, os módulos falam pela CAN e o TC entra só no módulo mestre. Confirme a pinagem, o cabo, a terminação e o comprimento máximo da CAN, inclusive entre gabinetes, e como fica a IHM nesse arranjo (uma por gabinete ou uma para todos).', 'SiC modules in parallel: per your comparison, the modules communicate over CAN and the CT goes only to the master unit. Please confirm the CAN pinout, cable, termination and maximum length, including between cabinets, and the HMI arrangement (one per cabinet or one for all).'), ('A brochura indica mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200: confirme o máximo por gabinete e por IHM para este modelo SiC e a vazão de ar do módulo.', 'The brochure states more than 8 modules of 150 A in one 800 × 800 × 2200 cabinet: please confirm the maximum per cabinet and per HMI for this SiC model and the module airflow.'), ('Envie o manual do E-AHF/E-SVG e a curva de corrente × temperatura do ar de 0 a 55 °C (a partir de qual temperatura reduz e quanto).', 'Please send the E-AHF/E-SVG manual and the current × inlet air temperature curve from 0 to 55 °C (from which temperature it derates and how much).'), ('Sistema 380 V 60 Hz 3 fios (3P3W): confirme que o mesmo módulo é ajustado para 3P3W no software (a cotação diz 3P4W).', '380 V 60 Hz 3-wire system (3P3W): please confirm the same module is set to 3P3W by software (the quotation states 3P4W).'), ('Há instalações do SiC em operação que possam servir de referência?', 'Are there SiC installations in operation that we could use as a reference?')]:
+        for _pt, _en in [('Módulo SiC em paralelo: pelo comparativo, os módulos falam pela CAN e o TC entra só no módulo mestre. Confirme a pinagem, o cabo, a terminação e o comprimento máximo da CAN, inclusive entre gabinetes, e como fica a IHM nesse arranjo (uma por gabinete ou uma para todos).', 'SiC modules in parallel: per your comparison, the modules communicate over CAN and the CT goes only to the master unit. Please confirm the CAN pinout, cable, termination and maximum length, including between cabinets, and the HMI arrangement (one per cabinet or one for all).'), ('A brochura SiC Edge (pág. 3) indica mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200: confirme o máximo por gabinete e por IHM para este modelo SiC e a vazão de ar do módulo.', 'Your SiC Edge brochure (p. 3) states more than eight 150 A units in one 800 × 800 × 2200 cabinet: please confirm the maximum per cabinet and per HMI for this SiC model and the module airflow.'), ('Envie o manual do E-AHF/E-SVG e a curva de corrente × temperatura do ar de 0 a 55 °C (a partir de qual temperatura reduz e quanto).', 'Please send the E-AHF/E-SVG manual and the current × inlet air temperature curve from 0 to 55 °C (from which temperature it derates and how much).'), ('Sistema 380 V 60 Hz 3 fios (3P3W): confirme que o mesmo módulo é ajustado para 3P3W no software (a cotação diz 3P4W).', '380 V 60 Hz 3-wire system (3P3W): please confirm the same module is set to 3P3W by software (the quotation states 3P4W).'), ('Há instalações do SiC em operação que possam servir de referência?', 'Are there SiC installations in operation that we could use as a reference?')]:
             perg.append(T(L, _pt, _en))
     st.append(P(T(L, "Perguntas ao fabricante", "Questions to the manufacturer"), sH2))
     perg = [x for x in perg if x and not str(x).startswith(("SiC modules in parallel", "Módulo SiC em paralelo"))]   # v1.52.0
-    for k_, q in enumerate(perg, 1):
-        st.append(P(f"{k_}. {q}"))
-        hp.append(T(L, "Fabricante: ", "Manufacturer: ") + q)
+    if L == "en":                    # v1.53.1 (auditoria RFQ, achado 31): o pacote EN vai com o RFQ – uma lista só, separada em A/B
+        st.append(P("All questions to the manufacturer are consolidated in the RFQ: part A (needed to quote) and part B (detailed "
+                    "design, after the order). They are not repeated in this document or in its hold points."))
+    else:
+        for k_, q in enumerate(perg, 1):
+            st.append(P(f"{k_}. {q}"))
+            hp.append(T(L, "Fabricante: ", "Manufacturer: ") + q)
     # ---------------- 7 base de projeto
     st.append(PageBreak())
     st.append(P(T(L, "7. Base de projeto e dimensionamento", "7. Design basis and sizing"), sH1))
@@ -1165,19 +1387,21 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
             f"Com ar até ≈ {_tN1} °C na entrada, um módulo pode falhar e os outros entregam 100 % do necessário. Entre ≈ {_tN1} °C e "
             f"≈ {_tN} °C a corrente necessária exige os {_q['n']} módulos. A redução de −3 %/°C acima de 40 °C é a regra publicada nos manuais de "
             "filtros ativos do mercado, usada aqui como PREMISSA conservadora até recebermos a curva do fabricante dos "
-            "módulos (pergunta 2a). A curva real substitui esta tabela.",
+            "módulos (pergunta B1 – curva corrente × temperatura). A curva real substitui esta tabela.",
             f"With inlet air up to ≈ {_tN1} °C, one module may fail and the others still deliver 100 % of the need. Between ≈ {_tN1} °C "
             f"and ≈ {_tN} °C the required current needs all {_q['n']} modules. The −3 %/°C derating above 40 °C is the rule published "
             "in active-filter manuals on the market, used here as a conservative ASSUMPTION until we receive the module "
-            "manufacturer's curve (question 2a). The real curve replaces this table."), sS))
+            "manufacturer's curve (question B1 – current × temperature curve). The real curve replaces this table."), sS))
     confs = res.get("conferencias") or []
+    if L == "en":                                  # v1.53.1 (auditoria 2, achado 18): a medição descartada não vai ao fabricante
+        confs = [c_ for c_ in confs if not re.match(r"\s*(Base da carga|Conferência da medição)", str(c_.get("item", "")))]
     st.append(tab([T(L, "Verificação", "Check"), T(L, "Valor", "Value"), T(L, "Limite", "Limit"), T(L, "Resultado", "Result"),
                    T(L, "Referência", "Reference")],
                   [[traduzir(c_.get("item", ""), L), traduzir(c_.get("valor", ""), L), traduzir(c_.get("limite", ""), L),
-                    traduzir(c_.get("resultado", ""), L), traduzir(c_.get("ref", ""), L)] for c_ in confs], [34, 34, 34, 18, 50], st_col=3))
+                    traduzir(c_.get("resultado", ""), L), traduzir(tc_ref_ok(c_.get("ref", ""), esc), L)] for c_ in confs], [34, 34, 34, 18, 50], st_col=3))
     for c_ in confs:
         if str(c_.get("resultado", "")).upper() not in ("OK", "APROVADO"):
-            hp.append(T(L, "Verificação: ", "Check: ") + traduzir(f"{c_.get('item')} – {c_.get('valor')} ({c_.get('ref', '')})", L))
+            hp.append(T(L, "Verificação: ", "Check: ") + traduzir(f"{c_.get('item')} – {c_.get('valor')} ({tc_ref_ok(c_.get('ref', ''), esc)})", L))
     # ---------------- 8 cálculo elétrico
     st.append(PageBreak())
     st.append(P(T(L, "8. Memória de cálculo elétrica", "8. Electrical design calculations"), sH1))
@@ -1192,6 +1416,8 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                                       traduzir(i["norma"], L), traduzir(i["status"], L)] for i in its], [34, 30, 52, 38, 16], st_col=4)]))
         for i in its:
             if str(i["status"]).upper() not in ("OK", "APROVADO"):
+                if L == "en" and re.match(r"\s*Energia incidente", str(i["grandeza"])):
+                    continue                       # v1.53.1 (auditoria 2, achado 18): energia incidente é da instalação/NR-10, não do fabricante
                 hp.append(T(L, "Cálculo: ", "Calculation: ") + traduzir(f"{i['grandeza']} – {i['valor']} ({i['criterio']})", L))
     # ---------------- 9 TC, medição e comunicação
     ehf = res.get("estudo_hf") or {}
@@ -1206,37 +1432,50 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
     tcl = [[T(L, "TC principal", "Main CTs"), f"{tcd.get('qtd', 3)} × {tcd.get('relacao', '')} cl. {tcd.get('classe', '')}, {tcd.get('carga_va', '')}, "
             + traduzir(tcd.get("tipo", ""), L)],
            [T(L, "Posição", "Location"), traduzir(tcd.get("local", ""), L)],
-           [T(L, "TC auxiliares", "Auxiliary CTs"), (f"{tcd.get('qtd_aux')} × {tcd.get('relacao_aux')}" if tcd.get("auxiliar") else T(L, "não", "no"))
-            + (" – " + traduzir((tcd.get("decisao_aux") or {}).get("texto", ""), L) if tcd.get("decisao_aux") else "")],
+           [T(L, "TC auxiliares", "Auxiliary CTs"),
+            (T(L, "não usados (TC só no módulo mestre)", "not used (CTs only at the master module)")      # v1.53.1 (M21)
+             if (not tcd.get("auxiliar") and (esc.get("modulo") or {}).get("tc_so_mestre")) else
+             (f"{tcd.get('qtd_aux')} × {tcd.get('relacao_aux')}" if tcd.get("auxiliar") else T(L, "não", "no"))
+             + (" – " + traduzir((tcd.get("decisao_aux") or {}).get("texto", ""), L) if tcd.get("decisao_aux") else ""))],
            [T(L, "Ligação dos secundários", "Secondary wiring"), traduzir(tcd.get("serie", ""), L)],
            [T(L, "Cabo dos TC", "CT cable"), traduzir(tcd.get("cabo", ""), L)],
            [T(L, "Carga calculada", "Calculated burden"), traduzir(f"{(calc.get('tc') or {}).get('va', 0):.1f} VA → {(calc.get('tc') or {}).get('va_n', '')} VA "
                                                                    f"({(calc.get('tc') or {}).get('secao', '')} mm², {(calc.get('tc') or {}).get('L', '')} m)", L)],
-           [T(L, "Referência", "Reference"), traduzir(tcd.get("ref", ""), L)],
-           [T(L, "Comunicação", "Communication"), T(L, "RS485-1 entre módulos e IHM do gabinete (par trançado blindado, 120 Ω no último); RS485-2 ou Ethernet de cada IHM → BMS do cliente (uma IHM por gabinete)",
-                                                    "RS485-1 between modules and the cabinet HMI (shielded twisted pair, 120 Ω at the last one); RS485-2 or Ethernet of each HMI → client BMS (one HMI per cabinet)")]]
+           [T(L, "Referência", "Reference"), traduzir(tc_ref_ok(tcd.get("ref", ""), esc), L)],
+           [T(L, "Comunicação", "Communication"), _comunic_txt(L, pn, esc)]]
     st.append(tab([T(L, "Item", "Item"), T(L, "Descrição", "Description")], tcl, [40, 130]))
     # ---------------- 10 painel e ventilação
     st.append(PageBreak())
     st.append(P(T(L, "10. Painel: arranjo rack, ventilação e térmica", "10. Panel: rack arrangement, ventilation and thermal design"), sH1))
     dimm = pn.get("dim_mm") or {}
+    # v1.53.1 (auditoria 2, achado 3): posição do geral igual à do 3D – padrão vertical com cabos por baixo = geral EMBAIXO
+    _vert = bool((pn.get("arranjo") or {}).get("barramento_vertical"))
+    _baixo = _vert and getattr(ped, "entrada_cabos", "baixo") != "cima"
+    from . import painel_ativo as PA_
+    _2g = PA_.mesmo_gabinete(pn)
+    _dj_pt = (("disjuntores gerais" if _2g else "disjuntor geral") + (" embaixo, logo acima do barramento de entrada (cabos por baixo)"
+              if _baixo else " no alto, em travessas"))
+    _dj_en = (("main breakers" if _2g else "main breaker") + (" at the bottom, just above the incoming busbar (bottom cable entry)"
+              if _baixo else " at the top, on cross-members"))
+    _mn_pt = ("manoplas" if _2g else "manopla") + (" do geral na parte inferior lisa da porta" if _baixo else " do geral na parte superior")
+    _mn_en = ("main breaker handles" if _2g else "main breaker handle") + (" on the lower plain part of the door" if _baixo else " on the upper part")
     pl = [[T(L, "Dimensões (L × A × P)", "Dimensions (W × H × D)"), f"{dimm.get('largura', 0):.0f} × {dimm.get('altura', 0):.0f} (+100 base) × {dimm.get('profundidade', 0):.0f} mm"],
           [T(L, "Gabinetes / colunas", "Cabinets / columns"), str(len(pn.get("colunas") or []))],
           [T(L, "Peso estimado", "Estimated weight"), f"{pn.get('peso_kg', 0):.0f} kg"],
           [T(L, "Construção", "Construction"), T(L, "gabinete autoportante RAL 7035; estrutura rack galvanizada sem placa de montagem: montantes perfurados frente/trás, "
-                                                   "módulos em trilhos laterais, orelhas nos montantes (4 × M6 porca gaiola), tampas cegas nos vãos livres; disjuntores no alto em travessas",
+                                                   "módulos em trilhos laterais, orelhas nos montantes (4 × M6 porca gaiola), tampas cegas nos vãos livres; " + _dj_pt,
                                                    "free-standing enclosure RAL 7035; galvanized rack structure without mounting plate: perforated uprights front/rear, "
-                                                   "modules on side rails, ears bolted to uprights (4 × M6 cage nuts), blanking plates in empty slots; breakers on top cross-members")],
-          [T(L, "Portas", "Doors"), T(L, "frente em duas: superior lisa (" + ("IHM, sinaleiros, emergência, manopla do geral" if getattr(ped, "comando_externo", False) else "IHM e manopla do geral – sem comando externo") + "), inferior perfurada em frente a cada módulo; "
-                                          "traseira perfurada (saída de ar); rodapé ventilado",
-                                          "front in two: upper plain (" + ("HMI, pilot lights, emergency stop, main breaker handle" if getattr(ped, "comando_externo", False) else "HMI and main breaker handle – no external control") + "), lower perforated in front of each module; "
-                                          "rear perforated (air outlet); ventilated plinth")]]
+                                                   "modules on side rails, ears bolted to uprights (4 × M6 cage nuts), blanking plates in empty slots; " + _dj_en)],
+          [T(L, "Portas", "Doors"), T(L, "frente: porta superior lisa (com dobradiças) com a IHM" + (", sinaleiros e emergência" if getattr(ped, "comando_externo", False) else " (sem comando externo)")
+                                          + "; porta perfurada em frente aos módulos; " + _mn_pt + "; traseira perfurada (saída de ar); rodapé ventilado",
+                                          "front: plain upper door (hinged) with the HMI" + (", pilot lights and emergency stop" if getattr(ped, "comando_externo", False) else " (no external control)")
+                                          + "; perforated door in front of the modules; " + _mn_en + "; rear perforated (air outlet); ventilated plinth")]]
     st.append(tab([T(L, "Item", "Item"), T(L, "Descrição", "Description")], pl, [40, 130]))
     st.append(P(T(L, "Ventilação e térmica (IEC/TR 60890, manual do fabricante)", "Ventilation and thermal (IEC/TR 60890, manufacturer manual)"), sH2))
     pw = term.get("perdas_w") or {}
-    tl = [[T(L, "Perdas – módulos", "Losses – modules"), f"{pw.get('modulos', 0):,.0f} W"],
-          [T(L, "Perdas – disjuntores / barramento / comando", "Losses – breakers / busbar / control"), f"{pw.get('disjuntores', 0):,.0f} / {pw.get('barramento', 0):,.0f} / {pw.get('comando', 0):,.0f} W"],
-          [T(L, "Perdas totais (carga térmica na sala)", "Total losses (heat load to the room)"), f"{pw.get('total', 0):,.0f} W"],
+    tl = [[T(L, "Perdas – módulos", "Losses – modules"), f"{(pw.get('módulos') if pw.get('módulos') is not None else pw.get('modulos', 0)):.0f} W"],
+          [T(L, "Perdas – disjuntores / barramento / comando", "Losses – breakers / busbar / control"), f"{pw.get('disjuntores', 0):.0f} / {pw.get('barramento', 0):.0f} / {pw.get('comando', 0):.0f} W"],
+          [T(L, "Perdas totais (carga térmica na sala)", "Total losses (heat load to the room)"), f"{pw.get('total', 0):.0f} W"],
           [T(L, "Vazão por módulo", "Airflow per module"), f"{term.get('vazao_modulo_m3h', 0):.0f} m³/h ({traduzir(term.get('vazao_fonte', ''), L)})"],
           [T(L, "Vazão da coluna mais carregada / total", "Airflow of the most loaded column / total"), f"{term.get('vazao_coluna_m3h', 0):.0f} / {term.get('vazao_total_m3h', 0):.0f} m³/h"],
           [T(L, "Área livre necessária na porta (2 m/s)", "Required door free area (2 m/s)"), f"{term.get('area_livre_m2', 0):.2f} m²"],
@@ -1292,6 +1531,19 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                   "=BORNES / =CABOS / =CONEXOES / =MATERIAL terminal, cable, connection and parts lists; +PAINEL panel, +PORTA door, "
                   "+QGBT client main LV switchboard (MDB)."), sS))
     bom = _bom(arqs.get("esquema_xlsx"))
+    if bom and not getattr(ped, "marca_oculta", False):        # v1.53.1 (auditoria RFQ, achado 6): a planilha do esquema é a da
+        _m = (res.get("escolha") or {}).get("modulo") or {}    # montadora (sem a marca); no documento ao fabricante volta o real
+        _fab, _mod = str(getattr(ped, "fabricante", "") or ""), str(_m.get("modelo") or "")
+        _neu = (f"SVG {float(_m.get('kvar') or 0):g} kvar" if str(_m.get("familia", "")).upper() == "SVG" and _m.get("kvar")
+                else f"{_m.get('familia', 'AHF')} {float(_m.get('corrente_a') or 0):g} A")
+        def _dm(t):
+            t = str(t or "")
+            if not (_fab and _mod):
+                return t
+            t = re.sub(r"\bElectric\s+" + re.escape(_neu) + r"\b", f"{_fab} {_mod}", t)
+            t = re.sub(r"\(Electric\)", f"({_fab})", t)
+            return _mod if t.strip() == _neu else (_fab if t.strip() == "Electric" else t)
+        bom = [[r[0], r[1], _dm(r[2]), _dm(r[3]), _dm(r[4]), r[5], r[6], r[7]] for r in bom]
     if bom:
         st.append(P(T(L, "Lista de material", "Bill of materials"), sH2))
         st.append(tab(["#", "Tag", T(L, "Descrição", "Description"), T(L, "Fabricante", "Make"), T(L, "Código", "Code"), T(L, "Qtd", "Qty"),
@@ -1386,6 +1638,22 @@ def _bom(xlsx):
 
 
 # ------------------------------------------------------------------------------------------------ desenhos em inglês
+_DEC_PT = re.compile(r"(?<![\d.,§/\-\w=\"'#:])(\d+)\.(\d+)(?![\d.])")
+
+
+def virgula_pt(t):
+    """v1.53.1 (auditoria RFQ, achado 24): desenhos em PT com vírgula decimal ('55.2 kA' → '55,2 kA'); versões (v1.53.0),
+    normas (IEC 61000-2-2), seções (§10.10), códigos com hífen/barra (150-0.4) e datas ficam como estão."""
+    if not isinstance(t, str) or "." not in t:
+        return t
+    return _DEC_PT.sub(lambda m: m.group(0) if (_REF_PT.search(t[max(0, m.start() - 14):m.start()]) or (m.group(0) in ("8.8", "10.9", "12.9") and re.search(r"class[e]?\s*$", t[max(0, m.start() - 8):m.start()], re.I))) else f"{m[1]},{m[2]}", t)
+
+
+# números de seção/item/tabela/figura/norma ficam com ponto ("seção 3.5", "NBR 5410 6.2", "tab. B.52")
+_REF_PT = re.compile(r"(?:seç(?:ão|ões)|section|subseção|item|itens|tab\.|tabela|figura|fig\.|anexo|cláusula|capítulo|Micrologic|fio|fios|borne|condutor|NR-\d+|NBR \d+|IEC \d+(?:-\d+)*) $",
+                     re.I)
+
+
 class traduzindo:
     """Contexto: todo texto desenhado por matplotlib (unifilar, esquema QElectroTech renderizado) e por reportlab (painel 2D/3D,
     etiquetas) passa por traduzir() – os geradores dos desenhos não mudam; só a versão EN dos PDFs é gerada dentro deste contexto."""
@@ -1395,22 +1663,24 @@ class traduzindo:
         self.orig = []
 
     def __enter__(self):
-        if self.lang != "en":
+        if self.lang not in ("en", "pt", "pt_par"):     # pt_par: PT com Paragraph (documento mestre PT)
             return self
         global LANG_ATIVO
-        LANG_ATIVO = "en"
+        if self.lang == "en":
+            LANG_ATIVO = "en"
         import matplotlib.text as mt
         from reportlab.pdfgen import canvas as rc
         from reportlab.platypus import paragraph as rp
         from reportlab.pdfgen import textobject as rt
-        lg = self.lang
+        lg = "pt" if self.lang == "pt_par" else self.lang
+        cv = (lambda t_: traduzir(t_, lg)) if lg == "en" else virgula_pt     # v1.53.1 (auditoria, achado 24): PT = vírgula decimal
 
         def p_draw(orig):
             def draw(self_, renderer):
                 t0 = self_._text
                 try:
                     if t0:
-                        self_._text = traduzir(t0, lg)
+                        self_._text = cv(t0)
                     return orig(self_, renderer)
                 finally:
                     self_._text = t0
@@ -1420,13 +1690,13 @@ class traduzindo:
             def f(self_, *a, **k):
                 a = list(a)
                 if len(a) > pos and isinstance(a[pos], str):
-                    a[pos] = traduzir(a[pos], lg)
+                    a[pos] = cv(a[pos])
                 return orig(self_, *a, **k)
             return f
 
         def p_par(orig):
             def f(self_, text, *a, **k):
-                return orig(self_, traduzir(text, lg) if isinstance(text, str) else text, *a, **k)
+                return orig(self_, cv(text) if isinstance(text, str) else text, *a, **k)
             return f
         alvos = [(mt.Text, "draw", p_draw)]
         for nome in ("drawString", "drawRightString", "drawCentredString", "drawAlignedString"):
@@ -1434,7 +1704,8 @@ class traduzindo:
                 alvos.append((rc.Canvas, nome, lambda o: p_str(o, 2)))
         alvos.append((rt.PDFTextObject, "textLine", lambda o: p_str(o, 0)))
         alvos.append((rt.PDFTextObject, "textOut", lambda o: p_str(o, 0)))
-        alvos.append((rp.Paragraph, "__init__", p_par))
+        if lg == "en" or self.lang == "pt_par":                  # no PT o Paragraph fica de fora (marcação <font size="8.5"> não pode virar vírgula)
+            alvos.append((rp.Paragraph, "__init__", p_par))
         for cls, nome, fab in alvos:
             o = getattr(cls, nome)
             self.orig.append((cls, nome, o))
@@ -1483,6 +1754,17 @@ def desenhos_en(ped, res, pn, pasta, cod, versao, log=print):
                 out["painel3d_pdf"] = g3["pdf"]
                 if g3.get("d2"):
                     out["painel2d_pdf"] = g3["d2"].get("pdf")
+                for _k, _t in (("painel3d_pdf", "Panel 3D"), ("painel2d_pdf", "Panel 2D assembly")):   # v1.53.1 (auditoria 4):
+                    try:                                                          # metadados do PDF EN em inglês
+                        import fitz as _fz
+                        _d = _fz.open(out[_k])
+                        _md = dict(_d.metadata or {})
+                        _md.update(title=f"{_t} {cod}", author="Electric Service – Engineering", subject=f"{_t} {cod}")
+                        _d.set_metadata(_md)
+                        _d.saveIncr()
+                        _d.close()
+                    except Exception:                                             # noqa: BLE001
+                        pass
             except Exception as ex:
                 log(f"   (EN painel 3D: {type(ex).__name__}: {ex})")
             try:
@@ -1537,8 +1819,8 @@ def base_tecnica(ped, res, L, T, P, tab, sH2=None):
               "reator maior só reduz a necessidade",
          "the no-reactor case is NOT in this report (a preliminary run saturated the filter) – hence the ≥ 3 % reactor is a condition; a "
          "larger reactor only reduces the need")),
-        (T(L, "Base de carga", "Load basis"), T(L, "dados de placa (medição de campo descartada)", "nameplate data (field measurement discarded)"),
-         T(L, "seção 5: inconsistências físicas da medição registradas", "section 5: physical inconsistencies of the measurement recorded"), D,
+        (T(L, "Base de carga", "Load basis"), T(L, "dados de placa (medição de campo descartada)", "nameplate data (load list and converter type)"),
+         T(L, "seção 5: inconsistências físicas da medição registradas", "section 5 (design by nameplate data)"), D,      # v1.53.1 achado 18
          T(L, "nova medição classe A (IEC 61000-4-30, harmônicas IEC 61000-4-7) recomendada", "new class A measurement (IEC 61000-4-30, "
          "harmonics IEC 61000-4-7) recommended")),
     ]
@@ -1554,7 +1836,8 @@ def base_tecnica(ped, res, L, T, P, tab, sH2=None):
          "IEC 61439-1:2020 §7.1.1", N, T(L, "acima disso = condição especial §7.2, acordada por escrito (esta seção e a declaração de temperatura)",
          "above that = special condition §7.2, agreed in writing (this section and the temperature statement)")),
         (T(L, "Elevação de temperatura no painel", "Temperature rise inside the panel"), f"+{getattr(ped, 'dT_painel_c', 5.0):g} °C " +
-         T(L, "até a entrada dos módulos", "to the module inlet"), T(L, "cálculo IEC TR 60890 (seção 10)", "IEC TR 60890 calculation (section 10)"), PR,
+         T(L, "até a entrada dos módulos (valor adotado – premissa)", "to the module inlet (adopted value – assumption)"),
+         T(L, "método IEC TR 60890 (seção 10)", "IEC TR 60890 method (section 10)"), N + " / " + PR,
          T(L, "ensaio de elevação de temperatura IEC 61439-1 §10.10 ou registro no comissionamento", "temperature-rise verification "
          "IEC 61439-1 §10.10 or record at commissioning")),
         (T(L, "Cabos de força", "Power cables"), T(L, "seção 8", "section 8"), T(L, "NBR 5410 tab. 40 (fator de temperatura, EPR/XLPE) e IEC 61439-1 anexo H; +1 bitola por "

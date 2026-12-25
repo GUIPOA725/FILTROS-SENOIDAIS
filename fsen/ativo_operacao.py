@@ -242,7 +242,7 @@ def operacao(ped, res, pn=None):
           "ATENÇÃO", "Manual do fabricante – umidade relativa máx. 95 % sem condensação")
         req.append("Resistência de aquecimento + higrostato no painel; manter a alimentação auxiliar ligada com o filtro parado.")
     if exa == "frente_tras":
-        req.append("Ar frente → trás: 1000 mm livres na frente e ≥ 600 mm atrás; não encostar o painel em parede; não bloquear as "
+        req.append("Ar frente → trás: 1000 mm livres na frente e ≥ 800 mm atrás; não encostar o painel em parede; não bloquear as "
                    "portas perfuradas; o ar quente de trás não pode voltar para a frente (curto-circuito de ar).")
 
     # ---------------------------------------------------------------- 3. grau de carga
@@ -265,7 +265,8 @@ def operacao(ped, res, pn=None):
     # ---------------------------------------------------------------- 4. chaveamento em alta frequência
     m = esc["modulo"]
     fsw = m.get("freq_chaveamento_khz") or (res.get("catalogo") or {}).get("freq_chaveamento_khz")
-    c("Frequência de chaveamento", (f"{fsw} kHz" + (" (alta: menos perdas e menos ar)" if float(fsw) >= 30 else "")) if fsw
+    c("Frequência de chaveamento", (f"{fsw} kHz" + (" (SiC: menor perda por comutação permite chavear alto; filtro de saída menor e ondulação mais longe das harmônicas)"
+                                if float(fsw) >= 30 else "")) if fsw
       else "não declarada no catálogo",
       "ripple filtrado pelo LCL do módulo; nada capacitivo sem reator na barra", "INFO" if fsw else "ATENÇÃO",
       "Pedir ao fabricante: fsw, ripple residual (% de In) e emissão conduzida (IEC 61000-6-4)")
@@ -332,7 +333,8 @@ def operacao(ped, res, pn=None):
         c("Carga com variação rápida (laminador, forno, solda)", f"resposta {tr} ms" if tr else "tempo de resposta não declarado",
           "≤ 1 ciclo (16,7 ms) para acompanhar a carga", "OK" if tr and float(tr) <= 16.7 else "ATENÇÃO",
           "Catálogo do fabricante")
-    req.append("Comissionamento: registrar a taxa de carga (%) e as temperaturas de IGBT/dissipador na IHM/Modbus na 1ª semana – "
+    _semi = "dos semicondutores (SiC)/dissipador" if str(m.get("tecnologia") or "").upper() == "SIC" else "de IGBT/dissipador"
+    req.append(f"Comissionamento: registrar a taxa de carga (%) e as temperaturas {_semi} na IHM/Modbus na 1ª semana – "
                "confirma o dimensionamento e mostra se a sala está quente.")
     out["perdas_sala_w"] = round(P_sala)
     return out
@@ -359,7 +361,7 @@ def secao_docx(d, ped, res, num, tab):
         f"Sala {'CLIMATIZADA' if sala == 'climatizada' else 'VENTILADA'}; temperatura de projeto do ar na entrada dos módulos "
         f"{ped.amb_c:g} °C; ar externo até {getattr(ped, 'temp_externa_max_c', 38):g} °C; poeira: "
         f"{POEIRA.get(getattr(ped, 'poeira', 'industrial'), POEIRA['industrial'])['nome']}. O filtro ativo é eletrônica de potência: "
-        "acima da temperatura do fabricante ele limita a corrente ou desarma por sobretemperatura do IGBT, e a vida dos capacitores "
+        "acima da temperatura do fabricante ele limita a corrente ou desarma por sobretemperatura dos semicondutores, e a vida dos capacitores "
         "e ventiladores cai pela metade a cada +10 K (ordem de grandeza).")
     linhas = []
     for x in op.get("cenarios") or []:
