@@ -1273,5 +1273,11 @@
  "ímãs com capa de borracha, cisalhamento total ≥ # × peso da IHM + caixa": "rubber-coated magnets, total shear ≥ # × weight of HMI + housing",
  "magnética) (porta superior)": "base) (upper door)",
  "-A1# IHM #\" móvel": "-A1# #\" movable HMI",
- "-A1# IHM #\" móvel (porta superior)": "-A1# #\" movable HMI (upper door)"
+ "-A1# IHM #\" móvel (porta superior)": "-A1# #\" movable HMI (upper door)",
+ "Anteparo IP2X – barramento direito": "IP2X cover – right busbar",
+ "Anteparo IP2X – barramento esquerdo": "IP2X cover – left busbar",
+ "espaço entre a parte viva mais atrás (barra/suporte) e a porta traseira": "space between the rearmost live part (bar/support) and the rear door",
+ "ramais L1/L2/L3 dos módulos da metade DIREITA: saem do borne (lado esquerdo, fora da grade), recuam para trás do módulo (camada entre a traseira do módulo e o barramento direito, a 80 mm da porta traseira para caber o anteparo IP2X) e atravessam até ele na altura da FOLGA entre módulos (20 mm), acima da grade de saída de ar, em camada horizontal (3 cabos Ø 16 mm lado a lado na profundidade), presos por abraçadeira": "L1/L2/L3 branches of the RIGHT-half modules: leave the terminal (left side, clear of the grille), go back behind the module (layer between the module rear and the right busbar, 80 mm from the rear door so the IP2X cover fits) and cross to it at the height of the GAP between modules (20 mm), above the air outlet grille, in one horizontal layer (3 cables Ø 16 mm side by side in depth), fixed with cable ties",
+ "área livre necessária # m² (# m³/h a # m/s – PREMISSA: vazão estimada pelas perdas, catálogo sem vazão; # m/s = velocidade de projeto)": "required free area # m² (# m³/h at # m/s – ASSUMPTION: airflow estimated from the losses, catalogue without airflow; # m/s = design velocity)",
+ "Bornes: 485-IN/485-OUT = borne 7A/8B do módulo (mesmo borne, ponteira dupla); CAN-IN = CAN1, CAN-OUT = CAN2 (PREMISSA até o manual). Nesta linha o símbolo de porta serial é a porta CAN.": "Terminals: 485-IN/485-OUT = module terminal 7A/8B (same terminal, twin ferrule); CAN-IN = CAN1, CAN-OUT = CAN2 (ASSUMPTION until the manual). In this line the serial port symbol is the CAN port."
 }

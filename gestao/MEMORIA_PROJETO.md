@@ -31,7 +31,7 @@ com o engenheiro; componente novo só vale para todos depois da aprovação dele
 Todo resultado tem coluna **Check**: ✔ APROVADO, ⚠ ATENÇÃO (perto do limite ou a confirmar), ✖ REPROVADO, INFO. A planilha
 Conferencia_Esquema_x_Painel_x_Lista confere esquema elétrico × painel 2D/3D × lista de material: tem que dar zero reprovado.
 
-_Gerado em 25/12/2026 11:41 – plataforma v1.53.3 – 209 requisitos registrados._
+_Gerado em 25/12/2026 13:01 – plataforma v1.53.4 – 209 requisitos registrados._
 
 ## Regras e decisões do engenheiro (registro de requisitos – palavras dele)
 Legenda: ! = crítico; situação: ATENDIDO / PARCIAL / PENDENTE.
@@ -318,10 +318,10 @@ Legenda: ! = crítico; situação: ATENDIDO / PARCIAL / PENDENTE.
 - **Adendo de verificação da auditoria externa – A&W FSEN-LC-268A-440V, pacote v1.32.3 (26/11/2026 15:46)**: 6 resolvidos (pico/THD fonte única, PTC, mercado like-for-like, otimização com a final, RTM classe H), 11 parciais, 2 não tratados (garantia, NCM). | Bloqueios: derating do ACS580 a 4 kHz, aceite dos 268 A, THD de baixa ordem com metade do amortecimento. | Resíduos: IEC 60831 no memorial tab.9, 'Q equivalente 4' na tabela de critérios, 'Isat ≥ 500 A' no RTM, e-mail sem THD total e sem condição 268 A; rótulo '(por fase)' nos 3,7 m de cabo é o total das 3 fases.
 
 ## Últimas versões (resumo do CHANGELOG)
+- **v1.53.3 – 25/12/2026 – IHM fixa na porta, como no padrão do fabricante dos módulos**: IHM 7" volta a ser FIXA, embutida na porta de cima (REQ-PNL-036, decisão do engenheiro): a móvel com ímã e cabo espiralado, publicada na v1.53.2, foi 
 - **v1.53.2 – 25/12/2026 – Projeto executivo de montagem do filtro ativo**: Novo: Projeto_Executivo_Montagem_<cod>.pdf + Executivo_Listas_<cod>.xlsx na pasta da montadora (REQ-PNL-035). Barras com comprimento de corte e furaçã Barramento vertical: a derivação aparafusada M10 não cabia entre fases a 30 mm (< 8 mm de isolação, IEC 61439-1 tab. 1). Agora fases a 35 mm e, por de IHM do rack vertical MÓVEL, na frente (REQ-PNL-036, decisão do engenheiro): caixa de sobrepor com base magnética guardada na parte lisa de cima da por Curto no dimensionamento (REQ-ATV-037): eliminação no instantâneo do disjuntor a montante e do geral do painel, 50 ms por padrão (IEEE 1584), sempre a
 - **v1.53.1 – 24/12/2026 – RFQs do filtro ativo (fabricante, montadora, instaladora) auditadas e coerentes**: 5 auditorias independentes das 3 RFQs da Fraport (8 × AHF 150 A SiC): todos os achados críticos e importantes corrigidos na fonte. Painel: 1 gabinete com 2 alimentadores (-Q01/-Q02 embaixo, manoplas na porta inferior, IHM na porta superior), barramento vertical na faixa REAL por d Elétrico: cabos, gerais e barramento verificados no ar do ano extremo (47 °C); TC só no módulo mestre (SiC), Ith/Idyn arredondados para cima; opção de Esquema: CAN e RS485 condutor a condutor com terminações, -X16, Ir/Ii dos gerais, DE/PARA interno × externo, placas de arco e de duas alimentações, ín
 - **v1.53.0 – 24/12/2026 – ATP do filtro ativo (SiC e IGBT) mais real e conferido**: Controle digital do AHF/SVG: amostragem com retenção (2 × fs) e atraso compensado com erro residual calibrado pela eficiência declarada na 50ª (PREMIS Topologia por tecnologia lida do catálogo do fabricante: CoePower IGBT 3 níveis NPC (brochura, catálogo do site, manual do SVG §13.3); SiC Edge 3 níve Caso de comparação automático com a linha IGBT do mesmo fabricante (20 kHz, 3 níveis NPC) quando o módulo escolhido é SiC. SVG simulado pela corrente reativa da carga; AHF pelas harmônicas (e reativo se corrigir FP).
-- **v1.52.1 – 24/12/2026 – preços de cotação fora do código publicado**: Preços de cotação dos fabricantes de filtro ativo (módulos, IHM, gabinete, propostas de terceiros) saem dos catálogos e do CHANGELOG e passam para CAT
 
 ## Histórico literal
 As conversas completas do engenheiro com a IA estão em gestao/conversas/ (no programa e no Drive em ATUALIZACOES-MELHORIAS\GESTAO\conversas). Consulte lá quando precisar da frase exata.

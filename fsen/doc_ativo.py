@@ -481,9 +481,8 @@ def secao_montagem(d, ped, res, pn, num):
         L.append(mt["inspecao"])
     L += ["Ensaios de rotina IEC 61439-2 (cap. 11): inspeção visual e de fiação, continuidade do PE, torque, ensaio dielétrico "
           "COM OS MÓDULOS DESCONECTADOS (eletrônica não suporta a tensão de ensaio) e resistência de isolamento.",
-          "Teste de polaridade dos TC (injeção ou bateria) e conferência da sequência de fases antes de ligar os módulos.",
-          "Entrega: diagrama as built, lista de material com marca/modelo, relatório de ensaios, fotos do interior e da "
-          "plaqueta dos TC."]
+          "Entrega: diagrama as built, lista de material com marca/modelo, relatório de ensaios e fotos do interior (a polaridade "
+          "dos TC e a sequência de fases são conferidas no comissionamento, no QGBT – fora do escopo da montadora)."]
     _bullets(d, L)
     return num + 1
 

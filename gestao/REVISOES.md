@@ -703,3 +703,45 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
 - Decisão: pode publicar
 
 **Análise (v1.53.3):** IHM volta a ser fixa na porta de cima, como no padrão do fabricante dos módulos (manual AHF V1.5.3 pág. 158; recorte 192 × 138 mm do desenho do gabinete V1.1). A IHM móvel da v1.53.2 foi descartada pelo engenheiro (desgaste do cabo e do conector, fora do padrão). REQ-PNL-036 fica PARCIAL: a altura (≈ 2,1 m com 8 módulos) será revisada. Fraport F19: 0 erro, 0 reprovado, sem texto sem tradução, nenhum resto da IHM móvel nos documentos.
+
+## Revisão – v1.53.4 – 2026-12-25 13:01
+- Requisitos: 209 | APROVADO 129 | ATENÇÃO 52 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261225_1248 (filtro ativo: AHF-1200A-380V_20261225_1248 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.53.4):**
+- Fecha as pendências do executivo da v1.53.3:
+  - folha cotada dos anteparos IP2X e da barreira;
+  - barramento D recuado a 80 mm da traseira;
+  - barras que terminam logo acima da última derivação;
+  - coluna Fio da régua de bornes;
+  - seção das ligações -Q0x → -W.
+- Em seguida, uma auditoria independente (revisor separado lendo 04/05/06 como montadora e como instaladora) encontrou 27 itens. Corrigidos na fonte:
+  - suportes 19 (E 11 + D 8);
+  - tampa IP2X das H1;
+  - placa de passagem de alumínio obrigatória;
+  - polaridade dos TC fora do escopo da montadora;
+  - S2 aterrado só no QGBT, na RFQ da instaladora;
+  - ponto de espera do comprimento do alimentador;
+  - PE sem fios em dobro;
+  - porta e estrutura iguais ao executivo;
+  - direção do cabo na derivação;
+  - vazão das portas como PREMISSA;
+  - correspondência dos bornes RS485/CAN;
+  - termos em inglês e textos truncados.
+- Ficam abertos:
+  - altura da IHM ≈ 2,1 m (acima do §8.5.5 para manobra; decisão adiada pelo engenheiro, REQ-PNL-036);
+  - folha de terminação do alimentador na RFQ da instaladora (furos, torques, raio de curvatura do 185 mm² na entrada pelos bornes de cima);
+  - unificar a descrição dos cabos de TC e de comunicação (6 × 4 / 2 × 4 / fios avulsos; Cat 5e × Cat6);
+  - comprimento do -W41;
+  - endereços DIP como PREMISSA;
+  - escopo dos cabos de comunicação (kit do fabricante × montadora);
+  - furação dos trilhos;
+  - cotas sem referência no 2D;
+  - índice da E01;
+  - tag -PE1 × -PE;
+  - convenção de dimensões L × A × P.
+- REQ-PNL-033 "regrediu" por ID duplicado (conhecido).

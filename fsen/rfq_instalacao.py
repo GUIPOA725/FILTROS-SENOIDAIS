@@ -355,7 +355,11 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
               "leito mudam a seção: consultar a Electric antes.",
               "Terminais de compressão estanhados com ferramenta e matriz do fabricante do terminal; torque conforme o disjuntor e o "
               "painel, marcado após o aperto; identificação de fase nas duas pontas.",
-              "Medir os comprimentos reais na vistoria e informar na proposta: o comprimento muda a queda de tensão e o curto no cabo."]:
+              "Medir os comprimentos reais na vistoria e informar na proposta: o comprimento muda a queda de tensão e o curto no cabo.",
+              "PONTO DE ESPERA: a corrente de curto no painel (suportabilidade do barramento e placa) e a energia de arco da etiqueta foram "
+              + (f"calculadas com o alimentador de ≈ {Lal:g} m. " if Lal else "calculadas com o comprimento estimado do alimentador. ")
+              + "Informar o comprimento real à Electric ANTES de comprar o cabo; a Electric reverifica e libera por escrito. Cabo mais "
+              "curto aumenta o curto no painel; mais longo pode mudar a etiqueta de arco."]:
         D.item(t)
 
     D.titulo(1, "7", "Disjuntores de saída do QGBT")
@@ -433,7 +437,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
     for t in ["Instalar com o barramento desligado e aterrado temporariamente; P1 voltado para a fonte (transformador); a mesma "
               "polaridade nas três fases.",
               "Bornes seccionáveis com curto em cada TC: o secundário nunca pode ficar aberto com o barramento energizado.",
-              "Cabo dos TCs em eletroduto ou eletrocalha separados da força (≥ 200 mm), blindagem aterrada só no painel do filtro."]:
+              "Cabo dos TCs em eletroduto ou eletrocalha separados da força (≥ 200 mm), blindagem aterrada só no painel do filtro.",
+              "Aterrar o S2 do circuito dos TCs num ponto só, no QGBT (pela instaladora) – nunca também no painel do filtro."]:
         D.item(t)
 
     D.titulo(1, "9", "Leitos, eletrocalhas e encaminhamento")
@@ -560,7 +565,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                f"Prezada equipe{(' ' + inst) if inst_nome else ''},", "",
                f"Encaminhamos o pedido de cotação {cod_doc} para a instalação no local do painel do {nome_eq} do projeto {cli}, "
                "com o fornecimento de todo o material de instalação (escopo na seção 2 do RFQ).", "",
-               f"Prazo para a proposta: {_pz_txt} a partir do recebimento deste e-mail.",
+               f"Prazo para a proposta: {_pz_txt}.",
                "Vistoria: favor agendar conosco antes de enviar a proposta (local descrito na seção 3 do RFQ).", "",
                "Anexos:", f"- RFQ_Instalacao_{cod}.pdf (este pedido; os anexos abaixo também estão dentro do PDF)"]
         _em += [f"- A.{i} – {t}" for i, (t, _) in enumerate(an, 1)]

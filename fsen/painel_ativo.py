@@ -269,7 +269,7 @@ def projetar(ped, res):
         chk("Duas alimentações no mesmo gabinete", " + ".join(f"gabinete {c['gabinete']}: {c['partes'][0]} + {c['partes'][1]} módulos, "
             + " + ".join(f"{g_['tag']} {g_['In']} A" for g_ in c["gerais"]) for c in colunas if c.get("alim2")),
             "2 manoplas externas com intertravamento de porta: a porta só abre com AS DUAS em OFF; mesmo assim o lado de linha dos 2 "
-            "disjuntores e os cabos do QGBT continuam energizados – tampa IP2X nos bornes de entrada, barreira entre os 2 barramentos, "
+            "disjuntores e os cabos do QGBT continuam energizados – tampa IP2X nos bornes de entrada, barreira entre os 2 gerais, "
             "placa DUAS ALIMENTAÇÕES; para mexer nos disjuntores/cabos de entrada: abrir e bloquear as 2 reservas do QGBT; antes de tocar "
             "nos módulos, esperar a descarga dos capacitores do barramento CC (tempo do manual do fabricante)",
             True, "NBR IEC 61439-1/-2 (identificação dos circuitos e proteção contra choque) e NR-10 10.5 (desenergização de todas as fontes) – "
@@ -996,17 +996,20 @@ def lista_orcamento(ped, res, pn):
            f"({len(_geo['barras'])} peças; comprimento pela geometria do 3D + 10 % – comprimento final pelo desenho H1 da montadora)",
            "NBR IEC 61439-1 §8.3.2; DIN 43673", _L_h1, "m"))
     a(("Barramento", f"Suporte isolante tripolar para barra {pr['barramento']['barra']} mm, apoios a cada {l_iso * 1000:.0f} mm (vão do cálculo "
-       f"de curto) em TODO o comprimento vertical da barra (do geral ao topo): {n_apoio} por barramento "
-       + ("(alturas na tabela de suportes do projeto executivo: nas 2 pontas e a cada ≤ vão, fora das janelas das derivações)" if _geo else
+       f"de curto) em TODO o comprimento vertical da barra: "
+       + (("; ".join(f"barramento {a_['lado']}: {len(a_['zs'])}" for a_ in _geo["apoios"]) + " (alturas na tabela de suportes do projeto "
+           "executivo: a cada ≤ vão, fora das janelas das derivações; o de baixo logo acima da união H1 – abaixo dele a barra fica presa ao "
+           "geral pela H1; o de cima logo acima da última derivação)") if _geo else f"{n_apoio} por barramento "
           f"({L_vert:.2f} m ÷ {l_iso * 1000:.0f} mm, arredondado para cima, + 1 – apoio nas 2 pontas)")
        + (f"; resistência à flexão de cada isolador > {F_ap:.1f} kN (força no apoio com a crista presumida – cálculo Electric, "
           "IEC 60865-1)" if F_ap else ""),
-       "isolador de resina/poliéster com fibra de vidro, classe de isolamento ≥ 1 kV; IEC 60865-1", n_apoio * nal, "pç"))
+       "isolador de resina/poliéster com fibra de vidro, classe de isolamento ≥ 1 kV; IEC 60865-1",
+       (sum(len(a_["zs"]) for a_ in _geo["apoios"]) if _geo else n_apoio * nal), "pç"))
     a(("Barramento", "Proteção contra contato direto IP2X (IPXXB) do barramento vertical traseiro e das derivações com a porta traseira aberta: "
-       "anteparo/tampa isolante removível só com ferramenta, na altura toda do barramento", "NBR IEC 61439-1 §8.4.2 e §8.4.3; NR-10 10.3.9",
+       "anteparo isolante (fundo + abas) atrás de cada barramento, removível só com ferramenta, na altura toda do barramento – medidas na folha de anteparos do projeto executivo; e tampa isolante IP2X sobre as ligações H1 (geral → ponta de baixo da barra), também removível só com ferramenta, forma pelo desenho H1 da montadora", "NBR IEC 61439-1 §8.4.2 e §8.4.3; NR-10 10.3.9",
        nal, "cj"))
     if alim2:
-        a(("Barramento", "Barreira isolante entre os 2 barramentos verticais, na altura toda do barramento, espessura ≥ 3 mm, autoextinguível",
+        a(("Barramento", "Barreira isolante entre as ligações H1 dos 2 gerais, abaixo dos disjuntores (zona onde as 2 alimentações correm lado a lado; acima, os barramentos ficam em faixas laterais opostas, cada um com o seu anteparo), espessura 4 mm, autoextinguível – medidas no projeto executivo",
            "policarbonato ou poliéster com fibra de vidro, UL 94 V-0", 1, "pç"))
     a(("Ramais aos módulos", f"Cabo flexível classe 5 Cu {c_rec} mm² 0,6/1 kV 90 °C (fases) barramento → módulo, "
        + ("soma dos comprimentos de corte da tabela de cabos do projeto executivo + 10 %" if _L_f else
@@ -1020,7 +1023,7 @@ def lista_orcamento(ped, res, pn):
     a(("Terminais", f"Terminal de compressão tubular de cobre estanhado {c_rec} mm² (fases, lado do MÓDULO) – furo conforme o borne do módulo"
        + (" (PREMISSA até o manual do módulo SiC)" if sic else ""), "compressão com matriz do fabricante do terminal", 3 * esc["n"], "pç"))
     if _geo and _geo.get("derivs"):
-        a(("Barramento", "Derivações aos módulos: pino roscado M8 × 25 prensado de cabeça embutida (self-clinching, aço inox, cabeça rente na face "
+        a(("Barramento", "Derivações aos módulos: pino roscado M8 × 25 prensado de cabeça embutida (autocravante – self-clinching, aço inox, cabeça rente na face "
            "OPOSTA ao terminal) + porca flangeada serrilhada M8 – instalado na bancada antes de montar as barras", "pino: catálogo do fabricante "
            "(PREMISSA, furo e prensagem em cobre); porca DIN 6923 (EN 1661) classe 8", 3 * esc["n"], "cj"))
     a(("Barramento", "Ferragem das uniões: parafusos, arruelas e porcas da ligação geral → barra (H1), da barra PE e da fixação dos "
@@ -1061,7 +1064,7 @@ def lista_orcamento(ped, res, pn):
     _nc = sum(int((g.get("cabo") or {}).get("paralelos") or 1) * (4 if ped.fios == "3P4W" else 3) + int((g.get("cabo") or {}).get("n_pe") or 1)
               for g in gabs)                                    # v1.53.1: = lista de cabos (fases × paralelos + PE)
     a(("Entrada de cabos", f"Placa de passagem na base com prensa-cabos/vedação para {_nc} "
-       "cabos unipolares do QGBT (fases + PE)", "placa não magnética (alumínio) se cabos unipolares passarem separados", ncol, "cj"))
+       "cabos unipolares do QGBT (fases + PE)", "placa não magnética (alumínio) – obrigatória: cabos unipolares de até 800 A passam separados (correntes parasitas)", ncol, "cj"))
     if cmd_ext:
         a(("Comando", "Comando conforme o esquema elétrico (DPS, fusíveis, transformador de comando, sinaleiros) – ver planilha por tag",
            "conforme o esquema", 1, "lote"))

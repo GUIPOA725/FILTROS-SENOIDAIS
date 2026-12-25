@@ -6,6 +6,25 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.53.4 – 25/12/2026 – Pendências do executivo e auditoria independente (montadora e instaladora)
+- Executivo: nova folha "Anteparos IP2X dos barramentos e barreira entre os gerais", com a planta 1:5 cotada (barras, suportes, anteparo atrás de cada barramento com fundo e abas, barreira 4 mm entre as ligações H1 de -Q01 e -Q02). Material e espessura são PREMISSA. O passo 10 da sequência aponta para essa folha.
+- Barramento direito a 80 mm da porta traseira (antes 62), para caber o anteparo (8 mm de ar + 3 mm). Os ramais da metade direita passam na frente dele. Nova verificação "Anteparo IP2X" no 3D.
+- As barras verticais terminam logo acima da última derivação (a D ia até 1965 mm com a derivação mais alta a 1487 mm).
+- Régua de bornes com a coluna "Fio" preenchida. Lista de conexões -Q0x → -W como "barra Cu (executivo H1)".
+- Auditoria independente:
+  - suportes isolantes por barramento (E 11 + D 8 = 19, antes 22);
+  - tampa IP2X nas ligações H1;
+  - placa de passagem de alumínio obrigatória;
+  - polaridade dos TC retirada do escopo da montadora (fica no comissionamento);
+  - aterramento do S2 só no QGBT, incluído na RFQ da instaladora;
+  - PONTO DE ESPERA do comprimento do alimentador (curto no painel e etiqueta de arco);
+  - PE das massas sem fio em dobro, porta e estrutura iguais ao executivo (cordoalha à estrutura);
+  - direção de chegada do cabo na derivação por barramento;
+  - vazão das portas marcada como PREMISSA;
+  - correspondência dos nomes de borne RS485/CAN no esquema;
+  - termos em inglês trocados (autocravante, cabeça aberta);
+  - textos truncados encurtados.
+- Fica para depois: altura da IHM (≈ 2,1 m, acima do §8.5.5 da NBR IEC 61439-1 para manobra), já registrada no REQ-PNL-036.
 ## v1.53.3 – 25/12/2026 – IHM fixa na porta, como no padrão do fabricante dos módulos
 - IHM 7" volta a ser FIXA, embutida na porta de cima (REQ-PNL-036, decisão do engenheiro): a móvel com ímã e cabo espiralado, publicada na v1.53.2, foi descartada (desgaste do cabo e do conector, fora do padrão do fabricante). Recorte de 192 × 138 mm tirado do desenho do gabinete 800 × 800 × 2200 V1.1 do fabricante (antes 200 × 130 mm, PREMISSA). A altura no rack vertical com 8 módulos (≈ 2,1 m) fica para revisar depois.
 

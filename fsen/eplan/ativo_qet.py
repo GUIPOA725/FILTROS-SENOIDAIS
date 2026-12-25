@@ -623,6 +623,9 @@ def construir(ped, res, pn, calc, cod, versao, P):
         fr.texto(40, yc + 44, ("CAN em cadeia única por todos os módulos, inclusive entre gabinetes" if len(cadeias) > 1 else
                                f"CAN em cadeia única pelos {len(mod_tags)} módulos, dentro do gabinete")
                  + " (2 pares trançados com blindagem geral 0,5 mm², 120 Ω nas pontas); o TC entra só no mestre", 6.5, "#555555")
+        # v1.53.4 (auditoria): nomes das portas do desenho = bornes das listas/etiquetas
+        fr.texto(40, yc + 68, "Bornes: 485-IN/485-OUT = borne 7A/8B do módulo (mesmo borne, ponteira dupla); CAN-IN = CAN1, CAN-OUT = CAN2 "
+                 "(PREMISSA até o manual). Nesta linha o símbolo de porta serial é a porta CAN.", 6.5, "#555555")
         fr.texto(40, yc + 55, "(pinagem e terminação conforme o manual do módulo; terminação na porta CAN livre de cada ponta).", 6.5, "#555555")
     fr.texto(40, 600, "Par trançado blindado 2 × 0,5 mm² + GND (RS485), em canaleta separada da força; blindagem aterrada num só ponto. "
                       "Endereço não pode repetir no mesmo sistema (manual do fabricante).", 6.5, "#555555")
@@ -821,9 +824,9 @@ def _fios_com(lin, gabs, sic, bm):
                 pp = ("7A", "8B") if rede == "485" else (f"{_livre}-H", f"{_livre}-L")
                 out.append(dict(fio=f"TR.{k}", de=f"{tg}:{pp[0]}", para=f"{tg}:{pp[1]}", secao="", cor="", tipo="Terminação",
                                 folha_de="", folha_para="",
-                                potencial=("resistor 120 Ω ¼ W entre A e B no último módulo da RS485" if rede == "485" else
-                                           f"resistor 120 Ω ¼ W entre H e L na porta livre {_livre if rede != '485' else ''} da ponta da CAN")
-                                + " – ou a chave de terminação do módulo, se o manual indicar"))
+                                potencial=("120 Ω ¼ W entre A e B (último módulo RS485)" if rede == "485" else
+                                           f"120 Ω ¼ W entre H e L (porta livre {_livre})")
+                                + " ou chave do módulo (manual)"))
     ja = {(l["de"], l["para"]) for l in out}
     for jj, g in enumerate(gabs, start=1):
         if g.get("lado") == "direito":
@@ -881,6 +884,16 @@ def gerar(ped, res, pn, pasta, cod, versao, log=print):
     _bm = _PAb.montagem_fab(ped).get("bornes_modulo") or {}
     _com = lambda lin_: _fios_com(lin_, calc["gabinetes"], _sic, _bm)
     con = [(l["de"], l["para"], l["fio"], l["cor"], l["secao"], str(l["folha_de"])) for l in _com(ET.de_para(Q))]
+    # v1.53.4 (pendência da auditoria do executivo): geral → barramento é ligação em BARRA (executivo, união H1), não fio
+    con = [(de_, pa_, fio_, "–", "barra Cu (executivo H1)", fl_) if (str(de_).startswith("-Q0") and str(pa_).startswith("-W") and not sec_)
+           else (de_, pa_, fio_, cor_, sec_, fl_) for (de_, pa_, fio_, cor_, sec_, fl_) in con]
+    _fio_de = {}                                    # v1.53.4: coluna "Fio" da régua = número do fio que chega no borne (lista de conexão)
+    for de_, pa_, fio_, *_r in con:
+        for t_ in (de_, pa_):
+            _fio_de.setdefault(str(t_), []).append(str(fio_))
+    for b_ in P.bornes:
+        if not b_.get("fio"):
+            b_["fio"] = " / ".join(dict.fromkeys(_fio_de.get(f"{b_['regua']}:{b_['n']}", []) + _fio_de.get(str(b_.get("de")), []))) or "cabo do cliente"
     P.folhas = []
     _orig = BE.lista_material                       # lista de peças do filtro ativo (grupos por gabinete) sem mexer no banco
     BE.lista_material = lista_material
@@ -930,7 +943,10 @@ def gerar(ped, res, pn, pasta, cod, versao, log=print):
                                                       funcao=c["funcao"]) for c in P.cabos],
                   versao=versao, titulo=Q.titulo, funcoes=funcoes,
                   pe_massas=[t for jj, g in enumerate(calc["gabinetes"], start=1) for t in [f"-U{jj}.{i + 1}" for i in range(g["n"])]]
-                  + ["PORTAS", ("ESTRUTURA DO GABINETE" if _PAE.n_fisicos(pn) == 1 else "ESTRUTURA DOS GABINETES")],
+                  # v1.53.4 (auditoria): igual ao executivo (aterramento) – porta por cordoalha à estrutura; barra PE aparafusada nela
+                  + [dict(tag="PORTAS", para="ESTRUTURA (cordoalha por porta)", secao="16 – cordoalha Cu estanhado 300 mm", cor="cordoalha"),
+                     dict(tag=("ESTRUTURA DO GABINETE" if _PAE.n_fisicos(pn) == 1 else "ESTRUTURA DOS GABINETES"),
+                          secao="contato direto – 2 parafusos M8 da barra PE na estrutura", cor="–")],
                   secao_pe=_pe_de(calc["ramal"]["secao"]).replace(".", ","),
                   local_interno="Interior do painel – rack",
                   porta=("-A",),                 # v1.53.1: só a IHM (-A11) fica na porta; os módulos -U ficam no rack

@@ -357,9 +357,16 @@ def gerar(Q, pasta, cod, cabos_externos=(), extra_componentes=(), versao="", tit
     if extra_fios:                                 # v1.53.1: troca/acrescenta fios montados fora do desenho (ex.: RS485/CAN condutor a condutor)
         lin = extra_fios(lin)
     barra_pe = next((l["para"] for l in lin if l["tipo"] == "PE" and l["para"].startswith("-PE")), "-PE")
-    for i, tg in enumerate(pe_massas):
-        lin.append(dict(fio=f"PE.{i + 1}", de=f"{tg}:PE", para=barra_pe, secao=secao_pe, cor="VD/AM", tipo="PE",
-                        folha_de="", folha_para="", potencial=barra_pe))
+    # v1.53.4 (auditoria): massa que já tem fio PE desenhado no esquema não ganha um PE.n a mais; item dict = ligação própria
+    _ja = {str(l.get("de")) for l in lin if l.get("tipo") == "PE"} | {str(l.get("para")) for l in lin if l.get("tipo") == "PE"}
+    _n = 0
+    for tg in pe_massas:
+        m_ = tg if isinstance(tg, dict) else dict(tag=tg)
+        if f"{m_['tag']}:PE" in _ja:
+            continue
+        _n += 1
+        lin.append(dict(fio=m_.get("fio", f"PE.{_n}"), de=f"{m_['tag']}:PE", para=m_.get("para", barra_pe), secao=m_.get("secao", secao_pe),
+                        cor=m_.get("cor", "VD/AM"), tipo="PE", folha_de="", folha_para="", potencial=barra_pe))
     if any(l.get("escopo") for l in lin):          # v1.53.1: PE das massas é fiação interna; externos (instaladora) no fim
         for l in lin:
             l.setdefault("escopo", "montadora (interno)")

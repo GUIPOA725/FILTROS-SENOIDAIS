@@ -22,7 +22,7 @@ PASSO_CORTE_MM = 10          # comprimentos de corte arredondados para cima a ca
 TORQUE_M10_NM = 40           # DIN 43673 (já usado na folha do barramento): uniões barra × terminal M10 classe 8.8
 FURO_M10 = 11.0              # ISO 273 série média (furo de passagem M10)
 from .ativo_eletrico import FERRAGEM_DERIV_MM, TORQUE_DERIV_NM, DIST_ISOL_MM
-PINO = ("pino roscado M8 × 25 prensado de cabeça embutida (self-clinching, aço inox endurecido série 400 ou aço temperado zincado "
+PINO = ("pino roscado M8 × 25 prensado de cabeça embutida (autocravante, aço inox endurecido série 400 ou aço temperado zincado "
         "próprio para autocravar – torque máximo de catálogo ≥ 25 N·m)")
 BORDA_MIN_MM = 22            # centro do furo ≥ 2 × Ø furo da ponta da barra (mesma regra do geo_barramento)
 
@@ -69,7 +69,7 @@ def dados(ped, res, pn, cod, versao=""):
             furos.append(dict(id=f"{bid}-{k:02d}", z=d["z"] - b["z_lo"], z_abs=d["z"], uso=f"derivação {tag} {b['fase']}",
                               face=f"face voltada para {d['face']}", mod=tag))
         barras.append(dict(id=bid, lado=b["lado"], fase=b["fase"], L=round(b["z_hi"] - b["z_lo"]), z_lo=b["z_lo"], z_hi=b["z_hi"],
-                           x=b["x"], link=b["link"], furos=furos, nome=nome_lado.get(b["lado"], "")))
+                           x=b["x"], y=b["y"], link=b["link"], furos=furos, nome=nome_lado.get(b["lado"], "")))
     apoios = [dict(lado=a["lado"], zs=a["zs"], z0=min(b["z_lo"] for b in geo["barras"] if b["lado"] == a["lado"]))
               for a in geo.get("apoios", [])]
     # ---- cabos de força e PE dos módulos (rota real do 3D)
@@ -98,8 +98,39 @@ def dados(ped, res, pn, cod, versao=""):
             l["potencial"] = str(l["potencial"]).replace("GND / blindagem", "GND (par 2)")
     externos = [l for l in lin if l.get("escopo", "").startswith("instaladora")]
     B = m.get("barr") or {}
+    # ---- v1.53.4 (pendência): anteparos IP2X atrás de cada barramento e barreira entre os 2 gerais – mesmas cotas do 3D
+    try:
+        bb = float(str(pn["protecao"]["barramento"]["barra"]).replace(",", ".").split("×")[0])
+    except Exception:                                    # noqa: BLE001
+        bb = 40.0
+    Wp, Dp = float(m["W"]), float(m["D"])
+    ar_, e_ = P3A.ANTEPARO_AR, P3A.ANTEPARO_E
+    anteparos = []
+    for lado in sorted({b["lado"] for b in barras}):
+        bs = [b for b in barras if b["lado"] == lado]
+        x0, x1 = min(b["x"] for b in bs), max(b["x"] for b in bs) + 10
+        y0 = float(bs[0]["y"]); y1 = y0 + bb
+        sup_tras = lado == "E"                           # E: suportes atrás da barra; D: na frente (o montante do rack fica na frente)
+        yv = y1 + (14 if sup_tras else 0)
+        # ramais (rota do 3D) que passam por trás das barras deste lado: o anteparo fica ATRÁS deles (cabo isolado – sem distância de ar)
+        _yc = [q[1] + float(t_["D"]) / 2 for t_ in m.get("pecas", []) if t_.get("t") == "tubo" and t_.get("cor") == P3A.C_FORCA
+               for q in t_["pts"] if x0 - 30 <= q[0] <= x1 + 30 and q[1] > y1]
+        yi = max(yv + ar_, (max(_yc) + 2) if _yc else 0)
+        xa, xb = x0 - ar_ - e_, x1 + ar_ + e_
+        aba_d = not (xb > Wp - P3A.PERFIL and yi + e_ > Dp - P3A.PERFIL)
+        aba_e = not (xa < P3A.PERFIL and yi + e_ > Dp - P3A.PERFIL)   # coluna do canto no caminho: ela fecha o lado
+        y_aba = (y0 - ar_) if sup_tras else y0     # D: os ramais chegam pela FRENTE – a aba começa na face da barra (cabos livres)
+        anteparos.append(dict(lado=lado, nome=nome_lado.get(lado, ""), x0=x0, x1=x1, y0=y0, y1=y1, yv=yv, yi=yi, ye=yi + e_, xa=(xa if aba_e else max(P3A.PERFIL, x0 - ar_)),
+                              xb=(xb if aba_d else min(Wp - P3A.PERFIL, x1 + ar_)), aba_d=aba_d, aba_e=aba_e, y_aba=y_aba, sup_tras=sup_tras,
+                              z0=min(b["z_lo"] for b in bs) - 20, z1=max(b["z_hi"] for b in bs) + 20,
+                              folga_porta=(Dp - P3A.CHAPA) - (yi + e_)))
+    barreira = None
+    if any(c.get("alim2") for c in pn.get("colunas") or []):
+        nf_ = 4 if getattr(ped, "fios", "3P3W") == "3P4W" else 3
+        z_b0, z_b1 = P3A.BASE + 40, P3A.BASE + 70 + 20 + (nf_ - 1) * 40 + 60
+        barreira = dict(x=Wp / 2 - 2, e=4.0, y0=P3A.Y_BARRA_DISJ - 120, y1=P3A.Y_BARRA_DISJ + 40, z0=z_b0, z1=z_b1)
     return dict(m=m, geo=geo, calc=calc, mt=mt, md=md, sic=sic, lin=lin, barras=barras, apoios=apoios, cabos=cabos, sinal=sinal,
-                externos=externos, B=B, orc=PA.lista_orcamento(ped, res, pn) or [], pn=pn, ped=ped, res=res, cod=cod, versao=versao)
+                externos=externos, B=B, anteparos=anteparos, barreira=barreira, Wp=Wp, Dp=Dp, bb=bb, orc=PA.lista_orcamento(ped, res, pn) or [], pn=pn, ped=ped, res=res, cod=cod, versao=versao)
 
 
 def _comp_sinal(l, D):
@@ -282,7 +313,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
          "porca flangeada serrilhada M8 classe 8 (sem arruela – a flange serrilhada trava) = 12 mm; a ponta do pino fica a 15 mm da face",
          "DIN 6923 (EN 1661)"],
         ["Torque", f"{TORQUE_DERIV_NM:g} N·m (M8, união barra × terminal), marcar. A porca fica dentro do vão de "
-         f"{passo - e_:.0f} mm: chave de torque com cabeça intercambiável crowfoot / estrela aberta 13 mm (corrigir o ajuste da chave "
+         f"{passo - e_:.0f} mm: chave de torque com cabeça aberta intercambiável (estrela aberta) 13 mm (corrigir o ajuste da chave "
          "pelo comprimento da cabeça, conforme o fabricante da chave); rosca com a pasta de contato, sem óleo", "DIN 43673 (tabela de torques das uniões de barra)"],
         ["Distância de isolação", f"fases a {passo:.0f} mm − barra {e_:.0f} − ponta do pino {FERRAGEM_DERIV_MM:g} = "
          f"{passo - e_ - FERRAGEM_DERIV_MM:.0f} mm de ar até a outra fase ≥ {DIST_ISOL_MM:g} mm", "NBR IEC 61439-1 §8.3.2 e tab. 1 (Uimp 8 kV)"],
@@ -295,6 +326,36 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
          f"com 2 × M10, mesmas distâncias de isolação (≥ 8 mm de ar entre fases e até a massa) e torque {TORQUE_M10_NM} N·m – envia à Electric antes de "
          "cortar (PONTO DE ESPERA)", "NBR IEC 61439-1 §8.3.2; DIN 43673"]], [55, 260, 60]))
     E.append(PageBreak())
+
+    # ===================== E03b – v1.53.4: anteparos IP2X e barreira (planta cotada, mesmas cotas do 3D)
+    if D.get("anteparos"):
+        folha("Anteparos IP2X dos barramentos e barreira entre os gerais")
+        E.append(_PlantaAnteparo(D, mm))
+        lin_a = []
+        for a_ in D["anteparos"]:
+            lin_a.append([f"Anteparo {a_['lado']}" + (f" {a_['nome']}" if a_["nome"] else ""),
+                          f"chapa de fundo x {_v(a_['xa'])} a {_v(a_['xb'])} (largura {round(a_['xb']) - round(a_['xa'])}), face interna em y {_v(a_['yi'])}; "
+                          + (f"2 abas laterais de y {_v(a_['y_aba'])} até o fundo" if a_["aba_d"] and a_["aba_e"] else
+                             f"aba {'esquerda' if a_['aba_e'] else 'direita'} de y {_v(a_['y_aba'])} até o fundo; lado "
+                             f"{'direito' if a_['aba_e'] else 'esquerdo'} fechado pela coluna do gabinete (fresta < dedo de ensaio 12 mm)")
+                          + f"; altura z {_v(a_['z0'])} a {_v(a_['z1'])} ({_v(a_['z1'] - a_['z0'])} mm); "
+                          f"suportes {'atrás' if a_['sup_tras'] else 'na frente'} da barra",
+                          f"{round(a_['yi']) - round(a_['yv'])} mm de ar à parte viva mais atrás (y {_v(a_['yv'])}; mínimo {_v(P3A.ANTEPARO_AR)} mm)"
+                          + (" – recuado para passar atrás dos ramais dos módulos" if a_['yi'] - a_['yv'] > P3A.ANTEPARO_AR + 1 else "")
+                          + f"; sobram {_v(a_['folga_porta'])} mm até a porta traseira",
+                          "policarbonato ou poliéster com fibra de vidro 3 mm, UL 94 V-0 (PREMISSA); parafusos M6 com bucha isolante na estrutura – "
+                          "removível só com ferramenta"])
+        if D.get("barreira"):
+            br = D["barreira"]
+            lin_a.append(["Barreira entre os 2 gerais", f"placa vertical {_v(br['e'])} mm em x {_v(br['x'])}, de y {_v(br['y0'])} a {_v(br['y1'])} "
+                          f"({_v(br['y1'] - br['y0'])} mm), z {_v(br['z0'])} a {_v(br['z1'])} ({_v(br['z1'] - br['z0'])} mm), abaixo dos disjuntores: separa as "
+                          "ligações H1 de -Q01 e de -Q02, onde as 2 alimentações correm lado a lado (acima disso os barramentos ficam em faixas "
+                          "laterais opostas, cada um com o seu anteparo; as H1 levam tampa IP2X própria)", "fixada na travessa dos gerais, sem tocar partes vivas",
+                          "policarbonato ou poliéster com fibra de vidro 4 mm, UL 94 V-0 (PREMISSA)"])
+        E.append(tab(["Peça", "Posição e medidas (mm – coordenadas do 3D)", "Distâncias", "Material e fixação"], lin_a, [38, 170, 80, 85]))
+        E.append(P_("Critério: IP2X (IPXXB) nas partes vivas com as portas abertas (exigência do cliente; NBR IEC 61439-1 §8.4.2). A frente dos "
+                    "barramentos fica fechada pelos módulos, tampas cegas e chapas da faixa lateral – conferir com o dedo de ensaio no ensaio 11.2."))
+        E.append(PageBreak())
 
     # ===================== E04 – cabos de força e PE dos módulos
     folha("Cabos de força e PE dos módulos – ponto a ponto")
@@ -363,7 +424,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
     n_pe_furos = len([c for c in D["cabos"] if c["tipo"] == "PE"])
     E.append(P_(f"Barra PE: cobre 40 × 5 mm, corte {_v(40 * (n_pe_furos + 11))} mm (PREMISSA: {n_pe_furos + 10} furos a cada 40 mm + 40 mm em cada ponta), "
                 "fixada sobre 2 isoladores M8 na travessa de baixo, atrás, ≥ 8 mm de ar até as pontas das barras de fase e as uniões H1. Furação (da esquerda, vista por trás, passo 40 mm a partir "
-                f"de 40 mm da ponta): {n_pe_furos} furos Ø 9 (M8) para os PE dos módulos, 1 Ø 9 por cordoalha, 2 Ø 9 para a estrutura, "
+                f"de 40 mm da ponta): {n_pe_furos} furos Ø 9 (M8) para os PE dos módulos, 1 Ø 9 de reserva por porta (as cordoalhas vão da porta à estrutura, não à barra), 2 Ø 9 para a estrutura, "
                 f"furos Ø 13 (M12) para os PE dos alimentadores (um por condutor – conferir o furo do terminal do cabo da instaladora), "
                 "1 Ø 9 para as abraçadeiras de malha e 2 Ø 13 de reserva; um condutor por parafuso. Torques: M8 20 N·m, M12 70 N·m (DIN 43673). Verificação: resistência entre qualquer massa e a barra PE "
                 "≤ 0,1 Ω (ensaio de rotina, folha de ensaios)."))
@@ -385,7 +446,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
         ("8", "Canaletas e bornes", "Canaleta de sinal, bornes -X1 (TC com curto), -X14, -X16, plaquetas.", "W"),
         ("9", "Cabos de força preparados", "Cortar e terminar os cabos dos módulos na bancada (comprimentos da tabela), anilhas nas 2 pontas; "
          "ligar SÓ o lado da barra agora.", "W"),
-        ("10", "Anteparo e barreira", "Instalar o anteparo IP2X do barramento e a barreira entre os 2 barramentos (conforme o 2D).", "W"),
+        ("10", "Anteparo e barreira", "Instalar os anteparos IP2X atrás dos barramentos e a barreira entre os 2 gerais (folha de anteparos: cotas e material).", "W"),
         ("11", "Ensaios SEM os módulos", "Tensão aplicada (11.9), isolamento, continuidade do PE (11.4) e distâncias (11.3) – com os cabos "
          "dos módulos ligados SÓ na barra e as pontas isoladas.", "W"),
         ("12", "Inspeção antes dos módulos", "Electric confere barramento, ligações, torques marcados, distâncias, aterramento e o registro "
@@ -563,6 +624,68 @@ class _Elevacao(_base_flow()):
         c.drawString(20 * mm, 1.5 * mm, "Traço vermelho = suporte isolante; círculo = furo do pino com a cota da ponta de baixo da barra (mm) e o módulo da derivação.")
 
 
+class _PlantaAnteparo(_base_flow()):
+    """v1.53.4: planta (corte horizontal) 1:5 do gabinete – barramentos, suportes, anteparos IP2X, barreira entre os gerais e portas."""
+
+    def __init__(self, D, mm):
+        super().__init__()
+        self.D, self.mm = D, mm
+        self.width, self.height = 380 * mm, 185 * mm
+
+    def wrap(self, aw, ah):
+        return min(self.width, aw), self.height
+
+    def draw(self):
+        c, mm, D = self.canv, self.mm, self.D
+        s = mm / 5.0                                       # 1:5
+        X0, Y0 = 25 * mm, 15 * mm
+        W_, Dp = D["Wp"], D["Dp"]
+        yy = lambda y: Y0 + (Dp - y) * s                   # noqa: E731 – frente em cima, traseira embaixo
+        c.setFont("Helvetica-Bold", 9)
+        c.drawString(X0, self.height - 6 * mm, "PLANTA – CORTE HORIZONTAL NA ALTURA DOS BARRAMENTOS (escala 1:5, frente em cima, traseira embaixo)")
+        c.setLineWidth(0.8); c.rect(X0, Y0, W_ * s, Dp * s)
+        c.setFont("Helvetica", 6)
+        c.drawString(X0 + 12 * mm, yy(0) - 4 * mm, "FRENTE (porta)"); c.drawString(X0 + 12 * mm, yy(Dp) + 1.5 * mm, "TRÁS (porta traseira)")
+        c.setFillColorRGB(0.85, 0.85, 0.85)
+        for xc_ in (0, W_ - P3A.PERFIL):
+            for yc_ in (0, Dp - P3A.PERFIL):
+                c.rect(X0 + xc_ * s, yy(yc_ + P3A.PERFIL), P3A.PERFIL * s, P3A.PERFIL * s, fill=1)
+        bb = D["bb"]
+        for b in D["barras"]:
+            c.setFillColorRGB(0.78, 0.47, 0.2)
+            c.rect(X0 + b["x"] * s, yy(b["y"] + bb), 10 * s, bb * s, fill=1)
+        c.setFillColorRGB(0, 0, 0)
+        for a_ in D["anteparos"]:
+            c.setFillColorRGB(0.48, 0.11, 0.11)            # suportes
+            ys_ = a_["y1"] if a_["sup_tras"] else a_["y0"] - 14
+            c.rect(X0 + (a_["x0"] - 4) * s, yy(ys_ + 14), (a_["x1"] - a_["x0"] + 8) * s, 14 * s, fill=1)
+            c.setStrokeColorRGB(0.1, 0.3, 0.8); c.setLineWidth(1.2)
+            c.line(X0 + a_["xa"] * s, yy(a_["yi"]), X0 + a_["xb"] * s, yy(a_["yi"]))
+            if a_["aba_e"]:
+                c.line(X0 + a_["xa"] * s, yy(a_["yi"]), X0 + a_["xa"] * s, yy(a_["y_aba"]))
+            if a_["aba_d"]:
+                c.line(X0 + a_["xb"] * s, yy(a_["yi"]), X0 + a_["xb"] * s, yy(a_["y_aba"]))
+            c.setStrokeColorRGB(0, 0, 0); c.setLineWidth(0.5); c.setFillColorRGB(0.1, 0.3, 0.8); c.setFont("Helvetica", 5.5)
+            for k_, t_ in enumerate((f"anteparo {a_['lado']}: face interna y {_v(a_['yi'])}", f"{round(a_['yi']) - round(a_['yv'])} mm de ar + 3 mm; "
+                                     f"{_v(a_['folga_porta'])} mm até a porta", f"barras y {_v(a_['y0'])}–{_v(a_['y1'])}, x {_v(a_['x0'])}–{_v(a_['x1'])}")):
+                y_t = yy(a_["y_aba"]) + (11 - 2.6 * k_) * mm
+                if a_["lado"] == "E":
+                    c.drawString(X0 + a_["xa"] * s, y_t, t_)
+                else:
+                    c.drawRightString(X0 + a_["xb"] * s, y_t, t_)
+            c.setFillColorRGB(0, 0, 0)
+        br = D.get("barreira")
+        if br:
+            c.setFillColorRGB(0.6, 0.6, 0.6)
+            c.rect(X0 + br["x"] * s, yy(br["y1"]), br["e"] * s, (br["y1"] - br["y0"]) * s, fill=1)
+            c.setFillColorRGB(0, 0, 0); c.setFont("Helvetica", 5.5)
+            c.drawString(X0 + (br["x"] + 10) * s, yy((br["y0"] + br["y1"]) / 2), f"barreira {_v(br['e'])} mm (z {_v(br['z0'])}–{_v(br['z1'])}) entre as H1 de -Q01 e -Q02")
+        c.setFont("Helvetica", 6.5)
+        c.drawString(X0 + W_ * s + 8 * mm, Y0 + 40 * mm, "Laranja = barras (fases)  |  vermelho = suportes isolantes")
+        c.drawString(X0 + W_ * s + 8 * mm, Y0 + 35 * mm, "Azul = anteparo isolante IP2X (fundo + abas)  |  cinza = colunas e barreira")
+        c.drawString(X0 + W_ * s + 8 * mm, Y0 + 30 * mm, "Coordenadas: x da lateral ESQUERDA vista pela frente; y da face da frente (mm)")
+
+
 class _DetalheDeriv(_base_flow()):
     """Corte horizontal no furo de uma derivação, escala 2:1: barra, terminal, arruelas, porca, cabeça escareada e o ar até a outra fase."""
 
@@ -603,10 +726,10 @@ class _DetalheDeriv(_base_flow()):
         c.line(xb, Y0 - 12 * mm, xb + passo * s, Y0 - 12 * mm)
         c.drawCentredString(xb + passo * s / 2, Y0 - 15.5 * mm, f"{passo:.0f} mm entre fases (centro a centro)")
         tx = X0 + 2.5 * passo * s
-        for k, t in enumerate([f"1 – {PINO}, cabeça rente à face OPOSTA ao terminal (prensado na bancada)",
+        for k, t in enumerate(["1 – pino M8 × 25 prensado de cabeça embutida (ver \"Pino\" na tabela), cabeça rente à face OPOSTA ao terminal",
                                "2 – barra Cu 10 mm, furo conforme o catálogo do pino (PREMISSA)",
                                "3 – terminal tubular 70 mm² furo M8 (palma ≤ 4 mm)",
                                f"4 – porca flangeada serrilhada M8 DIN 6923 (8 mm, sem arruela) – torque {TORQUE_DERIV_NM:g} N·m, marcar",
                                f"Ponta do pino: {fe:g} mm acima da face da barra (3 mm acima da porca)", f"Derivação da outra fase do mesmo vão: {P3A.DERIV_DZ:.0f} mm "
-                               "acima/abaixo (nunca frente a frente)", "Cabo entra no vão por trás, terminal com o tubo para trás, sem tração"]):
+                               "acima/abaixo (nunca frente a frente)", "Cabo chega pelo lado dos módulos (E: por trás da barra; D: pela frente), tubo voltado para o módulo, sem tração"]):
             c.drawString(tx, Y0 + 45 * mm - k * 5 * mm, t)
