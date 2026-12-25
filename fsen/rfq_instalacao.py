@@ -371,6 +371,11 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                                        if (_fq or _mq) else "o mesmo fabricante e linha do chassi existente")],
               ["Tipo", "extraível, compatível com os chassis (berços) existentes nas gavetas reserva do QGBT"
                        + (f", corrente nominal {In_q:g} A" if In_q else "")],
+              ["Ajuste exigido do curto (dimensionamento do cabo e do PE)",
+               "INSTANTÂNEO ativo e curto retardado (S) DESLIGADO; Ii abaixo da menor corrente de falta no fim do cabo e acima da "
+               "corrente de energização do filtro (valor do fornecedor dos módulos, enviado pela Electric). O cabo e o PE foram "
+               "dimensionados com eliminação em 50 ms (PREMISSA – IEEE 1584, ≈ 3 ciclos): informar na proposta o tempo total de "
+               "interrupção / I²t de passagem do disjuntor ofertado; se for maior, avisar a Electric antes da compra do cabo (ponto de espera)"],
               ["Unidade de proteção", "eletrônica com funções L, S e I (longo, curto retardo e instantâneo)"
                                       + (f"; ajuste Ir = {', '.join(f'{x:g}' for x in ir)} A" if ir else "")],
               ["Capacidade de interrupção", (f"Icu ≥ Ik3 = {_ka_cima(Ik)} kA em 380/415 V (Ik3 máximo calculado na barra do QGBT, IEC 60909). "

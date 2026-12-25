@@ -1466,10 +1466,12 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                                                    "módulos em trilhos laterais, orelhas nos montantes (4 × M6 porca gaiola), tampas cegas nos vãos livres; " + _dj_pt,
                                                    "free-standing enclosure RAL 7035; galvanized rack structure without mounting plate: perforated uprights front/rear, "
                                                    "modules on side rails, ears bolted to uprights (4 × M6 cage nuts), blanking plates in empty slots; " + _dj_en)],
-          [T(L, "Portas", "Doors"), T(L, "frente: porta superior lisa (com dobradiças) com a IHM" + (", sinaleiros e emergência" if getattr(ped, "comando_externo", False) else " (sem comando externo)")
-                                          + "; porta perfurada em frente aos módulos; " + _mn_pt + "; traseira perfurada (saída de ar); rodapé ventilado",
-                                          "front: plain upper door (hinged) with the HMI" + (", pilot lights and emergency stop" if getattr(ped, "comando_externo", False) else " (no external control)")
-                                          + "; perforated door in front of the modules; " + _mn_en + "; rear perforated (air outlet); ventilated plinth")]]
+          [T(L, "Portas", "Doors"), T(L, ("frente: porta superior lisa (com dobradiças)" + ("" if PA_.ihm_movel(ped, pn) else " com a IHM")) + (", sinaleiros e emergência" if getattr(ped, "comando_externo", False) else " (sem comando externo)")
+                                          + "; porta perfurada em frente aos módulos; " + _mn_pt + "; traseira perfurada (saída de ar); rodapé ventilado"
+                                          + ("; IHM 7\" MÓVEL com base magnética, guardada na parte lisa de cima e presa na porta na altura de leitura (≈ 1,6 m), cabo espiralado ultraflexível com conector M12 na porta" if PA_.ihm_movel(ped, pn) else ""),
+                                          ("front: plain upper door (hinged)" + ("" if PA_.ihm_movel(ped, pn) else " with the HMI")) + (", pilot lights and emergency stop" if getattr(ped, "comando_externo", False) else " (no external control)")
+                                          + "; perforated door in front of the modules; " + _mn_en + "; rear perforated (air outlet); ventilated plinth"
+                                          + ("; 7\" MOVABLE HMI with magnetic base, parked on the upper plain part and attached to the door at reading height (≈ 1.6 m), ultra-flexible coiled cable with M12 connector on the door" if PA_.ihm_movel(ped, pn) else ""))]]
     st.append(tab([T(L, "Item", "Item"), T(L, "Descrição", "Description")], pl, [40, 130]))
     st.append(P(T(L, "Ventilação e térmica (IEC/TR 60890, manual do fabricante)", "Ventilation and thermal (IEC/TR 60890, manufacturer manual)"), sH2))
     pw = term.get("perdas_w") or {}

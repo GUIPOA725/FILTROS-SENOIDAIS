@@ -445,7 +445,7 @@ def secao_montagem(d, ped, res, pn, num):
     d.add_heading(f"{num}. TC, comunicação e endereços", 1)
     L = [f"TC: {tc['qtd']} × {tc['relacao']} classe {tc['classe']} {tc['tipo']}, {tc['carga_va']} – {tc['local']}.",
          "Ligação dos secundários: " + tc["serie"] + ". P1 voltado para a fonte; polaridade igual nas três fases.",
-         f"Cabo de sinal: {tc['cabo']}, em canaleta separada da força (≥ 200 mm ou canaleta metálica); blindagem aterrada só "
+         f"Cabo de sinal: {tc['cabo']}, em canaleta separada da força (≥ 300 mm em paralelo ou canaleta metálica – PREMISSA EMC); blindagem aterrada só "
          "de um lado (no painel do filtro).",
          "Bornes seccionáveis com curto em cada TC: o secundário do TC NUNCA pode ficar aberto com carga."]
     if tc.get("auxiliar"):
@@ -656,7 +656,7 @@ def et_painel(ped, res, pn, pasta, cod, cat):
                  "Chapa ≥ 1,5 mm (portas 2 mm), pintura RAL 7035, base 100 mm, olhais de içamento (o mesmo do RFQ da montadora).",
                  "Portas com fechadura e aterramento por cordoalha; barreiras IP2X nas partes vivas (NR-10).",
                  "Identificação por plaquetas conforme o diagrama; etiqueta de risco de arco na porta.",
-                 "Cabos de sinal dos TC separados dos cabos de força (≥ 200 mm ou canaleta metálica).",
+                 "Cabos de sinal dos TC separados dos cabos de força (≥ 300 mm em paralelo ou canaleta metálica – PREMISSA EMC).",
                  "Valores de disjuntor, barra e cabo são de referência: confirmar no catálogo da marca adotada e enviar para aprovação."])
     num = secao_montagem(d, ped, res, pn, 5)                       # v1.44.0: montagem pelo manual do fabricante
     _rq = [r_ for r_ in ((res.get("operacao") or {}).get("requisitos") or [])
@@ -1416,6 +1416,14 @@ def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
                                                          ("esquema_pdf", "Esquema elétrico"), ("etiquetas_pdf", "Etiquetas de identificação"))
                        if arqs.get(k_)]
                 arqs["rfq_montadora"] = RM.gerar(ped, res, pn, sub["04_Montadora"], cod, versao, _an, log)
+                try:                                # v1.53.2 (REQ-PNL-035): projeto executivo de montagem (mesmo modelo do 3D e do esquema)
+                    from . import executivo_ativo as EXA
+                    _ax = [(t_, f_) for t_, f_ in _an if t_ != "Unifilar"]
+                    gx = EXA.gerar(ped, res, pn, sub["04_Montadora"], cod, versao, _ax, log)
+                    arqs["executivo_pdf"], arqs["executivo_xlsx"] = gx["pdf"], gx["xlsx"]
+                except Exception as ex:             # noqa: BLE001
+                    import traceback
+                    log(f"   (projeto executivo não gerado: {type(ex).__name__}: {ex})\n{traceback.format_exc()[-800:]}")
             except Exception as ex:                 # noqa: BLE001
                 import traceback
                 log(f"   (RFQ da montadora não gerado: {type(ex).__name__}: {ex})\n{traceback.format_exc()[-800:]}")
@@ -1429,7 +1437,7 @@ def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
                 import traceback
                 log(f"   (RFQ da instalação não gerado: {type(ex).__name__}: {ex})\n{traceback.format_exc()[-800:]}")
         if arqs.get("rfq_montadora"):                # v1.53.1 (achado 16): o e-mail anexa o RFQ da montadora
-            anx = [arqs["rfq_montadora"]] + anx
+            anx = [arqs["rfq_montadora"]] + [arqs[k_] for k_ in ("executivo_pdf", "executivo_xlsx") if arqs.get(k_)] + anx
         with open(os.path.join(sub["04_Montadora"], "Email_Montadora.txt"), "w", encoding="utf-8") as fh:
             fh.write((getattr(ped, "_tx_marca", None) or (lambda x_: x_))(_email_montadora(ped, res, pn, cod, anx)))
         _ctx_pt.__exit__(None, None, None)

@@ -32,6 +32,19 @@ C_DISJ, C_ACB, C_CANAL, C_TAMPA = "#3a3d41", "#34373a", "#c4c8cc", "#e2e5e8"
 C_FORCA, C_SINAL, C_485 = "#1c1c1c", "#3a6ea5", "#7b1fa2"
 Y_BARRA_DISJ = 330          # face da placa de montagem dos disjuntores (recuada)
 
+DERIV_DZ = 35.0            # v1.53.2 (REQ-PNL-035): desnível entre as 2 derivações que dividem o MESMO vão entre barras (palma do
+#   terminal 70 mm² ≈ 25 mm + 10 mm de ar); todas as cabeças são escareadas (ISO 10642) e embutidas no lado oposto ao terminal
+# face do terminal (fase vizinha para a qual a face olha) e desnível por fase – barramento esquerdo (cabos chegam pelo lado do
+# módulo, de L3 para L1) e direito (espelhado): só um vão tem duas ferragens, e nele elas ficam desniveladas DERIV_DZ
+DERIV_FACE = {"E": {"L1": "L2", "L2": "L3", "L3": "L2"}, "D": {"L1": "L2", "L2": "L1", "L3": "L2"}}
+DERIV_OFF = {"E": {"L1": 0.0, "L2": 0.0, "L3": DERIV_DZ}, "D": {"L1": DERIV_DZ, "L2": 0.0, "L3": 0.0}}
+JANELA_APOIO = 33.0        # v1.53.2: |z suporte − z derivação| ≥ meia altura do suporte 15 + meia palma 13 + 5 mm
+IHM_MOV_L, IHM_MOV_A, IHM_MOV_P = 230.0, 170.0, 70.0   # v1.53.2: caixa de sobrepor da IHM 7" móvel (L × A × P) – PREMISSA até o manual
+IHM_CABO_EXT = 2000.0  # cabo espiralado esticado: da tomada na porta (≈ 2,2 m) até a IHM na mão (≈ 1,0 m do piso, 0,5 m à frente) – PREMISSA
+IHM_CONECTOR = "conector M12 8 polos blindado (IP67) na porta – 1 +24 V, 2 0 V, 3 A, 4 B, 5 GND, 6 4A, 7 9B, 8 GND2 (PREMISSA de pinagem)"
+IHM_CABO = "cabo espiralado de dados, capa PUR, condutores classe 6 (IEC 60228), 4 pares trançados 0,25 mm² com blindagem geral (RS485-1, RS485-2, GND/GND2, 24 V), 2 m esticado; com ≤ 3 m a linha é eletricamente curta e a impedância não é crítica (TIA/TSB-89) – preferir 120 Ω se houver"
+IHM_IMA_FATOR = 3.0    # base magnética: força de cisalhamento total ≥ 3 × peso (porta vertical) – PREMISSA (catálogo do ímã)
+JUNTA_H1 = 90.0      # v1.53.2: sobreposição da união geral → barra (≥ largura 50 mm) + meia garra do suporte 20 + folga 20 mm – PREMISSA até o desenho H1 da montadora
 FOLGA_BARRA_COL = 8         # v1.53.1 (auditoria 4): afastamento mínimo barra ↔ coluna do gabinete (distância de isolação, IEC 61439-1 tab. 1)
 
 
@@ -66,7 +79,7 @@ def geo_barramento(ped, pn):
     xs, x = [], 0.0
     for c in pn["colunas"]:
         xs.append(x); x += float(c["largura"])
-    barras, apoios = [], []
+    barras, apoios, derivs, sem_janela = [], [], [], []
     y_vb = y_pl + CHAPA + d + 10 + FOLGA_BARRA_COL      # v1.53.1 (auditoria 4): ≥ 8 mm atrás dos montantes traseiros do rack (y_mt + 30)
     for i, c in enumerate(pn["colunas"]):
         k = len(c.get("modulos") or [])
@@ -87,13 +100,48 @@ def geo_barramento(ped, pn):
                                    link=yb - (Y_BARRA_DISJ - 95)))
                 zl_all.append(z_lo); zh_all.append(z_hi)
             z0, z1 = min(zl_all), max(zh_all)
-            n_ap = math.ceil((z1 - z0) / vao) + 1
-            apoios.append(dict(col=i, lado=lado, x=x0b, y=yb, zs=[z0 + j * (z1 - z0) / (n_ap - 1) for j in range(n_ap)]))
+            # v1.53.2 (REQ-PNL-035): derivações deste barramento (um furo por fase e por módulo, alturas desniveladas DERIV_DZ)
+            zhi = {b["fase"]: b["z_hi"] for b in barras if b["col"] == i and b["lado"] == lado}
+            for j in range(k):
+                lj = "D" if (c.get("alim2") and j >= int((c.get("partes") or [k])[0])) else "E"
+                if lj != lado:
+                    continue
+                zm = z_ini + 20 + (k - 1 - j) * (h + gap)                  # mesma posição do 3D (de cima para baixo: j = 0 no alto)
+                zref = (zm + h + gap / 2.0) if lado == "D" else (zm + h - 48 - 15)   # D: atravessa na folga entre módulos
+                for kf, f in enumerate(fases):
+                    zd = min(zref + DERIV_OFF[lado].get(f, kf * DERIV_DZ), zhi[f] - 22)
+                    derivs.append(dict(col=i, lado=lado, fase=f, z=zd, j=j, im=(c.get("modulos") or [])[j],
+                                       face=DERIV_FACE[lado].get(f, "")))
+            zder = sorted(d_["z"] for d_ in derivs if d_["col"] == i and d_["lado"] == lado)
+            if zder and z1 - zder[-1] < JANELA_APOIO:     # suporte da ponta de cima fora da janela da última derivação: a barra sobe
+                z1 = zder[-1] + JANELA_APOIO
+                for b in barras:
+                    if b["col"] == i and b["lado"] == lado:
+                        b["z_hi"] = max(b["z_hi"], z1)
+            livre = lambda z_: all(abs(z_ - zz) >= JANELA_APOIO for zz in zder)     # noqa: E731
+            # v1.53.2 (auditoria do executivo): as pontas de baixo ficam escalonadas (ligações H1 ao geral) – o suporte de baixo vai logo
+            # ACIMA da união H1 da barra que termina mais alto, para prender as 3 fases (antes ficava na ponta de L1 e só pegava L1)
+            z0s = max(b["z_lo"] for b in barras if b["col"] == i and b["lado"] == lado) + JUNTA_H1
+            zs_ = [z0s]                                   # suportes: acima das uniões H1 e a cada ≤ vão, fora das janelas das derivações
+            while zs_[-1] < z1 - 1e-6:
+                if z1 - zs_[-1] <= vao:
+                    zs_.append(z1)
+                    break
+                cand = next((zs_[-1] + vao - t for t in range(0, int(vao) - 20) if livre(zs_[-1] + vao - t)), None)
+                if cand is None:
+                    sem_janela.append((i, lado, round(zs_[-1])))
+                    cand = zs_[-1] + vao
+                zs_.append(cand)
+            apoios.append(dict(col=i, lado=lado, x=x0b, y=yb, zs=zs_))
+            for b in barras:                              # v1.53.2 (auditoria): a garra do suporte de cima fica toda sobre a barra
+                if b["col"] == i and b["lado"] == lado:
+                    b["z_hi"] = max(b["z_hi"], zs_[-1] + 25.0)
     if not barras:
         return None
     Ls = [(b["z_hi"] - b["z_lo"] + b["link"]) / 1000 for b in barras]
     return dict(barras=barras, apoios=apoios, L_total_m=sum(Ls), L_fase_max_m=max(Ls), n_apoios=sum(len(a["zs"]) for a in apoios),
-                n_barramentos=len(apoios), apoios_por_barramento=max(len(a["zs"]) for a in apoios), gw=gw, vao=vao, passo=passo)
+                n_barramentos=len(apoios), apoios_por_barramento=max(len(a["zs"]) for a in apoios), gw=gw, vao=vao, passo=passo,
+                derivs=derivs, sem_janela=sem_janela, lat=faixa_lateral_interna(float(pn['colunas'][0]['largura']), w))
 
 
 TITULOS = {
@@ -365,6 +413,7 @@ def modelo(ped, res, pn):
     # ---------- v1.49.5: barramento VERTICAL traseiro de cada painel (faixa lateral esquerda, fora da saída de ar dos módulos)
     y_vb = y_pl + CHAPA + d + 10 + FOLGA_BARRA_COL      # v1.53.1 (auditoria 4): ≥ 8 mm atrás dos montantes traseiros do rack (y_mt + 30)
     xv = {}
+    zhi_v = {}
     _geo = geo_barramento(ped, pn) if vert else None      # v1.53.1 (auditoria 4): mesma geometria da lista de material
     if vert:
         passo_b = float((pn["protecao"].get("barramento") or {}).get("passo_mm") or (30 if nf_ == 3 else 24))
@@ -384,6 +433,7 @@ def modelo(ped, res, pn):
                 xv[(i, f)] = xk
                 zf = zbar[f]
                 z_lo, z_hi = (_bk["z_lo"], _bk["z_hi"]) if _bk else (min(z_ini[i], zf), max(z_top_mod[i], zf + 30))
+                zhi_v[(i, f)] = z_hi
                 _cx(p, "tras", xk, y_vb, z_lo, 10, _bb, z_hi - z_lo, C_BARRA)                                  # barra vertical
                 _cx(p, "tras", xk, Y_BARRA_DISJ - 95, zf, 10, y_vb - (Y_BARRA_DISJ - 95), 30, C_BARRA)          # ligação ao geral
             _ap = next((a for a in (_geo or {}).get("apoios", []) if a["col"] == i and a["lado"] == "E"), None)
@@ -420,7 +470,10 @@ def modelo(ped, res, pn):
     p.append(dict(t="rotulo", g="tras", x=W / 2, y=y_pe + 20, z=BASE + 130, txt="-PE barra de terra"))
     # ---------- colunas
     i_mod = 0
+    sig_mod = {}                                        # v1.53.2 (auditoria executivo): ponto de sinal de cada módulo
     pe_pts = []
+    cabos_ex = []                                       # v1.53.2 (REQ-PNL-035): rota real de cada cabo de força/PE → executivo
+    _pl = lambda q: sum(math.dist(q[k_ - 1], q[k_]) for k_ in range(1, len(q)))   # noqa: E731
     sig_pts = []
     sig_col = {}
     zrs = []
@@ -510,23 +563,32 @@ def modelo(ped, res, pn):
                         continue
                     xt, yt, zt_ = pts[f]
                     zc_ = zt_ + 25 + kf * (D_f + 4)
-                    yc_ = y_vb + 58
+                    _dv = next((d_ for d_ in (_geo or {}).get("derivs", []) if d_["col"] == i and d_["j"] == j and d_["fase"] == f), None)
+                    if _dv:                      # v1.53.2 (REQ-PNL-035): altura do furo da derivação = a do executivo (geo_barramento)
+                        zc_ = _dv["z"]
+                    yc_ = y_vb + 58 + (len(fases) - 1 - kf) * 18      # v1.53.2: L1 mais atrás – as 3 rotas não se cruzam
                     if c.get("alim2") and j >= int(c["partes"][0]) and (i, f, 2) in xv:      # v1.52.0: metade direita
                         # v1.53.1 (auditoria 3, I8): atravessa na altura da FOLGA entre módulos (acima da grade de saída de ar),
                         # em camada junto à porta traseira – fora da saída de ar
                         yc2 = D - 70 - kf * (D_f + 4)
                         z_x = zm + md["h"] + gap / 2.0
-                        _tubo(p, "tras", [(xt, yt - 8, zt_), (xt, yt + 6, zt_), (xt, yc2, zt_), (xt, yc2, z_x),
-                                          (xv[(i, f, 2)] + 5, yc2, z_x), (xv[(i, f, 2)] + 5, D - 62 + 2, z_x)], D_f, C_FORCA)
+                        _zd = (_dv or {}).get("z", z_x)
+                        _r = [(xt, yt - 8, zt_), (xt, yt + 6, zt_), (xt, yc2, zt_), (xt, yc2, z_x),
+                              (xv[(i, f, 2)] + 5, yc2, z_x), (xv[(i, f, 2)] + 5, yc2, _zd), (xv[(i, f, 2)] + 5, D - 62 + 2, _zd)]
+                        _tubo(p, "tras", _r, D_f, C_FORCA)
+                        cabos_ex.append(dict(tipo="F", mod=PA.tag_modulo(pn, im), fase=f, col=i, lado="D", z=_zd, L=_pl(_r), secao=c_rec))
                         continue
-                    _tubo(p, "tras", [(xt, yt - 8, zt_), (xt, yt + 6, zt_), (xt, yc_, zc_), (xv[(i, f)] + 5, yc_, zc_),
-                                      (xv[(i, f)] + 5, y_vb + 40, zc_)], D_f, C_FORCA)
+                    _r = [(xt, yt - 8, zt_), (xt, yt + 6, zt_), (xt, yc_, zc_), (xv[(i, f)] + 5, yc_, zc_), (xv[(i, f)] + 5, y_vb + 40, zc_)]
+                    _tubo(p, "tras", _r, D_f, C_FORCA)
+                    cabos_ex.append(dict(tipo="F", mod=PA.tag_modulo(pn, im), fase=f, col=i, lado="E", z=zc_, L=_pl(_r), secao=c_rec))
                 xt, yt, zt_ = pts["PE"]
                 x_pe = x0 + PERFIL / 2 + 150
-                _tubo_va(p, "tras", [(xt, yt - 8, zt_), (xt, yt + 25, zt_), (x_pe, D - 70, zt_ - 20), (x_pe, D - 70, BASE + 112),
-                                     (x_pe, y_pe - 2, BASE + 112)], max(8.0, D_f * 0.7))
+                _r = [(xt, yt - 8, zt_), (xt, yt + 25, zt_), (x_pe, D - 70, zt_ - 20), (x_pe, D - 70, BASE + 112), (x_pe, y_pe - 2, BASE + 112)]
+                _tubo_va(p, "tras", _r, max(8.0, D_f * 0.7))
+                cabos_ex.append(dict(tipo="PE", mod=PA.tag_modulo(pn, im), fase="PE", col=i, lado="", z=BASE + 112, L=_pl(_r), secao=None))
                 pe_pts.append(tag)
                 sig_pts.append((i, pts["SIG"], x_s))
+                sig_mod[im] = tuple(pts["SIG"])
                 i_mod += 1
                 continue
             if so_geral:                                         # sem MCCB por módulo: derivação direta da barra (cotação CoePower)
@@ -553,11 +615,13 @@ def modelo(ped, res, pn):
                                  (x_f + 60, y_can + 25, BASE + 120), (x_f + 60, y_pe + 5, BASE + 112)], max(8.0, D_f * 0.7))
             pe_pts.append(tag)
             sig_pts.append((i, pts["SIG"], x_s))
+            sig_mod[i_mod] = tuple(pts["SIG"])
             i_mod += 1
         _cx(p, "frente", xa + 10, Y_BARRA_DISJ - 40, zA1 + 30, xb - xa - 20, 40, 40, C_CANAL)          # canaleta horizontal (comando)
     # ---------- sinal: TC em série e RS485 em cadeia, módulo a módulo (canaleta de SINAL), saindo dos bornes -X1/-X2 da entrada
     y_s = D - 30 if vert else D - 105
     z_tr = BASE + 200
+    sig_geo = {}
     if sig_col:                                           # canaleta de sinal na frente da faixa lateral (2 barramentos)
         x_s0, y_cs0, l_cs0 = next(iter(sig_col.values()))
         y_s = y_cs0 + 20
@@ -566,6 +630,7 @@ def modelo(ped, res, pn):
         z_tr = z_x1 + 60                                   # sai dos bornes -X1/-X14 (ao lado dos gerais) direto para a canaleta
         xv0 = x_s0 + l_cs0 / 2
         _tubo(p, "tras", [(xv0, Y_BARRA_DISJ - 60, z_x1), (xv0, y_s, z_x1), (xv0, y_s, z_tr)], 9, C_SINAL)
+        sig_geo = dict(x1=(xv0, Y_BARRA_DISJ - 60, z_x1), y_s=y_s, z_tr=z_tr, xv=xv0)
         for (ic, (xg, yg, zg), x_s) in sig_pts:
             x_c = sig_col.get(ic, (x_s0, y_cs0, l_cs0))
             xv_ = x_c[0] + x_c[2] / 2
@@ -578,6 +643,7 @@ def modelo(ped, res, pn):
         x_ent = xs[1] - 120 if cols[0]["tipo"] == "entrada" else sig_pts[0][2] + 40
         z_x1 = H - 60 - zona_geral + 60 if zona_geral else BASE + 600
         _tubo(p, "tras", [(x_ent, y_s, z_x1), (x_ent, y_s, z_tr), (sig_pts[-1][2] + 40, y_s, z_tr)], 9, C_SINAL)
+        sig_geo = dict(x1=(x_ent, y_s, z_x1), y_s=y_s, z_tr=z_tr, xv=x_ent)
         for (ic, (xg, yg, zg), x_s) in sig_pts:
             _tubo(p, "tras", [(x_s + 40, y_s, z_tr), (x_s + 40, y_s, zg - 10), (xg, yg + 10, zg - 10), (xg, yg - 4, zg)], 8, C_SINAL)
             _tubo(p, "tras", [(x_s + 30, y_s - 14, z_tr + 20), (x_s + 30, y_s - 14, zg - 24), (xg - 20, yg + 4, zg - 24),
@@ -592,7 +658,8 @@ def modelo(ped, res, pn):
     furos_ = [f_ for f_ in p if f_.get("t") == "furo_porta"]
     manoplas_ = [dict(x=f_["x"], z=f_["z"]) for f_ in p if f_.get("t") == "manopla2d"]
     p = [f_ for f_ in p if f_.get("t") not in ("furo_porta", "manopla2d")]   # só para as portas abertas (não é peça do modelo)
-    return dict(H=H, W=W, D=D, base=BASE, pecas=p, faltam=faltam, verificacoes=ver, colunas=cols, xs=xs, terra=terra,
+    return dict(H=H, W=W, D=D, base=BASE, pecas=p, faltam=faltam, verificacoes=ver, colunas=cols, xs=xs, terra=terra, cabos_ex=cabos_ex,
+                c_rec=c_rec, c_man=c_man, sig_geo=dict(sig_geo, pts=sig_mod),
                 y_placa=y_pl, md=md, n=n, fases=fases, z_ini=z_ini, gap=gap, vertical=vert,
                 z_geral0=z_geral0, zbar=zbar, ihm=pn.pop("_ihm2d", []), manoplas=manoplas_, z_div_porta=z_div_porta,
                 barr=_dados_barramento(ped, res, pn, mt, y_vb if vert else None, D) if vert else None,
@@ -719,10 +786,27 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
     _terra(p, "frente", xb - 40, Y_BARRA_DISJ - 4, z0 - 120, nome=f"placa do gabinete {i + 1}")
     # porta de cima: IHM 7", sinaleiros (a manopla já está acima)
     zi = max(z_mod_top + 180, z0 - 40)
-    _cx(p, "porta_f", xc + 60, -24, zi, 200, 6, 130, "#20384e")
-    pn.setdefault("_ihm2d", []).append(dict(x=xc + 60, z=zi, L=200.0, A=130.0))
-    _cx(p, "porta_f", xc + 72, -27, zi + 12, 176, 3, 100, "#3fa7d6")
-    p.append(dict(t="rotulo", g="porta_f", x=xc + 160, y=-40, z=zi - 20, txt=f"-A{i + 1}1 IHM 7\""))
+    if vert and not cmd_ext:
+        # v1.53.2 (decisão do engenheiro 25/12/2026, REQ-PNL-036): no rack vertical a porta da frente é perfurada na altura toda da
+        # pilha de módulos e a parte lisa fica acima de 2 m – a IHM é MÓVEL: caixa de sobrepor com base magnética, guardada na parte
+        # lisa de cima da porta; o operador a prende na porta (aço, perfurada ou lisa) na altura de leitura (≈ 1,6 m – ISO 9355-2 /
+        # EN 894-2; NBR IEC 61439-1 §8.5.5) ou a usa na mão. Cabo espiralado ultraflexível blindado (IHM_CABO) com plugue M12 8 polos
+        # na tomada M12 da porta (blindagem 360° na porta); a IHM segue na ponta do barramento com os 120 Ω – o cabo prolonga a
+        # ponta, não cria derivação. Dimensões da caixa, do cabo e pinagem = PREMISSA até o manual.
+        zi = min(z_mod_top + 120, H - 40 - IHM_MOV_A)
+        xi_ = xc - IHM_MOV_L / 2
+        _cx(p, "porta_f", xi_, -24 - IHM_MOV_P, zi, IHM_MOV_L, IHM_MOV_P, IHM_MOV_A, "#20384e")
+        _cx(p, "porta_f", xi_ + 27, -27 - IHM_MOV_P, zi + 35, 176, 3, 100, "#3fa7d6")
+        xg_ = x0 + Lc - 90                                            # tomada M12 no lado da dobradiça, acima da IHM
+        _cx(p, "porta_f", xg_ - 15, -24 - 25, zi + IHM_MOV_A - 30, 30, 25, 30, "#263238")
+        pn.setdefault("_ihm2d", []).append(dict(x=xi_, z=zi, L=IHM_MOV_L, A=IHM_MOV_A, lado="movel", xg=xg_ - x0 + x0,
+                                                zg=zi + IHM_MOV_A - 15))
+        p.append(dict(t="rotulo", g="porta_f", x=xc, y=-40 - IHM_MOV_P, z=zi - 20, txt=f"-A{i + 1}1 IHM 7\" móvel"))
+    else:
+        _cx(p, "porta_f", xc + 60, -24, zi, 200, 6, 130, "#20384e")
+        pn.setdefault("_ihm2d", []).append(dict(x=xc + 60, z=zi, L=200.0, A=130.0))
+        _cx(p, "porta_f", xc + 72, -27, zi + 12, 176, 3, 100, "#3fa7d6")
+        p.append(dict(t="rotulo", g="porta_f", x=xc + 160, y=-40, z=zi - 20, txt=f"-A{i + 1}1 IHM 7\""))
     if cmd_ext:
         for k, (tg, cor) in enumerate(((f"-H{i + 1}1", "#2e7d32"), (f"-H{i + 1}2", "#c62828"))):
             _cl(p, "porta_f", xc - 200 + 60 * k, -30, zi + 60, 22, 12, cor, eixo="y")
@@ -922,6 +1006,11 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         CK.ATENCAO if pn["modulo"].get("peso_estimado") else CK.APROVADO)
     add("Acesso", "frente: módulos, disjuntores e IHM; trás: bornes, canaletas e barra PE (portas com 90° livres)",
         "frente ≥ 1000 / trás ≥ 800 / acima ≥ 500 mm", "manutenção (NBR 5410 / NR-10)", True)
+    if vert and not getattr(ped, "comando_externo", False):             # v1.53.2 (REQ-PNL-036): IHM móvel
+        add("IHM móvel (base magnética)", f"caixa {IHM_MOV_L:.0f} × {IHM_MOV_A:.0f} × {IHM_MOV_P:.0f} mm na porta de aço; cabo RS485 "
+            f"espiralado {IHM_CABO_EXT / 1000:.1f} m (esticado) com plugue M12 na tomada da porta".replace(".", ","),
+            f"ímãs com capa de borracha, cisalhamento total ≥ {IHM_IMA_FATOR:.0f} × peso da IHM + caixa", "PREMISSA – catálogo do ímã e "
+            "manual da IHM (caixa de sobrepor)", True, CK.ATENCAO)
 
 
 # ----------------------------------------------------------------------------------------------- folhas A3

@@ -1,5 +1,5 @@
 {
- "versao": "1.53.1",
- "data": "2026-12-24",
- "resumo": "RFQs do filtro ativo auditadas 5 vezes: painel, esquema, ET, instalação e fabricante coerentes; cabo do alimentador sem sobrecarga (Iz ≥ IB)"
+ "versao": "1.53.2",
+ "data": "2026-12-25",
+ "resumo": "Filtro ativo: projeto executivo de montagem, derivação M8 prensada com fases a 35 mm, IHM móvel magnética com cabo espiralado e M12, curto 50 ms e PE adiabático, porta 2 da IHM no esquema"
 }

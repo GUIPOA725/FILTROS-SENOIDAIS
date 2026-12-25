@@ -238,7 +238,8 @@ def _folha_barramento(c, m, mm, W_, H_):
               + (" (manufacturer's IGBT-line manual – ASSUMPTION for the SiC module; final value in the module manual sent by Electric before "
                  "assembly)" if B.get("sic") else " (manufacturer manual)"))
               if B.get("torque") else "tightening per the module manufacturer manual"),
-             ("Bar × bar / bar × lug joints", "class 8.8 bolt with conical/spring washer; torque per DIN 43673 (M8 20 N·m, M10 40 N·m, "
+             ("Bar × bar / bar × lug joints", "module tap-offs: M8 × 25 flush-head press-in stud + M8 serrated flange nut DIN 6923, 20 N·m (assembly drawings); other joints: "
+              "class 8.8 bolt with plain + conical washer DIN 6796; torque per DIN 43673 (M8 20 N·m, M10 40 N·m, "
               "M12 70 N·m) or the support/lug manufacturer's value – record in the routine test report and mark the bolt (IEC 61439-2 clause 11)"),
              ("Protection against contact", "insulating IP2X (IPXXB) cover over the full height, removable only with a tool (IEC 61439-1 §8.4.2)")]
     L = [("Barra", f"Cu-ETP {B['barra']} mm por fase" + (f", {B['I_adm']} A" if B.get("I_adm") else "")
@@ -254,7 +255,8 @@ def _folha_barramento(c, m, mm, W_, H_):
           + (" (manual da linha IGBT do fabricante – PREMISSA para o módulo SiC; valor final no manual do módulo, que a Electric envia antes "
              "da montagem)" if B.get("sic") else " (manual do fabricante)"))
           if B.get("torque") else "aperto conforme o manual do fabricante do módulo"),
-         ("Uniões barra × barra / barra × terminal", "parafuso classe 8.8 com arruela cônica/de pressão; torque pela DIN 43673 (M8 20 N·m, "
+         ("Uniões barra × barra / barra × terminal", "derivações aos módulos: pino M8 × 25 prensado de cabeça embutida + porca flangeada serrilhada M8 DIN 6923, 20 N·m (projeto "
+          "executivo); demais uniões: parafuso classe 8.8 com arruela lisa + cônica DIN 6796; torque pela DIN 43673 (M8 20 N·m, "
           "M10 40 N·m, M12 70 N·m) ou o valor do fabricante do isolador/terminal – registrar no relatório de ensaio de rotina e marcar o "
           "parafuso (NBR IEC 61439-2 cap. 11)"),
          ("Proteção contra contato", "anteparo isolante IP2X (IPXXB) na altura toda, removível só com ferramenta (NBR IEC 61439-1 §8.4.2)")] \
@@ -344,6 +346,22 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None, rotulos=False,
             c.drawRightString(xo - 1.6 * mm, oy + z * esc - 1.8, f"{z:.0f}")
         c.drawRightString(xo - 1.6 * mm, oy - 1.8, "0")
     for ih in (m.get("ihm") or []):                      # recorte da IHM na porta superior (porta não aparece na vista: tracejado)
+        if ih.get("lado") == "movel":                    # v1.53.2 (REQ-PNL-036): IHM móvel – posição de guarda + prensa-cabo
+            c.saveState(); c.setDash(2, 2); c.setLineWidth(0.5); c.setStrokeColorRGB(0.1, 0.3, 0.7)
+            c.rect(ox1 + ih["x"] * esc, oy + ih["z"] * esc, ih["L"] * esc, ih["A"] * esc, stroke=1, fill=0)
+            c.setDash()
+            c.circle(ox1 + ih["xg"] * esc, oy + ih["zg"] * esc, 10 * esc, stroke=1, fill=0)
+            c.restoreState()
+            c.setFont("Helvetica", 5.6); c.setFillColorRGB(0.1, 0.3, 0.7)
+            for k_, l_ in enumerate((_t2d(f"IHM 7\" MÓVEL – caixa {ih['L']:.0f} × {ih['A']:.0f} mm, base magnética (PREMISSA)",
+                                          f"7\" MOVABLE HMI – {ih['L']:.0f} × {ih['A']:.0f} mm housing, magnetic base (ASSUMPTION)"),
+                                     _t2d(f"guarda: base a {ih['z']:.0f} mm; prende na porta a ≈ 1,6 m ou na mão",
+                                          f"parking: bottom {ih['z']:.0f} mm; attaches to the door at ≈ 1.6 m or hand-held"),
+                                     _t2d(f"círculo = furo da tomada M12 8 polos a {ih['zg']:.0f} mm (cabo espiralado)",
+                                          f"circle = M12 8-pole socket hole at {ih['zg']:.0f} mm (coiled cable)"))):
+                c.drawString(ox1 + ih["x"] * esc, oy + ih["z"] * esc - 6 - k_ * 2.4 * mm, l_)
+            c.setFillColorRGB(0, 0, 0)
+            continue
         c.saveState(); c.setDash(2, 2); c.setLineWidth(0.5); c.setStrokeColorRGB(0.1, 0.3, 0.7)
         c.rect(ox1 + ih["x"] * esc, oy + ih["z"] * esc, ih["L"] * esc, ih["A"] * esc, stroke=1, fill=0)
         c.restoreState()
@@ -368,9 +386,9 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None, rotulos=False,
             xa += cc["largura"]
     c.setFont("Helvetica", 7)
     c.drawString(ox1, oy - 16 * mm, _t2d(f"Escala ≈ 1:{1 / (esc / mm):.0f}. Ordenadas à esquerda = altura da BASE de cada módulo a partir do "
-                 "piso; cotas verticais = demais peças; embaixo: faixa lateral | módulo | faixa lateral; tracejado azul = recorte da IHM na porta.",
+                 "piso; cotas verticais = demais peças; embaixo: faixa lateral | módulo | faixa lateral; tracejado azul = IHM na porta (recorte, ou posição de guarda da IHM móvel).",
                  f"Scale ≈ 1:{1 / (esc / mm):.0f}. Ordinates on the left = height of the BOTTOM of each module above the floor; vertical "
-                 "dimensions = other parts; below: side strip | module | side strip; blue dashed = HMI cut-out in the door."))
+                 "dimensions = other parts; below: side strip | module | side strip; blue dashed = HMI on the door (cut-out, or parking position of the movable HMI)."))
     moldura(1, "PAINEL 2D DE MONTAGEM – VISTAS FRONTAL E TRASEIRA (sem portas)")
     c.showPage()
     # folha 2: lateral + topo
@@ -474,6 +492,10 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None, rotulos=False,
                                       dxfattribs={"layer": "COTAS"}).render()
                     ms.add_linear_dim(base=(x_off, ih["z"] - 40), p1=(x_off, ih["z"]), p2=(x_off + ih["x"], ih["z"]), dimstyle="EZDXF",
                                       dxfattribs={"layer": "COTAS"}).render()
+                    if ih.get("lado") == "movel":                # v1.53.2: furo da tomada M12 da IHM móvel (ø 20)
+                        ms.add_circle((x_off + ih["xg"], ih["zg"]), 10, dxfattribs={"layer": "COTAS"})
+                        ms.add_text("IHM MOVEL - TOMADA M12 8P", dxfattribs={"layer": "COTAS", "height": 18}).set_placement(
+                            (x_off + ih["xg"] + 20, ih["zg"] + 20))
                 for k_, z_ in enumerate(zs):                     # demais cotas verticais da frontal (peças fora dos módulos)
                     ms.add_linear_dim(base=(x_off - 300 - 60 * k_, 0), p1=(x_off, 0), p2=(x_off, z_), angle=90, dimstyle="EZDXF",
                                       dxfattribs={"layer": "COTAS"}).render()

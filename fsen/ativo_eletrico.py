@@ -21,6 +21,9 @@ RHO20 = 0.017241          # Ω·mm²/m cobre recozido 20 °C (IEC 60228)
 ALFA = 0.00393
 X_CABO_OHM_KM = 0.08      # reatância de cabo unipolar em trifólio (típica, 0,6/1 kV)
 K_CU_XLPE = 143           # IEC 60364-5-54 tab. A.54.2 – Cu, isolação XLPE/EPR 90 → 250 °C
+T_CURTO_MONTANTE_S = 0.05   # v1.53.2 (REQ-ATV-037, decisão do engenheiro): curto eliminado no INSTANTÂNEO do disjuntor a montante –
+#   IEEE 1584 (tempo de abertura de disjuntor BT de potência com disparo integral ≈ 3 ciclos); PREMISSA até o I²t/curva do catálogo
+#   (IEC 60364-4-43 §434.5.2: abaixo de 0,1 s vale o I²t de passagem do fabricante); exige falta ≥ Ii e curto retardado desligado
 T_CURTO_S = 0.02          # tempo de passagem conservador para MCCB limitador (½ ciclo + arco); a curva I²t real reduz
 SECOES = (16, 25, 35, 50, 70, 95, 120, 150, 185, 240, 300)
 # IEC 60364-5-52 tab. B.52.13 (NBR 5410 tab. 39) – Cu, XLPE/EPR 90 °C, ar 30 °C, método F, unipolares em trifólio, 3 carregados
@@ -53,7 +56,14 @@ ALFA_APOIO = 1.1          # força no apoio intermediário (IEC 60865-1 §5.4, v
 VAO_ISOL_MM = 300.0       # vão máximo entre isoladores do barramento vertical (desenho 3D, painel3d_ativo)
 MARGEM_SIGMA = 0.90      # v1.53.1 (auditoria 5): σ ≤ 90 % do limite na escolha do vão (critério Electric – evita passar no limite)
 VAOS_ISOL_MM = (300.0, 250.0, 200.0, 150.0, 100.0)   # v1.53.1: o cálculo escolhe o MAIOR vão que passa (σ ∝ l², F ∝ l)
-PASSO_FASES_MM = {3: 30.0, 4: 24.0}   # centro a centro das barras verticais (= desenho 3D); faces largas voltadas uma para a outra
+PASSO_FASES_MM = {3: 35.0, 4: 24.0}   # v1.53.2 (REQ-PNL-035): 3 fases a 35 mm = espessura 10 + ferragem da derivação 15 + isolação 8 +
+#   margem 2 (antes 30 mm: a derivação aparafusada deixava < 8 mm até a outra fase)
+FERRAGEM_DERIV_MM = 15.0   # v1.53.2 (auditoria do executivo, decisão do engenheiro 25/12/2026 – opção a): pino M8 × 25 prensado de cabeça
+#   embutida (cabeça rente na face oposta; ponta 25 − 10 = 15 mm acima da face do terminal) > terminal 70 mm² furo M8 (palma ≤ 4 mm,
+#   PREMISSA) + porca flangeada serrilhada DIN 6923 M8 (m = 8 mm) = 12 mm. A 1ª versão (M10 + arruelas, 12 mm) somava errado: ≈ 20 mm.
+TORQUE_DERIV_NM = 20.0     # M8 em barra de cobre – DIN 43673 (M8 20 N·m, a mesma tabela do M10 40 N·m já usada no projeto)
+DIST_ISOL_MM = 8.0         # NBR IEC 61439-1 tab. 1, Uimp 8 kV
+PASSO_FASES_MM_ANT = 30.0   # centro a centro das barras verticais (= desenho 3D); faces largas voltadas uma para a outra
 
 
 def _tab(t, x):
@@ -148,7 +158,10 @@ def cabo_campo(I_B, In_prot, L_m, V, T_amb, espectro, f1, n_circ_bandeja=1, dU_m
             if s < s_cc:
                 continue
             st_ = npar * s                                          # IEC 60364-5-54 tab. 54.2 pela seção TOTAL da fase
-            spe_req = max(st_ if st_ <= 16 else 16 if st_ <= 35 else st_ / 2, Ik_ka * 1000 * math.sqrt(t_cc_s) / 176)
+            # v1.53.2 (REQ-ATV-037): PE pelo CÁLCULO (IEC 60364-5-54 §543.1.2, S = √(I²t)/k, k 176 PE isolado XLPE) quando há Ik;
+            # a tab. 54.2 (S/2) é o método alternativo da §543.1.1 – a norma pede um OU outro, não o maior dos dois
+            spe_req = (max(Ik_ka * 1000 * math.sqrt(t_cc_s) / 176, 16 if st_ > 16 else st_) if Ik_ka > 0 else
+                       (st_ if st_ <= 16 else 16 if st_ <= 35 else st_ / 2))
             n_pe = 1 if spe_req <= 240 else 2
             spe = min((x for x in SECOES if x >= spe_req / n_pe), default=240)
             return dict(paralelos=npar, secao=s, Iz=round(Iz), I0=IZ_F_TRIFOLIO[s], FCT=fct, FCA=fca, kh=round(kh, 3),
@@ -239,9 +252,10 @@ def calcular(ped, res, pn):
     feeds = [g for g in gabs if g.get("alimentador")] or gabs[:1]
     n_circ = len(feeds) if getattr(ped, "bandeja_compartilhada", True) else 1
     # v1.49.7 (auditoria B5): o alimentador é protegido pelo disjuntor EXISTENTE do QGBT (não pelo geral limitador do painel):
-    # tempo de eliminação = o informado no pedido; sem ele, o mesmo 500 ms adotado no cálculo do arco do lado de linha
+    # tempo de eliminação = o informado no pedido; sem ele, o INSTANTÂNEO do disjuntor do QGBT (50 ms – REQ-ATV-037). O arco do lado
+    # de linha continua com o seu próprio tempo conservador (segurança das pessoas) até o ajuste real do cliente.
     t_inf = float(getattr(ped, "t_protecao_montante_ms", 0) or 0)
-    t_feed = (t_inf or 500.0) / 1000
+    t_feed = (t_inf / 1000) if t_inf else T_CURTO_MONTANTE_S
     out_g = []
     for j, g in enumerate(gabs):
         if not g.get("alimentador") and j > 0:
@@ -274,7 +288,9 @@ def calcular(ped, res, pn):
            "IEC 60364-5-52 §525 / NBR 5410 §6.2.7", c["dU_pct"] <= 2)
         it("Alimentador", f"{tag}: curto no cabo (adiabático)", f"S ≥ {c['S_cc_min']} mm² por condutor",
            f"Ik {Ik:.1f} kA ÷ {c['paralelos']} condutores em paralelo, t {t_feed * 1000:.0f} ms (disjuntor do QGBT"
-       + ("" if t_inf else " – tempo ADOTADO, não informado: confirmar a curva/ajuste do disjuntor existente") + f"), k {K_CU_XLPE}",
+       + ("" if t_inf else " no INSTANTÂNEO – PREMISSA 50 ms (IEEE 1584, ≈ 3 ciclos): confirmar o I²t/curva no catálogo, ajustar Ii abaixo da "
+                            "menor corrente de falta no fim do cabo e o curto retardado desligado") + f"), k {K_CU_XLPE}; PE pelo mesmo I²t "
+       "(IEC 60364-5-54 §543.1.2, k 176)",
        "IEC 60364-4-43 §434.5.2 (NBR 5410 §5.3.5.5.2)", c["secao"] >= c["S_cc_min"],
        None if (c["secao"] < c["S_cc_min"] or t_inf) else "ATENÇÃO")
         if _sso:
@@ -417,7 +433,7 @@ def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it):
     from . import arco as AR
     pr = pn["protecao"]
     tipo = str(pr["geral"].get("tipo") or "MCCB")
-    t_g = CICLOS_GERAL.get(tipo, 3.0) / float(ped.freq_hz or 60)
+    t_g = max(CICLOS_GERAL.get(tipo, 3.0) / float(ped.freq_hz or 60), T_CURTO_MONTANTE_S)   # v1.53.2 (REQ-ATV-037): default 50 ms
     Ik = max(g.get("Ik_gab_ka") or 0 for g in gabs) or 1.0
     ip = kp * math.sqrt(2) * Ik
     G = "Curto – disjuntor geral único"
@@ -425,7 +441,7 @@ def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it):
        "sobrecarga: o módulo limita a própria corrente (limite de corrente da IHM) – ramal não sobrecarregável; curto: protegido pelo "
        "geral a montante, ramal curto (≤ 3 m), sem risco de curto na instalação (cabo isolado, fixado, longe de material combustível)",
        "IEC 60364-4-43 §433.3.1 b) e §434.2.1 (NBR 5410 equivalente); NBR IEC 61439-1 §8.6.4", st="OK")
-    it(G, "Tempo de eliminação pelo geral", f"{t_g * 1000:.0f} ms ({CICLOS_GERAL.get(tipo, 3.0):g} ciclos, {tipo} disparo instantâneo)",
+    it(G, "Tempo de eliminação pelo geral", f"{t_g * 1000:.0f} ms (PREMISSA default 50 ms no instantâneo – típico {tipo} {CICLOS_GERAL.get(tipo, 3.0):g} ciclos)",
        "vale se a corrente de falta passar do ajuste Ii (ver energia incidente); confirmar com a curva do disjuntor escolhido",
        "IEEE 1584-2018 (tempos típicos de abertura de disjuntores BT)", st="OK")
     # ---- ramal do módulo: I²t até o geral abrir (sem limitação de corrente – pior caso)
@@ -466,6 +482,11 @@ def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it):
     ok_din = sig <= sig_lim
     pr["barramento"]["vao_mm"] = round(l * 1000)          # usado no desenho 3D e na lista de material
     pr["barramento"]["passo_mm"] = round(a * 1000)
+    _livre = a * 1000 - e - FERRAGEM_DERIV_MM           # v1.53.2 (REQ-PNL-035): derivação aparafusada cabe entre as fases?
+    it(G, "Barramento: derivação aparafusada entre as fases", f"{_livre:.0f} mm de ar da ferragem à outra fase (mínimo {DIST_ISOL_MM:g} mm)",
+       f"fases a {a * 1000:.0f} mm − barra {e:g} mm − ferragem {FERRAGEM_DERIV_MM:g} mm (ponta do pino M8 × 25 prensado de cabeça "
+       f"embutida; terminal + porca flangeada M8 = 12 mm); as 2 derivações que dividem o mesmo vão ficam desniveladas 35 mm – nunca frente a frente; palma do terminal "
+       "≤ 4 mm PREMISSA (conferir o terminal comprado)", "NBR IEC 61439-1 §8.3.2 e tab. 1 (Uimp 8 kV)", _livre >= DIST_ISOL_MM)
     it(G, "Barramento: esforço eletrodinâmico", f"σ {sig / 1e6:.0f} N/mm² (limite {sig_lim / 1e6:.0f}); crista admissível ip {ip_adm:.0f} kA",
        f"ip presumida {ip:.0f} kA (κ {kp:.2f}); fases a {a * 1000:.0f} mm (centro a centro), isoladores a cada {l * 1000:.0f} mm, barra "
        f"{pr['barramento']['barra']} mm" + (f" – vão reduzido de {VAO_ISOL_MM:.0f} mm (σ {sig300 / 1e6:.0f} N/mm²) para {l * 1000:.0f} mm "

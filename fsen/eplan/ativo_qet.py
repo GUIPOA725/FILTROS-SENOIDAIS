@@ -42,7 +42,7 @@ def _placas_seguranca(ped, calc, pn):
     _d = lambda x, n: f"{float(x):.{n}f}".replace(".", ",")   # noqa: E731
     out = []
     if gu.get("E_linha") is not None:
-        out.append(dict(titulo="ATENÇÃO – RISCO DE ARCO ELÉTRICO", cor=(0.95, 0.55, 0.0), local="porta superior, ao lado da IHM",
+        out.append(dict(titulo="ATENÇÃO – RISCO DE ARCO ELÉTRICO", cor=(0.95, 0.55, 0.0), local="porta da frente, parte de cima",
                         formato="etiqueta de poliéster/vinil 150 × 100 mm (IEEE 1584-2018 / NR-10)",
                         linhas=[f"Tensão nominal {float(ped.tensao_v):g} V – trabalho só com o painel desligado e bloqueado (NR-10)",
                                 f"Lado de linha dos gerais (terminais de entrada): {_d(gu['E_linha'], 1)} cal/cm² a 455 mm – "
@@ -389,7 +389,11 @@ def construir(ped, res, pn, calc, cod, versao, P):
             for k_, nm in enumerate(("A", "B", "G")):
                 nn = fc.no(a1.term("s", k_)[1], 585, pot=f"RS485-{jj}-{nm}")
                 fc.fio(a1.term("s", k_), nn.term("n"), marca="BR", secao="0,5")
-            fc.texto(430, 590, "→ RS485-1 (7A/8B) para os módulos (folha COMUNICAÇÃO)", 6, "#00a000")
+            fc.texto(250, 605, "→ RS485-1 (7A/8B) para os módulos (folha COMUNICAÇÃO)", 6, "#00a000")
+            if _ihm_aqui(gabs, jj):                 # v1.53.2 (auditoria executivo): porta 2 da IHM → bornes -X?4 (supervisório)
+                for k_ in range(3):
+                    bx = fc.el("borne_continuite", 380 + 40 + 20 * k_, 650, f"-X{jj}4:{k_ + 1}", inf(f"-X{jj}4"))
+                    fc.fio(a1.term("s", 3 + k_), bx.term("n"), marca="BR", secao="0,5")
             fc.texto(250, 520, f"RS485-2 (4A/9B) Modbus RTU escravo, endereço {10 + jj} → -X{jj}4 → supervisório (opção: Ethernet Modbus TCP → -X{jj}6)", 6.5, "#00a000")
             _uma = _PA0.n_fisicos(pn) == 1
             # a folha da IHM é desenhada antes de todos os módulos entrarem em mod_tags → conta pelo cálculo dos alimentadores
@@ -407,6 +411,10 @@ def construir(ped, res, pn, calc, cod, versao, P):
                         ("o supervisório lê a IHM pela RS485-2 ou Ethernet (Modbus)." if _uma else
                          "o supervisório lê todas as IHMs pela RS485-2/Ethernet, cada uma num endereço; as IHMs não são ligadas entre si."),
                         "Todos os módulos compensam juntos pelo mesmo jogo de TC."]
+            if _PA0.ihm_movel(ped, pn):            # v1.53.2 (REQ-PNL-036): IHM móvel – a fiação passa por conector na porta
+                _lin += [f"IHM MÓVEL: todos os fios de -A{jj}1 (24 V, RS485-1, RS485-2) passam pela tomada -X{jj}7 (M12 8 polos blindada, na porta) "
+                         "e pelo cabo espiralado;", "-X" + str(jj) + "7: 1 +24 V, 2 0 V, 3 A, 4 B, 5 GND, 6 4A, 7 9B, 8 GND2 (PREMISSA); blindagem 360° "
+                         "na porta. Ethernet (-X" + str(jj) + "6) exige um 2º cabo – com a IHM móvel, supervisório pela RS485-2."]
             for k_l, t_l in enumerate(_lin):
                 fc.texto(60, 140 + 11 * k_l, t_l, 6.5, "#555555")
             fc.texto(60, 110, "Sem comando externo (padrão do fabricante): liga/desliga, alarmes, falhas e comunicação com o supervisório", 7, "#555555")
@@ -603,8 +611,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
             prev = r.term("e")
             k_end += 1
         fr.texto(140 + stp_r * len(mods_c) - 70, y + 24, "120 Ω no último", 6, "#c62828")
-        b1 = fr.el("borne_continuite", 40, y + 60, f"-X{j0}4:1", inf(f"-X{j0}4"))
-        fr.texto(56, y + 64, f"-A{j0}1 porta 2 (Modbus RTU/TCP) → BMS do cliente", 6.5, "#00a000")
+        fr.texto(56, y + 64, f"-A{j0}1 porta 2 (Modbus RTU/TCP) → -X{j0}4 (folha da IHM) → BMS do cliente", 6.5, "#00a000")
     if sic:                                          # v1.51.0: barramento CAN de paralelo entre TODOS os módulos (todos os gabinetes)
         yc = 90 + 150 * len(cadeias)
         fr.texto(4, yc - 8, "CAN (paralelo SiC)", 6.5, "#00a000")
@@ -619,7 +626,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
         fr.texto(120 + stp * len(mod_tags) - 60, yc + 24, "120 Ω nas pontas", 6, "#c62828")
         fr.texto(40, yc + 44, ("CAN em cadeia única por todos os módulos, inclusive entre gabinetes" if len(cadeias) > 1 else
                                f"CAN em cadeia única pelos {len(mod_tags)} módulos, dentro do gabinete")
-                 + " (par trançado blindado 2 × 0,5 mm², 120 Ω nas pontas); o TC entra só no mestre", 6.5, "#555555")
+                 + " (2 pares trançados com blindagem geral 0,5 mm², 120 Ω nas pontas); o TC entra só no mestre", 6.5, "#555555")
         fr.texto(40, yc + 55, "(pinagem e terminação conforme o manual do módulo; terminação na porta CAN livre de cada ponta).", 6.5, "#555555")
     fr.texto(40, 600, "Par trançado blindado 2 × 0,5 mm² + GND (RS485), em canaleta separada da força; blindagem aterrada num só ponto. "
                       "Endereço não pode repetir no mesmo sistema (manual do fabricante).", 6.5, "#555555")
@@ -730,7 +737,7 @@ def dispositivos(ped, res, pn, calc, cod, versao):
           P.bornes += [dict(regua=f"-X{jj}3", n=1, fio=f"{jj}30", de=f"-K{jj}1:13", para="BMS", funcao="alarme (contato seco NA)", folha=""),
                        dict(regua=f"-X{jj}3", n=2, fio=f"{jj}31", de=f"-K{jj}1:14", para="BMS", funcao="alarme (contato seco NA)", folha="")]
         for k, nm in (enumerate(("A", "B", "GND")) if _ihm_aqui(gabs, jj) else ()):
-            P.bornes.append(dict(regua=f"-X{jj}4", n=k + 1, fio="", de=f"-A{jj}1:{nm[0] if nm == 'GND' else nm}", para="BMS",
+            P.bornes.append(dict(regua=f"-X{jj}4", n=k + 1, fio="", de=f"-A{jj}1:{('4A', '9B', 'G2')[k]}", para="BMS",
                                  funcao=f"Modbus RS485 {nm} (porta 2 da IHM)", folha=""))
         if not cmd_ext and _ihm_aqui(gabs, jj):     # v1.53.1 (3ª auditoria M2): RJ45 de passagem na régua e no DE/PARA
             P.bornes.append(dict(regua=f"-X{jj}6", n=1, fio="", de=f"-A{jj}1:ETH", para="BMS (Modbus TCP – opção)",
@@ -752,12 +759,12 @@ def dispositivos(ped, res, pn, calc, cod, versao):
                         n_cond=6, comp_m=calc["tc"]["L"], funcao=f"Secundários dos TC principais – carga {calc['tc']['va']} VA"))
     if not cmd_ext:                                 # v1.53.1 (achado 9): cabos INTERNOS de comunicação especificados (não "a especificar")
         _n = sum(g["n"] for g in gabs)
-        P.cabos.append(dict(id="-W40", de="-A11", para=f"-U1.1 … -U{len(gabs)}.{gabs[-1]['n']}", tipo="par trançado blindado RS485 "
-                            "(impedância 120 Ω, ex.: Belden 3105A/9841 ou equiv.) + condutor GND", secao="0,5", n_cond=3,
+        P.cabos.append(dict(id="-W40", de="-A11", para=f"-U1.1 … -U{len(gabs)}.{gabs[-1]['n']}", tipo="2 pares trançados com blindagem geral 0,5 mm², 120 Ω (par 1 = A/B, "
+                            "1 condutor do par 2 = GND)", secao="0,5", n_cond=3,
                             comp_m=round(1.5 + 0.6 * _n, 1), funcao="RS485-1 IHM → módulos, cadeia mão a mão (7A/8B), 120 Ω no último"))
         if m.get("tc_so_mestre"):
-            P.cabos.append(dict(id="-W41", de=f"-U1.1", para=f"-U{len(gabs)}.{gabs[-1]['n']}", tipo="par trançado blindado CAN "
-                                "(impedância 120 Ω, ex.: cabo CAN/DeviceNet 2 × 0,5 mm² ou equiv.) + GND – ou o cabo que vier com os módulos",
+            P.cabos.append(dict(id="-W41", de=f"-U1.1", para=f"-U{len(gabs)}.{gabs[-1]['n']}", tipo="2 pares trançados com blindagem geral 0,5 mm², 120 Ω "
+                                "(par 1 = H/L, 1 condutor do par 2 = GND) – ou o cabo que vier com os módulos",
                                 secao="0,5", n_cond=3, comp_m=round(0.6 * _n, 1),
                                 funcao="CAN de paralelo módulo a módulo (CAN1 → CAN2), 120 Ω nas 2 pontas"))
     from .. import painel_ativo as _PA1
@@ -806,7 +813,7 @@ def _fios_com(lin, gabs, sic, bm):
             conds = [(c_, pin485(ta, c_), pin485(tb, c_), f"RS485-1 {nm_}") for c_, nm_ in (("A", "A (D+)"), ("B", "B (D−)"), ("G", "GND / blindagem"))]
         for suf, p1, p2, pot in conds:
             out.append(dict(l, fio=f"{l['fio']}{suf}", de=f"{ta}:{p1}", para=f"{tb}:{p2}", secao="0,5", cor="BR", tipo="Comunicação",
-                            potencial=pot + " – par trançado blindado 2 × 0,5 mm²"))
+                            potencial=pot + " – 2 pares trançados blindados 0,5 mm²"))
     k = 0
     for rede, ab in (("485", ("A", "B")), ("can", ("H", "L"))):
         for (r_, tg), ps in uso.items():
@@ -841,8 +848,13 @@ def _fios_com(lin, gabs, sic, bm):
         if ch in vis:
             continue
         vis.add(ch)
-        ext = any(_re.match(r"^(-QF\d|-T\d:|-TA\d|-W\d|PE QGBT|L\d QGBT)", str(x or "")) for x in (l["de"], l["para"]))
-        uni.append(dict(l, escopo=("instaladora (externo)" if ext else "montadora (interno)")))
+        # v1.53.2 (executivo): -W1/-W2 são os BARRAMENTOS internos (ramais e geral → barra = montadora); externos só os cabos
+        # -W1x/-W2x/-W3x do QGBT (-W40/-W41 = comunicação interna)
+        ext = any(_re.match(r"^(-QF\d|-T\d:|-TA\d|-W[123]\d(?!\d)|PE QGBT|L\d QGBT)", str(x or "")) for x in (l["de"], l["para"]))
+        _tp = l.get("tipo")
+        if _tp == "Força" and any(_re.search(r"(:CT\d|:S[12]$|^-X1:)", str(x or "")) for x in (l["de"], l["para"])):
+            _tp = "Medição (TC)"                       # v1.53.2 (executivo): circuito de TC não é "Força" para o montador
+        uni.append(dict(l, tipo=_tp, escopo=("instaladora (externo)" if ext else "montadora (interno)")))
     uni.sort(key=lambda l: l["escopo"].startswith("instaladora"))
     return uni
 

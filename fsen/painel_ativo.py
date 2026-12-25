@@ -605,11 +605,24 @@ def texto_barramento(pn, res, lang="pt"):
     return t + (f"; current-limiting main breaker, let-through peak ≤ {v(gu['ip_adm_ka'], 0)} kA" if gu.get("limitador") else "")
 
 
+def ihm_movel(ped, pn):
+    """v1.53.2 (decisão do engenheiro 25/12/2026): no rack vertical sem comando externo a IHM é móvel (base magnética,
+    cabo RS485 ultraflexível) – a porta da frente é perfurada na altura toda da pilha de módulos. Mesma regra do 3D (painel3d_ativo._geral_gab)."""
+    return bool((pn.get("arranjo") or {}).get("barramento_vertical")) and not getattr(ped, "comando_externo", False)
+
+
 def texto_portas(ped, pn, lang="pt"):
     """v1.53.1 (auditoria RFQ, achado 3): onde ficam a IHM e as manoplas dos gerais – a mesma regra do 3D (geral embaixo com entrada
     de cabos por baixo no padrão vertical)."""
     baixo = getattr(ped, "entrada_cabos", "baixo") != "cima" and bool((pn.get("arranjo") or {}).get("barramento_vertical"))
     n_g = len([g for g in (pn.get("gabinetes") or []) if g.get("alimentador")]) or 1
+    if baixo and ihm_movel(ped, pn):
+        man = ("as manoplas rotativas dos 2 disjuntores gerais" if n_g > 1 else "a manopla rotativa do disjuntor geral") if lang == "pt" else \
+              ("the rotary handles of the 2 main breakers" if n_g > 1 else "the rotary handle of the main breaker")
+        return (f"porta da frente em duas: a de cima lisa (com dobradiças); a de baixo perfurada na frente de cada módulo e, embaixo da faixa "
+                f"perfurada, {man} (os gerais ficam embaixo); IHM 7\" MÓVEL com base magnética, guardada na parte lisa de cima e presa na porta na altura de leitura (≈ 1,6 m), cabo espiralado ultraflexível com conector M12 na porta") if lang == "pt" else (
+                f"front door in two parts: upper plain hinged door; lower perforated in front of each module and, below the perforated band, "
+                f"{man} (main breakers at the bottom); 7\" MOVABLE HMI with magnetic base, parked on the upper plain part and attached to the door at reading height (≈ 1.6 m), ultra-flexible coiled cable with M12 connector on the door")
     if lang == "pt":
         man = "as manoplas rotativas dos 2 disjuntores gerais" if n_g > 1 else "a manopla rotativa do disjuntor geral"
         return (f"porta da frente em duas: a de cima lisa (porta com dobradiças), com a IHM 7\"; a de baixo perfurada na frente de cada módulo e, embaixo da "
@@ -837,7 +850,7 @@ def lista_material(ped, res, pn):
     L.append(("Bornes seccionáveis de curto-circuito para TC (um por fase e por jogo de TC) + bornes " +
               ("de comando, RS485 e 24 Vcc" if cmd_ext else "RS485/Modbus da IHM para o supervisório"), 1, "cj"))
     if esc["n"] > 1 or mt.get("ihm"):
-        L.append(("Cabo RS485 par trançado blindado 2 × 0,5 mm² + GND em cadeia módulo a módulo até a IHM + resistor de terminação 120 Ω "
+        L.append(("Cabo RS485 com 2 pares trançados e blindagem geral 0,5 mm² (par 1 = A/B, par 2 = GND) em cadeia módulo a módulo até a IHM + resistor de terminação 120 Ω "
                   "(igual ao esquema elétrico)", 1, "lote"))
         L.append(("Recorte na porta e fixação da IHM 7\" (a IHM vem com os módulos, do fabricante dos módulos) – uma por gabinete "
                   "físico (até 8 módulos por IHM)", n_fisicos(pn), "pç"))
@@ -906,20 +919,34 @@ def lista_orcamento(ped, res, pn):
         L_bar = _m.ceil(L_fase * 1.1 * 10) / 10                   # + 10 % (curvas, furação)
         n_apoio = _geo["apoios_por_barramento"]
         L_vert = (max(b["z_hi"] for b in _geo["barras"]) - min(b["z_lo"] for b in _geo["barras"])) / 1000
+    # v1.53.2 (auditoria executivo): barras VERTICAIS = soma dos cortes do executivo + 10 %; ligações H1 (geral → barra) em item próprio
+    _L_tot_bar = round(sum(b["z_hi"] - b["z_lo"] for b in _geo["barras"]) / 1000 * 1.1, 1) if _geo else None
+    _L_h1 = round(sum(b["link"] for b in _geo["barras"]) / 1000 * 1.1, 1) if _geo else None
     F_ap = gu.get("F_apoio_kn")
     S_pe_b = _pe_iec61439(S_b)
     pe_bar = next(((a, b) for a, b in ((20, 5), (25, 5), (30, 5), (40, 5), (50, 5), (40, 10), (50, 10), (60, 10)) if a * b >= S_pe_b), (60, 10))
     c_man, c_rec = cabo_modulo(ped, m)
     pe_mod = next((x for x in BITOLAS if x >= (c_rec / 2 if c_rec > 35 else c_rec)), c_rec) if c_rec else 0
     L_ramal = 1.0                                               # m por ramal barramento → módulo (estimado – medir no 2D)
+    _L_f = _L_pe = None                                         # v1.53.2 (auditoria executivo): soma dos cortes da rota real do 3D
+    try:
+        from . import painel3d_ativo as _P3m
+        _cx = _P3m.modelo(ped, res, pn).get("cabos_ex") or []
+        if _cx:
+            _ct = lambda L: _m.ceil((L + 150) / 10) * 10 / 1000       # noqa: E731 – mesmo corte do executivo (rota + 150 mm)
+            _L_f = round(sum(_ct(c["L"]) for c in _cx if c["tipo"] == "F") * 1.1, 1)
+            _L_pe = round(sum(_ct(c["L"]) for c in _cx if c["tipo"] != "F") * 1.1, 1)
+    except Exception:                                           # noqa: BLE001
+        _L_f = _L_pe = None
     H, W, P = dim["altura"], dim["largura"], dim["profundidade"]
     L = []
     a = L.append
     _baixo = getattr(ped, "entrada_cabos", "baixo") != "cima"
     _man = ("das manoplas rotativas dos 2 disjuntores gerais, que ficam" if nal > 1 else "da manopla rotativa do disjuntor geral, que fica")
-    _portas_txt = ((f"superior lisa (porta, com dobradiças) com o recorte da IHM; inferior perfurada ≥ 45 % na altura dos módulos e, "
+    _ihm_txt = "com a tomada M12 da IHM móvel (base magnética)" if ihm_movel(ped, pn) else "com o recorte da IHM"   # v1.53.2
+    _portas_txt = ((f"superior lisa (porta, com dobradiças) {_ihm_txt}; inferior perfurada ≥ 45 % na altura dos módulos e, "
                     f"abaixo da faixa perfurada, o recorte {_man} embaixo") if _baixo else
-                   f"superior lisa (porta, com dobradiças) com o recorte da IHM e {_man} em cima; inferior perfurada ≥ 45 % na "
+                   f"superior lisa (porta, com dobradiças) {_ihm_txt} e {_man} em cima; inferior perfurada ≥ 45 % na "
                    "altura dos módulos")
     a(("Estrutura", f"Gabinete autoportante modular {W / ncol:.0f} × {P:.0f} × {H:.0f} mm (L × P × A) + base/soleira 100 mm, chapa ≥ 1,5 mm "
        "(portas 2 mm), RAL 7035, com: teto, laterais (só nas extremidades), porta frontal em duas partes (" + _portas_txt + "), porta "
@@ -972,15 +999,20 @@ def lista_orcamento(ped, res, pn):
     if gu and _lim:
         _cc += (f"; mesmo assim a barra só aguenta crista de {_ipa:.0f} kA – EXIGIDO também disjuntor geral LIMITADOR com crista deixada "
                 f"passar ≤ {_ipa:.0f} kA em {gu.get('Ik_ka', 0):.1f} kA, comprovada pela curva de limitação do fabricante")
-    a(("Barramento", f"Barra de cobre eletrolítico (Cu-ETP) {pr['barramento']['barra']} mm por fase, " + (f"{nal} barramentos verticais traseiros (um por alimentador)" if nal > 1 else "1 barramento vertical traseiro") + (f", {L_bar:.1f} m por fase (maior barra do desenho 2D/3D: {_geo['L_fase_max_m']:.2f} m entre o geral e o topo da pilha de "
-          f"{n_col_max} módulos, com a ligação ao geral, + 10 % para dobras e furação), furação" if _geo else
+    a(("Barramento", f"Barra de cobre eletrolítico (Cu-ETP) {pr['barramento']['barra']} mm por fase, " + (f"{nal} barramentos verticais traseiros (um por alimentador)" if nal > 1 else "1 barramento vertical traseiro") + (f" – barras VERTICAIS: soma dos {len(_geo['barras'])} cortes da tabela de barras do projeto executivo + 10 % de perda de "
+          "corte (a ligação de cada geral à barra é o item seguinte), furação" if _geo else
           f", ≈ {L_bar:.1f} m por fase (estimado: pilha de {n_col_max} módulos + ligação ao geral; confirmar no 2D), furação")
-       + f" conforme os desenhos; {_cc}; peso de cobre ≈ {3 * nal * L_bar * kg_m:.1f} kg ({kg_m:.2f} kg/m, só "
+       + f" conforme os desenhos; {_cc}; peso de cobre ≈ {(_L_tot_bar or 3 * nal * L_bar) * kg_m:.1f} kg ({kg_m:.2f} kg/m, só "
        "referência – o item é cotado por metro)", "NBR IEC 61439-1 §10.11; IEC 60865-1; estanhamento: informar se cotado",
-       round(3 * nal * L_bar, 1), "m"))
+       _L_tot_bar or round(3 * nal * L_bar, 1), "m"))
+    if _L_h1:
+        a(("Barramento", f"Barra Cu-ETP {pr['barramento']['barra']} mm para as ligações de cada geral à ponta de baixo da barra vertical "
+           f"({len(_geo['barras'])} peças; comprimento pela geometria do 3D + 10 % – comprimento final pelo desenho H1 da montadora)",
+           "NBR IEC 61439-1 §8.3.2; DIN 43673", _L_h1, "m"))
     a(("Barramento", f"Suporte isolante tripolar para barra {pr['barramento']['barra']} mm, apoios a cada {l_iso * 1000:.0f} mm (vão do cálculo "
-       f"de curto) em TODO o comprimento vertical da barra (do geral ao topo): {n_apoio} por barramento ({L_vert:.2f} m ÷ "
-       f"{l_iso * 1000:.0f} mm, arredondado para cima, + 1 – apoio nas 2 pontas)"
+       f"de curto) em TODO o comprimento vertical da barra (do geral ao topo): {n_apoio} por barramento "
+       + ("(alturas na tabela de suportes do projeto executivo: nas 2 pontas e a cada ≤ vão, fora das janelas das derivações)" if _geo else
+          f"({L_vert:.2f} m ÷ {l_iso * 1000:.0f} mm, arredondado para cima, + 1 – apoio nas 2 pontas)")
        + (f"; resistência à flexão de cada isolador > {F_ap:.1f} kN (força no apoio com a crista presumida – cálculo Electric, "
           "IEC 60865-1)" if F_ap else ""),
        "isolador de resina/poliéster com fibra de vidro, classe de isolamento ≥ 1 kV; IEC 60865-1", n_apoio * nal, "pç"))
@@ -990,14 +1022,24 @@ def lista_orcamento(ped, res, pn):
     if alim2:
         a(("Barramento", "Barreira isolante entre os 2 barramentos verticais, na altura toda do barramento, espessura ≥ 3 mm, autoextinguível",
            "policarbonato ou poliéster com fibra de vidro, UL 94 V-0", 1, "pç"))
-    a(("Ramais aos módulos", f"Cabo flexível classe 5 Cu {c_rec} mm² 0,6/1 kV 90 °C (fases) barramento → módulo, ≈ {L_ramal:.1f} m por fase e por "
-       "módulo (estimado)" + (f" – manual: {c_man:g} mm²; uma bitola acima pela corrente de alta frequência" if c_man and c_rec != c_man else "")
-       + (" – bitola a confirmar no manual do módulo SiC" if sic else ""), "NBR NM 280 classe 5; NBR 5410", round(3 * esc["n"] * L_ramal, 1), "m"))
-    a(("Ramais aos módulos", f"Cabo flexível Cu {pe_mod} mm² verde-amarelo, PE de cada módulo à barra PE", "NBR NM 280 classe 5",
-       round(esc["n"] * L_ramal, 1), "m"))
-    a(("Terminais", f"Terminal de compressão tubular de cobre estanhado {c_rec} mm² (fases: barramento e módulo)"
-       + (" – furo conforme o borne do módulo SiC (a confirmar)" if sic else ""), "compressão com matriz do fabricante do terminal",
-       3 * 2 * esc["n"], "pç"))
+    a(("Ramais aos módulos", f"Cabo flexível classe 5 Cu {c_rec} mm² 0,6/1 kV 90 °C (fases) barramento → módulo, "
+       + ("soma dos comprimentos de corte da tabela de cabos do projeto executivo + 10 %" if _L_f else
+          f"≈ {L_ramal:.1f} m por fase e por módulo (estimado)") + (f" – manual: {c_man:g} mm²; uma bitola acima pela corrente de alta frequência" if c_man and c_rec != c_man else "")
+       + (" – bitola a confirmar no manual do módulo SiC" if sic else ""), "NBR NM 280 classe 5; NBR 5410", _L_f or round(3 * esc["n"] * L_ramal, 1), "m"))
+    a(("Ramais aos módulos", f"Cabo flexível Cu {pe_mod} mm² verde-amarelo, PE de cada módulo à barra PE"
+       + (" (soma dos cortes da tabela de cabos do projeto executivo + 10 %)" if _L_pe else ""), "NBR NM 280 classe 5",
+       _L_pe or round(esc["n"] * L_ramal, 1), "m"))
+    a(("Terminais", f"Terminal de compressão tubular de cobre estanhado {c_rec} mm² " + ("furo M8, palma ≤ 4 mm " if _geo else "")
+       + "(fases, lado do BARRAMENTO)", "compressão com matriz do fabricante do terminal", 3 * esc["n"], "pç"))
+    a(("Terminais", f"Terminal de compressão tubular de cobre estanhado {c_rec} mm² (fases, lado do MÓDULO) – furo conforme o borne do módulo"
+       + (" (PREMISSA até o manual do módulo SiC)" if sic else ""), "compressão com matriz do fabricante do terminal", 3 * esc["n"], "pç"))
+    if _geo and _geo.get("derivs"):
+        a(("Barramento", "Derivações aos módulos: pino roscado M8 × 25 prensado de cabeça embutida (self-clinching, aço inox, cabeça rente na face "
+           "OPOSTA ao terminal) + porca flangeada serrilhada M8 – instalado na bancada antes de montar as barras", "pino: catálogo do fabricante "
+           "(PREMISSA, furo e prensagem em cobre); porca DIN 6923 (EN 1661) classe 8", 3 * esc["n"], "cj"))
+    a(("Barramento", "Ferragem das uniões: parafusos, arruelas e porcas da ligação geral → barra (H1), da barra PE e da fixação dos "
+       "suportes, porcas gaiola M6 das orelhas dos módulos, pasta de contato para cobre, termocontrátil dos terminais, abraçadeiras, "
+       "trilho DIN, terminais de fim, tampas e pontes de curto dos bornes", "conforme o projeto executivo", 1, "lote"))
     a(("Terminais", f"Terminal de compressão {pe_mod} mm² (PE dos módulos)", "idem", 2 * esc["n"], "pç"))
     a(("Aterramento", f"Barra PE de cobre {pe_bar[0]} × {pe_bar[1]} mm (≥ {S_pe_b:.0f} mm² para a barra de fase de {S_b:.0f} mm²), na largura do painel, "
        "com furação para os PE dos módulos, da entrada e das cordoalhas", "IEC 61439-1 tabela 5 (seção do PE)", round(W / 1000 + 0.2, 1), "m"))
@@ -1017,12 +1059,17 @@ def lista_orcamento(ped, res, pn):
                        "conforme o esquema elétrico, com a terminação de 120 Ω TR.1 no último módulo da cadeia. Bornes "
                        "CAN1/CAN2 do módulo: PREMISSA, conforme o manual do módulo – a montadora passa, fixa, identifica e ensaia a "
                        "continuidade" if sic else
-                       "Cabo RS485 par trançado blindado 2 × 0,5 mm² + GND em cadeia módulo a módulo até a IHM + resistor de terminação 120 Ω"),
+                       "Cabo RS485 com 2 pares trançados e blindagem geral 0,5 mm² (par 1 = A/B, par 2 = GND) em cadeia módulo a módulo até a IHM + resistor de terminação 120 Ω"),
        "conforme o esquema elétrico", 1, "lote"))
     _s_tc = float(((el.get("tc") or {}).get("secao")) or 2.5)        # mesma seção do -W20 (esquema) – memória de cálculo do TC
     a(("Comunicação", "Cabo de sinal dos TC dentro do painel (bornes -X1 → módulo mestre" + ("" if sic else " e laço pelos módulos")
-       + f"): par trançado blindado {_s_tc:g} mm² (mesma seção do cabo -W20 do QGBT)", "conforme o esquema elétrico", 1, "lote"))
-    a(("IHM", "Recorte na porta superior e fixação da IHM 7\" (a IHM vem com os módulos, fornecimento Electric) – uma por gabinete físico, "
+       + f"): cabo blindado 6 × {_s_tc:g} mm² (3 pares S1/S2, preto numerado – mesma seção do cabo -W20 do QGBT)", "conforme o esquema elétrico", 1, "lote"))
+    from . import painel3d_ativo as _P3A               # v1.53.2: textos da IHM móvel (cabo e conector)
+    a(("IHM", ("IHM 7\" MÓVEL, aparente por fora: caixa de sobrepor com base magnética (ímãs com capa de borracha, cisalhamento ≥ 3 × peso "
+               "– PREMISSA), guardada na parte lisa de cima da porta, presa na porta na altura de leitura ou usada na mão; "
+               + _P3A.IHM_CABO + ", com plugue M12 8 polos; " + _P3A.IHM_CONECTOR
+               + "; por dentro, da tomada à canaleta com laço de 600 mm na dobradiça" if ihm_movel(ped, pn) else
+               "Recorte na porta superior e fixação da IHM 7\"") + " (a IHM vem com os módulos, fornecimento Electric) – uma por gabinete físico, "
        "uma só cadeia de comunicação com todos os módulos", "conforme o 3D", n_fisicos(pn), "pç"))
     a(("Identificação", "Plaquetas de identificação (acrílico gravado), anilhas nos cabos, etiqueta de risco de arco elétrico"
        + (f" (energia incidente a 455 mm: lado de linha dos gerais {gu['E_linha']:.1f} cal/cm²; barramento e módulos "

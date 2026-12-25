@@ -176,10 +176,11 @@ def _def_propria(nome):
                 f'<informations>FSEN</informations><description>{"".join(d)}</description></definition>')
     if nome in ("fonte24", "ihm"):          # fonte 24 Vcc (L N → + −) / IHM (+ − em cima, A B G embaixo)
         top = ("L", "N") if nome == "fonte24" else ("+", "−")
-        bot = ("+", "−") if nome == "fonte24" else ("A", "B", "G")
+        bot = ("+", "−") if nome == "fonte24" else ("A", "B", "G", "4A", "9B", "G2")   # v1.53.2: IHM com as 2 portas RS485
         txt = "230 V~ / 24 V=" if nome == "fonte24" else 'IHM 7&quot;'
-        d = [f'<rect x="-30" y="-18" width="70" height="36" {st}/>', f'<text x="-26" y="3" size="6" text="{txt}"/>',
-             '<input x="44" y="4" size="10" text="_" tagg="label"/>']
+        _wr = 70 if nome == "fonte24" else 130
+        d = [f'<rect x="-30" y="-18" width="{_wr}" height="36" {st}/>', f'<text x="-26" y="3" size="6" text="{txt}"/>',
+             f'<input x="{_wr - 26}" y="4" size="10" text="_" tagg="label"/>']
         for k, t in enumerate(top):
             x = -20 + 20 * k
             d.append(f'<line x1="{x}" y1="-28" x2="{x}" y2="-18" {st}/><terminal x="{x}" y="-28" orientation="n"/>'
@@ -188,7 +189,7 @@ def _def_propria(nome):
             x = -20 + 20 * k
             d.append(f'<line x1="{x}" y1="18" x2="{x}" y2="28" {st}/><terminal x="{x}" y="28" orientation="s"/>'
                      f'<text x="{x + 2}" y="15" size="5" text="{t}"/>')
-        return (f'<definition type="element" width="90" height="60" hotspot_x="35" hotspot_y="30" link_type="simple" version="0.90">'
+        return (f'<definition type="element" width="{_wr + 20}" height="60" hotspot_x="35" hotspot_y="30" link_type="simple" version="0.90">'
                 f'<names><name lang="pt">{"Fonte 24 Vcc" if nome == "fonte24" else "IHM"}</name><name lang="en">{nome}</name></names>'
                 f'<informations>FSEN</informations><description>{"".join(d)}</description></definition>')
     if nome == "rs485":                     # porta RS485 de um equipamento (par blindado entra e sai)
@@ -269,7 +270,7 @@ NOMES_TERM = {
     "tc_sec": {("n", 0): "S2", ("s", 0): "S1"},
     "dps3": {("n", 0): "L1", ("n", 1): "L2", ("n", 2): "L3", ("s", 0): "PE"},
     "fonte24": {("n", 0): "L", ("n", 1): "N", ("s", 0): "+", ("s", 1): "-"},
-    "ihm": {("n", 0): "+", ("n", 1): "-", ("s", 0): "A", ("s", 1): "B", ("s", 2): "G"},
+    "ihm": {("n", 0): "+", ("n", 1): "-", ("s", 0): "A", ("s", 1): "B", ("s", 2): "G", ("s", 3): "4A", ("s", 4): "9B", ("s", 5): "G2"},
     "rs485": {("w", 0): "IN", ("e", 0): "OUT"},
     "tore1": {("n", 0): "P1", ("s", 0): "P2", ("e", 0): "S1", ("e", 1): "S2"},
 }

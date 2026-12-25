@@ -683,3 +683,13 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
 - Decisão: pode publicar
 
 **Análise (v1.53.1):** RFQs do filtro ativo da Fraport (fabricante EN, montadora e instaladora PT) auditadas 5 vezes por revisor independente até zerar os críticos; correções na fonte (painel, desenho geral, 2D/DXF, 3D, ET, esquema, planilhas, instalação, EN). Engenharia: verificação a 47 °C (ano extremo), barramento na faixa real por dentro das colunas com vão da IEC 60865-1 e margem de 10 %, e, por decisão do engenheiro, alimentador 2 × 185 mm² por fase sem proteção de sobrecarga (IEC 60364-4-43 §433.3.1 b) – um leito por alimentador, PREMISSA até a B4, cabo opcional na instaladora. Esquema continua fora do pacote do fabricante (REQ-ATV-017). REQ-PNL-033 "regressão" = ID duplicado (conhecido).
+
+## Revisão – v1.53.2 – 2026-12-25 10:33
+- Requisitos: 209 | APROVADO 130 | ATENÇÃO 51 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261225_1019 (filtro ativo: AHF-1200A-380V_20261225_1019 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-PNL-035 MELHOROU (REPROVADO→APROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.53.2):** projeto executivo de montagem do filtro ativo (REQ-PNL-035) auditado 2 vezes "como montador" (40 + 25 achados, corrigidos na fonte); derivação do barramento com pino M8 prensado e fases a 35 mm (isolação ≥ 8 mm); curto a 50 ms por padrão e PE adiabático (REQ-ATV-037: Fraport PE 240 → 95 mm²); IHM móvel magnética na frente com cabo espiralado e M12 (REQ-PNL-036). REQ-PNL-033 "regrediu" por ID duplicado no registro – não é regressão real. Fraport F18: 0 erro, 0 reprovado, sem texto sem tradução, sem marca nos documentos locais. RFQs da v1.53.1 já enviadas precisam ser reenviadas.
