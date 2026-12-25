@@ -98,6 +98,13 @@ def _req_padrao(ped):
              "as portas abertas.", ref="padrão Electric"),
         dict(item="Comunicação", requisito="Bornes e cabo para a interface de comunicação dos módulos/IHM com o supervisório do cliente "
              "(protocolo conforme o fabricante dos módulos).", ref="padrão Electric"),
+        # v1.54.0 (banca H9/H10): verificações de projeto que NÃO podem ser por cálculo neste painel
+        dict(item="Verificação de projeto – temperatura", requisito="Elevação de temperatura (§10.10) por ensaio (§10.10.2) ou derivação de "
+             "projeto ensaiado (§10.10.3); o cálculo do §10.10.4 não se aplica (ventilação forçada pelos módulos, circuitos > 630 A). "
+             "RDF 1,0.", ref="NBR IEC 61439-1 §10.10"),
+        dict(item="Verificação de projeto – curto-circuito", requisito="Sistema de barras e suportes com ensaio declarado ou comparação "
+             "com projeto de referência ensaiado (tab. 13); I²t e crista deixados passar pelos gerais ≤ os do ensaio de referência.",
+             ref="NBR IEC 61439-1 §10.11"),
     ]
 
 
@@ -225,8 +232,9 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                                 f"(L × P × A), mais base de {dim.get('base', 100)} mm; peso ≈ {pn['peso_kg']} kg com os módulos"],
                      *([["Alimentação do gabinete", "2 alimentadores no mesmo gabinete: 2 disjuntores gerais embaixo, lado a lado, cada um com manopla "
                          "rotativa na porta e intertravamento (a porta só abre com OS DOIS em OFF), cada um com o seu barramento vertical traseiro "
-                         "(metade dos módulos), barreira isolante entre os dois barramentos, tampa IP2X nos bornes de entrada e placa "
-                         "\"DUAS ALIMENTAÇÕES – desligar os 2 disjuntores do QGBT antes de intervir\""]] if alim2 else []),
+                         "(metade dos módulos), barreira isolante entre os dois barramentos, tampa IP2X nos bornes de entrada, porta "
+                         "traseira intertravada com os 2 gerais e placa \"DUAS ALIMENTAÇÕES – desligar os 2 disjuntores do QGBT antes de "
+                         "intervir\" na porta da frente e na traseira"]] if alim2 else []),
                      ["Perdas totais (calor para a sala)", f"{tm['perdas_w']['total'] / 1000:.2f} kW".replace(".", ",")],
                      ["Grau de proteção", pn["ip"]],
                      ["Local de instalação", ((f"sala abrigada sem climatização; ar na entrada dos módulos de {tl.get('ar_min', 0):.0f} a "
@@ -264,14 +272,46 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                   pequeno=True)
             num += 1
 
+            # v1.54.0 (banca H9/H10): verificações de projeto exigidas – a montadora é o fabricante do conjunto (NBR IEC 61439-1 §3.10.2)
+            D.titulo(1, str(num), "Verificações de projeto exigidas da montadora (NBR IEC 61439-1 cap. 10)", quebra=True)
+            _P = (pn.get("termica") or {}).get("perdas_w", {}).get("total", 0) / 1000
+            _amb = float(tl.get("ar_max_ext") or getattr(ped, "amb_c", 0) or 0)
+            _gu = ((res.get("eletrico") or {}).get("curto") or {}).get("geral_unico") or {}
+            for t in [("Elevação de temperatura (§10.10): verificação de projeto PENDENTE – só por ensaio (§10.10.2) ou derivação de "
+                       "projeto ensaiado (§10.10.3). O cálculo (§10.10.4) não se aplica: a ventilação é forçada pelos ventiladores dos "
+                       "módulos, os circuitos passam de 630 A e o calor não é uniforme. Condições: "
+                       + f"{_P:.1f} kW de perdas internas, RDF 1,0 (todos os módulos operam juntos e continuamente)".replace(".", ",")
+                       + (f", ar ambiente de projeto até {_amb:.0f} °C – acima das condições normais do §7.1 (40 °C máx., média de 24 h "
+                          "≤ 35 °C): condição especial acordada pelo §7.2" if _amb > 40 else
+                          f", ar ambiente de projeto até {_amb:.0f} °C (condições normais do §7.1)" if _amb else "")
+                       + ". Informar na proposta qual caminho será usado e o relatório de referência."),
+                      ("Suportabilidade ao curto-circuito (§10.11): verificação de projeto PENDENTE – sistema de barras e suportes com "
+                       "ensaio declarado pelo fabricante do sistema ou comparação com projeto de referência ensaiado pela tab. 13 (mesmo "
+                       "suporte, passo igual ou maior, vão igual ou menor, mesma seção ou maior), com I²t e crista deixados passar pelos "
+                       "gerais ≤ os do ensaio de referência"
+                       + (f" (Icc presumida {_gu.get('Ik_ka', 0):.1f} kA, crista {_gu.get('ip_ka', 0):.0f} kA)".replace(".", ",") if _gu.get("Ik_ka") else "")
+                       + ". O cálculo Electric pela IEC 60865-1 (passo, vão, força no apoio) é pré-dimensionamento, não verificação. "
+                       "Suportes especificados por Ipk ensaiado, passo, vão, CTI e escoamento (lista de material); apoio da ligação H1 a ≤ "
+                       "100 mm do borne do geral e vão ≤ 200 mm."),
+                      ("Demais verificações (§10.2 a §10.9, §10.12 e §10.13): materiais, grau de proteção (IP2X com a esfera de 12,5 mm e o "
+                       "dedo de prova), distâncias de isolação e de escoamento, proteção contra choque (porta traseira intertravada com os "
+                       "gerais), incorporação de componentes, circuitos internos, terminais externos, dielétrico, EMC (ambiente A) e "
+                       "operação mecânica dos intertravamentos."),
+                      "Entregar com a proposta a forma de verificação de cada item e, com o painel, os relatórios e a declaração de conformidade."]:
+                D.item(t)
+            num += 1
+
             D.titulo(1, str(num), "Ensaios e aceitação em fábrica (TAF)", quebra=True)
             for t in ["Ensaio de aceitação em fábrica com a presença da Electric, agendado com 5 dias úteis de antecedência; o cliente final "
                       "pode acompanhar.",
-                      "Ensaios de rotina da NBR IEC 61439-2 (cap. 11): inspeção visual, de fiação e de identificação; continuidade do PE; "
+                      "Ensaios de rotina da NBR IEC 61439-2 (cap. 11): inspeção visual, de fiação e de identificação; grau de proteção "
+                      "(esfera de 12,5 mm nas portas perfuradas, dedo de prova nos anteparos e nas passagens dos ramais – 11.2); "
+                      "intertravamento da porta traseira com os gerais (11.8); continuidade do PE; "
                       "torque marcado; tensão aplicada e resistência de isolamento com os módulos desconectados.",
                       ("Conferência da fiação de TC dos bornes -X1 ao módulo mestre (S1/S2 de cada fase, sequência L1-L2-L3, ponte de "
                        "curto dos bornes fechada – a polaridade dos TCs do QGBT é conferida no comissionamento, com carga), da CAN entre "
-                       "os módulos (cadeia, resistores de terminação 120 Ω nas pontas) e dos endereços; "
+                       "os módulos (cadeia, resistores de terminação 120 Ω nas pontas) e da RS485 da IHM (terminação nas 2 pontas: ≈ 60 Ω "
+                       "entre A e B com a cadeia desligada) e dos endereços; "
                        if str(m.get("tecnologia") or "") == "SiC" else
                        "Conferência da fiação e do laço de TC pelos bornes -X1 (a polaridade dos TCs do QGBT é conferida no "
                        "comissionamento, com carga), da cadeia RS485 da IHM e dos endereços dos módulos; ")
@@ -285,6 +325,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
             docs = ["Desenhos as built (unifilar, esquema elétrico, vistas e montagem) em PDF e DWG/DXF.",
                     "Lista de material com marca, modelo e quantidade; catálogos e certificados dos componentes.",
                     "Relatório dos ensaios de rotina e do TAF; fotos do interior e das plaquetas.",
+                    "Relatórios das verificações de projeto (§10.10 e §10.11 por ensaio, derivação ou projeto de referência ensaiado) e "
+                    "declaração de conformidade com a NBR IEC 61439-1/-2.",
                     "Certificado de garantia da montagem e ART da montagem do painel.",
                     "Lista de peças de reposição recomendadas dos componentes do painel, com fornecedores."]
             if any("data book" in (r.get("requisito", "") + r.get("item", "")).lower() for r in (getattr(ped, "req_cliente", None) or [])):

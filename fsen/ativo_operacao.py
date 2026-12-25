@@ -247,17 +247,30 @@ def operacao(ped, res, pn=None):
 
     # ---------------------------------------------------------------- 3. grau de carga
     It = float(esc["I_total"])
-    gc = I_req / It * 100 if It else 0
+    # v1.54.0 (banca M – grau de carga): a corrente REAL de operação é a maior entre a mínima para a meta, a compensação total
+    # prevista (taxa de compensação 100 %, padrão de fábrica) e a necessária no estudo ATP – é ela que aquece e envelhece
+    _pv = (nec.get("previsto") or {})
+    _atp = float(((res.get("estudo_hf") or {}).get("sugestao") or {}).get("I") or 0)
+    _cand = [(I_req, "mínima para a meta"), (float(_pv.get("I_comp_100") or 0), "compensação de todas as ordens (Ih total)"),
+             (_atp, "estudo ATP")]
+    I_op, I_op_txt = max(_cand, key=lambda x: x[0])
+    n_lig = int(esc.get("n_ligados") or n)
+    It_lig = It * n_lig / n if n else It
+    gc = I_op / It_lig * 100 if It_lig else 0
+    gc1 = I_op / (It_lig * (n_lig - 1) / n_lig) * 100 if n_lig > 1 else None
     out["grau_carga_pct"] = gc
+    out["grau_carga_base"] = dict(I=I_op, base=I_op_txt, n_ligados=n_lig, falha_1_pct=gc1)
     lim = "50–90 % (PREMISSA Electric: vida longa sem capital parado)"
+    _v = (f"{gc:.0f} % ({I_op:.0f} A – {I_op_txt} – de {It_lig:.0f} A ligados)"
+          + (f"; com 1 módulo em falha {gc1:.0f} %" if gc1 else ""))
     if gc < 50:
-        c("Grau de carga previsto", f"{gc:.0f} % ({I_req:.0f} A de {It:.0f} A instalados)", lim, "ATENÇÃO",
+        c("Grau de carga previsto", _v, lim, "ATENÇÃO",
           "Equipamento folgado: confirmar a carga por MEDIÇÃO (P95 de 7 dias) antes de comprar – capital parado")
     elif gc > 90:
-        c("Grau de carga previsto", f"{gc:.0f} % ({I_req:.0f} A de {It:.0f} A instalados)", lim, "ATENÇÃO",
+        c("Grau de carga previsto", _v, lim, "ATENÇÃO",
           "Sem folga: picos e dias quentes saturam o filtro (prioridade do fabricante decide o que fica sem compensar)")
     else:
-        c("Grau de carga previsto", f"{gc:.0f} % ({I_req:.0f} A de {It:.0f} A instalados)", lim, "OK", "Dimensionamento")
+        c("Grau de carga previsto", _v, lim, "OK", "Dimensionamento")
     if ped.modo_carga == "estimativa":
         req.append("Carga por ESTIMATIVA: antes da compra, medir 7 dias (PRODIST M8, intervalos de 10 min, espectro até a 50ª) e "
                    "redimensionar pelo P95; usar o P99 só para conferir a saturação.")
@@ -329,6 +342,22 @@ def operacao(ped, res, pn=None):
             req.append("Forno de indução: medir interharmônicas (IEC 61000-4-7) e flicker (Pst/Plt); exigir do fabricante modo de "
                        "compensação de banda larga e resposta ≤ 1 ciclo; verificar ressonância com o banco do forno.")
     tr = m.get("tempo_resposta_ms") or (res.get("catalogo") or {}).get("tempo_resposta_ms")
+    # v1.54.0 (banca M – tempo de resposta): requisito do cliente (TR/ET) × catálogo, sempre conferido
+    import re as _re
+    _rq = None
+    for _k, _v in (getattr(ped, "requisitos_cliente", None) or {}).items():
+        if "resposta" in str(_k).lower():
+            _txt = " ".join(str(x) for x in (_v if isinstance(_v, (list, tuple)) else [_v]))
+            _mm = _re.search(r"(\d+(?:[.,]\d+)?)\s*ms", _txt)
+            if _mm:
+                _rq = (float(_mm.group(1).replace(",", ".")), _txt)
+                break
+    if _rq:
+        _ok = bool(tr) and float(tr) <= _rq[0]
+        c("Tempo de resposta × requisito do cliente", f"catálogo: {tr} ms (definição do fabricante)" if tr else "não declarado no catálogo",
+          f"≤ {_rq[0]:g} ms ({_rq[1]})", "OK" if _ok else "ATENÇÃO",
+          "Catálogo do fabricante × TR do cliente – pedir ao fabricante o tempo de resposta e a definição usada (resposta instantânea × "
+          "resposta total até o regime)")
     if getattr(ped, "carga_rapida", False) or (nt and nt.get("inter")):
         c("Carga com variação rápida (laminador, forno, solda)", f"resposta {tr} ms" if tr else "tempo de resposta não declarado",
           "≤ 1 ciclo (16,7 ms) para acompanhar a carga", "OK" if tr and float(tr) <= 16.7 else "ATENÇÃO",
@@ -376,7 +405,9 @@ def secao_docx(d, ped, res, num, tab):
     v = op.get("ventilacao_sala")
     if v:
         d.add_paragraph(f"Ventilação da sala: {_mil(v['m3h'])} m³/h de ar filtrado (ΔT {v['dT_k']:.0f} K).")
-    d.add_paragraph(f"Grau de carga previsto: {op.get('grau_carga_pct', 0):.0f} % da corrente instalada (faixa saudável 50–90 %).")
+    _gb = op.get("grau_carga_base") or {}
+    d.add_paragraph(f"Grau de carga previsto: {op.get('grau_carga_pct', 0):.0f} % da corrente dos módulos ligados (faixa saudável 50–90 %)"
+                    + (f" – base: {_gb['I']:.0f} A ({_gb['base']})" if _gb.get("I") else "") + ".")   # v1.54.0 (banca M)
     d.add_paragraph("Requisitos de instalação e operação:")
     for r in op["requisitos"]:
         d.add_paragraph(r, style="List Bullet")

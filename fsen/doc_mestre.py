@@ -1172,7 +1172,9 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                      f"Isc/IL = {nec.get('isc_il', 0):.1f} da IEEE 519.",
                   f"Busbar short circuit (IEC 60909-0:2016): Ik3 max = {(rd.get('Ik_iec_a') or rd.get('Isc_a', 0)) / 1000:.1f} kA "
                   f"with c_max {rd.get('c_max', 1.1):g} (breakers); without factor c = {rd.get('Isc_a', 0) / 1000:.1f} kA, basis of the "
-                  f"IEEE 519 Isc/IL = {nec.get('isc_il', 0):.1f}."), sN))
+                  f"IEEE 519 Isc/IL = {nec.get('isc_il', 0):.1f}.")
+                 + ((" " + T(L, (nec.get("classe") or {}).get("motivo", ""), "Isc/IL close to a Table 2 boundary: the stricter class "
+                    f"is applied (TDD {(nec.get('classe') or {}).get('tdd', 0):g} %).")) if (nec.get("classe") or {}).get("severa") else ""), sN))
     # ---------------- 5 medições
     st.append(PageBreak())
     from .ativo_medicao import usa_medicao
@@ -1479,7 +1481,9 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
           [T(L, "Vazão por módulo", "Airflow per module"), f"{term.get('vazao_modulo_m3h', 0):.0f} m³/h ({traduzir(term.get('vazao_fonte', ''), L)})"],
           [T(L, "Vazão da coluna mais carregada / total", "Airflow of the most loaded column / total"), f"{term.get('vazao_coluna_m3h', 0):.0f} / {term.get('vazao_total_m3h', 0):.0f} m³/h"],
           [T(L, "Área livre necessária na porta (2 m/s)", "Required door free area (2 m/s)"), f"{term.get('area_livre_m2', 0):.2f} m²"],
-          [T(L, "Área livre disponível (chapa perfurada ≈ 45 %)", "Available free area (perforated sheet ≈ 45 %)"), f"{term.get('area_porta_m2', 0):.2f} m²"],
+          [T(L, f"Área livre disponível (chapa perfurada ≈ {100 * term.get('abertura_perf', 0.45):.0f} %, frente / trás)",
+               f"Available free area (perforated sheet ≈ {100 * term.get('abertura_perf', 0.45):.0f} %, front / rear)"),
+           f"{term.get('area_porta_frente_m2', term.get('area_porta_m2', 0)):.2f} / {term.get('area_porta_tras_m2', term.get('area_porta_m2', 0)):.2f} m²"],
           [T(L, "Caminho do ar", "Air path"), T(L, "entra pela porta frontal perfurada → ventiladores dos módulos → sai pela porta traseira perfurada; "
                                                   "tampas cegas impedem a recirculação", "enters through the perforated front door → module fans → leaves through the "
                                                   "perforated rear door; blanking plates prevent recirculation")],

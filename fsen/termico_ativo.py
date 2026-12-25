@@ -24,6 +24,10 @@ K_PERDAS = (0.15, 0.45, 0.40)      # premissa típica de conversor IGBT 2–3 n�
 ALFA_R = 0.004                     # 1/°C – aumento da resistência com a temperatura (cobre e silício)
 T_LIM_PADRAO = 85.0                # °C – premissa quando o manual não declara (Sinexcel declara 85 °C)
 VIDA_DOBRA_C = 10.0                # °C – regra de Arrhenius para eletrolíticos/ventiladores
+# v1.54.0 (banca 05 3.2): a regra "½ a cada 10 K" vale para capacitor ELETROLÍTICO (e, aproximadamente, rolamento de ventilador);
+# o barramento CC do módulo pode ser de filme (sem dado do fabricante) – a vida relativa é INFORMATIVA, não critério de projeto
+VIDA_NOTA = ("vida relativa informativa – regra de Arrhenius (½ a cada 10 K) de capacitor eletrolítico; o tipo do capacitor do "
+             "barramento CC do módulo não é informado pelo fabricante (filme não segue esta regra)")
 # v1.49.4 – sala → painel → módulo (premissas declaradas no relatório)
 DT_SALA = {"ventilada": 5.0, "fechada": 10.0}   # °C acima do ar externo: ventilação forçada / sala fechada sem climatização
 DT_PAINEL_PADRAO = 5.0             # °C do ar da sala à entrada dos módulos (painel com fluxo frente→trás vedado); Schaffner mostra até 10
@@ -89,6 +93,10 @@ def analise(cat_fab, m, tensao_v, T_ar, limite_pct=None, I_por_modulo=None, base
     d = dados(cat_fab, m, tensao_v)
     mods = {"manual": modelo(d)}
     pc = (dict(cat_fab.get("termico") or {}, **(m.get("termico") or {}))).get("ponto_campo")
+    # v1.54.0 (banca 05 3.1): ponto medido num módulo IGBT não calibra módulo SiC (outra topologia, outras perdas e outro limite)
+    _tec_m = str(m.get("tecnologia") or "IGBT").upper()
+    if pc and str(pc.get("tecnologia") or "IGBT").upper() != _tec_m:
+        pc = None
     if pc and pc.get("carga_pct") and pc.get("t_igbt_c"):
         mods["campo"] = modelo_campo(d, float(pc["carga_pct"]), float(pc["t_igbt_c"]), float(pc.get("t_amb_c") or 22))
         mods["campo"]["campo"].update(fonte=pc.get("fonte", ""), data=pc.get("data", ""), amb_premissa=not pc.get("t_amb_medido"))
@@ -112,7 +120,7 @@ def analise(cat_fab, m, tensao_v, T_ar, limite_pct=None, I_por_modulo=None, base
         op = dict(I=I_por_modulo, I_limitada=d["I_n"] * Lop, carga_pct=100 * Lop, T_igbt=T_op, folga_c=d["T_lim"] - T_op,
                   limitado=I_por_modulo > d["I_n"] * lim / 100 + 1e-6,
                   vida_rel_80=2 ** (-(T_op - t_igbt(0.8, T_ar, d, mod)) / VIDA_DOBRA_C))
-    return dict(d=d, mods=mods, usado=usado, mod=mod, limite_pct=lim, I_limite=d["I_n"] * lim / 100, T_ar=T_ar, tabela=tab,
+    return dict(d=d, mods=mods, usado=usado, mod=mod, limite_pct=lim, I_limite=d["I_n"] * lim / 100, T_ar=T_ar, tabela=tab, vida_nota=VIDA_NOTA,
                 curva=curva, op=op, I_max_T_ar=d["I_n"] * min(carga_max(T_ar, d, mod), 1.0),
                 dT_80_100=t_igbt(1.0, T_ar, d, mod) - t_igbt(0.8, T_ar, d, mod), base=base,
                 sens={k: dict(I_max_T_ar=d["I_n"] * min(carga_max(T_ar, d, mk), 1.0),

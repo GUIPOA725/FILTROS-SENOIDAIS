@@ -8,15 +8,16 @@ Mesmo método da dupla checagem do filtro senoidal (fsen/atp.py): a plataforma e
        ├─ alimentador dos inversores: cabo (R, L) → reator de entrada (opcional) → capacitores X do filtro EMC do inversor
        │   (estrela flutuante) → ponte de diodos de 6 pulsos (diodos tipo 11 com RC) → indutor CC (opcional) →
        │   pré-carga (resistor curto-circuitado por chave temporizada) → capacitor do barramento CC → carga (resistor)
-       └─ filtro ativo equivalente (n módulos em paralelo, portadoras em fase = caso conservador): conversor 2 níveis
-           PWM seno-triângulo com injeção de sequência zero (TACS), corrente controlada (proporcional + antecipação da
-           tensão da barra e da derivada da referência) → L1 → capacitor do filtro de saída com resistor de amortecimento
-           (estrela flutuante) → L2 → barra.
+       └─ filtro ativo equivalente (n módulos em paralelo, portadoras em fase = caso conservador): conversor de 2 ou 3 níveis
+           (catálogo: topologia por tecnologia) PWM com injeção de sequência zero (TACS), corrente controlada (proporcional +
+           antecipação da tensão da barra e da derivada da referência) → L1 → capacitor do filtro de saída com resistor de
+           amortecimento (estrela flutuante) → L2 → barra.
 
-A referência do filtro ativo é a parcela harmônica da corrente dos inversores (h = 2…50) tirada de uma rodada SEM o filtro
-(rodada 1) e refinada com a rodada COM o filtro (rodada 2 → 3): é o que o AHF faz com o TC (corrente de carga menos a
-fundamental). A topologia real (2 ou 3 níveis) e a intercalação das portadoras não são publicadas: o modelo de 2 níveis com portadoras
-em fase dá MAIS ondulação de chaveamento que o real (lado da segurança).
+A referência do filtro ativo é a parcela harmônica da corrente dos inversores (h = 2…50) tirada de uma rodada com a barra senoidal
+e refinada com a rodada COM o filtro (ponto fixo carga ↔ filtro). v1.54.0 (banca H4): isso é um AHF IDEAL – a referência vem de
+uma FFT de rodada anterior (o filtro "conhece" a carga em regime), as realimentações não têm o atraso de amostragem/cálculo/TC e a
+eficiência na 50ª é PREMISSA (η 95 %): é o LIMITE SUPERIOR de desempenho. O caso de projeto aplica o THDi residual realista
+(garantia/típico do fabricante ou literatura) sobre a carga simulada. A rede a montante entra com a Scc informada (0 = infinita).
 
 Dados que os fabricantes NÃO publicam (frequência de chaveamento, L1/C/L2 do filtro de saída do módulo, capacitores EMC
 e barramento CC dos inversores, capacitância do trafo) entram como PREMISSAS explícitas, com estudo de sensibilidade, e
@@ -44,7 +45,9 @@ class RedeHF:
     f1: float = 60.0
     S_tr: float = 2000e3             # VA
     z_pct: float = 6.0
-    xr_tr: float = 6.0               # X/R do trafo (premissa típica 1–2,5 MVA)
+    xr_tr: float = 6.0               # X/R do trafo (premissa típica 1–2,5 MVA); v1.54.0 (banca M1): premissas() usa o MESMO R/X do
+    #                                  cálculo de curto (ativo.R_X_TRAFO) – um valor só na plataforma
+    scc_mva: float = 0.0             # v1.54.0 (banca H2): Scc da rede no primário (MVA); 0 = barramento infinito
     C_tr: float = 10e-9              # F por fase à terra (enrolamento BT – premissa)
     Rp_tr_fator: float = 40.0        # amortecimento em alta frequência: R em paralelo com a dispersão = fator × X(60 Hz)
     #                                  (modelo usual de trafo em estudos de harmônicas – premissa; 0 = sem)
@@ -123,11 +126,21 @@ class RedeHF:
         return 2 * math.pi * self.f1
 
     def trafo_RL(self):
+        """R (Ω) e L (H) por fase do trafo + rede a montante referida à BT (v1.54.0, banca H2: Scc finita somada em série,
+        RQ = 0,1·XQ como no cálculo de curto – IEC 60909-0)."""
         Zb = self.V ** 2 / self.S_tr
         Z = self.z_pct / 100 * Zb
         X = Z * self.xr_tr / math.sqrt(1 + self.xr_tr ** 2)
         R = X / self.xr_tr
+        if self.scc_mva:
+            XQ = self.V ** 2 / (self.scc_mva * 1e6)
+            X, R = X + XQ, R + 0.1 * XQ
         return R, X / self.w1
+
+    def isc(self):
+        """Corrente de curto (A) na barra, sem fator c (a da razão Isc/IL da IEEE 519) – trafo + rede."""
+        R, L = self.trafo_RL()
+        return self.V / (math.sqrt(3) * math.hypot(R, L * self.w1))
 
     def motor_RL(self):
         """Motor equivalente R-L (por fase, estrela) que absorve P_drv com Vcc ≈ 1,31·V e modulação m_inv."""
@@ -485,6 +498,18 @@ def _ultimo(t, y, f1, n=2):
     return np.interp(tg, tt, yy), T / N, tg
 
 
+def n_sinc(r, t, nmax=4):
+    """v1.54.0 (banca M4): ciclos de f1 da janela síncrona = f1/mdc(f1, fs, fsw_inv) (60 Hz, 40 kHz, 3,6 kHz → 20 Hz → 3 ciclos =
+    50 ms); limitado ao trecho em regime depois da rampa do AHF (0,07 s) e a nmax; senão 2 ciclos (com vazamento – declarado)."""
+    vals = [int(round(r.f1))] + [int(round(x)) for x in (r.fs, getattr(r, "fsw_inv", 0)) if x]
+    g = vals[0]
+    for v in vals[1:]:
+        g = math.gcd(g, v)
+    n = int(round(r.f1 / g)) if g else 2
+    t_dis = float(t[-1]) - 0.07
+    return n if 2 <= n <= nmax and n / r.f1 <= t_dis + 1e-9 else 2
+
+
 def espectro(t, y, f1, n=2):
     """Amplitude (pico) por frequência nos últimos n ciclos. Devolve f, |Y|, fase (seno de referência, TIMEX)."""
     yy, dtg, tg = _ultimo(t, y, f1, n)
@@ -639,9 +664,16 @@ def metricas(pl4, r: RedeHF) -> Dict[str, Any]:
             i1 = i1 + _ser(D, f"I:IMA{g}-A1A{g}")
         yy, _d, _t = _ultimo(t, i1, f1)
         out["I conversor AHF (A rms)"] = float(np.sqrt(np.mean(yy ** 2)))
-        f, A, _ = espectro(t, i1, f1)
+        # v1.54.0 (banca M4): janela SÍNCRONA (múltiplo de 1/mdc(f1, fs, fsw_inv)) e eficaz por banda fs / 2fs / 3fs – no PD-PWM
+        # de 3 níveis a energia diferencial fica nas bandas laterais de fs e de 2fs (a portadora é de modo comum)
+        nc = n_sinc(r, t)
+        f, A, _ = espectro(t, i1, f1, nc)
         sel = (f > r.fs * 0.5) & (f < r.fs * 1.5)
         out["ondulação conversor em fs (A pico)"] = float(A[sel].max())
+        for kb in (1, 2, 3):
+            sb = (f >= r.fs * (kb - 0.5)) & (f < r.fs * (kb + 0.5))
+            out[f"ondulação conversor banda {'' if kb == 1 else kb}fs (A ef.)"] = math.sqrt(float(np.sum(A[sb] ** 2)) / 2)
+        out["janela ondulação (ciclos)"] = nc
     except KeyError:
         pass
     # barramento CC dos inversores
@@ -801,6 +833,10 @@ VARIACOES_SENS = [   # (id, rótulo PT, rótulo EN, função) – valores descon
     ("sem pel.", "sem efeito pelicular nos cabos", "no cable skin effect", lambda q: dataclasses.replace(q, k_pel=0.0)),
     ("Z-1", "trafo Z − 1 %", "transformer Z − 1 %", lambda q: dataclasses.replace(q, z_pct=max(q.z_pct - 1, 3.0))),
     ("Rp/4", "amortecimento do trafo em AF ÷ 4", "transformer HF damping ÷ 4", lambda q: dataclasses.replace(q, Rp_tr_fator=q.Rp_tr_fator * 4)),
+    # v1.54.0 (banca H4/A2): L1 desconhecido – SiC a 40 kHz pode ter L1 5–10× menor (ondulação 10–25 %, critério de Liserre 2005)
+    ("L1×0,5", "L1 do módulo × 0,5", "module L1 × 0.5", lambda q: dataclasses.replace(q, L1_mod=q.L1_mod * 0.5)),
+    ("L1×0,2", "L1 do módulo × 0,2", "module L1 × 0.2", lambda q: dataclasses.replace(q, L1_mod=q.L1_mod * 0.2)),
+    ("L1×0,1", "L1 do módulo × 0,1", "module L1 × 0.1", lambda q: dataclasses.replace(q, L1_mod=q.L1_mod * 0.1)),
 ]
 
 
@@ -810,18 +846,27 @@ def sensibilidade(r: RedeHF) -> Dict[str, Any]:
     f = np.logspace(np.log10(500), np.log10(150e3), 4000)
     fs = r.fs
     out = []
+    fsw = float(getattr(r, "fsw_inv", 0) or 0)
+    alvos = [fs, 2 * fs] + ([fsw, 2 * fsw] if fsw else [])      # v1.54.0 (banca M6): também o chaveamento dos INVERSORES
     for vid, pt, en, fn in VARIACOES_SENS:
         q = fn(r)
         Z = impedancias(q, f)
         pk = [(fr, zm) for fr, zm in ressonancias(f, Z["Z_com"], fmin=500)]
         perto = [fr for fr, _ in pk if any(0.8 * x <= fr <= 1.2 * x for x in (fs, 2 * fs))]
+        perto_inv = [fr for fr, _ in pk if fsw and any(0.8 * x <= fr <= 1.2 * x for x in (fsw, 2 * fsw))]
         j = int(np.argmin(np.abs(f - fs)))
+        flcl = float(q.f_res_lcl())
         out.append(dict(id=vid, nome=pt, nome_en=en, ress=[round(fr) for fr, _ in pk][:6], perto_fs=[round(x) for x in perto],
-                        k_trafo_fs=float(abs(Z["k_trafo"][j])), Z_fs=float(abs(Z["Z_com"][j])),
-                        f_lcl=float(q.f_res_lcl())))
+                        perto_inv=[round(x) for x in perto_inv], k_trafo_fs=float(abs(Z["k_trafo"][j])), Z_fs=float(abs(Z["Z_com"][j])),
+                        f_lcl=flcl, liserre=10 * r.f1 < flcl < 0.5 * fs,          # Liserre/Blaabjerg/Hansen 2005: 10·f1 < f_res < fs/2
+                        ondulacao_rel=r.L1_mod / q.L1_mod))                        # ondulação do conversor ∝ 1/L1 (relativa à base)
     kb = out[0]["k_trafo_fs"]
-    robusto = all(not o["perto_fs"] for o in out) and all(o["k_trafo_fs"] <= max(3 * kb, 0.05) for o in out)
-    return dict(linhas=out, robusto=robusto, fs=fs)
+    rob_fs = all(not o["perto_fs"] for o in out) and all(o["k_trafo_fs"] <= max(3 * kb, 0.05) for o in out)
+    rob_inv = all(not o["perto_inv"] for o in out)
+    # v1.54.0 (banca A2): "robusto" só DENTRO da faixa variada; a admitância ativa do conversor (laço de corrente com atraso) não está
+    # na varredura (conversor = curto em AF) – a conclusão fica "dentro da faixa variada", nunca absoluta
+    return dict(linhas=out, robusto=rob_fs and rob_inv, robusto_fs=rob_fs, robusto_inv=rob_inv, fs=fs, fsw_inv=fsw, alvos=alvos,
+                admitancia_conversor=False)
 
 
 def ressonancias(f, Z, fmin=100):
@@ -1042,7 +1087,10 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                n_mod=n_at, I_mod=float(md.get("corrente_a") or 100) * (lim_pct / 100 if 0 < lim_pct < 100 else 1.0),
                fs=float(md.get("freq_chaveamento_khz") or fs_cat or 20) * 1e3,   # v1.52.0: SiC 40 kHz
                comp_harm=str(ped.tipo) == "ahf", comp_reativo=str(ped.tipo) == "svg" or bool(getattr(ped, "corrigir_fp", False)),
-               cabo_m=30.0)                     # v1.53.0: QGBT → inversores (premissa); dist_qgbt_m é o cabo do FILTRO
+               cabo_m=30.0,                     # v1.53.0: QGBT → inversores (premissa); dist_qgbt_m é o cabo do FILTRO
+               scc_mva=float(getattr(ped, "scc_rede_mva", 0) or 0))     # v1.54.0 (banca H2): Scc finita da rede quando informada
+    from .ativo import R_X_TRAFO as _RX, residual_realista as _resid, z_premissa as _zp
+    r = dataclasses.replace(r, xr_tr=round(1 / _RX[float(ped.trafo_kva or 1000) >= 1000], 2))   # v1.54.0 (banca M1): X/R = o do curto
     # alimentador(es) QGBT → painel do filtro: do cálculo elétrico (R, X por alimentador, em paralelo)
     _gab = [g for g in ((res.get("eletrico") or {}).get("gabinetes") or []) if g.get("alimentador") and g.get("cabo")]
     if _gab:
@@ -1089,7 +1137,11 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     _ld = ((f"{dr['L_uh']:g} µH / {dr['I_L']:g} A → " if dr["L_uh"] and dr["I_L"] else "") + f"{dr['lac']:.1f} %" if dr["lac"] else "") \
         + (" + " if dr["lac"] and dr["ldc"] else "") + (f"indutor CC {dr['ldc']:.1f} %" if dr["ldc"] else "")
     lst = [
-        ("Transformador", f"{r.S_tr / 1e3:.0f} kVA, Z = {r.z_pct:g} %, X/R = {r.xr_tr:g}", "Z do projeto; X/R premissa típica"),
+        ("Transformador", f"{r.S_tr / 1e3:.0f} kVA, Z = {r.z_pct:g} %, X/R = {r.xr_tr:g}",
+         ("Z PREMISSA (placa não recebida; tolerância ±10 %)" if _zp(ped) else "Z da placa")
+         + "; X/R PREMISSA típica – o mesmo do cálculo de curto"),
+        ("Rede a montante", (f"Scc {r.scc_mva:g} MVA no primário (R = 0,1·X)" if r.scc_mva else "barramento infinito (Scc não informada)"),
+         "dado do projeto" if r.scc_mva else "PREMISSA – lado otimista para a IEEE 519 (Isc/IL maior) e para a distorção de tensão; pedir a Scc à concessionária"),
         ("Capacitância do trafo (BT)", f"{r.C_tr * 1e9:.0f} nF por fase à terra; {r.C_tr_serie * 1e9:g} nF série do enrolamento",
          "PREMISSA – faixa típica de trafo de distribuição (CIGRE TB 577); pedir ao fabricante do trafo ou medir (FRA, IEEE C57.149)"),
         ("Cabos (alta frequência)", (f"modelo π: {r.cabo_C_nf_m:g} nF/m por condutor; resistência em {r.fs / 1e3:g} kHz = {r.k_pel:g} × a de 60 Hz").replace(".", ","),
@@ -1103,7 +1155,9 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
          + ("" if dr["simula"] else " – NÃO simulada no ATP (modelo de ponte de diodos 6 pulsos)"),
          (("PREMISSA – " + ", ".join(dr["premissas"]) + " – confirmar no manual/plaqueta do inversor; ") if dr["premissas"] else "") + _fd),
         ("Barramento CC dos inversores", f"{r.C_dc_uf_kw:g} µF/kW",
-         f"manual do inversor: {_fd}" if dr["cdc_uf_kw"] else "calibrado em barra firme contra a literatura (ver 3.1) – confirmar no manual do inversor"),
+         f"manual do inversor: {_fd}" if dr["cdc_uf_kw"] else "PREMISSA calibrada em barra firme contra a literatura (ver 3.1) – confirmar no manual do inversor"),
+        ("Indutor CC no modelo", "equivalente CC = 2 × L por fase do lado CA (Ldc = 2·Lac)",
+         "PREMISSA – aproximação usual sem fonte citada; o espectro depende de Ldc e do capacitor CC juntos (ver casos P0/Rd)"),
         ("Capacitores EMC (X) de cada inversor", f"{r.Cx_uf:g} µF por fase", f"manual do inversor: {_fd}" if dr["cx_uf"] else "premissa – manual do inversor (filtro RFI)"),
         ("Filtro ativo", (f"{n_tot} × {md.get('modelo')} instalados: {n_at} ligados ({n_at * r.I_mod:.0f} A) e {n_desl} desligados (reserva fria)"
                           if n_desl else f"{n_tot} × {md.get('modelo')} instalados e ligados ({n_at * r.I_mod:.0f} A) – N+1 ativo, todos dividem a carga"),
@@ -1163,7 +1217,10 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                 thdi_med=thd_med, thdv_med=(float(getattr(ped, "med_thdv_pct", 0) or 0) or None) if um else None,
                 h5_med=(float((getattr(ped, "harm_a", {}) or {}).get(5, 0) or 0) or None) if um else None,
                 reator_declarado=not any("sem_reator" in str(c.get("tipo", "")) for c in (ped.cargas or [])),
-                drv=dr, extras=[str(x) for x in (getattr(ped, "atp_casos_extra", None) or [])],
+                drv=dr, extras=_extras_auto(ped, dr),
+                margem=float(getattr(ped, "margem", 1.0) or 1.0),                       # v1.54.0 (banca H3)
+                residual=dict(zip(("pct", "fonte", "tipo"), _resid(md, cat_fab))),        # v1.54.0 (banca H4)
+                z_premissa=_zp(ped), rede_infinita=not r.scc_mva,
                 harm_v_med=hv_med, n_tot=n_tot, n_res=n_res, n_sim=n_at, n_desl=n_desl, I_mod=r.I_mod,
                 topologia_confirmada=bool(_top.get("confirmado")), tecnologia=_tec,
                 alt_igbt=_alt_igbt,
@@ -1182,6 +1239,19 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                              perdas_sala_w=float(getattr(ped, "outras_perdas_sala_kw", 0) or 0) * 1000,
                              setpoint=(float(ped.amb_c) - float(getattr(ped, "dT_painel_c", 5.0) or 0.0))
                              if (getattr(ped, "sala", "climatizada") or "climatizada") == "climatizada" else 25.0))
+
+
+def _extras_auto(ped, dr):
+    """v1.54.0 (banca H5): casos extras do engenheiro + P0 (sem reator), Rh (fundo da rede) e Rz (Z −10 %) AUTOMÁTICOS quando a
+    entrada do inversor é PREMISSA (sem placa/manual) – são os casos que decidem se o dimensionamento vale."""
+    ext = [str(x) for x in (getattr(ped, "atp_casos_extra", None) or [])]
+    prem = bool(dr.get("premissas")) or "premissa" in str(getattr(ped, "drv_fonte", "") or "").lower() or \
+        not str(getattr(ped, "drv_fonte", "") or "").strip()
+    if prem and dr.get("simula", True) and dr.get("entrada") not in ("sem",):
+        ext += [k for k in ("P0", "Rh", "Rz") if k not in ext]
+    elif prem and dr.get("simula", True):
+        ext += [k for k in ("Rh", "Rz") if k not in ext]
+    return ext
 
 
 def _p_sala(ped):
@@ -1378,7 +1448,8 @@ def graf_termico(a, arq, lang="pt"):
 
 
 # v1.49.0: fundo da rede "alto" para o pior caso sem medição – níveis de planejamento indicativos em MT da IEC/TR 61000-3-6
-FUNDO_PIOR = {5: 5.0, 7: 4.0, 11: 3.0, 13: 2.5}
+FUNDO_PIOR = {5: 5.0, 7: 4.0, 11: 3.0, 13: 2.5}   # % U1 – v1.54.0 (banca H5): níveis de planejamento indicativos de MT da IEC/TR
+#                                                  61000-3-6 (de memória, confirmar a tabela) – PREMISSA de fundo, ângulo 0°
 
 
 def sugestao(est) -> Dict[str, Any]:
@@ -1393,14 +1464,35 @@ def sugestao(est) -> Dict[str, Any]:
         return {}
     c = max(cs, key=lambda x: x["I_nec"])
     I_ef = float(b.get("I_mod") or c["r"].I_mod) * float(b.get("der", 1.0)) * 0.98
-    n_lig = max(1, math.ceil(c["I_nec"] / I_ef))
+    mg = float(b.get("margem", 1.0) or 1.0)       # v1.54.0 (banca H3): a MESMA margem do dimensionamento espectral
+    I_m = c["I_nec"] * mg
+    n_lig = max(1, math.ceil(I_m / I_ef))         # com margem
+    n_lig_sm = max(1, math.ceil(c["I_nec"] / I_ef))
     from .ativo import reserva_auto
     n_res = reserva_auto(n_lig)
     n_sim, n_tot, n_desl = int(b.get("n_sim") or c["r"].n_mod), int(b.get("n_tot") or 0), int(b.get("n_desl") or 0)
-    atende = n_sim * I_ef >= c["I_nec"]
-    falha = (n_sim - 1) * I_ef >= c["I_nec"] if n_desl == 0 else atende      # reserva fria entra no lugar do que falhar
-    return dict(caso=c["id"], nome=c["nome"], nome_en=c["nome_en"], I=c["I_nec"], I_mod_ef=I_ef, n_lig=n_lig, n_res=n_res,
-                n_tot_sug=n_lig + n_res, n_tot=n_tot, n_sim=n_sim, n_desl=n_desl, atende=atende, falha=falha)
+    atende_sm = n_sim * I_ef >= c["I_nec"]
+    atende = n_sim * I_ef >= I_m
+    n_fal = n_sim if n_desl else n_sim - 1        # reserva fria entra no lugar do que falhar
+    falha = n_fal * I_ef >= I_m                   # N+1 só é declarado se N−1 módulos cobrem I × margem
+    falha_sm = n_fal * I_ef >= c["I_nec"]
+    # leitura escolhida (a plataforma declara uma e mostra a outra): margem primeiro – é o critério de projeto
+    if falha:
+        leitura, alt = "n1_com_margem", ""
+    elif atende and falha_sm:
+        leitura, alt = "n_com_margem_sem_reserva", "n1_sem_margem"
+    elif atende:
+        leitura, alt = "n_com_margem_sem_reserva", ""
+    elif atende_sm:
+        leitura, alt = "sem_margem", ""
+    else:
+        leitura, alt = "nao_atende", ""
+    if leitura == "n_com_margem_sem_reserva":
+        n_res = max(0, n_sim - n_lig) if not n_desl else n_res
+    return dict(caso=c["id"], nome=c["nome"], nome_en=c["nome_en"], I=c["I_nec"], I_margem=I_m, margem=mg, I_mod_ef=I_ef,
+                n_lig=n_lig, n_lig_sem_margem=n_lig_sm, n_res=n_res, n_tot_sug=n_lig + reserva_auto(n_lig), n_tot=n_tot, n_sim=n_sim,
+                n_desl=n_desl, atende=atende, atende_sem_margem=atende_sm, falha=falha, falha_sem_margem=falha_sm,
+                leitura=leitura, leitura_alt=alt)
 
 
 def alfa_iec(h: int) -> float:
@@ -1432,8 +1524,9 @@ CASOS_EXTRA = {
     "Rc": ("Real – capacitores EMC dos inversores 10 µF", "Real – drive EMC capacitors 10 µF"),
     "Rd": ("Real – capacitor CC dos inversores 2× menor", "Real – drive DC capacitor 2× smaller"),
     "Rv": ("Real – inversores chaveando 2× mais rápido", "Real – drives switching 2× faster"),
-    "Rz": ("Real – trafo Z − 1 % (rede mais firme)", "Real – transformer Z − 1 % (stiffer grid)"),
-    "Rh": ("Real – fundo da rede alto (IEC/TR 61000-3-6)", "Real – high grid background (IEC/TR 61000-3-6)"),
+    "Rz": ("Real – trafo Z − 10 % (tolerância de Z, rede mais firme)", "Real – transformer Z − 10 % (impedance tolerance, stiffer grid)"),
+    "Rh": ("Real – fundo de tensão da rede (PREMISSA: níveis de planejamento MT da IEC/TR 61000-3-6)",
+           "Real – grid voltage background (ASSUMPTION: IEC/TR 61000-3-6 MV planning levels)"),
     "R2": ("Real – conversor do filtro em 2 níveis (sensibilidade da topologia)", "Real – filter converter 2-level (topology sensitivity)"),
 }
 
@@ -1467,7 +1560,7 @@ def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
           "Rc": lambda q: dataclasses.replace(q, Cx_uf=10.0),
           "Rd": lambda q: dataclasses.replace(q, C_dc_uf_kw=q.C_dc_uf_kw / 2),
           "Rv": lambda q: dataclasses.replace(q, fsw_inv=q.fsw_inv * 2),
-          "Rz": lambda q: dataclasses.replace(q, z_pct=max(q.z_pct - 1, 3.0)),
+          "Rz": lambda q: dataclasses.replace(q, z_pct=round(q.z_pct * 0.9, 3)),   # v1.54.0 (banca H5): tolerância −10 % (IEC 60076-1)
           "Rh": lambda q: dataclasses.replace(q, v_fundo=dict(FUNDO_PIOR)),
           "R2": lambda q: dataclasses.replace(q, niveis=2)}
     ai = base.get("alt_igbt")
@@ -1498,7 +1591,8 @@ def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.15) -> D
     # v1.48.9: calibração do modelo do inversor em barra firme (trafo 20× maior, sem AHF) contra a literatura
     cal = {}
     for lac in (() if base.get("modo_med") else (0, 3)):
-        rc = dataclasses.replace(base["r"], S_tr=base["r"].S_tr * 20, lac_pct=lac, ldc_pct=0.0, ahf=False, v_fundo={})  # v1.49.8
+        rc = dataclasses.replace(base["r"], S_tr=base["r"].S_tr * 20, lac_pct=lac, ldc_pct=0.0, ahf=False, v_fundo={},
+                                 scc_mva=0.0)  # v1.49.8; v1.54.0: barra firme = sem a Scc da rede
         o = caso_completo(rc, f"CAL{lac}", pasta, log, tmax=tmax)
         cal[lac] = metricas(o["sem"], o["r"])["THDi_inv_%"]
     if cal:
@@ -1761,21 +1855,129 @@ def frase_modulos(sg, nm_, est, lang):
             f"{sg['n_tot']} installed, {sg['n_sim']} running and {sg['n_desl']} switched off as standby (replaces a failed one) → "
             f"{sg['n_sim'] * sg['I_mod_ef']:.0f} A.")
     q = n1_temperatura(sg, est)
-    red = sg["n_sim"] - sg["n_lig"]
     capN, capN1 = sg["n_sim"] * sg["I_mod_ef"], (sg["n_sim"] - 1) * sg["I_mod_ef"]
     tN = (f"{q['T_N']:.1f}" if q["T_N"] else "–")
     tN1 = (f"{q['T_N1']:.1f}" if q["T_N1"] else "–")
+    mg = float(sg.get("margem", 1.0) or 1.0)
+    Im = float(sg.get("I_margem", sg["I"]))
+    # v1.54.0 (banca H3): a margem vale também no caso ATP; N+1 só se N−1 módulos ≥ I × margem – as duas leituras quando não fecham
+    lt = sg.get("leitura", "")
+    n_sm = int(sg.get("n_lig_sem_margem", sg["n_lig"]))
+    if lt == "n1_com_margem":
+        pt_ = (f"{sg['n_sim']} ligados = {sg['n_lig']} necessários com a margem {mg:g} + {sg['n_sim'] - sg['n_lig']} redundante "
+               f"(N+1 com margem: com 1 em falha {capN1:.0f} A ≥ {Im:.0f} A).")
+        en_ = (f"{sg['n_sim']} running = {sg['n_lig']} required with the {mg:g} margin + {sg['n_sim'] - sg['n_lig']} redundant "
+               f"(N+1 with margin: with 1 failed {capN1:.0f} A ≥ {Im:.0f} A).")
+    elif lt == "n_com_margem_sem_reserva":
+        pt_ = (f"leitura adotada: {sg['n_sim']} módulos COM a margem {mg:g} ({capN:.0f} A ≥ {Im:.0f} A) e SEM reserva – com 1 em falha "
+               f"{capN1:.0f} A < {Im:.0f} A." + (f" Leitura alternativa: {n_sm} + {sg['n_sim'] - n_sm} (N+1) SEM margem ({capN1:.0f} A ≥ "
+                                                 f"{sg['I']:.0f} A sem margem). Não se declaram as duas ao mesmo tempo." if sg.get("leitura_alt") else ""))
+        en_ = (f"adopted reading: {sg['n_sim']} modules WITH the {mg:g} margin ({capN:.0f} A ≥ {Im:.0f} A) and WITHOUT redundancy – with "
+               f"1 failed {capN1:.0f} A < {Im:.0f} A." + (f" Alternative reading: {n_sm} + {sg['n_sim'] - n_sm} (N+1) WITHOUT margin "
+                                                         f"({capN1:.0f} A ≥ {sg['I']:.0f} A without margin). Both are not claimed at once." if sg.get("leitura_alt") else ""))
+    elif lt == "sem_margem":
+        pt_ = f"{sg['n_sim']} ligados atendem {sg['I']:.0f} A SEM a margem {mg:g} ({capN:.0f} A < {Im:.0f} A) e sem reserva."
+        en_ = f"{sg['n_sim']} running meet {sg['I']:.0f} A WITHOUT the {mg:g} margin ({capN:.0f} A < {Im:.0f} A) and without redundancy."
+    else:
+        pt_ = f"{sg['n_sim']} ligados NÃO atendem ({capN:.0f} A < {sg['I']:.0f} A)."
+        en_ = f"{sg['n_sim']} running do NOT meet the need ({capN:.0f} A < {sg['I']:.0f} A)."
     return T(lang,
-        f"{'✔' if sg['atende'] else '✖'} Módulos – pior caso ({nm_}, {sg['I']:.0f} A): {sg['n_lig']} necessários; {sg['n_sim']} instalados e "
-        f"ligados" + (f" = {sg['n_lig']} necessários + {red} redundante (N+1 ativo: todos dividem a carga)" if red > 0 else "") + ". "
-        f"Com ar ≤ 40 °C: {sg['n_sim']} × {q['In']:g} A × 0,98 = {capN:.0f} A; com 1 módulo em falha {capN1:.0f} A. Acima de 40 °C, pela "
-        f"redução publicada de −3 %/°C, a redundância cobre 100 % até ≈ {tN1} °C de ar na entrada e os {sg['n_sim']} módulos até "
-        f"≈ {tN} °C (tabela N / N−1 na seção 7 do documento mestre). 0,98 = limite da referência no modelo (PREMISSA).",
-        f"{'✔' if sg['atende'] else '✖'} Modules – worst case ({nm_}, {sg['I']:.0f} A): {sg['n_lig']} required; {sg['n_sim']} installed and "
-        f"running" + (f" = {sg['n_lig']} required + {red} redundant (active N+1: all share the load)" if red > 0 else "") + ". "
-        f"With inlet air ≤ 40 °C: {sg['n_sim']} × {q['In']:g} A × 0.98 = {capN:.0f} A; with 1 module failed {capN1:.0f} A. Above 40 °C, with "
-        f"the published derating of −3 %/°C, the redundancy covers 100 % up to ≈ {tN1} °C inlet air and the {sg['n_sim']} modules up to "
-        f"≈ {tN} °C (N / N−1 table in section 7 of the master document). 0.98 = reference limit in the model (ASSUMPTION).")
+        f"{'✔' if sg['atende'] else ('⚠' if sg.get('atende_sem_margem') else '✖')} Módulos – pior caso ({nm_}, {sg['I']:.0f} A; × {mg:g} = "
+        f"{Im:.0f} A): {sg['n_lig']} necessários com margem ({n_sm} sem margem); " + pt_ + " "
+        f"Com ar ≤ 40 °C: {sg['n_sim']} × {q['In']:g} A × 0,98 = {capN:.0f} A. Acima de 40 °C, pela redução PREMISSA de −3 %/°C (o "
+        f"fabricante não declara a curva – pedida), a redundância cobre {sg['I']:.0f} A até ≈ {tN1} °C de ar na entrada e os {sg['n_sim']} "
+        f"módulos até ≈ {tN} °C (tabela N / N−1 na seção 7 do documento mestre). 0,98 = limite da referência no modelo (PREMISSA).",
+        f"{'✔' if sg['atende'] else ('⚠' if sg.get('atende_sem_margem') else '✖')} Modules – worst case ({nm_}, {sg['I']:.0f} A; × {mg:g} = "
+        f"{Im:.0f} A): {sg['n_lig']} required with margin ({n_sm} without margin); " + en_ + " "
+        f"With inlet air ≤ 40 °C: {sg['n_sim']} × {q['In']:g} A × 0.98 = {capN:.0f} A. Above 40 °C, with an ASSUMED derating of −3 %/°C "
+        f"(the manufacturer does not state the curve – requested), the redundancy covers {sg['I']:.0f} A up to ≈ {tN1} °C inlet air and the "
+        f"{sg['n_sim']} modules up to ≈ {tN} °C (N / N−1 table in section 7 of the master document). 0.98 = reference limit in the model (ASSUMPTION).")
+
+
+def caso_projeto(est) -> Dict[str, Any]:
+    """v1.54.0 (banca H4): AHF ideal (o ATP) × caso de PROJETO (THDi residual realista sobre a carga simulada com o AHF ligado).
+    TDD_projeto = residual × I1 dos inversores / IL. Classe IEEE 519 pela Isc do caso (trafo + rede) e IL de projeto, com a banda
+    de 10 % da fronteira (ativo.classe_ieee519)."""
+    from .ativo import classe_ieee519
+    b = est.get("base") or {}
+    cs = {c["id"]: c for c in est["casos"]}
+    c = cs.get("R") or est["casos"][0]
+    rs = b.get("residual") or {}
+    IL = float(c.get("IL_proj") or c["com"].get("I1_rede_rms") or 1.0)
+    isc = c["r"].isc()
+    cl = classe_ieee519(isc / IL)
+    w = c["com"]
+    tdd_ideal = w["THDi_rede_%"] * w["I1_rede_rms"] / IL
+    res_pct = float(rs.get("pct") or 0)
+    tdd_proj = res_pct * w.get("I1_inv_rms", w["I1_rede_rms"]) / IL if res_pct else None
+    return dict(caso=c["id"], IL=IL, isc=isc, classe=cl, tdd_ideal=tdd_ideal, tdd_proj=tdd_proj, residual=rs,
+                ok=(tdd_proj is not None and tdd_proj <= cl["tdd"] + 0.05))
+
+
+def caso_projeto_txt(est, lang="pt") -> List[str]:
+    out = []
+    try:
+        cp = caso_projeto(est)
+    except Exception:                                   # noqa: BLE001
+        return out
+    b = est.get("base") or {}
+    cl, rs = cp["classe"], cp["residual"]
+    _tp = {"garantido": ("garantido pelo fabricante", "guaranteed by the manufacturer"),
+           "tipico": ("típico do fabricante, NÃO garantido", "manufacturer's typical value, NOT guaranteed"),
+           "premissa": ("PREMISSA de literatura 4–7 % [2]", "literature ASSUMPTION 4–7 % [2]")}.get(rs.get("tipo"), ("", ""))
+    _cl_pt = (f" – {cl['motivo']}" if cl["severa"] else "")
+    _cl_en = (f" – Isc/IL within 10 % of the {cl['fronteira']:g} boundary: the stricter class applies (TDD {cl['tdd']:g} % instead of "
+              f"{cl['tdd_sem_banda']:g} %)" if cl["severa"] else "")
+    _rd = T(lang, " (rede a montante infinita – PREMISSA otimista)" if b.get("rede_infinita") else "",
+            " (infinite upstream grid – optimistic ASSUMPTION)" if b.get("rede_infinita") else "")
+    sim = "✔" if cp["ok"] and rs.get("tipo") == "garantido" else ("⚠" if cp["tdd_proj"] is not None and (cp["ok"] or rs.get("tipo") != "garantido") else "✖")
+    out.append(T(lang,
+        f"{sim} Desempenho – AHF IDEAL × caso de PROJETO (caso {cp['caso']}): o ATP representa um AHF ideal (referência por FFT da carga em "
+        f"regime, realimentações sem atraso, eficiência de 95 % na 50ª PREMISSA) – TDD {cp['tdd_ideal']:.1f} % é o LIMITE SUPERIOR de "
+        f"desempenho, não a previsão. Caso de projeto com o THDi residual de {rs.get('pct', 0):g} % ({_tp[0]}): TDD ≈ "
+        + (f"{cp['tdd_proj']:.1f} %" if cp["tdd_proj"] is not None else "–") + f" × limite {cl['tdd']:g} % (Isc/IL = {cp['isc'] / cp['IL']:.1f}"
+        + _rd + f"; IL = {cp['IL']:.0f} A){_cl_pt}. Exigir do fabricante o THDi residual GARANTIDO à carga nominal ≤ {cl['tdd']:g} %.",
+        f"{sim} Performance – IDEAL AHF × DESIGN case (case {cp['caso']}): the ATP represents an ideal AHF (reference from an FFT of the "
+        f"steady-state load, feedbacks without delay, 95 % efficiency at the 50th ASSUMED) – TDD {cp['tdd_ideal']:.1f} % is the UPPER BOUND "
+        f"of performance, not the prediction. Design case with a residual THDi of {rs.get('pct', 0):g} % ({_tp[1]}): TDD ≈ "
+        + (f"{cp['tdd_proj']:.1f} %" if cp["tdd_proj"] is not None else "–") + f" × limit {cl['tdd']:g} % (Isc/IL = {cp['isc'] / cp['IL']:.1f}"
+        + _rd + f"; IL = {cp['IL']:.0f} A){_cl_en}. The manufacturer must GUARANTEE the residual THDi at rated load ≤ {cl['tdd']:g} %."))
+    # v1.54.0 (banca H5): casos de premissa rodados automaticamente – o que cada um muda no dimensionamento
+    cs = {c["id"]: c for c in est["casos"]}
+    sg = sugestao(est)
+    for k in ("P0", "Rz", "Rh"):
+        c = cs.get(k)
+        if not c:
+            continue
+        cap_m = c["cap"] * 0.98
+        mg = float(b.get("margem", 1.0) or 1.0)
+        nec_m = c["I_nec"] * mg
+        nm = c["nome"] if lang == "pt" else c["nome_en"]
+        rep_ = c["lim"] < 0.999 or c["com"]["THDi_rede_%"] > float(b.get("alvo_thd") or 8.0) or nec_m > cap_m
+        if k == "P0":
+            out.append(T(lang,
+                f"{'✖' if rep_ else '✔'} {nm} (caso automático – entrada do inversor é PREMISSA): AHF precisa de {c['I_nec']:.0f} A "
+                f"(× {mg:g} = {nec_m:.0f} A) de {cap_m:.0f} A; THDi da rede com o AHF {c['com']['THDi_rede_%']:.1f} %"
+                + ("; NÃO ATENDE – a compra fica CONDICIONADA a impedância de entrada ≥ 3 % (reator CA ou indutor CC) confirmada na placa/manual "
+                   "dos inversores; mais módulos não resolvem o di/dt." if rep_ else "; atende mesmo sem reator."),
+                f"{'✖' if rep_ else '✔'} {nm} (automatic case – the drive input is an ASSUMPTION): the AHF needs {c['I_nec']:.0f} A "
+                f"(× {mg:g} = {nec_m:.0f} A) of {cap_m:.0f} A; grid THDi with the AHF {c['com']['THDi_rede_%']:.1f} %"
+                + ("; NOT MET – the purchase is CONDITIONAL on a drive input impedance ≥ 3 % (AC reactor or DC choke) confirmed on the "
+                   "drive nameplate/manual; more modules do not solve the di/dt." if rep_ else "; met even without reactors.")))
+        else:
+            gov = bool(sg) and sg.get("caso") == k
+            out.append(T(lang,
+                f"{'⚠' if rep_ else '✔'} {nm} (caso automático de premissa): AHF precisa de {c['I_nec']:.0f} A (× {mg:g} = {nec_m:.0f} A) de "
+                f"{cap_m:.0f} A; THDi da rede {c['sem']['THDi_rede_%']:.1f} → {c['com']['THDi_rede_%']:.1f} %, THDv {c['sem']['THDv_%']:.1f} → "
+                f"{c['com']['THDv_%']:.1f} %" + ("; É O PIOR CASO e governa a quantidade de módulos." if gov else
+                                                 "; entra no pior caso da sugestão de módulos (não governa).")
+                + (" NÃO cabe com a margem nos módulos ligados." if nec_m > cap_m else ""),
+                f"{'⚠' if rep_ else '✔'} {nm} (automatic assumption case): the AHF needs {c['I_nec']:.0f} A (× {mg:g} = {nec_m:.0f} A) of "
+                f"{cap_m:.0f} A; grid THDi {c['sem']['THDi_rede_%']:.1f} → {c['com']['THDi_rede_%']:.1f} %, THDv {c['sem']['THDv_%']:.1f} → "
+                f"{c['com']['THDv_%']:.1f} %" + ("; it IS THE WORST CASE and governs the module count." if gov else
+                                                 "; included in the module sizing worst case (does not govern).")
+                + (" It does NOT fit with the margin in the running modules." if nec_m > cap_m else "")))
+    return out
 
 
 def conclusoes(est, lang="pt") -> List[str]:
@@ -1786,6 +1988,7 @@ def conclusoes(est, lang="pt") -> List[str]:
     if sg:                                              # v1.49.0: sugestão da plataforma × escolha do engenheiro
         nm_ = sg["nome"] if lang == "pt" else sg["nome_en"]
         out.append(frase_modulos(sg, nm_, est, lang))
+    out += caso_projeto_txt(est, lang)                  # v1.54.0 (banca H4/H5)
     rt = regime_termico(est)
     SW = ((rt or {}).get("d") or {}).get("sw", "IGBT")
     if rt and rt.get("op"):                             # v1.49.1: regime térmico no pior caso
@@ -1864,6 +2067,8 @@ def conclusoes(est, lang="pt") -> List[str]:
                      f"(literature 90–120 %) and {cal[3]:.0f} % with 3 % reactor (literature 35–45 %)"
                      + ("." if cal["ok"] else " – OUTSIDE the literature: the sizing below is not reliable; review DC capacitor/reactor.")))
     for c in est["casos"]:
+        if c["id"] in ("P0", "Rz", "Rh") and c["id"] in ((est.get("base") or {}).get("extras") or []):
+            continue                                    # v1.54.0: já descritos em caso_projeto_txt (casos de premissa)
         nm = c["nome"] if lang == "pt" else c["nome_en"]
         sobra = c["cap"] - c["I_nec"]
         if c["lim"] < 0.999:
@@ -1885,10 +2090,10 @@ def conclusoes(est, lang="pt") -> List[str]:
                          f"(target {alvo:g} %): the narrow current pulses of rectifiers WITHOUT reactors have a higher di/dt than the "
                          "converter can follow."))
         else:
-            out.append(T(lang, f"✔ {nm}: AHF precisa de {c['I_nec']:.0f} A de {c['cap']:.0f} A (folga {sobra:.0f} A); THDi da rede "
-                               f"{c['sem']['THDi_rede_%']:.1f} % → {c['com']['THDi_rede_%']:.1f} %; THDv {c['sem']['THDv_%']:.1f} % → {c['com']['THDv_%']:.1f} %.",
-                         f"✔ {nm}: AHF needs {c['I_nec']:.0f} A out of {c['cap']:.0f} A (margin {sobra:.0f} A); grid THDi "
-                         f"{c['sem']['THDi_rede_%']:.1f} % → {c['com']['THDi_rede_%']:.1f} %; THDv {c['sem']['THDv_%']:.1f} % → {c['com']['THDv_%']:.1f} %."))
+            out.append(T(lang, f"✔ {nm}: AHF precisa de {c['I_nec']:.0f} A de {c['cap']:.0f} A (folga {sobra:.0f} A, sem margem); THDi da rede "
+                               f"{c['sem']['THDi_rede_%']:.1f} % → {c['com']['THDi_rede_%']:.1f} % (AHF ideal); THDv {c['sem']['THDv_%']:.1f} % → {c['com']['THDv_%']:.1f} %.",
+                         f"✔ {nm}: AHF needs {c['I_nec']:.0f} A out of {c['cap']:.0f} A (headroom {sobra:.0f} A, no margin); grid THDi "
+                         f"{c['sem']['THDi_rede_%']:.1f} % → {c['com']['THDi_rede_%']:.1f} % (ideal AHF); THDv {c['sem']['THDv_%']:.1f} % → {c['com']['THDv_%']:.1f} %."))
     if "P0" in cs and "P3" in cs:
         a, b = cs["P0"], cs["P3"]
         ka = "I_inv_pico"
@@ -2009,10 +2214,10 @@ IEEE519_I = [(20, (4.0, 2.0, 1.5, 0.6, 0.3), 5.0), (50, (7.0, 3.5, 2.5, 1.0, 0.5
 
 
 def lim_ieee519_i(h: int, isc_il: float):
-    """IEEE 519-2022 tabela 2 (120 V–69 kV): limite individual (% IL) e TDD. Pares: 25 % do ímpar da faixa."""
-    for teto, ind, tdd in IEEE519_I:
-        if isc_il < teto:
-            break
+    """IEEE 519-2022 tabela 2 (120 V–69 kV): limite individual (% IL) e TDD. Pares: 25 % do ímpar da faixa (IEEE 519-2014 –
+    conservador). v1.54.0 (banca H2): mesma classe do dimensionamento (ativo.limites_ieee519, banda de 10 % na fronteira)."""
+    from .ativo import limites_ieee519
+    ind, tdd = limites_ieee519(isc_il)
     k = 0 if h < 11 else 1 if h < 17 else 2 if h < 23 else 3 if h < 35 else 4
     v = ind[k] * (0.25 if h % 2 == 0 else 1.0)
     return v, tdd
@@ -2021,7 +2226,7 @@ def lim_ieee519_i(h: int, isc_il: float):
 def analise_harmonica(c, lang="pt"):
     """v1.48.7: tabela por ordem (tensão e corrente, sem → com AHF) com IEC 61000-2-2 / IEEE 519 e índices por faixa."""
     r, s, w = c["r"], c["sem"], c["com"]
-    isc = r.S_tr / (math.sqrt(3) * r.V * r.z_pct / 100)
+    isc = r.isc()                                   # v1.54.0 (banca H2): trafo + rede (Scc informada)
     IL = c.get("IL_proj") or max(s.get("I1_rede_rms", 0), w.get("I1_rede_rms", 0), 1e-6)   # demanda de projeto (mesmo IL do dimensionamento)
     isc_il = isc / IL
     ords = [h for h in range(2, 51) if max(s["hV_%"].get(h, 0), w["hV_%"].get(h, 0)) >= 0.1
@@ -2046,7 +2251,10 @@ def analise_harmonica(c, lang="pt"):
            [T(lang, "DHTv até a 50ª (THDv)", "THDv up to 50th"), f"{s['THDv_%']:.2f} %", f"{w['THDv_%']:.2f} %",
             T(lang, "8 % IEEE 519 (< 1 kV) e IEC 61000-2-2; DTT95 10 % PRODIST M8", "8 % IEEE 519 (< 1 kV) and IEC 61000-2-2; DTT95 10 % PRODIST M8")],
            [T(lang, "DHTv 2–9 kHz", "Voltage distortion 2–9 kHz"), f"{s.get('DHTv 2–9 kHz (%)', 0):.3f} %", f"{w.get('DHTv 2–9 kHz (%)', 0):.3f} %",
-            T(lang, "IEC 61000-2-2 A1: 1,4 → 0,65 % por grupo de 200 Hz", "IEC 61000-2-2 A1: 1.4 → 0.65 % per 200 Hz group")],
+            T(lang, "1,4 → 0,65 % por grupo de 200 Hz (atribuído à IEC 61000-2-2 A1, rede pública BT – valores não conferidos no texto: "
+                    "PREMISSA; instalação industrial: IEC 61000-2-4 classe 2, a conferir)",
+              "1.4 → 0.65 % per 200 Hz group (attributed to IEC 61000-2-2 A1, public LV grid – values not checked against the text: "
+              "ASSUMPTION; industrial installation: IEC 61000-2-4 class 2, to be checked)")],
            [T(lang, "DHTv 9–150 kHz", "Voltage distortion 9–150 kHz"), f"{s.get('DHTv 9–150 kHz (%)', 0):.3f} %", f"{w.get('DHTv 9–150 kHz (%)', 0):.3f} %",
             T(lang, "IEC 61000-2-2 A2 (sem valor aplicado aqui)", "IEC 61000-2-2 A2 (no value applied here)")],
            [T(lang, "DHTv total até 150 kHz", "Total voltage distortion up to 150 kHz"), f"{s.get('DHTv total até 150 kHz (%)', 0):.2f} %",
@@ -2083,7 +2291,7 @@ def graf_harm(c, arq, lang="pt"):
     ax[1].bar(x + 0.2, [w["hI_A"].get(h, 0) for h in hs], 0.4, color="#c0392b", label=T(lang, "com AHF", "with AHF"))
     r = c["r"]
     IL = c.get("IL_proj") or max(s.get("I1_rede_rms", 0), w.get("I1_rede_rms", 0), 1e-6)
-    isc_il = r.S_tr / (math.sqrt(3) * r.V * r.z_pct / 100) / IL
+    isc_il = r.isc() / IL
     ax[1].step(x, [lim_ieee519_i(h, isc_il)[0] * IL / 100 for h in hs], where="mid", color="#1e8449", lw=1.2, label="IEEE 519")
     ax[1].set_ylabel(T(lang, "Corrente da rede (A ef.)", "Grid current (A rms)"))
     ax[1].set_xlabel(T(lang, "Ordem harmônica", "Harmonic order"))
@@ -2116,7 +2324,10 @@ LINHAS_TAB = [
     ("F_HL trafo até h50 (Σ(Ih/IR)²h²)", "Fator perdas trafo até h50", "Transformer loss factor up to h50", "{:.2f}"),
     ("F_HL trafo acima de h50 (lim. sup.)", "Fator perdas trafo > h50 (lim. sup.)", "Transformer loss factor > h50 (upper)", "{:.2f}"),
     ("P inversores (kW)", "Potência dos inversores (kW)", "Drive power (kW)", "{:.0f}"),
-    ("IEC 61000-2-2 2–9 kHz (pior grupo / nível)", "2–9 kHz: pior grupo ÷ nível IEC 61000-2-2 A1", "2–9 kHz: worst group ÷ IEC 61000-2-2 A1 level", "{:.2f}"),
+    ("IEC 61000-2-2 2–9 kHz (pior grupo / nível)", "2–9 kHz: pior grupo ÷ nível (IEC 61000-2-2 A1, PREMISSA)", "2–9 kHz: worst group ÷ level (IEC 61000-2-2 A1, ASSUMPTION)", "{:.2f}"),
+    ("ondulação conversor banda fs (A ef.)", "Ondulação do conversor – banda fs (A ef.)", "Converter ripple – fs band (A rms)", "{:.1f}"),
+    ("ondulação conversor banda 2fs (A ef.)", "Ondulação do conversor – banda 2fs (A ef.)", "Converter ripple – 2fs band (A rms)", "{:.1f}"),
+    ("ondulação conversor banda 3fs (A ef.)", "Ondulação do conversor – banda 3fs (A ef.)", "Converter ripple – 3fs band (A rms)", "{:.1f}"),
     ("I modo comum inversores (A rms)", "I modo comum inversores → PE (A ef.)", "Drive common-mode I → PE (A rms)", "{:.1f}"),
     ("I modo comum inversores (A pico)", "I modo comum inversores (A pico)", "Drive common-mode I (A peak)", "{:.0f}"),
     ("I modo comum 9–150 kHz (A)", "I modo comum 9–150 kHz (A ef.)", "Common-mode I 9–150 kHz (A rms)", "{:.1f}"),
@@ -2143,6 +2354,17 @@ PERGUNTAS = [
      "Parallel operation over CAN: master → slave latency and whether the module carriers are phase-shifted."),
     ("Relatório de ensaio com carga de 6 pulsos (com e sem indutor CC): potência de curto do ensaio, THDi antes e depois e espectro até a 50ª.",
      "Test report with a 6-pulse load (with and without DC choke): test short-circuit power, THDi before and after and spectrum up to the 50th."),
+    # v1.54.0 (banca H4/M7/M16)
+    ("THDi residual GARANTIDO na rede à carga nominal (e por ordem, h5/h7/h11/h13), com a definição e as condições do ensaio – o valor "
+     "típico do catálogo não é garantia.",
+     "GUARANTEED residual grid THDi at rated load (and per order, h5/h7/h11/h13), with the definition and test conditions – the typical "
+     "catalogue value is not a guarantee."),
+    ("Corrente de pico admissível por módulo (A pico / fator de crista) e limite de di/dt da corrente de saída; comportamento na "
+     "saturação (recorte) e com 1 módulo em falha.",
+     "Permissible peak current per module (A peak / crest factor) and output current di/dt limit; behaviour in saturation (clipping) "
+     "and with 1 module failed."),
+    ("Tempo de resposta (instantâneo e até o regime) com a definição usada, e a curva de corrente × temperatura do ar acima de 40 °C.",
+     "Response time (instantaneous and to steady state) with the definition used, and the current × inlet-air temperature curve above 40 °C."),
 ]
 
 
@@ -2332,12 +2554,16 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
            Paragraph(T(lang,
                "Do ATP, nos 2 últimos ciclos em regime: tensão fase-fase da barra e corrente da rede (secundário do trafo). Baixa "
                "frequência = ordens 2–50 (DHTv/DHTi = THD); alta frequência = faixas 2–9 kHz e 9–150 kHz (eficaz da faixa ÷ fundamental). "
-               "Limites: tensão IEC 61000-2-2 (compatibilidade em BT); corrente IEEE 519-2022 tabela 2 com Isc/IL do trafo e IL = "
-               "corrente de demanda de projeto. Vermelho = acima do limite com AHF.",
+               "Limites: tensão IEC 61000-2-2 (compatibilidade em BT); corrente IEEE 519-2022 tabela 2 com Isc/IL do trafo + rede (Scc "
+               "informada; 0 = infinita) e IL = corrente de demanda de projeto – a menos de 10 % de uma fronteira vale a classe mais "
+               "severa. Ondulação do conversor: janela síncrona (múltiplo de 1/mdc das frequências) e eficaz por banda fs/2fs/3fs. "
+               "Vermelho = acima do limite com AHF.",
                "From ATP, last 2 steady-state cycles: bus line-to-line voltage and grid current (transformer secondary). Low "
                "frequency = orders 2–50 (THD); high frequency = 2–9 kHz and 9–150 kHz bands (band rms ÷ fundamental). Limits: "
-               "voltage IEC 61000-2-2 (LV compatibility); current IEEE 519-2022 table 2 with the transformer Isc/IL and IL = design "
-               "demand current. Red = above the limit with AHF."), sS)]
+               "voltage IEC 61000-2-2 (LV compatibility); current IEEE 519-2022 table 2 with the transformer + grid Isc/IL (stated "
+               "Scc; 0 = infinite) and IL = design demand current – within 10 % of a boundary the stricter class applies. Converter "
+               "ripple: synchronous window (multiple of 1/gcd of the frequencies) and rms per fs/2fs/3fs band. "
+               "Red = above the limit with AHF."), sS)]
     for c in est["casos"]:
         if "hV_%" not in c["sem"]:
             continue
@@ -2529,25 +2755,35 @@ def conferencia_modelo(est, lang, Paragraph, sS, sH2, tab):
                "ATTENTION: deviation above 5 % – review the deck before using the high-frequency figures.")), sS))
     if sn.get("linhas"):
         fs = sn["fs"]
+        fi = sn.get("fsw_inv") or 0
         lin = [[T(lang, "Variação (premissa)", "Variation (assumption)"), T(lang, "Ressonâncias da barra (kHz)", "Bus resonances (kHz)"),
                 T(lang, f"Perto de {fs / 1e3:g} / {2 * fs / 1e3:g} kHz", f"Near {fs / 1e3:g} / {2 * fs / 1e3:g} kHz"),
+                T(lang, f"Perto do inversor {fi / 1e3:g} / {2 * fi / 1e3:g} kHz", f"Near drive {fi / 1e3:g} / {2 * fi / 1e3:g} kHz"),
                 T(lang, "Ondulação ao trafo", "Ripple to transformer")]]
+        _k = lambda xs: ", ".join((f"{x / 1e3:.2f} kHz".replace(".", ",") if lang == "pt" else f"{x / 1e3:.2f} kHz") for x in xs) or T(lang, "nenhuma", "none")   # noqa: E731
         for o in sn["linhas"]:
             lin.append([o["nome"] if lang == "pt" else o["nome_en"], ", ".join((f"{x / 1e3:.2f}".replace(".", ",") if lang == "pt" else f"{x / 1e3:.2f}") for x in o["ress"]) or "–",   # achado 24
-                        ", ".join((f"{x / 1e3:.2f} kHz".replace(".", ",") if lang == "pt" else f"{x / 1e3:.2f} kHz") for x in o["perto_fs"]) or T(lang, "nenhuma", "none"),
+                        _k(o["perto_fs"]), _k(o.get("perto_inv") or []),
                         (f"{o['k_trafo_fs'] * 100:.1f} %" if lang != "pt" else f"{o['k_trafo_fs'] * 100:.1f} %".replace(".", ","))])
-        out.append(tab(lin, [60, 50, 35, 35]))
+        out.append(tab(lin, [50, 42, 30, 30, 28]))
         out.append(Paragraph(T(lang,
-            ("ROBUSTO: em nenhuma variação aparece ressonância a ±20 % da frequência de chaveamento (nem do dobro) e a fração da "
-             "ondulação que vai ao trafo fica pequena – a conclusão de alta frequência não depende dos valores desconhecidos."
-             if sn.get("robusto") else
-             "NÃO ROBUSTO: alguma variação põe ressonância perto da frequência de chaveamento ou aumenta muito a ondulação ao trafo – "
-             "a conclusão depende do valor real: pedir o dado ao fabricante ou medir antes de fechar."),
-            ("ROBUST: no variation puts a resonance within ±20 % of the switching frequency (or twice it) and the ripple fraction "
-             "reaching the transformer stays small – the high-frequency conclusion does not depend on the unknown values."
-             if sn.get("robusto") else
-             "NOT ROBUST: some variation puts a resonance near the switching frequency or greatly increases the ripple to the "
-             "transformer – the conclusion depends on the real value: ask the manufacturer or measure before closing.")), sS))
+            ("Robusto DENTRO DA FAIXA VARIADA (LCL ±30 %, L1 de 0,1× a 1×, capacitâncias, cabos, Z do trafo): nenhuma variação põe "
+             "ressonância a ±20 % do chaveamento do AHF (nem do dobro) nem do chaveamento dos inversores, e a fração da ondulação que vai "
+             "ao trafo fica pequena." if sn.get("robusto") else
+             "NÃO ROBUSTO: alguma variação põe ressonância perto do chaveamento do AHF" + (" ou dos INVERSORES (o LCL do AHF desloca a "
+             "ressonância da barra para a faixa em que os inversores emitem)" if not sn.get("robusto_inv", True) else "")
+             + " ou aumenta muito a ondulação ao trafo – a conclusão depende do valor real: pedir o dado ao fabricante ou medir antes de fechar.")
+            + " Com L1 menor a ondulação do conversor cresce na proporção (∝ 1/L1). Limite: a admitância ativa do conversor (laço de "
+            "corrente com atraso digital) não está na varredura – o conversor entra como curto em alta frequência.",
+            ("Robust WITHIN THE RANGE VARIED (LCL ±30 %, L1 from 0.1× to 1×, capacitances, cables, transformer Z): no variation puts a "
+             "resonance within ±20 % of the AHF switching frequency (or twice it) or of the drives' switching frequency, and the ripple "
+             "fraction reaching the transformer stays small." if sn.get("robusto") else
+             "NOT ROBUST: some variation puts a resonance near the AHF switching frequency" + (" or the DRIVES' switching frequency (the AHF "
+             "LCL shifts the bus resonance into the band where the drives emit)" if not sn.get("robusto_inv", True) else "")
+             + " or greatly increases the ripple to the transformer – the conclusion depends on the real value: ask the manufacturer or "
+             "measure before closing.")
+            + " With a smaller L1 the converter ripple grows proportionally (∝ 1/L1). Limit: the converter's active admittance (current "
+            "loop with digital delay) is not in the sweep – the converter is treated as a short circuit at high frequency."), sS))
     out.append(Paragraph(T(lang,
         "Reprodução de caso experimental publicado (Energies 18(3):556, 2025 – ponte de diodos 6 pulsos, filtro ativo 25 A, 15 kHz, "
         "380 V; script gestao/validacao/atp_caso_energies2025.py): medido 29,1 % → 5,6 %; este modelo 30,9 % → 8,0 % (5 iterações). "

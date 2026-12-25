@@ -51,6 +51,75 @@ def faixa_lateral_interna(Lc, w):
     return (float(Lc) - 2 * PERFIL - float(w)) / 2
 
 
+# v1.54.0 (banca 06 5.1): pino M8 saliente 15 mm: porca 6,5 + arruela cônica DIN 6796 ≈ 2,6 (PREMISSA) + palma 4 = 13,1 < 15;
+# distância de isolação de projeto 8 mm (NBR IEC 61439-1 tab. 1 – Uimp a confirmar pelo menor componente) – fonte única: ativo_eletrico
+from .ativo_eletrico import DIST_ISOL_MM, FERRAGEM_DERIV_MM  # noqa: E402
+
+
+def barra_geo(pn, res=None):
+    """v1.54.0 (banca H11): barra REAL do barramento vertical (escolhida pelo cálculo, fallback seguro) e passo geométrico mínimo.
+    Devolve dict(txt, n, larg, esp, pacote, passo, passo_calc, passo_min)."""
+    be = PA.barra_escolhida(pn, res)
+    b_ = ((pn.get("protecao") or {}).get("barramento") or {})
+    p_calc = float(b_.get("passo_mm") or 0)
+    p_min = be["pacote"] + FERRAGEM_DERIV_MM + DIST_ISOL_MM + 2.0     # pacote + ferragem da derivação + 8 mm de ar + tolerância
+    be.update(passo_calc=p_calc or None, passo_min=p_min, passo=max(p_calc, p_min) if p_calc else max(30.0, p_min))
+    return be
+
+
+def entrada_geral(ped, pn):
+    """v1.54.0 (banca H15): por onde os cabos do QGBT entram no(s) geral(is) do padrão vertical com gerais EMBAIXO.
+    Por cima do geral (rota antiga: sobem atrás, viram para a frente e descem nos bornes de cima) o cabo precisa de raio mínimo
+    R = K_RAIO_CABO × Ø (PREMISSA 8 × Ø até o catálogo do cabo; 8–12 × Ø típico) + RETA_BORNE_MM reto no borne. Se não couber
+    entre o topo do geral e o início do rack, passa a ALIMENTAÇÃO REVERSA: cabos retos do piso aos bornes de BAIXO e ligação H1
+    dos bornes de CIMA ao barramento (PREMISSA: disjuntor aceita alimentação reversa sem redução de Icu – confirmar no catálogo).
+    Devolve {} fora do padrão vertical com gerais embaixo."""
+    ar = pn.get("arranjo") or {}
+    if not ar.get("barramento_vertical") or getattr(ped, "entrada_cabos", "baixo") == "cima":
+        return {}
+    dim = pn["dim_mm"]
+    H = float(dim["altura"]) + BASE
+    w, d, h = pn["modulo"]["dim"]
+    gap = float(ar.get("gap_mod", 50))
+    nf = 4 if getattr(ped, "fios", "3P3W") == "3P4W" else 3
+    zb = BASE + 70
+    z_geral0 = zb + 40 * nf + 60
+    zq = z_geral0 + 25
+    cols = [c for c in pn["colunas"] if c.get("modulos")]
+    if not cols:
+        return {}
+    A = max(float(((c.get("gerais") or [c.get("geral_dados") or {}])[0] or {}).get("A") or 327) for c in cols)
+    k_max = max(len(c["modulos"]) for c in cols)
+    z_alvo = H - 60 - 300
+    z_ini = z_alvo - 20 - (k_max * (h + gap) - gap)
+    obst = z_ini - 40                                      # início dos montantes/defletor do rack (o mesmo zm0 do modelo)
+    al = ((pn.get("protecao") or {}).get("alimentacao") or {})
+    sec = float(al.get("secao_mm2") or 240)
+    D = _d_cabo(sec)
+    R = PA.K_RAIO_CABO * D
+    folga = obst - (zq + A)
+    precisa = R + PA.RETA_BORNE_MM
+    reversa = precisa > folga
+    zb_rev = zq + A + 50.0                                 # 1ª barra horizontal da H1 acima do geral (borne + 50 mm)
+    z_top_h1 = zb_rev + 20 + (nf - 1) * 40 + 30
+    cabe_rev = z_top_h1 + DIST_ISOL_MM <= obst
+    return dict(reversa=reversa, D=D, R=R, k=PA.K_RAIO_CABO, reta=PA.RETA_BORNE_MM, folga=folga, precisa=precisa, secao=sec,
+                zq=zq, A=A, obst=obst, zb_rev=zb_rev, z_top_h1=z_top_h1, cabe_rev=cabe_rev, z_geral0=z_geral0,
+                fonte=f"raio mínimo {PA.K_RAIO_CABO:g} × Ø = PREMISSA (sem catálogo do cabo); Ø pela fórmula do cabo flexível HEPR")
+
+
+def apoios_h1(eg, y0, y1, z):
+    """v1.54.0 (banca H9): apoios da ligação H1 – o 1º a ≤ 100 mm do borne do geral, depois a cada ≤ 200 mm até a barra vertical."""
+    if not eg:
+        return []
+    z_b = (eg["zq"] + eg["A"] + 40.0) if eg.get("reversa") else (eg["zq"] - 40.0)   # 40 mm do borne (≤ 100 mm)
+    out = [dict(tipo="borne", y=y0, z=z_b)]
+    L = abs(y1 - y0)
+    n = max(1, math.ceil(L / 200.0))
+    out += [dict(tipo="h", y=y0 + (y1 - y0) * (j / n), z=z) for j in range(1, n)]
+    return out
+
+
 def geo_barramento(ped, pn):
     """v1.53.1 (auditoria 4): geometria ÚNICA do barramento vertical (padrão vertical, gerais embaixo) – a mesma conta desenha o
     3D/2D e dá as quantidades da lista (metros de barra por fase, suportes a cada vão em TODO o comprimento da barra).
@@ -68,11 +137,14 @@ def geo_barramento(ped, pn):
     nf = 4 if getattr(ped, "fios", "3P3W") == "3P4W" else 3
     fases = ["L1", "L2", "L3", "N"][:nf]
     b_ = (pn["protecao"].get("barramento") or {})
-    passo = float(b_.get("passo_mm") or (30 if nf == 3 else 24))
+    # v1.54.0 (banca H11): barra e passo REAIS (barra escolhida pelo cálculo; passo ≥ pacote + ferragem + ar)
+    bg = barra_geo(pn, pn.get("_res"))
+    passo = bg["passo"]
     vao = int(b_.get("vao_mm") or 300)
-    zb = BASE + 70
+    eg = entrada_geral(ped, pn)                             # v1.54.0 (banca H15): alimentação reversa → H1 acima do geral
+    zb = (eg["zb_rev"] - 20) if eg.get("reversa") else BASE + 70
     zbar = {f: zb + 20 + k * 40 for k, f in enumerate(fases)}
-    gw = (nf - 1) * passo + 10
+    gw = (nf - 1) * passo + bg["pacote"]
     z_alvo = H - 60 - 300
     xs, x = [], 0.0
     for c in pn["colunas"]:
@@ -138,10 +210,17 @@ def geo_barramento(ped, pn):
                     b["z_hi"] = max(b["z_hi"], zs_[-1] + 25.0)
     if not barras:
         return None
+    # v1.54.0 (banca H9): apoios da ligação H1 (≤ 100 mm do borne do geral e vão ≤ 200 mm até a barra vertical)
+    ap_h1 = []
+    for a_ in apoios:
+        y0_ = Y_BARRA_DISJ - 95
+        for q_ in apoios_h1(eg or dict(zq=BASE + 70 + 40 * nf + 85, A=327), y0_, a_["y"], min(zbar.values())):
+            ap_h1.append(dict(col=a_["col"], lado=a_["lado"], x=a_["x"], **q_))
     Ls = [(b["z_hi"] - b["z_lo"] + b["link"]) / 1000 for b in barras]
     return dict(barras=barras, apoios=apoios, L_total_m=sum(Ls), L_fase_max_m=max(Ls), n_apoios=sum(len(a["zs"]) for a in apoios),
                 n_barramentos=len(apoios), apoios_por_barramento=max(len(a["zs"]) for a in apoios), gw=gw, vao=vao, passo=passo,
-                derivs=derivs, sem_janela=sem_janela, lat=faixa_lateral_interna(float(pn['colunas'][0]['largura']), w))
+                derivs=derivs, sem_janela=sem_janela, lat=faixa_lateral_interna(float(pn['colunas'][0]['largura']), w),
+                barra=bg, entrada=eg, zbar=zbar, apoios_h1=ap_h1, n_apoios_h1=len(ap_h1))
 
 
 TITULOS = {
@@ -170,13 +249,17 @@ def _montante(p, g, x, y, z, A, face_y, larg=30):
         _cx(p, g, x + larg / 2 - 4.5, face_y, z + 20 + k * 50, 9, 1, 9, "#7a8086")
 
 
-def _perfurado(p, g, x, y, z, L, A, esp=3, passo=30, furo=20, y_in=None):
+def _perfurado(p, g, x, y, z, L, A, esp=3, passo=None, furo=None, y_in=None):
     """v1.46.1 – chapa PERFURADA de porta de rack (furos quadrados em malha, padrão dos gabinetes de módulos AHF/SVG):
-    fundo escuro (o interior visto pelos furos) + malha da chapa na cor da porta."""
+    fundo escuro (o interior visto pelos furos) + malha da chapa na cor da porta.
+    v1.54.0 (banca H13): furo quadrado de PA.FURO_PORTA_MM (≤ 12 mm – IP2X) em passo PA.PASSO_PORTA_MM (antes 20/30 = IP1X)."""
+    passo = float(passo or PA.PASSO_PORTA_MM)
+    furo = float(furo or PA.FURO_PORTA_MM)
     if L <= 40 or A <= 40:
         return
     if g in ("porta_f", "porta_t"):                       # v1.49.5: posição para desenhar a porta ABERTA furada (painel3d)
-        p.append(dict(t="furo_porta", lado="f" if g == "porta_f" else "t", x0=x, x1=x + L, z0=z, z1=z + A))
+        p.append(dict(t="furo_porta", lado="f" if g == "porta_f" else "t", x0=x, x1=x + L, z0=z, z1=z + A, furo=furo, passo=passo,
+                      livre=L * A * (furo / passo) ** 2 / 1e6))
     _cx(p, g, x, y, z, L, 1, A, "#6a7075")
     yb = y - esp if g != "porta_t" else y + 1             # malha do lado de fora da porta (frente: y menor; trás: y maior)
     barra = passo - furo
@@ -374,15 +457,12 @@ def modelo(ped, res, pn):
                 _cx(p, lado, x0 + 4, y_p, z_div + 4, Lc - 8, 18, H - 6 - z_div - 4, C_PORTA)
             else:
                 _cx(p, lado, x0 + 4, y_p, BASE + 6, Lc - 8, 18, H - BASE - 12, C_PORTA)
-            if c["tipo"] == "modulos" and vert and lado == "porta_t" and zs_c:
-                # v1.53.1 (auditoria 4): traseira = UMA janela perfurada na altura da pilha de módulos (saída do ar quente)
-                _perfurado(p, lado, x0 + 45, yv, zs_c[0] - 10, Lc - 90, zs_c[-1] + h + 10 - (zs_c[0] - 10), y_in=yi)
-            elif c["tipo"] == "modulos":
-                for zz_ in zs_c:
-                    _perfurado(p, lado, x0 + 45, yv, zz_ - 10, Lc - 90, h + 20, y_in=yi)
-                if lado == "porta_t":
-                    _perfurado(p, lado, x0 + 45, yv, z_div + 100, Lc - 90, min(360, H - 200 - z_div - 100), y_in=yi)
-            else:                                             # coluna de entrada: perfurada embaixo e em cima (ACB no meio)
+            if c["tipo"] == "modulos":
+                # v1.53.1 (auditoria 4): traseira do vertical = UMA janela na altura da pilha (saída do ar quente)
+                # v1.54.0 (banca 05 1.4): faixas pela MESMA função que dá a área livre da verificação térmica (PA.faixas_porta)
+                for xo_, z_, L_, A_ in PA.faixas_porta(Lc, zs_c, h, vert, "t" if lado == "porta_t" else "f", H, z_div):
+                    _perfurado(p, lado, x0 + xo_, yv, z_, L_, A_, y_in=yi)
+            else:                                            # coluna de entrada: perfurada embaixo e em cima (ACB no meio)
                 for zg, ag in ((BASE + 60, 500), (H - 560, 480)):
                     _perfurado(p, lado, x0 + 45, yv, zg, Lc - 90, ag, y_in=yi)
         for y_r in (-2, D):                                   # rodapé: rasgo de ventilação frente e trás
@@ -392,6 +472,9 @@ def modelo(ped, res, pn):
             _cx(p, lado_, xm, yv_, BASE + (H - BASE) * 0.5 - 100, 30, 14, 200, "#2a2a2a")
     # ---------- barramento principal (à frente da placa recuada, no topo, todas as colunas)
     fases = ["L1", "L2", "L3"] + (["N"] if getattr(ped, "fios", "3P3W") == "3P4W" else [])
+    _eg = entrada_geral(ped, pn) if vert else {}           # v1.54.0 (banca H15): alimentação reversa → H1 acima do geral
+    if _eg.get("reversa"):
+        zb = _eg["zb_rev"] - 20
     zbar = {f: zb + 20 + k * 40 for k, f in enumerate(fases)}
     por_gab = bool(ar.get("por_gab_feed"))
     for f, zz in zbar.items():
@@ -416,12 +499,16 @@ def modelo(ped, res, pn):
     zhi_v = {}
     _geo = geo_barramento(ped, pn) if vert else None      # v1.53.1 (auditoria 4): mesma geometria da lista de material
     if vert:
-        passo_b = float((pn["protecao"].get("barramento") or {}).get("passo_mm") or (30 if nf_ == 3 else 24))
+        # v1.54.0 (banca H11): barra REAL (largura, espessura e nº por fase da barra escolhida pelo cálculo) e passo geométrico
+        _bg = barra_geo(pn, res)
+        passo_b = float((_geo or {}).get("passo") or _bg["passo"])
         vao_b = int((pn["protecao"].get("barramento") or {}).get("vao_mm") or 300)   # v1.53.1: vão do cálculo de curto (IEC 60865-1)
-        try:
-            _bb = float(str(pn["protecao"]["barramento"]["barra"]).replace(",", ".").split("×")[0])
-        except (ValueError, KeyError, IndexError):
-            _bb = 40.0
+        _bb, _be, _nb = float(_bg["larg"]), float(_bg["esp"]), int(_bg["n"])
+        _pk = float(_bg["pacote"])
+
+        def _barra_v(xk_, yv_, z0_, A_):                  # n barras de espessura e com espaço igual à espessura (DIN 43671)
+            for jb in range(_nb):
+                _cx(p, "tras", xk_ + 2 * jb * _be, yv_, z0_, _be, _bb, A_, C_BARRA)
         for i, c in enumerate(cols):
             if not c.get("modulos"):
                 continue
@@ -434,12 +521,12 @@ def modelo(ped, res, pn):
                 zf = zbar[f]
                 z_lo, z_hi = (_bk["z_lo"], _bk["z_hi"]) if _bk else (min(z_ini[i], zf), max(z_top_mod[i], zf + 30))
                 zhi_v[(i, f)] = z_hi
-                _cx(p, "tras", xk, y_vb, z_lo, 10, _bb, z_hi - z_lo, C_BARRA)                                  # barra vertical
-                _cx(p, "tras", xk, Y_BARRA_DISJ - 95, zf, 10, y_vb - (Y_BARRA_DISJ - 95), 30, C_BARRA)          # ligação ao geral
+                _barra_v(xk, y_vb, z_lo, z_hi - z_lo)                                                          # barra vertical
+                _cx(p, "tras", xk, Y_BARRA_DISJ - 95, zf, _pk, y_vb - (Y_BARRA_DISJ - 95), 30, C_BARRA)         # ligação ao geral
             _ap = next((a for a in (_geo or {}).get("apoios", []) if a["col"] == i and a["lado"] == "E"), None)
             _x_ap = (_ap["x"] - 4) if _ap else x0c + PERFIL / 2 + 2
             for zz in (_ap["zs"] if _ap else range(int(z_ini[i]), int(z_top_mod[i]) + 1, vao_b)):            # isoladores (barra toda)
-                _cx(p, "tras", _x_ap, y_vb + _bb, zz, passo_b * (nf_ - 1) + 18, 14, 30, "#7a1d1d")
+                _cx(p, "tras", _x_ap, y_vb + _bb, zz, passo_b * (nf_ - 1) + _pk + 8, 14, 30, "#7a1d1d")
             p.append(dict(t="rotulo", g="tras", x=x0c + PERFIL / 2 + 50, y=y_vb + 70, z=z_top_mod[i] + 50,
                           txt=f"barramento vertical {pn['protecao']['barramento']['barra']} mm Cu" + (" – ESQUERDO (-Q01)" if c.get("alim2") else "")))
             if c.get("alim2"):                                # v1.52.0: 2º barramento vertical (lado direito, mais atrás) + barreira
@@ -451,17 +538,22 @@ def modelo(ped, res, pn):
                     xv[(i, f, 2)] = xk
                     zf = zbar[f]
                     z_lo, z_hi = (_bk["z_lo"], _bk["z_hi"]) if _bk else (min(z_ini[i], zf), max(z_top_mod[i], zf + 30))
-                    _cx(p, "tras", xk, y_vb2, z_lo, 10, _bb, z_hi - z_lo, C_BARRA)
-                    _cx(p, "tras", xk, Y_BARRA_DISJ - 95, zf, 10, y_vb2 - (Y_BARRA_DISJ - 95), 30, C_BARRA)
+                    _barra_v(xk, y_vb2, z_lo, z_hi - z_lo)
+                    _cx(p, "tras", xk, Y_BARRA_DISJ - 95, zf, _pk, y_vb2 - (Y_BARRA_DISJ - 95), 30, C_BARRA)
                 _ap = next((a for a in (_geo or {}).get("apoios", []) if a["col"] == i and a["lado"] == "D"), None)
                 _x_ap = (_ap["x"] - 4) if _ap else x0c + c["largura"] - PERFIL / 2 - 26 - passo_b * nf_
                 for zz in (_ap["zs"] if _ap else range(int(z_ini[i]), int(z_top_mod[i]) + 1, vao_b)):
-                    _cx(p, "tras", _x_ap, y_vb2 - 14, zz, passo_b * (nf_ - 1) + 18, 14, 30, "#7a1d1d")
+                    _cx(p, "tras", _x_ap, y_vb2 - 14, zz, passo_b * (nf_ - 1) + _pk + 8, 14, 30, "#7a1d1d")
                 _cx(p, "frente", x0c + c["largura"] / 2 - 2, Y_BARRA_DISJ - 120, BASE + 40, 4, 160, zbar[fases[-1]] + 60 - BASE - 40, "#e0e0e0")
                 p.append(dict(t="rotulo", g="tras", x=x0c + c["largura"] - 120, y=y_vb2 + 50, z=z_top_mod[i] + 90,
                               txt=f"barramento vertical {pn['protecao']['barramento']['barra']} mm Cu – DIREITO (-Q02)"))
                 p.append(dict(t="rotulo", g="frente", x=x0c + c["largura"] / 2, y=Y_BARRA_DISJ - 150, z=zbar[fases[-1]] + 90,
                               txt="barreira isolante entre os 2 alimentadores"))
+        # v1.54.0 (banca H9): apoios da ligação H1 – o 1º a ≤ 100 mm do borne do geral, depois a cada ≤ 200 mm
+        for q_ in (_geo or {}).get("apoios_h1", []):
+            if q_["tipo"] == "h":
+                _cx(p, "tras", q_["x"] - 4, q_["y"] - 7, q_["z"] - 15, passo_b * (nf_ - 1) + _pk + 8, 14,
+                    (nf_ - 1) * 40 + 60, "#7a1d1d")
     # ---------- barra PE embaixo, atrás
     y_pe = D - 45 if vert else D - 150
     _cx(p, "tras", 60, y_pe, BASE + 70, W - 120, 10, 40, C_BARRA)
@@ -672,13 +764,11 @@ def _dados_barramento(ped, res, pn, mt, y_vb, D):
     (ativo_eletrico.curto_geral_unico) e do catálogo do módulo (torques); nada novo é calculado aqui."""
     b = dict((pn.get("protecao") or {}).get("barramento") or {})
     gu = (((res.get("eletrico") or {}).get("curto") or {}).get("geral_unico") or {})
-    try:
-        bb, ee = (float(x) for x in str(b.get("barra", "50 × 10")).replace(",", ".").split("×"))
-    except ValueError:
-        bb, ee = 50.0, 10.0
+    _bg = barra_geo(pn, res)                          # v1.54.0 (banca H11): barra REAL (n × larg × esp) e passo geométrico
+    bb, ee = float(_bg["larg"]), float(_bg["esp"])
     nf = 4 if getattr(ped, "fios", "3P3W") == "3P4W" else 3
     alim2 = any(c.get("alim2") for c in pn.get("colunas") or [])
-    return dict(barra=b.get("barra"), b=bb, e=ee, nf=nf, passo=float(b.get("passo_mm") or (30 if nf == 3 else 24)),
+    return dict(barra=b.get("barra"), b=bb, e=ee, n_barra=_bg["n"], pacote=_bg["pacote"], nf=nf, passo=_bg["passo"],
                 vao=float(b.get("vao_mm") or 300), I_adm=b.get("I_adm"), n_barr=2 if alim2 else 1,
                 Ik=gu.get("Ik_ka"), ip=gu.get("ip_ka"), ip_adm=gu.get("ip_adm_ka"), sigma=gu.get("sigma_mpa"),
                 sigma_lim=gu.get("sigma_lim_mpa"), F_apoio=gu.get("F_apoio_kn"), t_ms=gu.get("t_geral_ms"),
@@ -729,9 +819,19 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
         _manopla(p, xq + L / 2, zq + A * 0.4 + 35, f"{g.get('tag', '-Q0')} GERAL")
         if "disjuntor geral: medidas orientativas (marca/modelo da montadora)" not in faltam:
             faltam.append("disjuntor geral: medidas orientativas (marca/modelo da montadora)")
+        _eg = entrada_geral(ped, pn) if vert else {}
+        _rev = bool(_eg.get("reversa"))
         for k, (f, zz) in enumerate(list(zbar.items())[:3]):                                   # geral → barramento (barras)
             xx = xq + L * (0.2 + 0.3 * k)
-            _cx(p, "frente", xx - 15, Y_BARRA_DISJ - 110, zz + 30, 30, 10, zq - zz - 30 + 5, C_BARRA)
+            if _rev:      # v1.54.0 (banca H15): alimentação reversa – H1 sai dos bornes de CIMA e sobe até a barra horizontal
+                _cx(p, "frente", xx - 15, Y_BARRA_DISJ - 110, zq + A - 5, 30, 10, zz + 30 - (zq + A - 5), C_BARRA)
+            else:
+                _cx(p, "frente", xx - 15, Y_BARRA_DISJ - 110, zz + 30, 30, 10, zq - zz - 30 + 5, C_BARRA)
+        if vert:          # v1.54.0 (banca H9): apoio isolante da H1 a ≤ 100 mm do borne do geral (40 mm)
+            z_ap = (zq + A + 40) if _rev else (zq - 40 - 30)
+            _cx(p, "frente", xq + L * 0.1, Y_BARRA_DISJ - 125, z_ap, L * 0.8, 40, 30, "#7a1d1d")
+            p.append(dict(t="rotulo", g="frente", x=xq + L / 2, y=Y_BARRA_DISJ - 130, z=z_ap + (45 if _rev else -25),
+                          txt="apoio da H1 (≤ 100 mm do borne)"))
         # alimentador do cliente até os bornes de cima do geral; TC auxiliares em volta de cada fase
         if g.get("tag") and (pn.get("protecao") or {}).get("gabinetes") is not None:
             ncab = int(pn["protecao"]["alimentacao"].get("n_por_fase", 1))
@@ -744,6 +844,9 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
                     xx = xf + (j - (ncab - 1) / 2) * (Dc + 4) * 0.6
                     if cima:
                         rota = [(xx, Y_BARRA_DISJ - 80, H + 60), (xx, Y_BARRA_DISJ - 80, zq + A + 20)]
+                    elif vert and _rev:                           # v1.54.0 (banca H15): RETOS do piso aos bornes de BAIXO
+                        yy_ = Y_BARRA_DISJ - 80
+                        rota = [(xx, yy_, BASE - 40), (xx, yy_, zq - 20)]
                     elif vert:                                    # v1.49.5: geral embaixo, cabos sobem do piso atrás da barra
                         yy_ = Y_BARRA_DISJ + 150 + (j % 2) * (Dc + 4)
                         rota = [(xx, yy_, BASE - 40), (xx, yy_, zq + A + 70), (xx, Y_BARRA_DISJ - 80, zq + A + 70),
@@ -754,13 +857,14 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
                                 (xx, Y_BARRA_DISJ - 80, zq + A + 20)]
                     _tubo(p, "frente", rota, Dc, C_FORCA)
                 if tc.get("auxiliar"):
-                    z_tc = H - 110 if cima else BASE + 260
-                    y_tc = Y_BARRA_DISJ - 80 if cima else (Y_BARRA_DISJ + 190 if vert else D - 45)
+                    z_tc = H - 110 if cima else (BASE + 120 if (vert and _rev) else BASE + 260)
+                    y_tc = Y_BARRA_DISJ - 80 if (cima or (vert and _rev)) else (Y_BARRA_DISJ + 190 if vert else D - 45)
                     x_tc = xf if (cima or vert) else xa + 15 + (k * ncab + (ncab - 1) / 2) * (Dc + 6)
-                    _cx(p, "frente" if cima else "tras", x_tc - 55, y_tc - 40, z_tc, 110, 80, 45, "#2b2b2b")
-                    _rot(p, "frente" if cima else "tras", x_tc, y_tc - 50, z_tc - 30, f"-T{3 * (n_feed if len(gl) > 1 else i) + 4 + k}")
+                    _gtc = "frente" if (cima or (vert and _rev)) else "tras"
+                    _cx(p, _gtc, x_tc - 55, y_tc - 40, z_tc, 110, 80, 45, "#2b2b2b")
+                    _rot(p, _gtc, x_tc, y_tc - 50, z_tc - 30, f"-T{3 * (n_feed if len(gl) > 1 else i) + 4 + k}")
             p.append(dict(t="rotulo", g="frente", x=xq + L / 2, y=Y_BARRA_DISJ - 200, z=zq + A + 60 if cima else zq - 60,
-                          txt=f"Alimentador {ncab} × {int(pn['protecao']['alimentacao'].get('secao_mm2', 240))} mm²/fase por {'CIMA' if cima else ('BAIXO' if vert else 'BAIXO (sobe atrás)')}"))
+                          txt=f"Alimentador {ncab} × {int(pn['protecao']['alimentacao'].get('secao_mm2', 240))} mm²/fase por {'CIMA' if cima else ('BAIXO – bornes de baixo (reversa)' if (vert and _rev) else ('BAIXO' if vert else 'BAIXO (sobe atrás)'))}"))
     # trilho de comando à direita do geral: DPS, fusíveis, bornes de TC e de comunicação
     xr0 = (xa + 30 + 230) if len(gl) == 1 else (x0 + Lc / 2 + 40 + float(gl[-1].get("L", 210)) + 10)
     larg_r = xb - 10 - xr0
@@ -893,15 +997,21 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         lat = faixa_lateral_interna(Lc, w)                 # v1.53.1 (auditoria 4): por DENTRO das colunas do gabinete
         if vert:
             # v1.53.1 (auditoria RFQ, achado 4): a faixa tem de comportar o barramento COM o afastamento entre fases do cálculo de curto
+            # v1.54.0 (banca H11/06 4.2): barra REAL (pacote por fase) e passo geométrico ≥ pacote + ferragem da derivação + ar
             _b = pn["protecao"].get("barramento") or {}
             nf = 4 if getattr(ped, "fios", "3P3W") == "3P4W" else 3
-            passo = float(_b.get("passo_mm") or (30 if nf == 3 else 24))
-            gw = (nf - 1) * passo + 10
-            nec = gw + 2 * 8
-            add("Faixa lateral do barramento", f"coluna {i + 1}: espaço ao lado do módulo para o barramento vertical ({nf} barras de 10 mm a "
-                f"{passo:.0f} mm centro a centro = {gw:.0f} mm, apoios a cada {_b.get('vao_mm', 300)} mm – cálculo Electric)"
+            _bg = barra_geo(pn)
+            passo = _bg["passo"]
+            gw = (nf - 1) * passo + _bg["pacote"]
+            nec = gw + 2 * DIST_ISOL_MM
+            add("Faixa lateral do barramento", f"coluna {i + 1}: espaço ao lado do módulo para o barramento vertical ({nf} × Cu {_bg['txt']} mm "
+                f"(pacote {_bg['pacote']:.0f} mm por fase) a {passo:.0f} mm centro a centro = {gw:.0f} mm; passo ≥ pacote + ferragem da "
+                f"derivação {FERRAGEM_DERIV_MM:.0f} mm + {DIST_ISOL_MM:.0f} mm de ar + 2 = {_bg['passo_min']:.0f} mm"
+                + (f"; passo do cálculo de curto {_bg['passo_calc']:.0f} mm" if _bg.get("passo_calc") else "")
+                + f"; apoios a cada {_b.get('vao_mm', 300)} mm – cálculo Electric)"
                 + (" – um barramento em cada faixa (2 alimentadores)" if c.get("alim2") else ", canaleta de sinal na faixa oposta"),
-                f"{lat:.0f} mm (por dentro das colunas do gabinete)", f"≥ {nec:.0f} mm ({gw:.0f} mm + 2 × 8 mm de distância de isolação – IEC 61439-1 tab. 1, Uimp 8 kV)",
+                f"{lat:.0f} mm (por dentro das colunas do gabinete)", f"≥ {nec:.0f} mm ({gw:.0f} mm + 2 × {DIST_ISOL_MM:.0f} mm de distância de "
+                "isolação de projeto – NBR IEC 61439-1 tab. 1; Uimp do conjunto pelo menor componente, a confirmar)",
                 lat >= nec)
         else:
             add("Canaletas laterais", f"coluna {i + 1}: espaço de cada lado do corpo do módulo (força / sinal)", f"{lat:.0f} mm",
@@ -913,11 +1023,11 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         # não sai REPROVADO sem comentário: ATENÇÃO com a condição explícita (porta perfurada logo à frente das alças)
         add("Câmara fria (frente)", f"porta → face dos montantes: alças {md['alca']:.0f} mm + {y_pl - md['alca']:.0f} mm de ar; gabinete "
             f"{D:.0f} mm de profundidade declarado pelo fabricante dos módulos", f"{y_pl:.0f} mm",
-            f"PREMISSA alças + 50 mm; aceito com a porta frontal perfurada ≥ 45 % na frente dos módulos – confirmar no desenho de rack do "
+            f"PREMISSA alças + 50 mm; aceito com a porta frontal perfurada na frente dos módulos – confirmar no desenho de rack do "
             f"fabricante (se ele exigir mais, profundidade {math.ceil((D + md['alca'] + 50 - y_pl) / 100) * 100:.0f} mm)", True, CK.ATENCAO,
             en=("Cold chamber (front)", f"door → face of the uprights: handles {md['alca']:.0f} mm + {y_pl - md['alca']:.0f} mm of air; "
                 f"{D:.0f} mm deep cabinet stated by the module manufacturer", f"{y_pl:.0f} mm",
-                "ASSUMPTION handles + 50 mm; accepted with the front door perforated ≥ 45 % in front of the modules – confirm on the "
+                "ASSUMPTION handles + 50 mm; accepted with the front door perforated in front of the modules – confirm on the "
                 f"manufacturer rack drawing (if it requires more, {math.ceil((D + md['alca'] + 50 - y_pl) / 100) * 100:.0f} mm depth)"))
     else:
         add("Câmara fria (frente)", "porta → face dos montantes: alças do módulo + ar de entrada", f"{y_pl:.0f} mm",
@@ -932,10 +1042,7 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         add("Disjuntores × módulos", "folga entre a tampa cega sobre os módulos e a fileira de disjuntores (cabos descendo)",
             f"{folga:.0f} mm", "≥ 100 mm", folga >= 100)
     if vert and y_vb is not None:                   # v1.53.4: lugar do anteparo IP2X atrás de cada barramento vertical (portas abertas)
-        try:
-            _bb_ = float(str(pn["protecao"]["barramento"]["barra"]).replace(",", ".").split("×")[0])
-        except Exception:
-            _bb_ = 40.0
+        _bb_ = float(barra_geo(pn)["larg"])            # v1.54.0 (banca H11): largura da barra REAL
         _req = ANTEPARO_AR + ANTEPARO_E
         _tr = [("esquerdo", D - CHAPA - (y_vb + _bb_ + 14))]           # E: suportes atrás da barra (14 mm)
         if any(c.get("alim2") for c in cols):
@@ -977,7 +1084,18 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         add("Câmara traseira livre", "nenhum cabo atrás da saída de ar dos módulos: barramento na faixa lateral, ligação curta "
             "borne traseiro → barra", "livre", "manuais de fabricantes de filtro ativo em rack (canal traseiro livre)", True)
     if vert:
-        if z_geral0 is not None and z_ini:
+        _eg = entrada_geral(ped, pn)
+        if _eg:
+            # v1.54.0 (banca H15): raio mínimo de curvatura do alimentador × espaço sobre o geral – não um "≥ 100 mm" sem base
+            add("Entrada dos cabos no geral (raio de curvatura)",
+                f"alimentador {_eg['secao']:.0f} mm² (Ø ≈ {_eg['D']:.0f} mm): por cima do geral precisa raio {_eg['k']:g} × Ø = {_eg['R']:.0f} mm "
+                f"+ {_eg['reta']:.0f} mm reto no borne = {_eg['precisa']:.0f} mm; livre entre o topo do geral e o rack: {_eg['folga']:.0f} mm"
+                + (" → ALIMENTAÇÃO REVERSA: cabos retos do piso aos bornes de BAIXO, H1 dos bornes de CIMA ao barramento (PREMISSA: o "
+                   "disjuntor aceita alimentação reversa sem redução de Icu – confirmar no catálogo)" if _eg["reversa"] else " → por cima"),
+                (f"H1 até {_eg['z_top_h1']:.0f} mm; rack em {_eg['obst']:.0f} mm" if _eg["reversa"] else f"{_eg['folga']:.0f} mm"),
+                (f"H1 + {DIST_ISOL_MM:.0f} mm ≤ início do rack" if _eg["reversa"] else f"≥ {_eg['precisa']:.0f} mm") + " – " + _eg["fonte"],
+                _eg["cabe_rev"] if _eg["reversa"] else True, CK.ATENCAO if (_eg["reversa"] and _eg["cabe_rev"]) else None)
+        if z_geral0 is not None and z_ini and not _eg.get("reversa"):
             folga_g = min(v for v in z_ini.values()) - (z_geral0 + 400)
             add("Geral × módulos", ("folga entre o topo dos disjuntores gerais (embaixo)" if len([c for c in cols if c.get("alim2")]) or len(cols) > 1 else "folga entre o topo do disjuntor geral (embaixo)") + " e o módulo mais baixo: curva dos cabos "
                 "do alimentador e acesso aos bornes de cima do geral", f"{folga_g:.0f} mm",
@@ -994,8 +1112,13 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
             "blanking plates", "manual: air ducts free, without obstruction; door holes in front of the module"))
     term = pn.get("termica") or {}
     if term.get("area_livre_m2"):
-        add("Portas perfuradas", f"área livre necessária {term['area_livre_m2']:.2f} m² ({term.get('vazao_coluna_m3h', 0):.0f} m³/h a 2 m/s – PREMISSA: vazão estimada pelas perdas, catálogo sem vazão; 2 m/s = velocidade de projeto)",
-            f"{term.get('area_porta_m2', 0):.2f} m²", "≥ necessária", term.get("area_porta_m2", 0) >= term["area_livre_m2"])
+        # v1.54.0 (banca H13): área das faixas DESENHADAS (frente e trás, PA.faixas_porta) e furo ≤ 12 mm (IP2X)
+        _amin = min(term.get("area_porta_frente_m2", term.get("area_porta_m2", 0)), term.get("area_porta_tras_m2", term.get("area_porta_m2", 0)))
+        add("Portas perfuradas", f"área livre necessária {term['area_livre_m2']:.3f} m² ({term.get('vazao_coluna_m3h', 0):.0f} m³/h a "
+            f"{PA.V_GRELHA:g} m/s – PREMISSA: vazão mínima por balanço, catálogo sem vazão; {PA.V_GRELHA:g} m/s = velocidade de projeto); "
+            f"furo quadrado {PA.FURO_PORTA_MM:g} mm em passo {PA.PASSO_PORTA_MM:g} mm (≤ {PA.ABERTURA_MAX_IP2X_MM:g} mm – IP2X)",
+            f"frente {term.get('area_porta_frente_m2', 0):.3f} / trás {term.get('area_porta_tras_m2', 0):.3f} m² (faixas desenhadas)",
+            "≥ necessária", _amin >= term["area_livre_m2"])
     if c_man and c_rec != c_man:
         add("Cabo de força do módulo", f"{c_rec:g} mm² (manual {c_man:g} mm² + uma bitola: corrente de alta frequência)",
             f"{c_rec:g} mm²", f"≥ {c_man:g} mm² + 1 bitola", True)

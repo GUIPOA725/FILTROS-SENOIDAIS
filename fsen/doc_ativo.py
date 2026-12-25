@@ -68,7 +68,7 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
          ("Fabricante / catálogo", f"{ped.fabricante} – revisão {res['catalogo'].get('revisao')} ({res['catalogo'].get('origem')})")],
         ["Item", "Valor"])
     if cg["linhas"]:
-        d.add_paragraph("Cargas consideradas na estimativa (espectros típicos, soma pela IEC 61000-3-6):")
+        d.add_paragraph("Cargas consideradas na estimativa (espectros típicos; mesmo tipo: soma aritmética; tipos diferentes: IEC TR 61000-3-6):")
         tab([(l["tipo"], _f(l["kw"], 0), _f(l["fp"], 2), _f(l["i1"], 0)) for l in cg["linhas"]],
             ["Carga", "kW (× qtd × fu)", "FP desl.", "I1 (A)"])
 
@@ -360,12 +360,19 @@ def secao_montagem(d, ped, res, pn, num):
                  + ("numa placa frontal recortada conforme o desenho de rack do fabricante" if _placa else
                     "e ficam apoiados em trilhos presos aos montantes perfurados (rack sem placa de montagem; tampas cegas nos vãos livres)")
                  + " e o ar atravessa o painel da frente para trás.")
-        L.append(f"Portas das colunas de módulos PERFURADAS (área livre ≥ {100 * 0.45:.0f} %): frente na altura dos módulos (entrada do ar "
+        # v1.54.0 (banca H13): abertura ≤ 12 mm (IP2X) e área pelas faixas desenhadas
+        _tm = pn.get("termica") or {}
+        L.append(f"Portas das colunas de módulos PERFURADAS com abertura máxima de {PA.ABERTURA_MAX_IP2X_MM:g} mm (furo quadrado "
+                 f"{PA.FURO_PORTA_MM:g} mm em passo {PA.PASSO_PORTA_MM:g} mm = {PA.ABERTURA_PERF * 100:.0f} % de área livre"
+                 + (f"; área livre das faixas: frente {_tm['area_porta_frente_m2']:.3f} m², trás {_tm['area_porta_tras_m2']:.3f} m²".replace(".", ",")
+                    if _tm.get("area_porta_frente_m2") else "") + "): frente na altura dos módulos (entrada do ar "
                  "frio) e traseira com uma janela perfurada na altura da pilha de módulos (saída do ar quente). Sem exaustor no teto: quem move o ar são os ventiladores dos "
                  "módulos. " + PA.texto_portas(ped, pn, "pt")[0].upper() + PA.texto_portas(ped, pn, "pt")[1:]
-                 + (" e os sinaleiros" if getattr(ped, "comando_externo", False) else "") + ". Grau de proteção resultante IP21.")
-        L.append("Ventilação: área livre dos furos das portas ≥ a calculada na verificação térmica do painel (vazão dos ventiladores dos "
-                 "módulos, catálogo do fabricante), com os furos ALINHADOS às entradas de ar dos módulos; ventilação natural (sem exaustor) é a primeira opção em IP2X/IP3X; "
+                 + (" e os sinaleiros" if getattr(ped, "comando_externo", False) else "") + ". Grau de proteção resultante IP21 "
+                 "(a esfera de 12,5 mm não passa nos furos – conferir no ensaio de rotina 11.2).")
+        L.append("Ventilação: área livre dos furos das portas ≥ a calculada na verificação térmica do painel (vazão MÍNIMA por balanço "
+                 "térmico até o fabricante informar a vazão e a curva de pressão do ventilador do módulo – PREMISSA), com os furos "
+                 "ALINHADOS às entradas de ar dos módulos; não reduzir a área nem o furo das faixas desenhadas; ventilação natural (sem exaustor) é a primeira opção em IP2X/IP3X; "
                  "com exaustor (IP4X ou mais) o desenho do gabinete vai para aprovação do fabricante. Afastamentos: frente ≥ 1000 mm, "
                  "trás ≥ 800 mm, acima ≥ 500 mm (PREMISSA – saída do ar quente; a retirada dos módulos é pela frente).")
         if vert:                                   # v1.52.0: padrão vertical – geral embaixo (ou em cima), barramento vertical traseiro
@@ -380,9 +387,26 @@ def secao_montagem(d, ped, res, pn, num):
                         "sem contatos auxiliares: tudo pela IHM). ")
                      + "Canaleta de SINAL 60 × 40 mm (TC e comunicação) na FRENTE da faixa lateral direita, separada da força; barra PE embaixo, atrás.")
             if alim2:
-                L.append("Duas alimentações no mesmo gabinete: intertravamento das 2 manoplas com a porta (a porta só abre com OS DOIS "
-                         "disjuntores em OFF), tampa IP2X nos bornes de entrada de cada disjuntor e placa \"DUAS ALIMENTAÇÕES – desligar "
-                         "os 2 disjuntores do QGBT antes de intervir\" na porta.")
+                # v1.54.0 (banca H14): porta TRASEIRA também intertravada e placas também nela
+                L.append("Duas alimentações no mesmo gabinete: intertravamento das 2 manoplas com a porta da frente (a porta só abre com "
+                         "OS DOIS disjuntores em OFF), tampa IP2X nos bornes de entrada de cada disjuntor e placa \"DUAS ALIMENTAÇÕES – "
+                         "desligar os 2 disjuntores do QGBT antes de intervir\" na porta da frente E na porta traseira.")
+            _eg = {}
+            try:
+                from . import painel3d_ativo as _P3e
+                _eg = _P3e.entrada_geral(ped, pn) or {}
+            except Exception:                       # noqa: BLE001
+                _eg = {}
+            L.append("Porta TRASEIRA intertravada com " + ("os 2 gerais" if alim2 else "o geral") + " por fechadura de transferência de "
+                     "chave: atrás ficam os bornes de força dos módulos e os ramais, sem proteção IPXXB própria – com a porta aberta eles "
+                     "estão sem tensão; os anteparos IP2X do barramento ficam como proteção adicional; etiqueta de arco também na porta "
+                     "traseira.")
+            if _eg.get("reversa"):                  # v1.54.0 (banca H15)
+                L.append(f"Entrada dos cabos no geral: ALIMENTAÇÃO REVERSA – os cabos do QGBT sobem retos do piso aos bornes de BAIXO e a "
+                         f"ligação H1 sai dos bornes de CIMA para o barramento; por cima do geral não cabe o raio de curvatura do cabo "
+                         f"({_eg['k']:g} × Ø ≈ {_eg['R']:.0f} mm + {_eg['reta']:.0f} mm reto > {_eg['folga']:.0f} mm livres – PREMISSA de raio "
+                         "até o catálogo do cabo). PREMISSA: o disjuntor escolhido aceita alimentação reversa sem redução de Icu (conferir "
+                         "no catálogo e declarar no desenho H1).")
         else:
             L.append(_fix[0].upper() + _fix[1:] + ", da base até acima do último módulo; defletor horizontal entre o topo dos "
                      "módulos e a placa dos disjuntores. Topo de cada gabinete (de cima para baixo): disjuntor geral MCCB com manopla na porta, "
@@ -446,7 +470,8 @@ def secao_montagem(d, ped, res, pn, num):
     L = [f"TC: {tc['qtd']} × {tc['relacao']} classe {tc['classe']} {tc['tipo']}, {tc['carga_va']} – {tc['local']}.",
          "Ligação dos secundários: " + tc["serie"] + ". P1 voltado para a fonte; polaridade igual nas três fases.",
          f"Cabo de sinal: {tc['cabo']}, em canaleta separada da força (≥ 300 mm em paralelo ou canaleta metálica – PREMISSA EMC); blindagem aterrada só "
-         "de um lado (no painel do filtro).",
+         "de um lado (no painel do filtro). Cabos de comunicação DENTRO do painel (CAN/RS485): blindagem nas 2 pontas com abraçadeira "
+         "360° e terminação de 120 Ω nas 2 pontas de cada barramento (PREMISSA até o manual do módulo).",
          "Bornes seccionáveis com curto em cada TC: o secundário do TC NUNCA pode ficar aberto com carga."]
     if tc.get("auxiliar"):
         L.insert(1, f"TC AUXILIAR: {tc['qtd_aux']} × {tc.get('relacao_aux') or tc['relacao']}"
@@ -479,8 +504,12 @@ def secao_montagem(d, ped, res, pn, num):
                  "do módulo SiC (a confirmar com o fabricante).")
     if mt.get("inspecao"):
         L.append(mt["inspecao"])
-    L += ["Ensaios de rotina IEC 61439-2 (cap. 11): inspeção visual e de fiação, continuidade do PE, torque, ensaio dielétrico "
+    L += ["Ensaios de rotina IEC 61439-2 (cap. 11): inspeção visual e de fiação, grau de proteção com a esfera de 12,5 mm nas portas "
+          "perfuradas e o dedo de prova nos anteparos e passagens (11.2), continuidade do PE, torque, ensaio dielétrico "
           "COM OS MÓDULOS DESCONECTADOS (eletrônica não suporta a tensão de ensaio) e resistência de isolamento.",
+          "Verificações de projeto da montadora (NBR IEC 61439-1 cap. 10): elevação de temperatura (§10.10) SÓ por ensaio ou derivação "
+          "de projeto ensaiado – o cálculo não se aplica (ventilação forçada pelos módulos, > 630 A); curto-circuito (§10.11) por ensaio "
+          "ou comparação com projeto de referência ensaiado (tab. 13). RDF 1,0.",
           "Entrega: diagrama as built, lista de material com marca/modelo, relatório de ensaios e fotos do interior (a polaridade "
           "dos TC e a sequência de fases são conferidas no comissionamento, no QGBT – fora do escopo da montadora)."]
     _bullets(d, L)
@@ -650,8 +679,11 @@ def et_painel(ped, res, pn, pasta, cod, cat):
     L = PA.lista_material(ped, res, pn)
     _tab(d, ["Item", "Descrição", "Qtd", "Un."], [(i + 1, a, _qtd_pt(q), u) for i, (a, q, u) in enumerate(L)], [1, 12, 1.5, 1.5])
     d.add_heading("4. Requisitos", 1)
-    _bullets(d, ["IEC 61439-1/-2: verificação de projeto da elevação de temperatura por cálculo (10.10, ≤ 1600 A) ou ensaio; "
-                 "curto-circuito (10.11) com Icw/Icu ≥ ao valor do quadro acima.",
+    # v1.54.0 (banca H10/H9): §10.10 não pode ser por cálculo (ventilação forçada, > 630 A); §10.11 por ensaio/referência ensaiada
+    _bullets(d, ["IEC 61439-1/-2: verificação de projeto da elevação de temperatura (10.10) por ensaio (10.10.2) ou derivação de projeto "
+                 "ensaiado (10.10.3) – o cálculo (10.10.4) não se aplica: ventilação forçada pelos módulos e circuitos > 630 A; RDF 1,0; "
+                 "curto-circuito (10.11) por ensaio ou comparação com projeto de referência ensaiado (tab. 13), com Icu dos gerais ≥ ao "
+                 "valor do quadro acima e I²t e crista deixados passar ≤ os do ensaio de referência.",
                  "Chapa ≥ 1,5 mm (portas 2 mm), pintura RAL 7035, base 100 mm, olhais de içamento (o mesmo do RFQ da montadora).",
                  "Portas com fechadura e aterramento por cordoalha; barreiras IP2X nas partes vivas (NR-10).",
                  "Identificação por plaquetas conforme o diagrama; etiqueta de risco de arco na porta.",
@@ -859,20 +891,25 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
              f"({', '.join(f'h{h} {a:.0f} A' for h, a in list(cg['harm'].items())[:8])})",
              f"- {L('Meta', 'Target')}: {alvo}",
              f"- {L('Corrente necessária', 'Required current')} {nec['I_req']:.0f} A × {L('margem', 'margin')} {ped.margem:g} = {nec['I_proj']:.0f} A "
-             + (L(f"(espectral); o pior caso do estudo ATP ({_sg_I:.0f} A) é o que governa: no ATP o filtro compensa todas as ordens "
+             + (L(f"(espectral); o pior caso do estudo ATP ({_sg_I:.0f} A; × margem = {_sg_Im:.0f} A) é o que governa: no ATP o filtro compensa todas as ordens "
                   "até a 50ª (não só o necessário para a meta) e, com a tensão da barra limpa, os inversores puxam mais harmônica do "
                   "que no espectro de placa (o THDi dos inversores sobe com o filtro ligado)",
-                  f"(spectral); the ATP worst case ({_sg_I:.0f} A) governs: in the ATP the filter compensates every order up to the "
+                  f"(spectral); the ATP worst case ({_sg_I:.0f} A; × margin = {_sg_Im:.0f} A) governs: in the ATP the filter compensates every order up to the "
                   "50th (not only what the target needs) and, with the busbar voltage cleaned, the drives draw more harmonic current "
                   "than in the nameplate spectrum (the drive THDi rises with the filter running)")
-                if (_sg_I := float(((res.get("estudo_hf") or {}).get("sugestao") or {}).get("I") or 0)) > nec["I_proj"] else ""),
+                if ((_sg_I := float(((res.get("estudo_hf") or {}).get("sugestao") or {}).get("I") or 0)) > nec["I_proj"]
+                    and (_sg_Im := float(((res.get("estudo_hf") or {}).get("sugestao") or {}).get("I_margem") or _sg_I)) >= 0) else ""),
              f"- {L('Proposto', 'Proposed')}: {esc['n']} × {m['modelo']} ({L('montagem ' + ped.montagem, ped.montagem + ' mount')}) = {esc['I_total']:.0f} A, "
              + (L(f"em {n_fis} {'gabinete' if (n_fis) == 1 else 'gabinetes'} 800 × 800 × 2200 mm, {'com' if n_fis == 1 else 'cada um com'} 2 disjuntores gerais ({arr} módulos) e uma IHM",
                   f"in {n_fis} cabinet{'s' if (n_fis or 1) > 1 else ''} of 800 × 800 × 2200 mm, {'with' if n_fis == 1 else 'each with'} 2 main breakers ({arr} modules) and one HMI") if alim2 else
                 L(f"em {n_gab} {'gabinete' if (n_gab) == 1 else 'gabinetes'} ({arr} módulos) no mesmo transformador",
                   f"in {n_gab} {'cabinet' if (n_gab) == 1 else 'cabinets'} ({arr} modules) on the same transformer")),
              f"- {L('Módulos', 'Modules')}: {esc.get('n_necessario', esc['n'])} {L('necessários', 'needed')} + "
-             f"{esc['n'] - esc.get('n_necessario', esc['n'])} {L('redundante (N+1), todos ligados', 'redundant (N+1), all running')} – "
+             + (f"{esc['n'] - esc.get('n_necessario', esc['n'])} {L('redundante (N+1), todos ligados', 'redundant (N+1), all running')} – "
+                if esc['n'] > esc.get('n_necessario', esc['n']) else
+                L(f"0 de reserva (margem × {ped.margem:g}; leitura alternativa: {esc['n'] - 1} + 1 sem margem) – ",
+                  f"no spare (margin × {ped.margem:g}; alternative reading: {esc['n'] - 1} + 1 without margin) – ")
+                if esc.get('leitura_alt') == 'n1_sem_margem' else L("0 de reserva (margem incluída) – ", "no spare (margin included) – "))
              + (L(f"caso pior do {esc['fonte_n_necessario']}", "worst case of the " + _re.sub(r"^estudo ATP caso (\S+) \((\d+) A\)$",
                   r"ATP study, case \1 (\2 A)", esc['fonte_n_necessario'])) if str(esc.get('fonte_n_necessario') or '').startswith('estudo ATP')
                 else L("projeto espectral", "spectral design")),
@@ -1336,6 +1373,9 @@ def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             f"reserva {int(_esc['n']) - _sg['n_lig']}")
         _esc["n_necessario"], _esc["n_reserva"] = _sg["n_lig"], int(_esc["n"]) - _sg["n_lig"]
         _esc["fonte_n_necessario"] = f"estudo ATP caso {_sg['caso']} ({_sg['I']:.0f} A)"
+    if _sg and _esc:   # v1.54.0 (banca H3): leitura dos módulos com a margem (a plataforma declara uma e mostra a outra)
+        _esc["leitura_modulos"], _esc["leitura_alt"] = _sg.get("leitura"), _sg.get("leitura_alt")
+        _esc["I_margem_atp"] = _sg.get("I_margem")
     pn = PA.projetar(ped, res) if res.get("escolha") else None
     res["painel"] = pn
     if pn:                                          # v1.41.0: ar-condicionado/ventilação com as perdas reais do painel
@@ -1354,6 +1394,10 @@ def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             res["eletrico"] = AE.calcular(ped, res, pn)
         except Exception as ex:
             log(f"   (cálculos elétricos não feitos: {type(ex).__name__}: {ex})")
+        try:                                        # v1.54.0 (banca H11/H15): painel usa a barra e o cabo escolhidos pelo cálculo
+            PA.sincronizar_calculo(pn, res)
+        except Exception as ex:                     # noqa: BLE001
+            log(f"   (barra/cabo do cálculo não sincronizados no painel: {type(ex).__name__}: {ex})")
     fig = figura_espectro(res, os.path.join(sub["01_Engenharia"], "Espectro_antes_depois.png"))
     arqs["memorial"] = memorial(ped, res, os.path.join(sub["01_Engenharia"], f"Memorial_{cod}.docx"), fig, cat, pn)
     log("1/4 Memorial de cálculo")

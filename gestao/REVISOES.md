@@ -745,3 +745,42 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
   - tag -PE1 × -PE;
   - convenção de dimensões L × A × P.
 - REQ-PNL-033 "regrediu" por ID duplicado (conhecido).
+
+## Revisão – v1.54.0 – 2026-12-25 16:52
+- Requisitos: 209 | APROVADO 128 | ATENÇÃO 52 | REPROVADO 29
+- Projetos conferidos: AHF-1200A-380V_20261225_1629 (filtro ativo: AHF-1200A-380V_20261225_1629 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-005 REGREDIU (APROVADO→REPROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): REQ-ATV-005 | regredidos: REQ-ATV-005
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: NÃO PUBLICAR
+
+## Revisão – v1.54.0 – 2026-12-25 17:12
+- Requisitos: 209 | APROVADO 129 | ATENÇÃO 52 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261225_1652 (filtro ativo: AHF-1200A-380V_20261225_1652 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-005 MELHOROU (REPROVADO→APROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.54.0):**
+- **Banca técnica independente do AHF/SVG:** 6 revisores refizeram os cálculos do zero (harmônicos, ATP, curto/arco, cabos, térmico, construção). A aritmética conferia; a banca reprovaria premissas e verificações. Pareceres em `analises/BANCA_AHF_2026-12-25.md` e `analises/banca_2026-12-25/`.
+- **Fraport depois das correções:**
+  - Isc/IL 20,2 na fronteira → TDD 5 % (classe mais severa);
+  - 8 módulos com margem e sem reserva (alternativa: 7 + 1 sem margem);
+  - TDD previsto 5,0 % com o residual típico (exigir garantia);
+  - arco 5,6 cal/cm² (HCB), fronteira 0,97 m;
+  - Ii do QGBT ≤ 14,4 kA, Ii do geral ≤ 12,9 kA;
+  - barra 50 × 10 nua atende (DIN 43671, ar 61 °C);
+  - apoio da H1 a ≤ 100 mm do borne;
+  - portas com furo de 10 mm;
+  - alimentação reversa dos gerais (raio do 185 mm²);
+  - ramal 70 mm² / PE 35 mm² pelo manual (decisão do engenheiro).
+- **Pendentes externos:**
+  - §10.10 e §10.11: ensaio ou projeto de referência da montadora;
+  - I²t do geral ≤ 100 MA²s a 43 kA para o ramal;
+  - residual garantido, pico admissível e vazão/curva do ventilador (fabricante);
+  - placa do trafo 05, Scc na 13,8 kV e carga do C.A.G. (cliente);
+  - MCCB aceitar alimentação reversa (montadora);
+  - registrador de temperatura da sala.
+- **Ficaram como declaração (não modelados):** admitância ativa do conversor e atraso real do controle no ATP; espectro acima de h25 sem fonte; valores da IEC 61000-2-4 e da IEC TR 61000-3-6 a confirmar na fonte primária.
+- **"Regressão" do REQ-PNL-033:** é ID duplicado, sem efeito.

@@ -42,7 +42,9 @@ def _placas_seguranca(ped, calc, pn):
     _d = lambda x, n: f"{float(x):.{n}f}".replace(".", ",")   # noqa: E731
     out = []
     if gu.get("E_linha") is not None:
-        out.append(dict(titulo="ATENÇÃO – RISCO DE ARCO ELÉTRICO", cor=(0.95, 0.55, 0.0), local="porta da frente, parte de cima",
+        # v1.54.0 (banca H14): a porta traseira também dá acesso a partes energizadas → etiqueta também nela (2 etiquetas)
+        out.append(dict(titulo="ATENÇÃO – RISCO DE ARCO ELÉTRICO", cor=(0.95, 0.55, 0.0),
+                        local="porta da frente, parte de cima, e porta traseira (2 etiquetas)", qtd=2,
                         formato="etiqueta de poliéster/vinil 150 × 100 mm (IEEE 1584-2018 / NR-10)",
                         linhas=[f"Tensão nominal {float(ped.tensao_v):g} V – trabalho só com o painel desligado e bloqueado (NR-10)",
                                 f"Lado de linha dos gerais (terminais de entrada): {_d(gu['E_linha'], 1)} cal/cm² a 455 mm – "
@@ -51,7 +53,8 @@ def _placas_seguranca(ped, calc, pn):
                                 f"Ajuste do instantâneo dos gerais: Ii ≤ {_d(gu['Ii_max_ka'], 1)} kA"]))
     if _PAp.mesmo_gabinete(pn) or len(calc.get("gabinetes") or []) > 1:
         qf = [f"-QF{j}" for j in range(1, len(calc.get("gabinetes") or []) + 1)]
-        out.append(dict(titulo="PERIGO – DUAS ALIMENTAÇÕES", cor=(0.85, 0.1, 0.1), local="porta superior e porta inferior (2 placas)",
+        out.append(dict(titulo="PERIGO – DUAS ALIMENTAÇÕES", cor=(0.85, 0.1, 0.1),
+                        local="porta da frente de cima, porta da frente de baixo e porta traseira (3 placas)", qtd=3,
                         formato="placa de acrílico/poliéster gravada 150 × 60 mm, fundo vermelho",
                         linhas=[f"Este painel tem {len(qf)} alimentadores independentes.",
                                 f"Antes de abrir: desligar e bloquear {' e '.join(qf)} no QGBT e conferir ausência de tensão.",
@@ -382,7 +385,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
             from .. import painel_ativo as _PAi
             fc = Q.folio("IHM do painel" if _PAi.n_fisicos(pn) == 1 else f"IHM – gabinete {g.get('coluna', jj)}", f"COMANDO{jj}")
             p24, m24 = fc.no(330, 300, pot=f"24V-{jj}+"), fc.no(350, 300, pot=f"24V-{jj}-")
-            fc.texto(250, 280, f"← 24 Vcc do módulo {tags_mod[0]} (um módulo só, sem paralelar fontes – manual do fabricante)", 6.5, "#00a000")
+            fc.texto(250, 280, f"← 24 Vcc do módulo {tags_mod[0]} (um módulo só, sem paralelar fontes – manual do fabricante; geral dele aberto → IHM apaga)", 6.5, "#00a000")
             a1 = fc.el("ihm", 380, 420, f"-A{jj}1", inf(f"-A{jj}1"))
             fc.fio(p24.term("n"), a1.term("n", 0), marca="VM", secao="0,75")
             fc.fio(m24.term("n"), a1.term("n", 1), marca="AZ", secao="0,75")
@@ -627,8 +630,10 @@ def construir(ped, res, pn, calc, cod, versao, P):
         fr.texto(40, yc + 68, "Bornes: 485-IN/485-OUT = borne 7A/8B do módulo (mesmo borne, ponteira dupla); CAN-IN = CAN1, CAN-OUT = CAN2 "
                  "(PREMISSA até o manual). Nesta linha o símbolo de porta serial é a porta CAN.", 6.5, "#555555")
         fr.texto(40, yc + 55, "(pinagem e terminação conforme o manual do módulo; terminação na porta CAN livre de cada ponta).", 6.5, "#555555")
-    fr.texto(40, 600, "Par trançado blindado 2 × 0,5 mm² + GND (RS485), em canaleta separada da força; blindagem aterrada num só ponto. "
-                      "Endereço não pode repetir no mesmo sistema (manual do fabricante).", 6.5, "#555555")
+    # v1.54.0 (banca 06 8.1/8.2): blindagem nas 2 pontas dentro do painel (critério único com o executivo) e terminação RS485 nas 2 pontas
+    fr.texto(40, 600, "Par trançado blindado 2 × 0,5 mm² + GND (RS485), em canaleta separada da força; dentro do painel a blindagem vai às "
+                      "2 pontas de cada trecho (abraçadeira 360°, PREMISSA até o manual do módulo); 120 Ω nas 2 pontas (último módulo e "
+                      "porta da IHM). Endereço não pode repetir no mesmo sistema (manual do fabricante).", 6.5, "#555555")
     _virgula(Q)                                       # v1.53.1: vírgula decimal em todos os textos PT do esquema
     for k, f in enumerate(Q.folios):
         ind.texto(80, 70 + 20 * k, f"{f.n:>3}   {f.titulo}", 10)
@@ -827,6 +832,13 @@ def _fios_com(lin, gabs, sic, bm):
                                 potencial=("120 Ω ¼ W entre A e B (último módulo RS485)" if rede == "485" else
                                            f"120 Ω ¼ W entre H e L (porta livre {_livre})")
                                 + " ou chave do módulo (manual)"))
+    # v1.54.0 (banca 06 8.2): RS485 é terminada nas DUAS pontas (TIA/EIA-485) – a outra ponta da cadeia é a porta RS485-1 da IHM
+    for (r_, tg), ps in list(uso.items()):
+        if r_ == "485" and tg.startswith("-A"):
+            k += 1
+            out.append(dict(fio=f"TR.{k}", de=f"{tg}:A", para=f"{tg}:B", secao="", cor="", tipo="Terminação", folha_de="", folha_para="",
+                            potencial="120 Ω ¼ W entre A e B na porta RS485-1 da IHM (ponta da cadeia) ou chave/resistor interno da "
+                                      "IHM (manual)"))
     ja = {(l["de"], l["para"]) for l in out}
     for jj, g in enumerate(gabs, start=1):
         if g.get("lado") == "direito":
@@ -837,7 +849,8 @@ def _fios_com(lin, gabs, sic, bm):
         for k_, (pm, pi, cor) in enumerate(((v24[0], "+", "VM"), (v24[1], "-", "AZ")), start=1):
             if (f"{tg_mod}:{pm}", f"{tg_ihm}:{pi}") not in ja:
                 out.append(dict(fio=f"IHM{jj}.{k_}", de=f"{tg_mod}:{pm}", para=f"{tg_ihm}:{pi}", secao="0,75", cor=cor, tipo="Comando",
-                                folha_de="", folha_para="", potencial=f"24 Vcc da IHM tirado só do módulo {tg_mod} (manual do fabricante)"))
+                                folha_de="", folha_para="", potencial=f"24 Vcc da IHM tirado só do módulo {tg_mod} (manual do fabricante) – "
+                                          "geral desse módulo aberto: IHM apaga e a supervisão vê perda de comunicação"))   # v1.54.0 (banca 06 8.4)
         out.append(dict(fio=f"ETH{jj}", de=f"{tg_ihm}:ETH", para=f"-X{jj}6:1", secao="", cor="", tipo="Comunicação",
                         folha_de="", folha_para="", potencial="cabo patch RJ45 Cat 5e blindado (Modbus TCP – opção ao RS485)"))
     # v1.53.1 (3ª auditoria M10): sem fio repetido; fios do lado do QGBT/cabos do cliente marcados como da INSTALADORA

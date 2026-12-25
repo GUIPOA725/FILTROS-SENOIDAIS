@@ -4,10 +4,11 @@ Diferente do banco/filtro passivo: aqui não se projeta reator nem capacitor –
 (catálogo atualizável em fsen/ativo_catalogo.py) e verifica-se o resultado contra as normas:
 
   • carga: por MEDIÇÃO (P, FP, espectro de corrente por ordem) ou por ESTIMATIVA (lista de cargas com espectro típico,
-    somadas pela IEC 61000-3-6 – expoente α = 1 / 1,4 / 2);
+    cargas do mesmo tipo somadas aritmeticamente (α = 1); tipos diferentes pela IEC TR 61000-3-6, α = 1 / 1,4 / 2 –
+    v1.54.0 (banca M));
   • corrente de compensação: I = √(I_harm² + I_q² + I_deseq²)  (o módulo é limitado pela corrente RMS total de saída);
   • escolha dos módulos: menor combinação do catálogo (≤ máx. em paralelo) com N·I_mód·derating ≥ I·margem;
-  • conferências: IEEE 519-2014 (TDD e limites por ordem pela relação Isc/IL; THDv), PRODIST Módulo 8 (DTT ≤ 10 %
+  • conferências: IEEE 519-2022 (TDD e limites por ordem pela relação Isc/IL; THDv), PRODIST Módulo 8 (DTT ≤ 10 %
     até 2,3 kV), banco de capacitores SEM reator na mesma barra (proibido com AHF/SVG), TC, proteção, perdas e ventilação.
 """
 import math
@@ -22,12 +23,17 @@ FABRICANTE_PADRAO = "COEPOWER"   # v1.40.1 (engenheiro, 16/12/2026): fabricante 
 FABRICANTES_PRINCIPAIS = ["COEPOWER", "SINEXCEL"]
 
 # Espectros típicos (fração da fundamental) – usados só na ESTIMATIVA, quando não há medição.
-# Fontes: valores típicos de fabricantes de inversores (ABB Technical Guide 6, Schneider CT 152) e IEEE 519 anexo.
+# v1.54.0 (banca M – espectro): os valores POR ORDEM não têm tabela/página de fonte primária conferida – são PREMISSA. O THDi
+# total de cada perfil cai na faixa da literatura (guias de aplicação de fabricantes de inversores, referências [1] [2] do estudo
+# ATP) e o 6 pulsos com 3 % é conferido pela calibração do modelo ATP em barra firme (seção 3.1 do estudo) – campo "fonte".
 ESPECTROS = {
     "vfd6_sem_reator": dict(nome="Inversor 6 pulsos sem reator (THDi ≈ 80 %)", fp_desl=0.97,
                             h={5: .64, 7: .45, 11: .085, 13: .075, 17: .05, 19: .04, 23: .03, 25: .025}),
     "vfd6_com_reator": dict(nome="Inversor 6 pulsos com reator 3 % CA/CC (THDi ≈ 38 %)", fp_desl=0.97,
-                            h={5: .33, 7: .13, 11: .08, 13: .05, 17: .04, 19: .03, 23: .02, 25: .02}),
+                            h={5: .33, 7: .13, 11: .08, 13: .05, 17: .04, 19: .03, 23: .02, 25: .02},
+                            fonte="PREMISSA calibrada: valores por ordem sem tabela de fonte primária; THDi ≈ 37 % (barra firme) dentro da "
+                                  "faixa da literatura para impedância de entrada de 3 % (35–45 %) e conferido pela calibração do modelo "
+                                  "ATP em barra firme (estudo ATP, seção 3.1); vale para reator CA ou indutor CC equivalentes"),
     "vfd12": dict(nome="Conversor 12 pulsos (THDi ≈ 11 %)", fp_desl=0.96,
                   h={5: .02, 7: .015, 11: .08, 13: .06, 23: .025, 25: .02}),
     "afe": dict(nome="Inversor regenerativo / AFE (THDi ≈ 4 %)", fp_desl=1.0,
@@ -42,7 +48,7 @@ ESPECTROS = {
     "linear": dict(nome="Carga linear (resistiva, iluminação LED de boa qualidade)", fp_desl=0.98, h={}),
 }
 
-# IEEE 519-2014 tabela 2 (120 V – 69 kV): limites de corrente em % de IL por faixa de ordem e TDD, por Isc/IL
+# IEEE 519-2022 tabela 2 (120 V – 69 kV; valores iguais aos da 2014): limites de corrente em % de IL por faixa de ordem e TDD, por Isc/IL
 IEEE519_I = [  # (Isc/IL até, [h<11, 11–17, 17–23, 23–35, 35–50], TDD)
     (20, [4.0, 2.0, 1.5, 0.6, 0.3], 5.0), (50, [7.0, 3.5, 2.5, 1.0, 0.5], 8.0), (100, [10.0, 4.5, 4.0, 1.5, 0.7], 12.0),
     (1000, [12.0, 5.5, 5.0, 2.0, 1.0], 15.0), (math.inf, [15.0, 7.0, 6.0, 2.5, 1.4], 20.0)]
@@ -74,6 +80,7 @@ class PedidoAtivo:
     trafo_kva: float = 1000.0
     trafo_z_pct: float = 6.0
     scc_rede_mva: float = 250.0           # curto-circuito da concessionária no primário (0 = barramento infinito)
+    pcc: str = ""                         # v1.54.0 (banca H2): ponto de avaliação da IEEE 519 ("" = barra de BT do ponto de ligação)
     modo_carga: str = "medicao"           # "medicao" | "estimativa"
     # medição (no ponto de instalação, pior caso de 15 min / P95)
     p_kw: float = 0.0
@@ -244,7 +251,7 @@ def carga(ped: PedidoAtivo):
     V = ped.tensao_v
     if ped.modo_carga == "estimativa" and ped.cargas:
         P = Q = 0.0
-        soma = {}
+        por_tipo = {}                              # v1.54.0 (banca M): cargas do MESMO tipo na mesma barra → soma aritmética (α = 1)
         linhas = []
         for c in ped.cargas:
             esp = ESPECTROS.get(c.get("tipo"), ESPECTROS["linear"])
@@ -253,11 +260,17 @@ def carga(ped: PedidoAtivo):
             q = kw * math.tan(math.acos(min(fp, 1.0)))
             i1 = math.hypot(kw, q) * 1000 / (RAIZ3 * V)
             P, Q = P + kw, Q + q
+            pt = por_tipo.setdefault(str(c.get("tipo") or "linear"), {})
             for h, frac in esp["h"].items():
-                soma[h] = soma.get(h, 0.0) + (frac * i1) ** _alpha(h)
-            linhas.append(dict(tipo=esp["nome"], kw=kw, fp=fp, i1=i1))
+                pt[h] = pt.get(h, 0.0) + frac * i1         # mesma família de conversor: fases quase coerentes (independe de qtd/linhas)
+            linhas.append(dict(tipo=esp["nome"], kw=kw, fp=fp, i1=i1, fonte_espectro=esp.get("fonte", "PREMISSA – espectro típico")))
+        soma = {}
+        for pt in por_tipo.values():                   # tipos diferentes de conversor: IEC TR 61000-3-6 (α = 1 / 1,4 / 2)
+            for h, a in pt.items():
+                soma[h] = soma.get(h, 0.0) + a ** _alpha(h)
         harm = {h: s ** (1 / _alpha(h)) for h, s in soma.items()}
-        origem = "estimativa por lista de cargas (espectros típicos, soma IEC 61000-3-6)"
+        origem = ("estimativa por lista de cargas (espectros típicos – PREMISSA): cargas do mesmo tipo somadas aritmeticamente (α = 1)"
+                  + ("; tipos diferentes pela IEC TR 61000-3-6 (α = 1 / 1,4 / 2)" if len(por_tipo) > 1 else ""))
     else:
         from .ativo_medicao import _fator_cobertura
         k = _fator_cobertura(ped)              # v1.44.0: medição com parte das cargas ligadas → pior caso
@@ -282,8 +295,27 @@ def rede(ped: PedidoAtivo):
     Xr = V * V / (ped.scc_rede_mva * 1e6) if ped.scc_rede_mva else 0.0
     X = Xt + Xr
     Isc = V / (RAIZ3 * X)
-    out = dict(X_ohm=X, Isc_a=Isc, Scc_mva=RAIZ3 * V * Isc / 1e6, I_trafo=ped.trafo_kva * 1000 / (RAIZ3 * V))
+    out = dict(X_ohm=X, Isc_a=Isc, Scc_mva=RAIZ3 * V * Isc / 1e6, I_trafo=ped.trafo_kva * 1000 / (RAIZ3 * V),
+               rede_infinita=not ped.scc_rede_mva, z_premissa=z_premissa(ped))     # v1.54.0 (banca H2)
     out.update(ik_iec60909(ped))
+    return out
+
+
+def z_premissa(ped):
+    """v1.54.0 (banca H2): Z do trafo sem placa? (fonte do unifilar do cliente vazia ou marcada premissa/a confirmar)."""
+    fz = str(((getattr(ped, "unifilar_cliente", None) or {}).get("fontes") or {}).get("trafo.z_pct") or "").lower()
+    return (not fz) or "premissa" in fz or "confirmar" in fz
+
+
+def cargas_fora_il(ped):
+    """v1.54.0 (banca H2/H3): alimentadores do PCC (unifilar do cliente) que não são reserva e não têm carga informada –
+    a IEEE 519 pede IL = demanda máxima de TODAS as cargas no PCC; a plataforma não inventa o valor, só avisa."""
+    out = []
+    for a in ((getattr(ped, "unifilar_cliente", None) or {}).get("alimentadores") or []):
+        dsc = str(a.get("descricao") or "")
+        if "reserva" in dsc.lower() or a.get("carga_kw") not in (None, "", 0, 0.0) or a.get("filtro"):
+            continue
+        out.append(f"{a.get('tag') or '?'} \"{dsc}\"" + (f" ({a['disj_a']:g} A)" if a.get("disj_a") else ""))
     return out
 
 
@@ -313,11 +345,36 @@ def ik_iec60909(ped):
     return dict(Ik_iec_a=Ik, R_iec_ohm=Z.real, X_iec_ohm=Z.imag, c_max=c, KT=round(KT, 4), R_X_iec=Z.real / Z.imag)
 
 
-def limites_ieee519(isc_il):
-    for lim, faixas, tdd in IEEE519_I:
-        if isc_il < lim:
-            return faixas, tdd
-    return IEEE519_I[-1][1], IEEE519_I[-1][2]
+BANDA_FRONTEIRA = 0.10   # v1.54.0 (banca H2): Isc/IL a menos de 10 % acima de uma fronteira → classe MAIS severa (tolerância de Z
+#                          ±10 % da IEC 60076-1 para Z < 10 % – de memória, confirmar; Scc da rede e IL também incertos)
+
+
+def classe_ieee519(isc_il, banda=BANDA_FRONTEIRA):
+    """v1.54.0 (banca H2): classe da IEEE 519-2022 tab. 2 aplicada. Se Isc/IL está até `banda` acima de uma fronteira
+    (20, 50, 100, 1000), aplica a classe abaixo (mais severa) e explica. Devolve dict(faixas, tdd, isc_il, isc_il_classe,
+    severa, fronteira, motivo)."""
+    def _cl(x):
+        for lim, faixas, tdd in IEEE519_I:
+            if x < lim:
+                return lim, faixas, tdd
+        return IEEE519_I[-1]
+    lim0, f0, t0 = _cl(isc_il)
+    x_min = isc_il / (1 + banda)
+    lim1, f1, t1 = _cl(x_min)
+    severa = t1 < t0
+    fr = next((lim for lim, _f, _t in IEEE519_I if x_min < lim <= isc_il), None)
+    motivo = (f"Isc/IL = {isc_il:.1f} está a menos de {banda * 100:.0f} % da fronteira {fr:g} da tabela 2: com Z do trafo +10 % "
+              f"(tolerância), Scc finita da rede ou carga maior no PCC, a razão cai para ≈ {x_min:.1f} – aplicada a classe mais severa "
+              f"(TDD {t1:g} % em vez de {t0:g} %)") if severa else ""
+    return dict(faixas=f1 if severa else f0, tdd=t1 if severa else t0, isc_il=isc_il, isc_il_classe=x_min if severa else isc_il,
+                severa=severa, fronteira=fr, tdd_sem_banda=t0, motivo=motivo)
+
+
+def limites_ieee519(isc_il, banda=BANDA_FRONTEIRA):
+    """Limites (faixas por ordem, TDD) da IEEE 519-2022 tab. 2. v1.54.0 (banca H2): a menos de 10 % de uma fronteira vale a
+    classe mais severa (classe_ieee519) – banda=0 dá a tabela pura. Mesmos números para toda a plataforma (comparador, ATP, mestre)."""
+    c = classe_ieee519(isc_il, banda)
+    return c["faixas"], c["tdd"]
 
 
 def _faixa(h):
@@ -335,7 +392,8 @@ def necessidade(ped: PedidoAtivo, cg, rd):
     V = ped.tensao_v
     IL = max(cg["I1"], 1e-6)                      # IEEE 519: IL = corrente de demanda máxima (fundamental)
     isc_il = rd["Isc_a"] / IL
-    faixas, tdd_lim = limites_ieee519(isc_il)
+    cls = classe_ieee519(isc_il)                  # v1.54.0 (banca H2): a menos de 10 % da fronteira → classe mais severa
+    faixas, tdd_lim = cls["faixas"], cls["tdd"]
     alvo_thd = ped.thdi_alvo_pct or tdd_lim
     # alvo por ordem: o menor entre o limite individual da IEEE 519 e a parcela proporcional ao alvo de THD
     harm_res, comp = {}, {}
@@ -343,7 +401,8 @@ def necessidade(ped: PedidoAtivo, cg, rd):
         Ih = cg["Ih"]
         esc = min(1.0, alvo_thd / 100 * IL / Ih) if Ih else 1.0
         for h, a in cg["harm"].items():
-            lim_h = faixas[_faixa(h)] / 100 * IL * (0.25 if h % 2 == 0 else 1.0)   # pares: 25 % do limite ímpar
+            lim_h = faixas[_faixa(h)] / 100 * IL * (0.25 if h % 2 == 0 else 1.0)   # pares: 25 % do limite ímpar (IEEE 519-2014;
+            #                                                     a 2022 é menos restritiva para as pares – mantido o conservador)
             r = min(a * esc, lim_h, a)
             harm_res[h], comp[h] = r, a - r
     else:
@@ -358,9 +417,85 @@ def necessidade(ped: PedidoAtivo, cg, rd):
     I_q = Q_comp * 1000 / (RAIZ3 * V)
     I_d = ped.deseq_a if ped.compensar_deseq else 0.0
     I_req = math.sqrt(I_harm ** 2 + I_q ** 2 + I_d ** 2)
-    return dict(isc_il=isc_il, tdd_lim=tdd_lim, faixas=faixas, alvo_thd=alvo_thd, comp=comp, harm_res=harm_res,
+    tdd_meta = math.sqrt(sum(r * r for r in harm_res.values())) / IL * 100
+    # v1.54.0 (banca H1): I_req/I_proj = corrente MÍNIMA para levar a carga à meta; tdd_meta é a meta (por construção), não uma
+    # previsão. O "depois" (harm_res/comp/tdd_depois) é trocado em dimensionar() pelo DESEMPENHO PREVISTO com o instalado.
+    return dict(isc_il=isc_il, classe=cls, tdd_lim=tdd_lim, faixas=faixas, alvo_thd=alvo_thd, comp=comp, harm_res=harm_res,
+                comp_meta=dict(comp), harm_res_meta=dict(harm_res), tdd_meta=tdd_meta,
                 I_harm=I_harm, Q_comp=Q_comp, I_q=I_q, I_d=I_d, I_req=I_req, I_proj=I_req * ped.margem,
-                tdd_antes=cg["Ih"] / IL * 100, tdd_depois=math.sqrt(sum(r * r for r in harm_res.values())) / IL * 100)
+                tdd_antes=cg["Ih"] / IL * 100, tdd_depois=tdd_meta)
+
+
+# v1.54.0 (banca H4): THDi residual da rede com o AHF à carga nominal. Sem garantia no catálogo → faixa da literatura (ABB,
+# Harmonics in HVAC applications, p. 8–9 = referência [2] do estudo ATP: 4–7 %), extremo superior como PREMISSA de projeto.
+RESIDUAL_LITERATURA = (4.0, 7.0)
+RESIDUAL_LIT_FONTE = "PREMISSA – faixa da literatura 4–7 % (guia de aplicação em HVAC, referência [2] do estudo ATP); adotado o extremo superior"
+
+
+def residual_realista(m, cat_fab=None):
+    """THDi residual (% de I1) do AHF instalado: garantia do fabricante > valor típico do catálogo > literatura (PREMISSA).
+    Devolve (pct, fonte, tipo) com tipo em "garantido" | "tipico" | "premissa"."""
+    for src in (m or {}, cat_fab or {}):
+        v = src.get("thdi_residual_pct")
+        if v:
+            tipo = str(src.get("thdi_residual_tipo") or "tipico").lower()
+            tipo = "garantido" if tipo.startswith("garant") else "tipico"
+            return float(v), str(src.get("thdi_residual_fonte") or "catálogo do fabricante"), tipo
+    return RESIDUAL_LITERATURA[1], RESIDUAL_LIT_FONTE, "premissa"
+
+
+def _sinal_6p(h):
+    """Sinal da harmônica h na corrente de linha da ponte de 6 pulsos ideal (série em cosseno: −1/5, +1/7, −1/11, +1/13…)."""
+    return -1.0 if h % 6 == 5 else 1.0
+
+
+def pico_compensacao(comp, I_fund=0.0):
+    """v1.54.0 (banca M – pico): valor de pico da corrente de compensação {h: A ef.} com as fases da ponte de 6 pulsos ideal
+    (PREMISSA: ângulo de comutação desprezado) + parcela fundamental (reativo/desequilíbrio) em quadratura. Devolve (pico, FC)."""
+    rms = math.sqrt(sum(v * v for v in comp.values()) + I_fund ** 2)
+    if rms <= 0:
+        return 0.0, 0.0
+    pk = 0.0
+    for k in range(720):
+        th = 2 * math.pi * k / 720
+        y = sum(math.sqrt(2) * v * _sinal_6p(h) * math.cos(h * th) for h, v in comp.items()) + math.sqrt(2) * I_fund * math.sin(th)
+        pk = max(pk, abs(y))
+    return pk, pk / rms
+
+
+def desempenho_previsto(ped, cg, rd, nec, esc, cat_fab=None):
+    """v1.54.0 (banca H1/H4): o que o equipamento INSTALADO entrega (não a meta): o AHF compensa todas as ordens (taxa de
+    compensação 100 %, padrão de fábrica) até o residual realista (garantia/típico do fabricante ou literatura) e até a
+    capacidade dos módulos LIGADOS (prioridade harmônicas). Residual com a forma do espectro da carga (atenuação uniforme –
+    PREMISSA conservadora para as ordens baixas; o fabricante deve garantir por ordem)."""
+    IL = max(cg["I1"], 1e-6)
+    harm = dict(cg["harm"])
+    Ih = cg["Ih"]
+    m = (esc or {}).get("modulo") or {}
+    res_pct, res_fonte, res_tipo = residual_realista(m, cat_fab)
+    if ped.tipo != "ahf" and ped.parte != "svg_misto":
+        return None
+    n_lig = int((esc or {}).get("n_ligados") or (esc or {}).get("n") or 0)
+    I_ef = float((esc or {}).get("I_total") or 0) / max(int((esc or {}).get("n") or 1), 1)
+    C = n_lig * I_ef
+    k_res = min(1.0, res_pct / 100 * cg["I1"] / Ih) if Ih else 1.0
+    comp_full = {h: a * (1 - k_res) for h, a in harm.items()}
+    I_h_full = math.sqrt(sum(v * v for v in comp_full.values()))
+    I_fund = math.hypot(nec["I_q"], nec["I_d"])
+    I_full = math.sqrt(I_h_full ** 2 + I_fund ** 2)
+    disp_h = math.sqrt(max(0.0, C * C - I_fund ** 2)) if C else 0.0          # prioridade: harmônicas antes? (ver prioridade_info)
+    s = min(1.0, disp_h / I_h_full) if I_h_full else 1.0
+    if ped.parte == "svg_misto":                   # o AHF parceiro faz as harmônicas: aqui só a referência do residual
+        s = 1.0
+    comp = {h: v * s for h, v in comp_full.items()}
+    resid = {h: harm[h] - comp[h] for h in harm}
+    tdd = math.sqrt(sum(r * r for r in resid.values())) / IL * 100
+    pk, fc = pico_compensacao({h: a * s for h, a in harm.items()}, I_fund)    # pico com TODAS as ordens (residual zero: pior caso)
+    return dict(residual_pct=res_pct, residual_fonte=res_fonte, residual_tipo=res_tipo, k_res=k_res, capacidade=C, n_ligados=n_lig,
+                I_comp_100=math.hypot(Ih, I_fund),          # taxa 100 % e residual zero: teto da corrente de operação (grau de carga)
+                I_comp_total=I_full, I_comp_entregue=math.sqrt(sum(v * v for v in comp.values()) + I_fund ** 2), saturado=s < 0.999,
+                fator_saturacao=s, comp=comp, harm_res=resid, tdd=tdd, pico_a=pk, fator_crista=fc,
+                pico_por_modulo_a=pk / n_lig if n_lig else 0.0)
 
 
 def funcoes(ped):
@@ -391,6 +526,21 @@ def tecnologia_alvo(ped, cat_fab):
     return (cat_fab.get("tecnologia_padrao") or "") if t.lower() == "auto" else t
 
 
+def derating_modulo(cat_fab, m, amb_c, altitude_m):
+    """v1.54.0 (banca M – derating único): regra do catálogo; se o fabricante não declara regra de temperatura e o ar passa da
+    faixa dele, aplica a MESMA redução PREMISSA usada no estudo ATP (termico_ativo.REGRA_EU: −3 %/°C acima de 40 °C) e avisa."""
+    f, notas = AC.derating(cat_fab, m, amb_c, altitude_m)
+    dt = m.get("derating_temperatura") or cat_fab.get("derating_temperatura")
+    tmax = (m.get("faixa_temperatura_c") or cat_fab.get("faixa_temperatura_c") or [None, None])[1]
+    if not dt and tmax is not None and amb_c > float(tmax):
+        from .termico_ativo import REGRA_EU as _R
+        k = min(1.0, _R["pct_por_c"] / 100 * (amb_c - _R["acima_c"])) if amb_c > _R["acima_c"] else 0.0
+        f *= max(0.0, 1 - k)
+        notas.append(f"temperatura {amb_c:g} °C: −{k * 100:.1f} % (PREMISSA −{_R['pct_por_c']:g} %/°C acima de {_R['acima_c']:g} °C, a "
+                     "mesma do estudo ATP – o fabricante não declara a curva; pedida no RFQ)")
+    return f, notas
+
+
 def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
     """Menor combinação de módulos do catálogo (mesmo modelo em paralelo, até o máximo do fabricante) que atende I_proj."""
     familia = "SVG" if ped.tipo == "svg" else "AHF"
@@ -399,7 +549,7 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
         mods = [dict(m, _via="AHF em modo reativo") for m in AC.modulos_para(cat_fab, "AHF", ped.tensao_v, ped.fios)]
     opcoes = []
     for m in mods:
-        der, notas = AC.derating(cat_fab, m, ped.amb_c, ped.altitude_m)
+        der, notas = derating_modulo(cat_fab, m, ped.amb_c, ped.altitude_m)     # v1.54.0 (banca M): derating único (= ATP)
         lim_pct = float(getattr(ped, "limite_corrente_pct", 0) or 0)        # v1.49.1: set point do módulo
         I_ef = float(m["corrente_a"]) * der * (lim_pct / 100 if 0 < lim_pct < 100 else 1.0)
         nmax = int(m.get("max_paralelo") or cat_fab.get("max_paralelo") or 6)
@@ -482,21 +632,76 @@ def conferencias(ped, cg, rd, nec, esc):
               "Os desligados entram só se um ligado falhar")
     else:
         c("Módulo disponível", "nenhum", "módulo do fabricante para esta tensão/ligação", False, "Catálogo do fabricante")
+    # v1.54.0 (banca H2): classe da IEEE 519 aplicada, rede, PCC e cargas do PCC
+    cls = nec.get("classe") or classe_ieee519(nec["isc_il"])
+    _base_isc = ("rede a montante INFINITA (Scc não informada – lado OTIMISTA para a IEEE 519: Isc/IL maior)" if rd.get("rede_infinita")
+                 else f"Scc da rede {ped.scc_rede_mva:g} MVA + trafo")
+    _z = f"Z do trafo {ped.trafo_z_pct:g} % " + ("(PREMISSA, sem placa – tolerância ±10 %)" if rd.get("z_premissa") else "(placa)")
+    if not ped.thdi_alvo_pct:
+        c("Classe da IEEE 519 (Isc/IL)", f"Isc/IL = {nec['isc_il']:.1f} ({_base_isc}; {_z}; IL = {cg['I1']:.0f} A)",
+          f"TDD ≤ {cls['tdd']:g} %" + (f" – classe mais severa (sem a banda: {cls['tdd_sem_banda']:g} %)" if cls["severa"] else ""),
+          True, (cls["motivo"] + ". " if cls["severa"] else "") + "IEEE 519-2022 tab. 2 (Isc = curto máximo no PCC, IL = demanda máxima)",
+          "ATENÇÃO" if (cls["severa"] or rd.get("rede_infinita") or rd.get("z_premissa")) else "INFO")
+    _pcc = str(getattr(ped, "pcc", "") or "") or (f"barra de BT do ponto de ligação (secundário do trafo {ped.trafo_kva:g} kVA)")
+    c("Ponto de avaliação da IEEE 519 (PCC)", _pcc, "PCC declarado", True,
+      "Se o PCC com a concessionária estiver na média tensão, a avaliação na BT é interna (exigência do cliente) – IEEE 519-2022 (PCC)", "INFO")
+    _fora = cargas_fora_il(ped)
+    if _fora:
+        c("Cargas do PCC fora de IL", "; ".join(_fora), "IL = demanda máxima de TODAS as cargas no PCC", False,
+          "IEEE 519-2022 (IL). Informar a carga desses alimentadores (kW, tipo – linear ou com inversor) ou a fonte de que é zero; "
+          "carga a mais muda Isc/IL e o espectro – a plataforma não estima o valor", "ATENÇÃO")
     if ped.tipo == "ahf" or ped.parte == "svg_misto":
-        c("TDD na barra (depois) – dimensionamento espectral; o resultado detalhado é o do estudo ATP"
-          + (" – pelo AHF da composição" if ped.parte == "svg_misto" else ""),
-          f"{nec['tdd_depois']:.1f} % (antes {nec['tdd_antes']:.1f} %)",
-          f"≤ {nec['alvo_thd']:g} % (Isc/IL = {nec['isc_il']:.1f})", nec["tdd_depois"] <= nec["alvo_thd"] + 0.05,
-          "IEEE 519-2022 tab. 2" if not ped.thdi_alvo_pct else "Alvo do cliente")
+        pv = nec.get("previsto") or {}
+        _rt = {"garantido": "garantido pelo fabricante", "tipico": "típico do fabricante, NÃO garantido", "premissa": "PREMISSA de literatura"}
+        if pv:
+            ok_t = nec["tdd_depois"] <= nec["alvo_thd"] + 0.05
+            nv_t = ("OK" if pv["residual_tipo"] == "garantido" else "ATENÇÃO") if ok_t else ("REPROVADO" if pv["residual_tipo"] == "garantido" else "ATENÇÃO")
+            c("TDD na barra (depois) – desempenho previsto com o instalado" + (" – pelo AHF da composição" if ped.parte == "svg_misto" else ""),
+              f"{nec['tdd_depois']:.1f} % (antes {nec['tdd_antes']:.1f} %; {pv['n_ligados']} módulos ligados, residual {pv['residual_pct']:g} % "
+              f"{_rt[pv['residual_tipo']]}" + (f"; SATURADO a {pv['fator_saturacao'] * 100:.0f} %" if pv["saturado"] else "") + ")",
+              f"≤ {nec['alvo_thd']:g} % (Isc/IL = {nec['isc_il']:.1f})", ok_t,
+              ("IEEE 519-2022 tab. 2" if not ped.thdi_alvo_pct else "Alvo do cliente") + f". Residual: {pv['residual_fonte']}"
+              + ("" if pv["residual_tipo"] == "garantido" else " – exigir do fabricante o THDi residual GARANTIDO à carga nominal"), nv_t)
+        c("Corrente mínima para a meta (critério de dimensionamento)",
+          f"{nec['I_req']:.0f} A → TDD = {nec['tdd_meta']:.1f} % (= a meta, por construção – não é previsão)",
+          f"× margem {ped.margem:g} = {nec['I_proj']:.0f} A", True,
+          "O resíduo é reduzido até o limite: o número só fixa a corrente mínima; o desempenho é o da linha acima", "INFO")
+        c("TDD antes do filtro – dois valores",
+          f"{nec['tdd_antes']:.1f} % (espectro de barra firme)",
+          "a previsão sem filtro com a impedância do trafo é menor (estudo ATP)", True,
+          "Barra firme = base do dimensionamento: com o filtro ligado a barra fica limpa e os inversores puxam este espectro; o 'antes' "
+          "com o trafo (estudo ATP) é o esperado na medição sem filtro", "INFO")
         IL = max(cg["I1"], 1e-6)
         piores = [(h, r / IL * 100, nec["faixas"][_faixa(h)] * (0.25 if h % 2 == 0 else 1)) for h, r in nec["harm_res"].items()]
         ruim = [p for p in piores if p[1] > p[2] + 0.05]
-        c("Harmônicas individuais (depois)", "todas dentro" if not ruim else ", ".join(f"h{h} {v:.1f} %" for h, v, _ in ruim),
-          "limites por ordem pela Isc/IL", not ruim, "IEEE 519-2022 tab. 2")
+        _prem = bool(pv) and pv.get("residual_tipo") != "garantido"
+        c("Harmônicas individuais (depois, previsto)", "todas dentro" if not ruim else ", ".join(f"h{h} {v:.1f} % > {l:g} %" for h, v, l in ruim),
+          "limites por ordem pela Isc/IL; pares a 25 % do limite ímpar (IEEE 519-2014 – conservador; a 2022 é menos restritiva)", not ruim,
+          "IEEE 519-2022 tab. 2" + (" – residual com a forma do espectro da carga (PREMISSA conservadora para as ordens baixas: "
+                                    "o AHF compensa melhor as ordens baixas); pedir ao fabricante o residual garantido por ordem" if _prem else ""),
+          None if not ruim or not _prem else "ATENÇÃO")
+        if pv:
+            I_mod = float((esc or {}).get("modulo", {}).get("corrente_a") or 0)
+            pk_cat = float((esc or {}).get("modulo", {}).get("corrente_pico_a") or 0)
+            lim_pk = pk_cat or math.sqrt(2) * I_mod
+            c("Pico da corrente de compensação por módulo",
+              f"{pv['pico_por_modulo_a']:.0f} A (fator de crista {pv['fator_crista']:.2f}; {pv['pico_a']:.0f} A ÷ {pv['n_ligados']} módulos)",
+              (f"≤ {pk_cat:.0f} A (fabricante)" if pk_cat else f"capacidade de pico não declarada; senoide nominal √2 × {I_mod:g} = {lim_pk:.0f} A"),
+              pv["pico_por_modulo_a"] <= lim_pk,
+              "Fases da ponte de 6 pulsos ideal (PREMISSA); pedir ao fabricante a corrente de pico / fator de crista admissível e o di/dt do módulo",
+              None if pk_cat else "ATENÇÃO")
     tv_a = thdv(cg["harm"], rd["X_ohm"], ped.freq_hz, V)
     tv_d = thdv(nec["harm_res"], rd["X_ohm"], ped.freq_hz, V)
-    c("THDv na barra (cálculo espectral, só pela carga; o estudo ATP no domínio do tempo dá o valor com amortecimento)", f"{tv_d:.1f} % (antes {tv_a:.1f} %)", "≤ 8 % (IEEE 519, ≤ 1 kV) e DTT95 % ≤ 10 % (PRODIST M8)",
-      tv_d <= 8.0, "IEEE 519-2022 tab. 1 / PRODIST Módulo 8")
+    _vi = {h: a * rd["X_ohm"] * h / (V / RAIZ3) * 100 for h, a in nec["harm_res"].items()}
+    _vi_a = {h: a * rd["X_ohm"] * h / (V / RAIZ3) * 100 for h, a in cg["harm"].items()}
+    _hv = max(_vi, key=_vi.get) if _vi else None
+    _hva = max(_vi_a, key=_vi_a.get) if _vi_a else None
+    c("THDv na barra (cálculo espectral, só pela carga – SEM fundo de tensão da rede, PREMISSA; o estudo ATP no domínio do tempo dá o valor com amortecimento)",
+      f"{tv_d:.1f} % (antes {tv_a:.1f} %); maior individual " + (f"h{_hv} {_vi[_hv]:.1f} %" if _hv else "–")
+      + (f" (antes h{_hva} {_vi_a[_hva]:.1f} %)" if _hva else ""),
+      "THD ≤ 8 % e individual ≤ 5 % (IEEE 519, ≤ 1 kV); DTT95 % ≤ 10 % (PRODIST M8)",
+      tv_d <= 8.0 and (not _hv or _vi[_hv] <= 5.0), "IEEE 519-2022 tab. 1 / PRODIST Módulo 8 – com fundo de rede o THDv real é maior e, "
+      "com o TC no lado da rede, o AHF absorve parte dele (corrente a mais)")
     if ped.parte == "ahf_misto":
         c("Reativo e desequilíbrio", "compensados pelo SVG da composição", "AHF dedicado às harmônicas", True,
           "Composição AHF + SVG – TC no lado da carga para os dois (manual SVG CoePower pág 137-138)", "INFO")
@@ -536,6 +741,11 @@ def dimensionar(ped: PedidoAtivo, catalogo=None):
     esc = next((o for o in opcoes if o["cabe"]), None)
     if esc is None and opcoes and int(getattr(ped, "n_modulos_total", 0) or 0):   # v1.49.2: nenhum atende com o total escolhido –
         esc = max(opcoes, key=lambda o: o["I_total"])                              # mostra o maior e a conferência reprova
+    if esc:                                        # v1.54.0 (banca H1): "depois" = desempenho previsto com o instalado
+        pv = desempenho_previsto(ped, cg, rd, nec, esc, cat_fab)
+        if pv:
+            nec["previsto"] = {k: v for k, v in pv.items() if k not in ("comp", "harm_res")}
+            nec.update(harm_res=pv["harm_res"], comp=pv["comp"], tdd_depois=pv["tdd"])
     conf = conferencias(ped, cg, rd, nec, esc)
     from . import ativo_medicao as AM          # v1.44.0: conferência da medição e base da carga
     med = AM.conferir(ped) if (ped.p_kw and (ped.harm_a or ped.med_i_fases_a or ped.med_fp_real)) else None

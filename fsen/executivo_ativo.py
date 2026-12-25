@@ -41,6 +41,7 @@ def dados(ped, res, pn, cod, versao=""):
     fiação DE/PARA do esquema, aterramento, torques e a lista de material."""
     from . import painel_ativo as PA
     from .eplan import ativo_qet as AQ, etiquetas as ET
+    PA.sincronizar_calculo(pn, res)                    # v1.54.0 (banca H11): barra e cabo escolhidos pelo cálculo
     m = P3A.modelo(ped, res, pn)
     geo = P3A.geo_barramento(ped, pn) or {}
     calc = res.get("eletrico") or {}
@@ -99,16 +100,14 @@ def dados(ped, res, pn, cod, versao=""):
     externos = [l for l in lin if l.get("escopo", "").startswith("instaladora")]
     B = m.get("barr") or {}
     # ---- v1.53.4 (pendência): anteparos IP2X atrás de cada barramento e barreira entre os 2 gerais – mesmas cotas do 3D
-    try:
-        bb = float(str(pn["protecao"]["barramento"]["barra"]).replace(",", ".").split("×")[0])
-    except Exception:                                    # noqa: BLE001
-        bb = 40.0
+    _bg = P3A.barra_geo(pn, res)                        # v1.54.0 (banca H11): largura e pacote da barra REAL
+    bb, pk = float(_bg["larg"]), float(_bg["pacote"])
     Wp, Dp = float(m["W"]), float(m["D"])
     ar_, e_ = P3A.ANTEPARO_AR, P3A.ANTEPARO_E
     anteparos = []
     for lado in sorted({b["lado"] for b in barras}):
         bs = [b for b in barras if b["lado"] == lado]
-        x0, x1 = min(b["x"] for b in bs), max(b["x"] for b in bs) + 10
+        x0, x1 = min(b["x"] for b in bs), max(b["x"] for b in bs) + pk
         y0 = float(bs[0]["y"]); y1 = y0 + bb
         sup_tras = lado == "E"                           # E: suportes atrás da barra; D: na frente (o montante do rack fica na frente)
         yv = y1 + (14 if sup_tras else 0)
@@ -127,10 +126,16 @@ def dados(ped, res, pn, cod, versao=""):
     barreira = None
     if any(c.get("alim2") for c in pn.get("colunas") or []):
         nf_ = 4 if getattr(ped, "fios", "3P3W") == "3P4W" else 3
-        z_b0, z_b1 = P3A.BASE + 40, P3A.BASE + 70 + 20 + (nf_ - 1) * 40 + 60
-        barreira = dict(x=Wp / 2 - 2, e=4.0, y0=P3A.Y_BARRA_DISJ - 120, y1=P3A.Y_BARRA_DISJ + 40, z0=z_b0, z1=z_b1)
+        _eg = geo.get("entrada") or {}
+        if _eg.get("reversa"):     # v1.54.0 (banca H15): alimentação reversa – H1 acima dos gerais; barreira do borne de cima à H1
+            z_b0, z_b1 = _eg["zq"] + _eg["A"] - 20, _eg["z_top_h1"] + 20
+        else:
+            z_b0, z_b1 = P3A.BASE + 40, P3A.BASE + 70 + 20 + (nf_ - 1) * 40 + 60
+        barreira = dict(x=Wp / 2 - 2, e=4.0, y0=P3A.Y_BARRA_DISJ - 120, y1=P3A.Y_BARRA_DISJ + 40, z0=z_b0, z1=z_b1,
+                        acima=bool(_eg.get("reversa")))
     return dict(m=m, geo=geo, calc=calc, mt=mt, md=md, sic=sic, lin=lin, barras=barras, apoios=apoios, cabos=cabos, sinal=sinal,
-                externos=externos, B=B, anteparos=anteparos, barreira=barreira, Wp=Wp, Dp=Dp, bb=bb, orc=PA.lista_orcamento(ped, res, pn) or [], pn=pn, ped=ped, res=res, cod=cod, versao=versao)
+                externos=externos, B=B, anteparos=anteparos, barreira=barreira, Wp=Wp, Dp=Dp, bb=bb,
+                sec_ramal=PA.secao_ramal(ped, res, md), orc=PA.lista_orcamento(ped, res, pn) or [], pn=pn, ped=ped, res=res, cod=cod, versao=versao)
 
 
 def _comp_sinal(l, D):
@@ -272,7 +277,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
 
     # ===================== E02 – barramento: corte, furação, suportes
     folha("Barramentos verticais – corte, furação e suportes")
-    E.append(P_(f"Barra Cu-ETP {B.get('barra', '50 × 10')} mm por fase ({B.get('I_adm', '–')} A), faces largas ({b_:.0f} mm) voltadas uma "
+    E.append(P_(f"Barra Cu-ETP NUA {B.get('barra', '50 × 10')} mm por fase ({B.get('I_adm', '–')} A – memória elétrica), faces largas ({b_:.0f} mm) voltadas uma "
                 f"para a outra, fases a {passo:.0f} mm centro a centro ({passo - e_:.0f} mm livres), suportes isolantes a cada {vao:.0f} mm no "
                 "máximo (vão do cálculo de curto, IEC 60865-1 – ver a folha do barramento do 2D). Em cada furo de derivação vai um "
                 f"{PINO}, prensado na BANCADA pela face OPOSTA ao terminal (cabeça rente à face, nada sobressai) ANTES de montar as barras – "
@@ -286,7 +291,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
     lin_f = []
     for b in D["barras"]:
         for f in b["furos"]:
-            lin_f.append([f["id"], b["id"], _v(f["z"]), _v(f["z_abs"]), f["face"], f["uso"], f"pino M8 × 25 prensado + porca flangeada M8 – {TORQUE_DERIV_NM:g} N·m"])
+            lin_f.append([f["id"], b["id"], _v(f["z"]), _v(f["z_abs"]), f["face"], f["uso"], f"pino M8 × 25 prensado + arruela cônica DIN 6796 + porca M8 – {TORQUE_DERIV_NM:g} N·m"])
     E.append(P_("Furação das derivações (uma linha por furo)", "h2"))
     E.append(tab(["Furo", "Barra", "Cota da ponta de baixo", "Altura do piso z", "Terminal na", "Uso", "Ferragem / torque"],
                  lin_f, [26, 22, 30, 28, 40, 60, 70]))
@@ -294,7 +299,15 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
     E.append(tab(["Barramento", "Nº", "Alturas z (mm)", "Regra"],
                  [[a["lado"], str(len(a["zs"])), ", ".join(_v(z) for z in a["zs"]),
                    f"a cada ≤ {vao:.0f} mm, fora das derivações (≥ 33 mm do furo); o de baixo ACIMA da ponta de baixo mais alta e da união H1 "
-                   f"(H1 termina ≤ 20 mm abaixo dele); o de cima com 25 mm de barra acima"] for a in D["apoios"]], [30, 12, 230, 100]))
+                   f"(H1 termina ≤ 20 mm abaixo dele); o de cima com 25 mm de barra acima"] for a in D["apoios"]]
+                 # v1.54.0 (banca H9): apoios da ligação H1 – a ≤ 100 mm do borne do geral e vão ≤ 200 mm até a barra vertical
+                 + [[f"H1 {lado_}", str(len(q_)), "borne: z " + ", ".join(_v(q["z"]) for q in q_ if q["tipo"] == "borne")
+                     + ("; trecho horizontal em y " + ", ".join(_v(q["y"]) for q in q_ if q["tipo"] == "h") if any(q["tipo"] == "h" for q in q_) else ""),
+                     "1º apoio a ≤ 100 mm do borne do geral (40 mm); vão ≤ 200 mm ao longo da H1 – os bornes do disjuntor não recebem o "
+                     "esforço eletrodinâmico (IEC 60865-1; ensaio de referência do §10.11)"]
+                    for lado_ in sorted({q["lado"] for q in D["geo"].get("apoios_h1", [])})
+                    for q_ in [[q for q in D["geo"].get("apoios_h1", []) if q["lado"] == lado_]]],
+                 [30, 12, 230, 100]))
     if D["geo"].get("sem_janela"):
         E.append(P_("<b>ATENÇÃO</b>: trechos sem janela para suporte fora das derivações: " + str(D["geo"]["sem_janela"]) + " – consultar a Electric."))
     E.append(_Elevacao(D, mm))
@@ -309,22 +322,31 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
          f"(1,25 × {TORQUE_DERIV_NM:g}) na porca sobre um terminal sem o pino girar, confere a força de extração ≥ a do catálogo e a "
          "cabeça sem afundar nem trincar, registra e envia à Electric antes de prensar os "
          f"{sum(len(b['furos']) for b in D['barras'])} pinos", "catálogo do fabricante do pino (PREMISSA)"],
-        ["Lado do terminal", "terminal tubular de compressão Cu estanhado 70 mm² furo M8 (palma ≤ 4 mm – PREMISSA, conferir o comprado) + "
-         "porca flangeada serrilhada M8 classe 8 (sem arruela – a flange serrilhada trava) = 12 mm; a ponta do pino fica a 15 mm da face",
-         "DIN 6923 (EN 1661)"],
+        # v1.54.0 (banca 06 5.1): torques da DIN 43673 pressupõem arruela cônica de mola – compensa fluência do cobre e ciclos térmicos
+        ["Lado do terminal", f"terminal tubular de compressão Cu estanhado {D.get('sec_ramal') or 70} mm² furo M8 (palma ≤ 4 mm – PREMISSA, "
+         "conferir o comprado) + arruela cônica de mola M8 (DIN 6796, h ≈ 2,6 mm – PREMISSA) + porca sextavada M8 classe 8 (6,5 mm) "
+         "= 13,1 mm; a ponta do pino fica a 15 mm da face (a porca cobre a rosca toda)",
+         "DIN 6796; ISO 4032; DIN 43673"],
         ["Torque", f"{TORQUE_DERIV_NM:g} N·m (M8, união barra × terminal), marcar. A porca fica dentro do vão de "
          f"{passo - e_:.0f} mm: chave de torque com cabeça aberta intercambiável (estrela aberta) 13 mm (corrigir o ajuste da chave "
-         "pelo comprimento da cabeça, conforme o fabricante da chave); rosca com a pasta de contato, sem óleo", "DIN 43673 (tabela de torques das uniões de barra)"],
+         "pelo comprimento da cabeça, conforme o fabricante da chave); pasta de contato SÓ na face de contato barra × terminal, rosca "
+         "seca e limpa (pasta ou óleo na rosca muda a relação torque × força de aperto)", "DIN 43673 (tabela de torques das uniões de barra)"],
         ["Distância de isolação", f"fases a {passo:.0f} mm − barra {e_:.0f} − ponta do pino {FERRAGEM_DERIV_MM:g} = "
-         f"{passo - e_ - FERRAGEM_DERIV_MM:.0f} mm de ar até a outra fase ≥ {DIST_ISOL_MM:g} mm", "NBR IEC 61439-1 §8.3.2 e tab. 1 (Uimp 8 kV)"],
+         f"{passo - e_ * int(B.get('n_barra') or 1) * 2 + e_ - FERRAGEM_DERIV_MM:.0f} mm de ar até a outra fase ≥ {DIST_ISOL_MM:g} mm",
+         "NBR IEC 61439-1 §8.3.2 e tab. 1 (8 mm de projeto; Uimp do conjunto pelo menor componente, a confirmar)"],
         ["Desnível", f"as 2 derivações que dividem o mesmo vão entre barras ficam {P3A.DERIV_DZ:.0f} mm desniveladas (palma ≈ 25 mm + 10 mm "
          "de ar) – nunca frente a frente; a terceira fica sozinha no outro vão", "cálculo Electric (geometria)"],
         ["Borne do módulo", "aperto " + (", ".join(f"{k} {v} N·m" for k, v in tq.items()) if tq else "conforme o manual do módulo")
          + (" – manual da linha IGBT: PREMISSA para o módulo SiC até o manual dele" if D["sic"] else ""), "manual do fabricante do módulo"],
-        ["H1 – ligação geral → barra vertical", "a montadora desenha a ligação do borne de saída de cada geral até a ponta de baixo da barra "
+        ["H1 – ligação geral → barra vertical", "a montadora desenha a ligação do borne "
+         + ("de CIMA de cada geral (ALIMENTAÇÃO REVERSA: os cabos do QGBT entram retos pelos bornes de BAIXO – o raio de curvatura do "
+            "alimentador não cabe sobre o geral; PREMISSA: o disjuntor escolhido aceita alimentação reversa sem redução de Icu – conferir "
+            "no catálogo e declarar no desenho)" if (D["geo"].get("entrada") or {}).get("reversa") else "de saída de cada geral")
+         + " até a ponta de baixo da barra "
          f"vertical com a extensão de borne do disjuntor que escolheu: seção ≥ {B.get('barra', '50 × 10')} mm, sobreposição ≥ largura da barra "
-         f"com 2 × M10, mesmas distâncias de isolação (≥ 8 mm de ar entre fases e até a massa) e torque {TORQUE_M10_NM} N·m – envia à Electric antes de "
-         "cortar (PONTO DE ESPERA)", "NBR IEC 61439-1 §8.3.2; DIN 43673"]], [55, 260, 60]))
+         f"com 2 × M10, mesmas distâncias de isolação (≥ 8 mm de ar entre fases e até a massa), apoio isolante a ≤ 100 mm do borne e a "
+         f"cada ≤ 200 mm (tabela de suportes) e torque {TORQUE_M10_NM} N·m – envia à Electric antes de cortar (PONTO DE ESPERA)",
+         "NBR IEC 61439-1 §8.3.2 e §10.11; DIN 43673"]], [55, 260, 60]))
     E.append(PageBreak())
 
     # ===================== E03b – v1.53.4: anteparos IP2X e barreira (planta cotada, mesmas cotas do 3D)
@@ -348,13 +370,19 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
         if D.get("barreira"):
             br = D["barreira"]
             lin_a.append(["Barreira entre os 2 gerais", f"placa vertical {_v(br['e'])} mm em x {_v(br['x'])}, de y {_v(br['y0'])} a {_v(br['y1'])} "
-                          f"({_v(br['y1'] - br['y0'])} mm), z {_v(br['z0'])} a {_v(br['z1'])} ({_v(br['z1'] - br['z0'])} mm), abaixo dos disjuntores: separa as "
+                          f"({_v(br['y1'] - br['y0'])} mm), z {_v(br['z0'])} a {_v(br['z1'])} ({_v(br['z1'] - br['z0'])} mm), "
+                          + ("acima" if br.get("acima") else "abaixo") + " dos disjuntores: separa as "
                           "ligações H1 de -Q01 e de -Q02, onde as 2 alimentações correm lado a lado (acima disso os barramentos ficam em faixas "
                           "laterais opostas, cada um com o seu anteparo; as H1 levam tampa IP2X própria)", "fixada na travessa dos gerais, sem tocar partes vivas",
                           "policarbonato ou poliéster com fibra de vidro 4 mm, UL 94 V-0 (PREMISSA)"])
         E.append(tab(["Peça", "Posição e medidas (mm – coordenadas do 3D)", "Distâncias", "Material e fixação"], lin_a, [38, 170, 80, 85]))
+        # v1.54.0 (banca H14 / 06 6.1): porta traseira INTERTRAVADA com os gerais; passagem dos ramais pelas abas detalhada
         E.append(P_("Critério: IP2X (IPXXB) nas partes vivas com as portas abertas (exigência do cliente; NBR IEC 61439-1 §8.4.2). A frente dos "
-                    "barramentos fica fechada pelos módulos, tampas cegas e chapas da faixa lateral – conferir com o dedo de ensaio no ensaio 11.2."))
+                    "barramentos fica fechada pelos módulos, tampas cegas e chapas da faixa lateral – conferir com o dedo de ensaio no ensaio 11.2. "
+                    "A porta TRASEIRA só abre com os gerais em OFF (fechadura de transferência de chave – lista de material): os bornes de força "
+                    "traseiros dos módulos e os ramais não têm proteção IPXXB própria e ficam sem tensão; os anteparos são proteção adicional. "
+                    "<b>Passagem dos ramais pelas abas</b>: um recorte por ramal, Ø do cabo + 2 mm, com passa-cabo de borracha (ou escova de "
+                    "vedação em rasgo contínuo) – fresta final < 12 mm; dedo de prova em cada passagem no ensaio 11.2."))
         E.append(PageBreak())
 
     # ===================== E04 – cabos de força e PE dos módulos
@@ -365,7 +393,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
                 "termocontrátil na emenda terminal-cabo. Rotas: sem tração no borne do módulo, raio de curvatura ≥ 6 × Ø do cabo, amarração "
                 "a cada ≤ 200 mm, fora da saída de ar dos módulos."))
     lin_c = [[c["fio"], c["tipo"], c["de"], c["para"], str(c["secao"]) + " mm²" if c["secao"] else "–", _v(c["L"]),
-              ("tubular 70 mm²: furo M8 na barra / furo do borne do módulo (PREMISSA até o manual)" if c["tipo"] == "Força"
+              (f"tubular {c['secao']} mm²: furo M8 na barra / furo do borne do módulo (PREMISSA até o manual)" if c["tipo"] == "Força"
                else f"compressão {sec_pe} mm²: M8 na barra PE / borne PE do módulo"),
               (f"barra {TORQUE_DERIV_NM:g} N·m; módulo conforme o borne (manual: " + ", ".join(f"{k} {v}" for k, v in tq.items()) + " N·m)")
               if c["tipo"] == "Força" else "barra PE 20 N·m (M8, DIN 43673); módulo conforme o borne",
@@ -382,9 +410,14 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
     folha("Fiação de sinal, comunicação e comando – ponto a ponto")
     E.append(P_("Mesma lista DE/PARA do esquema elétrico (etiquetas iguais). Cabo de comunicação (CAN e RS485): 2 pares trançados com "
                 "blindagem geral, 0,5 mm² – par 1 = A/B (ou H/L), um condutor do par 2 = GND (o outro fica isolado, de reserva). "
-                "Blindagem aterrada numa ponta só de cada trecho: trechos que saem dos bornes ou da IHM → 1º módulo: na barra PE "
-                "(abraçadeira de malha 360°); trechos módulo → módulo: no terra do chassi do módulo de ORIGEM (abraçadeira 360°, "
-                "PREMISSA até o manual do módulo), cortada e isolada com termocontrátil no destino. Dois condutores no mesmo borne do módulo (entra e sai da "
+                # v1.54.0 (banca 06 8.1): critério único executivo × esquema × ET – dentro do painel (massa equipotencial) a blindagem
+                # da comunicação vai às 2 pontas (360°); o cabo de TC que vem do QGBT, a uma ponta só (no painel)
+                "Blindagem da comunicação (CAN e RS485) DENTRO do painel: aterrada nas DUAS pontas de cada trecho com abraçadeira de malha "
+                "360° (na barra PE para os trechos que saem dos bornes ou da IHM; no terra do chassi de cada módulo nos trechos módulo → "
+                "módulo) – o painel é uma massa equipotencial única (IEC 61000-5-2; PREMISSA até o manual do módulo: se ele mandar uma "
+                "ponta só, vale o manual). O cabo de TC que vem do QGBT tem a blindagem aterrada SÓ no painel (barra PE). Terminações: "
+                "CAN – 120 Ω nas 2 pontas da cadeia (TR.2 e TR.3); RS485 – 120 Ω nas 2 pontas (TR.1 no último módulo e a terminação da "
+                "porta da IHM, resistor ou chave interna conforme o manual da IHM). Dois condutores no mesmo borne do módulo (entra e sai da "
                 "cadeia): ponteira DUPLA isolada 2 × 0,5 mm²; se o módulo tiver portas IN/OUT separadas, uma por porta. Circuito de TC "
                 "SEMPRE fechado pelos bornes de curto antes de abrir qualquer ponto; o aterramento do S2 é feito num ponto só, no QGBT "
                 "(instaladora) – nunca no painel também. Comprimento pela rota do 3D (bornes de entrada → canaleta de SINAL → módulo; "
@@ -417,8 +450,9 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
             "NBR IEC 61439-1 §8.4.3.2.2"],
            ["–", "teto, laterais e base (aparafusados)", "estrutura", "contato pelos parafusos com arruela serrilhada, pintura raspada "
             "(sem cordoalha se o fabricante do gabinete comprovar a continuidade)", "NBR IEC 61439-1 §8.4.3.2.2"],
-           ["–", "malhas dos cabos de comunicação e do TC", "barra PE", "abraçadeira de malha 360° na barra PE, um lado só (no painel)",
-            "manual do módulo / boa prática EMC"],
+           ["–", "malhas dos cabos de comunicação (CAN/RS485)", "barra PE / chassi dos módulos", "abraçadeira de malha 360° nas DUAS pontas de "
+            "cada trecho (dentro do painel)", "IEC 61000-5-2 (massa equipotencial) – PREMISSA até o manual do módulo"],
+           ["–", "malha do cabo de TC que vem do QGBT", "barra PE", "abraçadeira de malha 360°, SÓ no painel", "boa prática EMC (cabo entre 2 quadros)"],
            ["–", "trilhos e montantes dos módulos", "estrutura", "contato metálico pelos parafusos das orelhas (sem pintura no contato)",
             "idem"]]), [16, 50, 50, 110, 150]))
     n_pe_furos = len([c for c in D["cabos"] if c["tipo"] == "PE"])
@@ -436,7 +470,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
         ("1", "Recebimento", "Conferir gabinete, barras, disjuntores, terminais e cabos com a lista de material; módulos e IHM chegam da "
          "Electric depois (armazenar em local seco, na embalagem).", "W"),
         ("2", "Desenho da ligação geral → barra", "Entregar à Electric o desenho da ligação com o disjuntor escolhido (folha de uniões, H1).", "H"),
-        ("3", "Estrutura", "Montar o gabinete, a base e os montantes perfurados; trilhos dos módulos conforme o 2D; tampas cegas e vedações.", "W"),
+        ("3", "Estrutura", "Montar o gabinete, a base e os montantes perfurados; trilhos dos módulos conforme o 2D; tampas cegas e vedações; "
+         "fechadura de transferência de chave da porta traseira com os gerais.", "W"),
         ("4", "Corte, furação e pinos", "Cortar e furar conforme a tabela (cotas da ponta de baixo), rebarbar; prensar 1 pino de prova "
          "numa sobra e ensaiar (H2); depois prensar os pinos de todas as derivações pela face oposta ao terminal; conferir 100 % das cotas.", "H"),
         ("5", "Suportes e barras", f"Fixar os suportes nas alturas da tabela; montar as barras; conferir {passo:.0f} mm entre fases e ≥ 8 mm "
@@ -453,7 +488,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
          "dos ensaios do passo 11.", "H"),
         ("13", "Módulos", "Inserir os módulos pela frente nos trilhos (2 pessoas, ≥ 28 kg cada), 4 × M6 nas orelhas; ligar força, PE e sinal "
          "pela traseira; endereços (DIP) conforme o esquema.", "W"),
-        ("14", "Comunicação", "CAN e RS485 em cadeia conforme a lista, terminações TR.1/TR.2/TR.3, 24 Vcc da IHM de um módulo só.", "W"),
+        ("14", "Comunicação", "CAN e RS485 em cadeia conforme a lista, terminações nas 2 pontas de cada barramento (CAN: TR.2/TR.3; RS485: "
+         "TR.1 + terminação da porta da IHM), 24 Vcc da IHM de um módulo só (do alimentador de -Q01).", "W"),
         ("15", "Ensaios com os módulos", "Restante da folha de ensaios (11.6, 11.10); relatório assinado.", "H"),
         ("16", "TAF e embalagem", "Teste de aceitação com a Electric; embalar com os módulos montados e ligados, calçados para o transporte.", "H")]
     E.append(tab(["Passo", "Etapa", "O que fazer", "H/W"], [list(s) for s in seq], [14, 50, 290, 14]))
@@ -462,8 +498,11 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
     # ===================== E08 – ensaios de rotina
     folha("Ensaios de rotina – NBR IEC 61439-1/-2 capítulo 11 (registro)")
     ens = [
-        ("11.2", "Grau de proteção", "inspeção visual: IP declarado, vedações, tampas cegas, anteparos IP2X do barramento"),
-        ("11.3", "Distâncias de isolação e de escoamento", f"medir entre fases e até a massa nas derivações e na ligação ao geral: ≥ 8 mm de ar (tab. 1, Uimp 8 kV); escoamento ≥ 12,5 mm "
+        # v1.54.0 (banca H13/H14): IP2X verificado com a esfera de 12,5 mm e o dedo de prova, não só visual
+        ("11.2", "Grau de proteção", "IP declarado, vedações, tampas cegas; portas perfuradas: esfera de 12,5 mm NÃO passa em nenhum furo "
+         f"(furo {P3A.PA.FURO_PORTA_MM:g} mm ≤ {P3A.PA.ABERTURA_MAX_IP2X_MM:g} mm); com as portas abertas: dedo de prova (12 × 80 mm) não toca parte "
+         "viva nos anteparos, nas passagens dos ramais pelas abas e na tampa da H1 (IEC 60529); intertravamento da porta traseira"),
+        ("11.3", "Distâncias de isolação e de escoamento", f"medir entre fases e até a massa nas derivações e na ligação ao geral: ≥ 8 mm de ar (tab. 1 – 8 mm de projeto, Uimp do conjunto pelo menor componente); escoamento ≥ 12,5 mm "
          "(tab. 2, linha de 800 V para o Ui de 690 V, grau de poluição 3, grupo IIIa – PREMISSA de material)"),
         ("11.4", "Proteção contra choque / circuito de proteção", "continuidade de cada massa à barra PE (≤ 0,1 Ω com fonte de ≥ 10 A); "
          "anteparos removíveis só com ferramenta"),
@@ -472,7 +511,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
          "bornes – critério Electric (bornes do módulo "
          + (", ".join(f"{k} {v} N·m" for k, v in tq.items()) if tq else "do manual") + "); parafusos marcados"),
         ("11.7", "Terminais para condutores externos", "bornes de chegada dos alimentadores e do PE adequados à seção do cabo da instaladora"),
-        ("11.8", "Operação mecânica", "manoplas, intertravamento das portas com os 2 gerais, fechaduras"),
+        ("11.8", "Operação mecânica", "manoplas, intertravamento da porta da frente e da porta TRASEIRA com os gerais (a chave só sai com os "
+         "gerais em OFF; geral não liga com a chave fora), fechaduras"),
         ("11.9", "Propriedades dielétricas", "Condições: gerais -Q01/-Q02 FECHADOS, tensão nos bornes de entrada de cada geral, "
          "cada fase contra as outras fases ligadas à massa; circuitos de TC, comunicação e IHM desligados e com os bornes curto-"
          "circuitados à massa. Ui do conjunto 690 V (PREMISSA: menor Ui dos componentes – disjuntores e suportes ≥ 690 V) "
@@ -481,7 +521,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
          "complementar e não substitui o ensaio"),
         ("11.10", "Fiação, desempenho operacional e função", "fiação 100 % pela lista DE/PARA (anilhas nas 2 pontas); régua -X1: "
          "sequência S1/S2 de cada fase até os bornes do módulo (continuidade – a polaridade dos TC é verificada no comissionamento, no "
-         "QGBT); terminações CAN/RS485 (resistência entre H e L / A e B com a cadeia desligada: ≈ 60 Ω com 2 terminações, ≈ 120 Ω com 1)")]
+         "QGBT); terminações CAN e RS485 nas 2 pontas (resistência entre H e L / A e B com a cadeia desligada: ≈ 60 Ω – 120 Ω indica "
+         "terminação faltando); IHM: abrir -Q01 → a supervisão indica perda de comunicação")]
     E.append(tab(["Cl.", "Verificação", "Critério / método", "Resultado", "Responsável / data"],
                  [[a, b, c, "", ""] for a, b, c in ens], [14, 60, 200, 40, 50]))
     gu = ((D["calc"].get("curto") or {}).get("geral_unico") or {})
@@ -490,14 +531,24 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
         ["Fabricante do conjunto / tipo / nº de série e ano", "montadora (nome, identificação do tipo, nº de série, ano de fabricação)"],
         ["Norma", "NBR IEC 61439-1 e NBR IEC 61439-2"],
         ["Tensão nominal Ue / frequência", f"{ped.tensao_v:g} V, 3F" + (" + N" if ped.fios == "3P4W" else "") + f", {ped.freq_hz:g} Hz"],
-        ["Ui / Uimp", "690 V (PREMISSA – menor Ui dos componentes) / 8 kV"],
+        # v1.54.0 (banca 06 7.1): Ui/Uimp pelo MENOR componente (sem dado dos módulos não se grava 8 kV); RDF, In de cada entrada,
+        # forma de separação e ambiente EMC na placa / documentação (NBR IEC 61439-2 §6.1 e §6.2)
+        ["Ui / Uimp", "o MENOR valor entre os componentes instalados (disjuntores, suportes, bornes e módulos – Ui e Uimp dos módulos "
+         "pedidos ao fabricante dos módulos); categoria de sobretensão III (PREMISSA, NBR IEC 60664-1); distâncias de projeto ≥ 8 mm "
+         "– gravar só depois de conhecidos os valores"],
         ["Corrente nominal do conjunto InA", f"{_v(res['escolha'].get('I_total') or 0)} A ({n_mod} × {float(md.get('corrente_a') or 0):g} A)"],
+        ["Corrente nominal de cada entrada Inc", "; ".join(f"{(g.get('geral') or {}).get('tag', '-Q0')}: {_v(g.get('I') or 0)} A "
+                                                          f"(geral {(g.get('geral') or {}).get('In', '')} A)" for g in (pnn.get('gabinetes') or [])) or "–"],
+        ["Fator de diversidade nominal (RDF)", "1,0 – todos os módulos operam juntos e continuamente"],
+        ["Forma de separação interna", "Forma 1 (sem separação interna; anteparos IP2X só como proteção contra contato)"],
+        ["Ambiente EMC", "A (instalação industrial – rede de baixa tensão não pública)"],
         ["Corrente de curto condicional Icc", (f"{_v(gu['Ik_ka'], 1)} kA, condicionada aos disjuntores gerais -Q01/-Q02 do tipo especificado" if gu.get("Ik_ka") else
                                                "conforme o documento mestre")],
-        ["Grau de proteção", f"{pnn.get('ip') or 'IP21'} externo; IP2X (IPXXB) interno com a porta traseira aberta"],
+        ["Grau de proteção", f"{pnn.get('ip') or 'IP21'} externo; IP2X (IPXXB) nas partes vivas do barramento e da H1 com as portas abertas "
+         "(porta traseira intertravada com os gerais: abre só sem tensão nos bornes traseiros dos módulos)"],
         ["Massa", f"{_v(pnn.get('peso_kg') or 0)} kg (com os módulos)"],
-        ["Avisos", "DUAS ALIMENTAÇÕES – desligar os 2 disjuntores do QGBT antes de intervir" if any(
-            c.get("alim2") for c in pnn.get("colunas") or []) else "–"]], [90, 285]))
+        ["Avisos", ("DUAS ALIMENTAÇÕES – desligar os 2 disjuntores do QGBT antes de intervir (placa na porta da frente E na porta "
+                    "traseira)" if any(c.get("alim2") for c in pnn.get("colunas") or []) else "–")]], [90, 285]))
     E.append(PageBreak())
 
     # ===================== E09 – lista de material
@@ -653,7 +704,7 @@ class _PlantaAnteparo(_base_flow()):
         bb = D["bb"]
         for b in D["barras"]:
             c.setFillColorRGB(0.78, 0.47, 0.2)
-            c.rect(X0 + b["x"] * s, yy(b["y"] + bb), 10 * s, bb * s, fill=1)
+            c.rect(X0 + b["x"] * s, yy(b["y"] + bb), float((D["B"] or {}).get("pacote") or 10) * s, bb * s, fill=1)   # v1.54.0: pacote real
         c.setFillColorRGB(0, 0, 0)
         for a_ in D["anteparos"]:
             c.setFillColorRGB(0.48, 0.11, 0.11)            # suportes
@@ -713,8 +764,9 @@ class _DetalheDeriv(_base_flow()):
         fe = FERRAGEM_DERIV_MM
         c.setFillColorRGB(0.85, 0.85, 0.85)
         c.rect(xb + e * s, Y0 + 7 * s, 4 * s, 11 * s, fill=1)          # palma do terminal (4)
-        c.rect(xb + (e + 4) * s, Y0 + 5 * s, 1.5 * s, 15 * s, fill=1)  # flange serrilhada da porca
-        c.rect(xb + (e + 5.5) * s, Y0 + 7.5 * s, 6.5 * s, 10 * s, fill=1)   # sextavado da porca (flange + corpo = 8)
+        # v1.54.0 (banca 06 5.1): arruela cônica de mola DIN 6796 (≈ 2,6 mm – PREMISSA) + porca sextavada M8 (6,5 mm) = 13,1 mm
+        c.rect(xb + (e + 4) * s, Y0 + 5 * s, 2.6 * s, 15 * s, fill=1)  # arruela cônica DIN 6796
+        c.rect(xb + (e + 6.6) * s, Y0 + 7.5 * s, 6.5 * s, 10 * s, fill=1)   # porca sextavada M8
         c.setFillColorRGB(0.55, 0.55, 0.55)
         c.rect(xb, Y0 + 11 * s, (e + fe) * s, 3 * s, fill=1)           # pino M8 × 25 (ponta a 15 mm da face)
         c.rect(xb, Y0 + 9 * s, 1.5 * s, 7 * s, fill=1)                 # cabeça embutida, rente à face oposta
@@ -728,8 +780,8 @@ class _DetalheDeriv(_base_flow()):
         tx = X0 + 2.5 * passo * s
         for k, t in enumerate(["1 – pino M8 × 25 prensado de cabeça embutida (ver \"Pino\" na tabela), cabeça rente à face OPOSTA ao terminal",
                                "2 – barra Cu 10 mm, furo conforme o catálogo do pino (PREMISSA)",
-                               "3 – terminal tubular 70 mm² furo M8 (palma ≤ 4 mm)",
-                               f"4 – porca flangeada serrilhada M8 DIN 6923 (8 mm, sem arruela) – torque {TORQUE_DERIV_NM:g} N·m, marcar",
-                               f"Ponta do pino: {fe:g} mm acima da face da barra (3 mm acima da porca)", f"Derivação da outra fase do mesmo vão: {P3A.DERIV_DZ:.0f} mm "
+                               f"3 – terminal tubular {D.get('sec_ramal') or 70} mm² furo M8 (palma ≤ 4 mm)",
+                               f"4 – arruela cônica de mola M8 DIN 6796 (≈ 2,6 mm) + porca sextavada M8 classe 8 (6,5 mm) – torque {TORQUE_DERIV_NM:g} N·m, marcar",
+                               f"Ponta do pino: {fe:g} mm acima da face da barra (≈ 1,9 mm acima da porca)", f"Derivação da outra fase do mesmo vão: {P3A.DERIV_DZ:.0f} mm "
                                "acima/abaixo (nunca frente a frente)", "Cabo chega pelo lado dos módulos (E: por trás da barra; D: pela frente), tubo voltado para o módulo, sem tração"]):
             c.drawString(tx, Y0 + 45 * mm - k * 5 * mm, t)

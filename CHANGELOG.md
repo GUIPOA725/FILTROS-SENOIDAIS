@@ -6,6 +6,36 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.54.0 – 25/12/2026 – Banca técnica independente do AHF/SVG (6 áreas) e correções na fonte
+Seis revisores independentes refizeram os cálculos do zero e compararam com normas e literatura. Pareceres em gestao/analises/BANCA_AHF_2026-12-25.md e banca_2026-12-25/. Correções que valem para toda a plataforma:
+- **Harmônicos (IEEE 519):**
+  - Isc/IL a menos de 10 % de uma fronteira da tab. 2 → classe mais severa, com o motivo escrito; Scc finita lida também no ATP; PCC declarado; ATENÇÃO para carga do PCC fora de IL.
+  - "Depois" = desempenho previsto com o instalado (residual realista, 5 % típico do fabricante, NÃO garantido); a corrente para a meta fica separada (não é previsão).
+  - Soma de cargas iguais independe de qtd; pico por módulo; tempo de resposta × TR sempre conferido; THDv com individual ≤ 5 %; derating único.
+- **ATP:**
+  - Margem aplicada na sugestão (N+1 só se N−1 módulos ≥ I × margem; mostra a leitura alternativa).
+  - "AHF ideal" rotulado + caso de projeto com residual realista.
+  - Casos P0 (sem reator), Rh (fundo de rede) e Rz (Z −10 %) automáticos.
+  - Janela de 50 ms síncrona e eficaz por banda; sensibilidade de L1 0,1×–1×; "robusto" só dentro da faixa variada.
+- **Curto e arco:**
+  - I²t = Ik²(m+n)t (componente contínua) em cabo, PE, ramal e barra; curto no alimentador sem dividir pelos paralelos (§434.4).
+  - Um tempo só para o disjuntor do QGBT (cabo, PE e arco).
+  - Arco IEEE 1584-2018 em VCB, VCBB e HCB com o pior caso e a fronteira de arco na etiqueta; Ii pelo Ibf mínimo; referências corrigidas (NR-10 não define 455 mm nem 1,2 cal/cm²).
+  - IEC 60865-1 completa (κ local, k12, fc/VF, apoio, ligação H1 com apoio a ≤ 100 mm do borne, regime elástico, Cu-ETP R240).
+  - §10.11 = verificação de projeto PENDENTE quando Icc > 10 kA.
+- **Cabos e proteção:**
+  - kh com efeito de proximidade (IEC 60287-1-1); FCA de leito 0,87 / bandeja 0,88; X a 60 Hz; queda harmônica.
+  - Contatos indiretos TN com Ik1 mínimo → Ii máximo do disjuntor do QGBT na RFQ de instalação.
+  - Ramal do módulo pela tabela do manual do fabricante + uma bitola (recomendação do manual): 70 mm², PE 35 mm² (decisão do engenheiro); o cálculo pelo borne a 70 °C só vale sem dado do fabricante.
+- **Térmico:**
+  - Barra Cu NUA pela DIN 43671 com k2 e ar da câmara traseira (antes 820 A sem fonte, zona +5 K).
+  - Desvio ASHRAE corrigido (a coluna lida era a TBU mínima); sensibilidade da sala.
+  - §10.10 = verificação de projeto PENDENTE (ventilação forçada: ensaio ou projeto de referência), RDF 1,0.
+- **Construção:**
+  - Portas com furo quadrado de 10 mm (≤ 12 mm, IP2X), área livre pela geometria real; intertravamento da porta traseira; placas também na porta traseira.
+  - Raio de curvatura do alimentador → alimentação reversa do geral quando não cabe por cima (PREMISSA).
+  - Suportes especificados por Ipk/passo/vão/CTI; arruela cônica DIN 6796; placa com Uimp pelo menor componente, RDF, Forma 1 e EMC A; blindagem e terminação RS485 coerentes; RFQ da montadora com as verificações de projeto exigidas.
+- **Consolidado:** tabela com título de célula única ocupa a largura toda (LayoutError).
 ## v1.53.4 – 25/12/2026 – Pendências do executivo e auditoria independente (montadora e instaladora)
 - Executivo: nova folha "Anteparos IP2X dos barramentos e barreira entre os gerais", com a planta 1:5 cotada (barras, suportes, anteparo atrás de cada barramento com fundo e abas, barreira 4 mm entre as ligações H1 de -Q01 e -Q02). Material e espessura são PREMISSA. O passo 10 da sequência aponta para essa folha.
 - Barramento direito a 80 mm da porta traseira (antes 62), para caber o anteparo (8 mm de ar + 3 mm). Os ramais da metade direita passam na frente dele. Nova verificação "Anteparo IP2X" no 3D.

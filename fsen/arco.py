@@ -6,7 +6,10 @@ quanto cada medida de projeto reduz a energia incidente:
   • terminais de entrada (lado de linha do disjuntor geral) – eliminado pela proteção A MONTANTE do cliente;
   • barramento geral (lado de carga do -Q0) – eliminado pelo disparo instantâneo do disjuntor geral do painel;
   • compartimento de estágio (após a chave-fusível NH gG) – eliminado pelo fusível limitador.
-Distância de trabalho 455 mm (NR-10 Anexo IV); limite de 1,2 cal/cm² (5 J/cm²) = distância segura (glossário NR-10).
+Distância de trabalho 455 mm (IEEE 1584-2018, distância típica para painel/CCM de BT); 1,2 cal/cm² (5 J/cm²) = limiar de queimadura
+de 2º grau que define a fronteira de arco (IEEE 1584-2018 / NFPA 70E). v1.54.0 (banca H8): a NR-10 não define nenhum dos dois.
+v1.54.0 (banca H8): energia calculada nas configurações de eletrodos VCB, VCBB e HCB (e com Ibf máximo e mínimo, quando dado) – vale o
+PIOR caso; a etiqueta traz a configuração, a fronteira de arco e a data do estudo.
 """
 from __future__ import annotations
 
@@ -22,29 +25,49 @@ if _T not in sys.path:
 
 CATEGORIAS = [(1.2, "abaixo de 1,2 cal/cm² – distância segura (sem risco de queimadura de 2º grau)"), (4.0, "categoria 1 (≤ 4 cal/cm²)"),
               (8.0, "categoria 2 (≤ 8 cal/cm²)"), (25.0, "categoria 3 (≤ 25 cal/cm²)"), (40.0, "categoria 4 (≤ 40 cal/cm²)"),
-              (1e9, "acima de 40 cal/cm² – PROIBIDO trabalho energizado")]
+              (1e9, "acima de 40 cal/cm² – trabalho energizado não admitido (critério Electric)")]   # v1.54.0 (banca H8)
 
 
 def categoria(E):
     return next(t for lim, t in CATEGORIAS if E <= lim)
 
 
-def calcular(V_kV, Ibf_kA, T_ms, altura_mm=2200, largura_mm=1000, profundidade_mm=800, gap_mm=25.0, dist_mm=455.0, EC="VCB"):
-    """Energia incidente (cal/cm²) e fronteira de arco (mm) – maior entre corrente de arco cheia e reduzida (IEEE 1584 §4.10)."""
+CONFIGS = ("VCB", "VCBB", "HCB")   # v1.54.0 (banca H8): configurações de eletrodos possíveis num painel de BT
+
+
+def _um(V_kV, Ibf_kA, T_ms, ec, h, w, d, gap_mm, dist_mm):
     from arcflash.ieee_1584.calculation import Calculation
     from arcflash.ieee_1584.cubicle import Cubicle
     from arcflash.ieee_1584.units import kA, kV, ms, mm
-    h, w, d = min(altura_mm, 1244.6), min(largura_mm, 1244.6), min(profundidade_mm, 1244.6)   # limites do modelo (§4.8)
-    cub = Cubicle(V_oc=V_kV * kV, EC=EC, G=gap_mm * mm, D=dist_mm * mm, height=h * mm, width=w * mm, depth=d * mm)
+    cub = Cubicle(V_oc=V_kV * kV, EC=ec, G=gap_mm * mm, D=dist_mm * mm, height=h * mm, width=w * mm, depth=d * mm)
     out = []
     for modo in ("full", "reduced"):
         c = Calculation(cub, Ibf_kA * kA, modo)
         c.calculate_I_arc()
         c.calculate_E_AFB(T_ms * ms)
         out.append(dict(modo=modo, I_arc_kA=float(c.I_arc.to("kA").magnitude), E=float(c.E.to("cal/cm**2").magnitude),
-                        AFB_mm=float(c.AFB.to("mm").magnitude)))
-    pior = max(out, key=lambda x: x["E"])
-    return dict(E=pior["E"], AFB_mm=pior["AFB_mm"], I_arc_kA=pior["I_arc_kA"], casos=out, T_ms=T_ms, Ibf_kA=Ibf_kA)
+                        AFB_mm=float(c.AFB.to("mm").magnitude), Ibf_kA=Ibf_kA, EC=ec))
+    return out
+
+
+def calcular(V_kV, Ibf_kA, T_ms, altura_mm=2200, largura_mm=1000, profundidade_mm=800, gap_mm=25.0, dist_mm=455.0, EC=None,
+             Ibf_min_kA=None):
+    """Energia incidente (cal/cm²) e fronteira de arco (mm) – maior entre corrente de arco cheia e reduzida (IEEE 1584 §4.10).
+    v1.54.0 (banca H8): EC=None → calcula VCB, VCBB e HCB e devolve o PIOR caso ('EC' = configuração, 'por_config' = todas);
+    Ibf_min_kA → também com a corrente de curto mínima. 'I_arc_min_kA' = menor corrente de arco reduzida (ajuste do instantâneo)."""
+    h, w, d = min(altura_mm, 1244.6), min(largura_mm, 1244.6), min(profundidade_mm, 1244.6)   # limites do modelo (§4.8)
+    ibfs = [Ibf_kA] + ([Ibf_min_kA] if Ibf_min_kA and Ibf_min_kA < Ibf_kA else [])
+    por = {}
+    for ec in ((EC,) if EC else CONFIGS):
+        casos = [c for ib in ibfs for c in _um(V_kV, ib, T_ms, ec, h, w, d, gap_mm, dist_mm)]
+        p = max(casos, key=lambda x: x["E"])
+        por[ec] = dict(E=p["E"], AFB_mm=p["AFB_mm"], I_arc_kA=p["I_arc_kA"], casos=casos,
+                       I_arc_min_kA=min(c["I_arc_kA"] for c in casos))
+    ecp = max(por, key=lambda k: por[k]["E"])
+    pior = por[ecp]
+    return dict(E=pior["E"], AFB_mm=pior["AFB_mm"], I_arc_kA=pior["I_arc_kA"], casos=pior["casos"], T_ms=T_ms, Ibf_kA=Ibf_kA,
+                Ibf_min_kA=Ibf_min_kA, EC=ecp, I_arc_min_kA=min(v["I_arc_min_kA"] for v in por.values()),
+                por_config={k: dict(E=v["E"], AFB_mm=v["AFB_mm"], I_arc_min_kA=v["I_arc_min_kA"]) for k, v in por.items()})
 
 
 def cenarios(ped, Icc_kA, gab=None, t_montante_ms=None, t_geral_ms=50.0, t_fusivel_ms=10.0):
@@ -64,7 +87,9 @@ def cenarios(ped, Icc_kA, gab=None, t_montante_ms=None, t_geral_ms=50.0, t_fusiv
         r = calcular(V, Ibf, t, **geo)
         L.append(dict(local=nome, eliminacao=onde, **r, categoria=categoria(r["E"])))
     sem_geral = calcular(V, Ibf, t_montante_ms, **geo)                  # referência: painel SEM disjuntor geral (como antes)
-    return dict(cenarios=L, sem_geral=sem_geral, t_montante_ms=t_montante_ms, Ibf_kA=Ibf, dist_mm=455.0)
+    import datetime as _dt
+    return dict(cenarios=L, sem_geral=sem_geral, t_montante_ms=t_montante_ms, Ibf_kA=Ibf, dist_mm=455.0,
+                data=_dt.date.today().strftime("%d/%m/%Y"))          # v1.54.0 (banca H8): data do estudo na etiqueta
 
 
 def linhas_check(res_arco):
@@ -91,7 +116,8 @@ def linhas_check(res_arco):
     return out
 
 
-LIMITE_LADO_LINHA_CAL = 40.0      # NFPA 70E / NR-10: acima de 40 cal/cm² não há vestimenta – trabalho energizado proibido
+LIMITE_LADO_LINHA_CAL = 40.0      # v1.54.0 (banca H8): critério Electric – acima de 40 cal/cm² não se admite trabalho energizado (nem a
+#                                   NFPA 70E nem a NR-10 fixam esse número como proibição; é o limite usual das vestimentas comerciais)
 
 
 def lado_linha(c):
@@ -111,12 +137,16 @@ def etiqueta_pdf(arq, ped, cod, res_arco, versao=""):
     c.setFillColor("black"); c.setFont("Helvetica-Bold", 20); c.drawCentredString(W / 2, H - 14 * mm, "ADVERTÊNCIA")
     c.setFont("Helvetica-Bold", 11); c.drawCentredString(W / 2, H - 20 * mm, "RISCO DE ARCO ELÉTRICO E CHOQUE – NR-10 – ETIQUETA PRELIMINAR")
     y = H - 32 * mm
-    for t, v in (("Tensão nominal", f"{ped.tensao_v:g} V CA"), ("Energia incidente (455 mm)", f"{pior['E']:.1f} cal/cm²"),
-                 ("Fronteira de arco", f"{pior['AFB_mm'] / 1000:.2f} m"), ("Vestimenta mínima", pior["categoria"][:40]),
-                 ("Icc presumida", f"{res_arco['Ibf_kA']:.1f} kA"), ("Base", "IEEE 1584-2018 – estudo do projeto " + cod)):
-        c.setFont("Helvetica", 10); c.drawString(8 * mm, y, t); c.setFont("Helvetica-Bold", 10); c.drawRightString(W - 8 * mm, y, v)
-        y -= 7 * mm
-    c.setFont("Helvetica-Bold", 9)
+    # v1.54.0 (banca H8): pior configuração de eletrodos, fronteira de arco (1,2 cal/cm²), vestimenta pelo ATPV ≥ E e data do estudo
+    for t, v in (("Tensão nominal", f"{ped.tensao_v:g} V CA"),
+                 ("Energia incidente (455 mm)", f"{pior['E']:.1f} cal/cm²" + (f" ({pior['EC']})" if pior.get("EC") else "")),
+                 ("Fronteira de arco (1,2 cal/cm²)", f"{pior['AFB_mm'] / 1000:.2f} m"),
+                 ("Vestimenta (ATPV mínimo)", f"≥ {pior['E']:.1f} cal/cm²"),
+                 ("Icc presumida", f"{res_arco['Ibf_kA']:.1f} kA"),
+                 ("Base", f"IEEE 1584-2018 – estudo {cod}" + (f" – {res_arco['data']}" if res_arco.get("data") else ""))):
+        c.setFont("Helvetica", 9.5); c.drawString(8 * mm, y, t); c.setFont("Helvetica-Bold", 9.5); c.drawRightString(W - 8 * mm, y, v)
+        y -= 6.5 * mm
+    c.setFont("Helvetica-Bold", 7.5)   # v1.54.0: a frase cabia fora da etiqueta de 148 mm
     c.drawCentredString(W / 2, 8 * mm, "DESLIGAR O DISJUNTOR GERAL E BLOQUEAR ANTES DE ABRIR – ACESSO SOMENTE A AUTORIZADOS")
     c.setFont("Helvetica", 6); c.drawCentredString(W / 2, 3 * mm, f"PRELIMINAR – confirmar pelo estudo de energia incidente da instalação "
                                                                      f"(Icc e proteção a montante reais) · Electric Service – Plataforma FSEN {versao}")
@@ -153,7 +183,8 @@ def relatorio_pdf(arq, ped, cod, res_arco, versao=""):
           P("<b>Estudo SIMPLIFICADO de projeto</b> – orienta as medidas do painel; o estudo definitivo e a etiqueta final são "
             "da instalação (software de proteção), com a Icc e a proteção a montante reais."),
           P(f"IEEE 1584-2018 (módulo arcflash da Plataforma de Estudos) · {ped.tensao_v:g} V · Icc presumida {res_arco['Ibf_kA']:.1f} kA · "
-            f"distância de trabalho 455 mm (NR-10 Anexo IV) · gap 25 mm · eletrodos verticais em caixa (VCB) · "
+            f"distância de trabalho 455 mm (IEEE 1584-2018, painel de BT) · gap 25 mm · pior configuração de eletrodos entre VCB, "
+            f"VCBB e HCB · fronteira de arco a 1,2 cal/cm² (IEEE 1584-2018 / NFPA 70E) · "
             f"tempo da proteção a montante adotado {res_arco['t_montante_ms']:.0f} ms (confirmar com o estudo de seletividade do cliente)."),
           Spacer(1, 4 * mm)]
     cab = ["Local", "Eliminado por", "I arco", "Tempo", "Energia", "Fronteira", "Categoria", "Check"]

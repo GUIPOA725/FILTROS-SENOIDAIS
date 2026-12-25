@@ -95,6 +95,9 @@ def ler_epw(arq: str) -> Dict[str, Any]:
     return out
 
 
+DP_EXT_PREMISSA = 1.5   # K – desvio-padrão da máxima anual extrema: PREMISSA (sem fonte no .stat) – v1.54.0 (banca 05 2.1)
+
+
 def ler_stat(arq_epw: str) -> Dict[str, Any]:
     """Dados de projeto ASHRAE do .stat que acompanha o EPW (resfriamento 0,4/1/2 %, amplitude diária, extremos anuais)."""
     st = os.path.splitext(arq_epw)[0] + ".stat"
@@ -115,7 +118,14 @@ def ler_stat(arq_epw: str) -> Dict[str, Any]:
         if p[:1] == ["Cooling"] and len(p) >= 8:
             out.update(mes_quente=int(float(p[1])), amplitude_c=float(p[2]), tbs_04=float(p[3]), tbs_1=float(p[5]), tbs_2=float(p[7]))
         if p[:1] == ["Extremes"] and len(p) >= 8:
-            out.update(ext_max_media=float(p[5]), ext_max_dp=float(p[6]), ext_min_media=float(p[4]))
+            # v1.54.0 (banca 05 2.1): a linha "Extremes" do .stat traz Extreme Annual WS (3 colunas), Extreme Annual DB (mín., máx.)
+            # e Extreme Annual WB (mín., máx.) – NÃO traz o desvio-padrão dos extremos anuais (antes p[6] = TBU mínima era lido como
+            # desvio). O desvio fica como PREMISSA declarada (DP_EXT_PREMISSA) até a tabela do ASHRAE Handbook da estação.
+            out.update(ext_max_media=float(p[5]), ext_min_media=float(p[4]), ext_wb_min=float(p[6]),
+                       ext_wb_max=float(p[7]) if len(p) > 7 else None,
+                       ext_max_dp=DP_EXT_PREMISSA, ext_max_dp_premissa=True,
+                       ext_max_dp_fonte=(f"PREMISSA {DP_EXT_PREMISSA:g} K – o arquivo .stat não traz o desvio-padrão dos extremos "
+                                         "anuais (confirmar na tabela do ASHRAE Handbook da estação)"))
         if p[:1] == ["Heating"] and len(p) >= 4:
             out.update(mes_frio=int(float(p[1])), aq_996=float(p[2]), aq_99=float(p[3]))
         if "ASHRAE Handbook" in l:
@@ -165,6 +175,44 @@ def sala_horaria(clima: Dict[str, Any], tipo: str, p: Dict[str, Any], q_interno_
             Teq = tbs[i] + dTi + gs * ghi[i] / 1000.0
             T = T + a * (Teq - T)
             out.append(T - es)
+    return out
+
+
+# v1.54.0 (banca 05 2.2): premissas do modelo da sala DECLARADAS e sensibilidade do pico de temperatura a cada uma
+PREMISSAS_SALA = [
+    ("volume_m3", "volume da sala", "m³", "informado no pedido; sem volume, usa ΔT interno fixo (PREMISSA)"),
+    ("trocas_h", "renovações de ar por hora", "1/h", "PREMISSA – ventilação natural por venezianas (medir ou calcular pela área livre)"),
+    ("tau_h", "constante de tempo térmica da sala", "h", "PREMISSA – sala de alvenaria/concreto; calibrar com registrador"),
+    ("ganho_solar_c", "ganho solar a 1000 W/m²", "°C", "PREMISSA – depende da cobertura e das paredes ao sol"),
+    ("dT_interno_c", "elevação do ar pelo calor interno (sem volume)", "°C", "PREMISSA – calor interno ÷ ventilação"),
+    ("estratificacao_c", "estratificação na tomada dos módulos", "°C", "PREMISSA (0 = conservador)"),
+    ("q_outros_w", "perdas de outros equipamentos na sala (trafo, QGBT)", "W",
+     "NÃO incluídas, salvo se informadas no pedido – incluir se estiverem no mesmo ambiente"),
+]
+
+
+def premissas_sala(p: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Lista das premissas do modelo da sala com o valor usado (para o relatório)."""
+    pp = dict(SALA_PADRAO, **{k: v for k, v in (p or {}).items() if v is not None})
+    return [dict(chave=k, nome=n, unid=u, valor=pp.get(k), fonte=f) for k, n, u, f in PREMISSAS_SALA]
+
+
+def sensibilidade_sala(clima: Dict[str, Any], p: Dict[str, Any], q_interno_w: List[float], q_ref_w: float = 0.0,
+                       tipo: str = "abrigada") -> List[Dict[str, Any]]:
+    """Pico anual do ar na tomada dos módulos variando UMA premissa por vez (½× e 2× para τ e renovações; ±50 % para ganho solar e
+    ΔT interno). Devolve [dict(premissa, valor, T_max, dT)] com dT em relação ao caso base."""
+    base = max(sala_horaria(clima, tipo, p, q_interno_w, q_ref_w))
+    pp = dict(SALA_PADRAO, **{k: v for k, v in (p or {}).items() if v is not None})
+    out = [dict(premissa="caso base", valor=None, T_max=base, dT=0.0)]
+    for k, fs in (("tau_h", (0.5, 2.0)), ("trocas_h", (0.5, 2.0)), ("ganho_solar_c", (0.5, 1.5)), ("dT_interno_c", (0.5, 1.5))):
+        if k == "trocas_h" and not float(pp.get("volume_m3") or 0):
+            continue                                   # sem volume as renovações não entram no modelo
+        if k == "dT_interno_c" and float(pp.get("volume_m3") or 0):
+            continue                                   # com volume o ΔT interno sai do balanço
+        for f in fs:
+            q = dict(pp, **{k: float(pp[k]) * f})
+            T = max(sala_horaria(clima, tipo, q, q_interno_w, q_ref_w))
+            out.append(dict(premissa=k, valor=q[k], T_max=T, dT=T - base))
     return out
 
 

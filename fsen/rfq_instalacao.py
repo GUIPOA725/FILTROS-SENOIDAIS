@@ -155,6 +155,13 @@ def _esquema(ped, res, pn, cod, versao=""):
         return {}, {}, []
 
 
+def _fca_txt(c):
+    """v1.54.0 (banca M cabos): referência do FCA pelo suporte (NBR 5410 tab. 42: ref. 4 bandeja perfurada, ref. 5 leito)."""
+    sp = str((c or {}).get("suporte") or "")
+    return {"bandeja": "NBR 5410 tab. 42 ref. 4 – bandeja perfurada", "leito": "NBR 5410 tab. 42 ref. 5 – leito"}.get(
+        sp, "NBR 5410 tab. 42 – o menor entre bandeja perfurada (ref. 4) e leito (ref. 5): vale para os dois suportes")
+
+
 def _ka_cima(x):
     """kA com 1 casa arredondando PARA CIMA (3ª auditoria M15: 55,2 kA não pode virar 55 kA num requisito mínimo)."""
     import math
@@ -307,7 +314,9 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
             _orig = f"{_qf} – " + _orig
         lin.append([_cw or g["geral"]["tag"], _orig, f"{PA.rotulo_grupo(pn, _j)} – geral do painel {g['geral']['tag']}", c["texto"],
                     f"≈ {Lal:g} m{prem('dist_qgbt_m')}",
-                    f"Iz {c['Iz']} A; queda {_v(c['dU_pct'], 2)} %; curto S ≥ {c['S_cc_min']:g} mm²"])
+                    f"Iz {c['Iz']} A; queda {_v(c['dU_pct'], 2)} % (fundamental)"          # v1.54.0 (banca M cabos): queda do AHF
+                    + (f", tensão harmônica {_v(c['dUh_pct'], 2)} %" if c.get("dUh_pct") else "")
+                    + f"; curto S ≥ {c['S_cc_min']:g} mm²"])
     if len(lin) > 1:
         D.tabela(lin, [45, 85, 70, 140, 65, 75])
         if cab:
@@ -333,19 +342,29 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                                             "(IEC 60364-5-52 / NBR 5410)"],
                   (["Agrupamento", f"{_ntrif} trifólios no mesmo leito ({len(gabs)} alimentadores × "
                                   f"{int(_c0.get('paralelos') or 1)} por fase): FCA {_v(float(_c0.get('FCA') or 0), 2)} "
-                                  "(IEC 60364-5-52 tab. B.52.20, adotada – conservadora para trifólios em camada única)"]
+                                  f"({_fca_txt(_c0)})"]
                    if getattr(ped, "bandeja_compartilhada", True) else
                    ["Agrupamento", f"UM LEITO POR ALIMENTADOR ({len(gabs)} leitos): {_ntrif} trifólios por leito, FCA "
-                                   f"{_v(float(_c0.get('FCA') or 0), 2)} (IEC 60364-5-52 tab. B.52.20, adotada – conservadora para trifólios em camada única); "
+                                   f"{_v(float(_c0.get('FCA') or 0), 2)} ({_fca_txt(_c0)}); "
                                    "os leitos afastados entre si ≥ 300 mm ou separados por septo – não juntar os alimentadores no mesmo leito"]),
-                  ["Espaçamento", "≥ 1 diâmetro de cabo entre trifólios (condição do FCA adotado); PE ao lado, fora dos trifólios"],
+                  # v1.54.0 (banca M cabos): a tab. 42 vale para cabos encostados – o espaçamento é folga, não condição do FCA
+                  ["Espaçamento", "≥ 1 diâmetro de cabo entre trifólios (folga: os fatores da NBR 5410 tab. 42 valem para cabos "
+                                  "encostados); PE ao lado, fora dos trifólios"],
+                  ["Arranjo dos paralelos", "cada trifólio com L1-L2-L3; comprimentos iguais (± 1 %) e a mesma ordem de fases nas duas "
+                                            "pontas (divisão igual da corrente – NBR 5410 §6.2.5.7)"],
                   ["Largura do leito", f"≈ {_larg:.0f} mm ocupados (Ø do cabo ≈ {_Dc:.0f} mm, estimado) → leito de "
                                        + (f"{_lw} mm ou maior" if _lw else "largura a definir (dividir em 2 leitos)")
                                        + " – ESTIMATIVA: conferir com o Ø do cabo ofertado"]], [150, 330])
         _alt = (gabs[0].get("cabo_alt") or {}) if gabs else {}
         if getattr(ped, "alimentador_sem_sobrecarga", False):
+            # v1.54.0 (banca M cabos): o ajuste real (Ir 800 A num disjuntor de 1000 A), não "Ir = In"
+            _irs = sorted({round(float(g_.get("Ir_qgbt") or 0)) for g_ in gabs if g_.get("Ir_qgbt")})
+            _inq = float(getattr(ped, "disj_qgbt_a", 0) or 0)
+            _ir_txt = ((f" (ajustado em Ir = {', '.join(f'{x:g}' for x in _irs)} A" + (f" num disjuntor de {_inq:g} A)" if _inq else ")"))
+                       if _irs else "")
             D.par("Critério do cabo: Iz ≥ IB (corrente máxima dos módulos), SEM proteção de sobrecarga – os módulos limitam a própria "
-                  "corrente à nominal (IEC 60364-4-43 §433.3.1 b), base da NBR 5410); o disjuntor do QGBT (Ir = In) protege o cabo "
+                  "corrente à nominal (IEC 60364-4-43 §433.3.1 b), base da NBR 5410); o disjuntor do QGBT"
+                  + _ir_txt + " protege o cabo "
                   "contra curto-circuito (verificação adiabática acima). Por isso Ir > Iz não é erro neste circuito. PREMISSA até a "
                   "confirmação do fornecedor dos módulos: cotar como OPCIONAL o cabo para Iz ≥ In do disjuntor"
                   + (f" ({_alt.get('paralelos')} × {_alt.get('secao'):g} mm² por fase, mesmo arranjo)" if _alt.get("secao") else "")
@@ -356,6 +375,10 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
               "Terminais de compressão estanhados com ferramenta e matriz do fabricante do terminal; torque conforme o disjuntor e o "
               "painel, marcado após o aperto; identificação de fase nas duas pontas.",
               "Medir os comprimentos reais na vistoria e informar na proposta: o comprimento muda a queda de tensão e o curto no cabo.",
+              # v1.54.0 (banca H15): raio mínimo de curvatura – dado do fabricante do cabo (sem valor normativo fixado aqui)
+              "Raio mínimo de curvatura dos cabos de força: conforme o fabricante do cabo ofertado (informar o valor na proposta). "
+              "Verificar na vistoria as curvas do leito e a chegada ao painel (placa de passagem e bornes dos disjuntores gerais) "
+              "com esse raio; se não couber, avisar a Electric antes da compra do cabo (ponto de espera).",
               "PONTO DE ESPERA: a corrente de curto no painel (suportabilidade do barramento e placa) e a energia de arco da etiqueta foram "
               + (f"calculadas com o alimentador de ≈ {Lal:g} m. " if Lal else "calculadas com o comprimento estimado do alimentador. ")
               + "Informar o comprimento real à Electric ANTES de comprar o cabo; a Electric reverifica e libera por escrito. Cabo mais "
@@ -366,6 +389,10 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
     Ik, In_q = float(cc.get("Ik_ka") or 0), float(getattr(ped, "disj_qgbt_a", 0) or 0)
     _fq, _mq = (getattr(ped, "disj_qgbt_fabricante", "") or "").strip(), (getattr(ped, "disj_qgbt_modelo", "") or "").strip()
     ir = sorted({round(float(g.get("Ir_qgbt") or 0)) for g in gabs if g.get("Ir_qgbt")})
+    _ii_q = float(cc.get("Ii_qgbt_max_ka") or 0)                 # v1.54.0 (banca H7): Ii máximo do -QF pela memória elétrica
+    _ik1 = float(cc.get("Ik1_min_fim_ka") or 0)
+    _iarc = float((cc.get("geral_unico") or {}).get("I_arc_min_ka") or 0)
+    _t_q = float(cc.get("t_qgbt_ms") or 50)
     D.tabela([["Item", "Valor"],
               ["Fornecimento", "da instaladora (disjuntores novos): as gavetas reserva do QGBT estão sem disjuntor"],
               *([["Tags no esquema", ", ".join(_tg_qf) + " (um por alimentador)"]] if _tg_qf else []),
@@ -375,11 +402,21 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                                        if (_fq or _mq) else "o mesmo fabricante e linha do chassi existente")],
               ["Tipo", "extraível, compatível com os chassis (berços) existentes nas gavetas reserva do QGBT"
                        + (f", corrente nominal {In_q:g} A" if In_q else "")],
-              ["Ajuste exigido do curto (dimensionamento do cabo e do PE)",
-               "INSTANTÂNEO ativo e curto retardado (S) DESLIGADO; Ii abaixo da menor corrente de falta no fim do cabo e acima da "
-               "corrente de energização do filtro (valor do fornecedor dos módulos, enviado pela Electric). O cabo e o PE foram "
-               "dimensionados com eliminação em 50 ms (PREMISSA – IEEE 1584, ≈ 3 ciclos): informar na proposta o tempo total de "
-               "interrupção / I²t de passagem do disjuntor ofertado; se for maior, avisar a Electric antes da compra do cabo (ponto de espera)"],
+              # v1.54.0 (banca H7 / M cabos): um tempo só para o -QF – cabo, PE e arco do lado de linha com o MESMO ajuste; Ii máximo
+              # pelo Ik1 mínimo fase-PE no fim do cabo (NBR 5410 §5.1.2.2.4) e pela corrente de arco reduzida mínima (IEEE 1584)
+              ["Ajuste exigido do curto (cabo, PE, contatos indiretos e arco)",
+               "INSTANTÂNEO ativo"
+               + (f" com Ii ≤ {_v(_ii_q, 1)} kA" if _ii_q else "")
+               + " e curto retardado (S) DESLIGADO"
+               + (f"; Ii também acima da corrente de energização do filtro (valor do fornecedor dos módulos, enviado pela Electric). "
+                  f"Base do Ii: menor entre a corrente mínima de falta fase-PE no fim do cabo ({_v(_ik1, 1)} kA, IEC 60909 c_min, condutores "
+                  f"quentes) e a corrente de arco reduzida mínima nos terminais do painel ({_v(_iarc, 1)} kA, IEEE 1584-2018, pior "
+                  f"configuração), dividida por 1,2 (tolerância do disparo): a falta cai no instantâneo (seccionamento automático, NBR 5410 "
+                  f"§5.1.2.2.4). " if _ii_q and _ik1 and _iarc else "; Ii abaixo da menor corrente de falta no fim do cabo e acima da "
+                  "corrente de energização do filtro (valor do fornecedor dos módulos, enviado pela Electric). ")
+               + f"O cabo, o PE e a etiqueta de arco do lado de linha foram calculados com eliminação em {_t_q:.0f} ms com esse ajuste "
+               "(PREMISSA – IEEE 1584, ≈ 3 ciclos): informar na proposta a faixa de ajuste do instantâneo, o tempo total de interrupção "
+               "e o I²t de passagem do disjuntor ofertado; se não atender, avisar a Electric antes da compra do cabo (ponto de espera)"],
               ["Unidade de proteção", "eletrônica com funções L, S e I (longo, curto retardo e instantâneo)"
                                       + (f"; ajuste Ir = {', '.join(f'{x:g}' for x in ir)} A" if ir else "")],
               ["Capacidade de interrupção", (f"Icu ≥ Ik3 = {_ka_cima(Ik)} kA em 380/415 V (Ik3 máximo calculado na barra do QGBT, IEC 60909). "
@@ -507,9 +544,13 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
         from . import arco as AR
         _me = re.match(r"\s*(\d+(?:\.\d+)?)", _item_el(el, "Curto", "Energia incidente – lado de linha do geral"))
         _E_txt = (_me.group(1).replace(".", ",") if _me else _v(_gu["E_linha"] + 1e-9, 1))     # mesmo valor do documento ao fabricante
+        # v1.54.0 (banca H7/H8): tempo = o do instantâneo exigido na seção 7 (o mesmo do cabo); pior configuração e fronteira de arco
         D.item(f"Energia incidente nos terminais de entrada do painel (lado de linha dos disjuntores gerais, alimentados pelo QGBT): "
-               f"≈ {_E_txt} cal/cm² a 455 mm (IEEE 1584-2018, tempo da proteção a montante {_v(_gu.get('t_montante_ms') or 0, 0)} ms"
-               + ("" if getattr(ped, "t_protecao_montante_ms", 0) else " – adotado, a confirmar com o cliente")
+               f"≈ {_E_txt} cal/cm² a 455 mm (IEEE 1584-2018, pior configuração de eletrodos"
+               + (f" {_gu['EC_linha']}" if _gu.get("EC_linha") else "")
+               + f", eliminação em {_v(_gu.get('t_montante_ms') or 0, 0)} ms pelo disjuntor do QGBT"
+               + ("" if getattr(ped, "t_protecao_montante_ms", 0) else " com o ajuste do instantâneo exigido na seção 7")
+               + (f"; fronteira de arco ≈ {_v(_gu['AFB_linha_mm'] / 1000, 2)} m" if _gu.get("AFB_linha_mm") else "")
                + f"; {AR.categoria(_gu['E_linha'])}). Todo o trabalho de ligação é feito desenergizado e bloqueado a montante (NR-10 10.5); "
                "nas atividades com risco de exposição (verificação de ausência de tensão, inserção dos disjuntores no QGBT, "
                "energização) usar vestimenta e EPI compatíveis com essa energia e respeitar a fronteira de arco, com procedimento e "

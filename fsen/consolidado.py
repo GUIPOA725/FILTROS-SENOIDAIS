@@ -162,9 +162,14 @@ def _tabela(linhas, E, larg=None, cab=True):
             return Paragraph(f'<b><font color="{CK.COR[ck]}">{_limpa(c)}</font></b>', E["cel"])
         return Paragraph(_limpa(c), E["cel"])
     dados = [[_p(c, i) for c in r] for i, r in enumerate(linhas)]
-    t = Table(dados, colWidths=larg, repeatRows=1 if cab else 0)
+    # v1.54.0: 1ª linha com uma célula só (título da planilha) ocupa a largura toda – numa coluna estreita ela ficava mais alta
+    #   que a página (LayoutError) e era repetida em cada folha; linhas altas podem quebrar entre folhas (splitInRow)
+    titulo_unico = bool(linhas) and len(linhas[0]) > 1 and sum(1 for c in linhas[0] if str(c).strip()) == 1 and bool(str(linhas[0][0]).strip())
+    t = Table(dados, colWidths=larg, repeatRows=1 if (cab and not titulo_unico) else 0, splitInRow=1)
     st = [("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#999999")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
           ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]
+    if titulo_unico:
+        st.append(("SPAN", (0, 0), (-1, 0)))
     if cab:
         st.append(("BACKGROUND", (0, 0), (-1, 0), AZUL))
     for i, r in enumerate(linhas):

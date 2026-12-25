@@ -306,11 +306,12 @@ def vistas_painel(pn, ped, res, cod, arq_pdf, arq_png=None, versao=""):
            ("Proteção", (" + ".join(f"{g['geral']['tag']} {g['geral']['In']} A" for g in pn.get("gabinetes") or [] if g.get("alimentador"))
                          or f"-Q0 {pr['geral']['In']} A") + f" {pr['geral']['tipo']}"
                         + (f" / módulos {pr['modulo']['In']} A" if pr.get("por_modulo", True) else " / sem disjuntor por módulo")
-                        + f" – Icu ≥ {pr['geral']['Icu_ka']} kA – barramento Cu {pr['barramento']['barra']} mm"),
+                        + f" – Icu ≥ {pr['geral']['Icu_ka']} kA – barramento Cu nu {pr['barramento']['barra']} mm"),   # v1.54.0 (banca H11)
            ("Alimentação", pr["alimentacao"]["cabos"] + f" – entrada por {'cima' if getattr(ped, 'entrada_cabos', 'baixo') == 'cima' else 'baixo'}"),
            ("Térmica", f"perdas {tm['perdas_w']['total'] / 1000:.1f} kW – ar " + ("frente → trás (portas perfuradas)" if tm.get("exaustao") != "teto"
                                                                                  else f"exaustores no teto ({tm.get('exaustores_por_coluna')} por coluna)")
-                       + f" – {tm.get('vazao_total_m3h', '–')} m³/h – {pn['ip']}"),
+                       + f" – {tm.get('vazao_total_m3h', '–')} m³/h" + (" (mínima por balanço – PREMISSA)" if tm.get("vazao_minima") else "")
+                       + f" – {pn['ip']}"),   # v1.54.0 (banca 05 1.2)
            (f"TC ({pn['tc'].get('posicao_txt', 'lado da rede')})", f"{pn['tc']['qtd']} × {pn['tc']['relacao']} cl. {pn['tc']['classe']}"
             + (f" + {pn['tc']['qtd_aux']} auxiliares {pn['tc'].get('relacao_aux')} no(s) alimentador(es) do filtro, em oposição"
                if pn["tc"].get("auxiliar") else "") + " – " + (f"só no módulo mestre {PA.tag_modulo(pn, 0)} (os demais pela CAN)"
