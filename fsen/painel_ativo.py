@@ -605,24 +605,11 @@ def texto_barramento(pn, res, lang="pt"):
     return t + (f"; current-limiting main breaker, let-through peak ≤ {v(gu['ip_adm_ka'], 0)} kA" if gu.get("limitador") else "")
 
 
-def ihm_movel(ped, pn):
-    """v1.53.2 (decisão do engenheiro 25/12/2026): no rack vertical sem comando externo a IHM é móvel (base magnética,
-    cabo RS485 ultraflexível) – a porta da frente é perfurada na altura toda da pilha de módulos. Mesma regra do 3D (painel3d_ativo._geral_gab)."""
-    return bool((pn.get("arranjo") or {}).get("barramento_vertical")) and not getattr(ped, "comando_externo", False)
-
-
 def texto_portas(ped, pn, lang="pt"):
     """v1.53.1 (auditoria RFQ, achado 3): onde ficam a IHM e as manoplas dos gerais – a mesma regra do 3D (geral embaixo com entrada
     de cabos por baixo no padrão vertical)."""
     baixo = getattr(ped, "entrada_cabos", "baixo") != "cima" and bool((pn.get("arranjo") or {}).get("barramento_vertical"))
     n_g = len([g for g in (pn.get("gabinetes") or []) if g.get("alimentador")]) or 1
-    if baixo and ihm_movel(ped, pn):
-        man = ("as manoplas rotativas dos 2 disjuntores gerais" if n_g > 1 else "a manopla rotativa do disjuntor geral") if lang == "pt" else \
-              ("the rotary handles of the 2 main breakers" if n_g > 1 else "the rotary handle of the main breaker")
-        return (f"porta da frente em duas: a de cima lisa (com dobradiças); a de baixo perfurada na frente de cada módulo e, embaixo da faixa "
-                f"perfurada, {man} (os gerais ficam embaixo); IHM 7\" MÓVEL com base magnética, guardada na parte lisa de cima e presa na porta na altura de leitura (≈ 1,6 m), cabo espiralado ultraflexível com conector M12 na porta") if lang == "pt" else (
-                f"front door in two parts: upper plain hinged door; lower perforated in front of each module and, below the perforated band, "
-                f"{man} (main breakers at the bottom); 7\" MOVABLE HMI with magnetic base, parked on the upper plain part and attached to the door at reading height (≈ 1.6 m), ultra-flexible coiled cable with M12 connector on the door")
     if lang == "pt":
         man = "as manoplas rotativas dos 2 disjuntores gerais" if n_g > 1 else "a manopla rotativa do disjuntor geral"
         return (f"porta da frente em duas: a de cima lisa (porta com dobradiças), com a IHM 7\"; a de baixo perfurada na frente de cada módulo e, embaixo da "
@@ -943,10 +930,9 @@ def lista_orcamento(ped, res, pn):
     a = L.append
     _baixo = getattr(ped, "entrada_cabos", "baixo") != "cima"
     _man = ("das manoplas rotativas dos 2 disjuntores gerais, que ficam" if nal > 1 else "da manopla rotativa do disjuntor geral, que fica")
-    _ihm_txt = "com a tomada M12 da IHM móvel (base magnética)" if ihm_movel(ped, pn) else "com o recorte da IHM"   # v1.53.2
-    _portas_txt = ((f"superior lisa (porta, com dobradiças) {_ihm_txt}; inferior perfurada ≥ 45 % na altura dos módulos e, "
+    _portas_txt = ((f"superior lisa (porta, com dobradiças) com o recorte da IHM; inferior perfurada ≥ 45 % na altura dos módulos e, "
                     f"abaixo da faixa perfurada, o recorte {_man} embaixo") if _baixo else
-                   f"superior lisa (porta, com dobradiças) {_ihm_txt} e {_man} em cima; inferior perfurada ≥ 45 % na "
+                   f"superior lisa (porta, com dobradiças) com o recorte da IHM e {_man} em cima; inferior perfurada ≥ 45 % na "
                    "altura dos módulos")
     a(("Estrutura", f"Gabinete autoportante modular {W / ncol:.0f} × {P:.0f} × {H:.0f} mm (L × P × A) + base/soleira 100 mm, chapa ≥ 1,5 mm "
        "(portas 2 mm), RAL 7035, com: teto, laterais (só nas extremidades), porta frontal em duas partes (" + _portas_txt + "), porta "
@@ -1064,12 +1050,8 @@ def lista_orcamento(ped, res, pn):
     _s_tc = float(((el.get("tc") or {}).get("secao")) or 2.5)        # mesma seção do -W20 (esquema) – memória de cálculo do TC
     a(("Comunicação", "Cabo de sinal dos TC dentro do painel (bornes -X1 → módulo mestre" + ("" if sic else " e laço pelos módulos")
        + f"): cabo blindado 6 × {_s_tc:g} mm² (3 pares S1/S2, preto numerado – mesma seção do cabo -W20 do QGBT)", "conforme o esquema elétrico", 1, "lote"))
-    from . import painel3d_ativo as _P3A               # v1.53.2: textos da IHM móvel (cabo e conector)
-    a(("IHM", ("IHM 7\" MÓVEL, aparente por fora: caixa de sobrepor com base magnética (ímãs com capa de borracha, cisalhamento ≥ 3 × peso "
-               "– PREMISSA), guardada na parte lisa de cima da porta, presa na porta na altura de leitura ou usada na mão; "
-               + _P3A.IHM_CABO + ", com plugue M12 8 polos; " + _P3A.IHM_CONECTOR
-               + "; por dentro, da tomada à canaleta com laço de 600 mm na dobradiça" if ihm_movel(ped, pn) else
-               "Recorte na porta superior e fixação da IHM 7\"") + " (a IHM vem com os módulos, fornecimento Electric) – uma por gabinete físico, "
+    a(("IHM", ("Recorte 192 × 138 mm na porta superior (desenho do gabinete do fabricante dos módulos) e fixação da IHM 7\""
+) + " (a IHM vem com os módulos, fornecimento Electric) – uma por gabinete físico, "
        "uma só cadeia de comunicação com todos os módulos", "conforme o 3D", n_fisicos(pn), "pç"))
     a(("Identificação", "Plaquetas de identificação (acrílico gravado), anilhas nos cabos, etiqueta de risco de arco elétrico"
        + (f" (energia incidente a 455 mm: lado de linha dos gerais {gu['E_linha']:.1f} cal/cm²; barramento e módulos "

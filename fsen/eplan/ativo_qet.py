@@ -411,10 +411,6 @@ def construir(ped, res, pn, calc, cod, versao, P):
                         ("o supervisório lê a IHM pela RS485-2 ou Ethernet (Modbus)." if _uma else
                          "o supervisório lê todas as IHMs pela RS485-2/Ethernet, cada uma num endereço; as IHMs não são ligadas entre si."),
                         "Todos os módulos compensam juntos pelo mesmo jogo de TC."]
-            if _PA0.ihm_movel(ped, pn):            # v1.53.2 (REQ-PNL-036): IHM móvel – a fiação passa por conector na porta
-                _lin += [f"IHM MÓVEL: todos os fios de -A{jj}1 (24 V, RS485-1, RS485-2) passam pela tomada -X{jj}7 (M12 8 polos blindada, na porta) "
-                         "e pelo cabo espiralado;", "-X" + str(jj) + "7: 1 +24 V, 2 0 V, 3 A, 4 B, 5 GND, 6 4A, 7 9B, 8 GND2 (PREMISSA); blindagem 360° "
-                         "na porta. Ethernet (-X" + str(jj) + "6) exige um 2º cabo – com a IHM móvel, supervisório pela RS485-2."]
             for k_l, t_l in enumerate(_lin):
                 fc.texto(60, 140 + 11 * k_l, t_l, 6.5, "#555555")
             fc.texto(60, 110, "Sem comando externo (padrão do fabricante): liga/desliga, alarmes, falhas e comunicação com o supervisório", 7, "#555555")

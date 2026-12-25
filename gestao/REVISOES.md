@@ -693,3 +693,13 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
 - Decisão: pode publicar
 
 **Análise (v1.53.2):** projeto executivo de montagem do filtro ativo (REQ-PNL-035) auditado 2 vezes "como montador" (40 + 25 achados, corrigidos na fonte); derivação do barramento com pino M8 prensado e fases a 35 mm (isolação ≥ 8 mm); curto a 50 ms por padrão e PE adiabático (REQ-ATV-037: Fraport PE 240 → 95 mm²); IHM móvel magnética na frente com cabo espiralado e M12 (REQ-PNL-036). REQ-PNL-033 "regrediu" por ID duplicado no registro – não é regressão real. Fraport F18: 0 erro, 0 reprovado, sem texto sem tradução, sem marca nos documentos locais. RFQs da v1.53.1 já enviadas precisam ser reenviadas.
+
+## Revisão – v1.53.3 – 2026-12-25 11:41
+- Requisitos: 209 | APROVADO 129 | ATENÇÃO 52 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261225_1127 (filtro ativo: AHF-1200A-380V_20261225_1127 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-PNL-036 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.53.3):** IHM volta a ser fixa na porta de cima, como no padrão do fabricante dos módulos (manual AHF V1.5.3 pág. 158; recorte 192 × 138 mm do desenho do gabinete V1.1). A IHM móvel da v1.53.2 foi descartada pelo engenheiro (desgaste do cabo e do conector, fora do padrão). REQ-PNL-036 fica PARCIAL: a altura (≈ 2,1 m com 8 módulos) será revisada. Fraport F19: 0 erro, 0 reprovado, sem texto sem tradução, nenhum resto da IHM móvel nos documentos.

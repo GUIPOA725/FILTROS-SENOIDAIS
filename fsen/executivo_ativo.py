@@ -113,7 +113,6 @@ def _comp_sinal(l, D):
     gabs = pn.get("gabinetes") or []
     ihm = (m.get("ihm") or [{}])[0]
     z_ihm = float(ihm.get("z", 1800)) + float(ihm.get("A", 130)) / 2
-    movel = ihm.get("lado") == "movel"                     # v1.53.2: IHM móvel – cabo RS485 ultraflexível fora da porta
 
     def ponto(t):
         t = str(t or "")
@@ -134,8 +133,6 @@ def _comp_sinal(l, D):
         if o == ("IHM",):
             return _corte(600 + 300)
         L = abs(z_ihm - o[2]) + float(o[1]) + 300 + 600       # sobe pela canaleta, vem até a porta, laço na dobradiça
-        if movel:
-            L += P3A.IHM_CABO_EXT                              # + cabo espiralado fora da porta (tomada M12 → IHM móvel)
     else:
         L = abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) + 2 * 80
     return _corte(L + 300)
@@ -330,7 +327,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
                 "cadeia): ponteira DUPLA isolada 2 × 0,5 mm²; se o módulo tiver portas IN/OUT separadas, uma por porta. Circuito de TC "
                 "SEMPRE fechado pelos bornes de curto antes de abrir qualquer ponto; o aterramento do S2 é feito num ponto só, no QGBT "
                 "(instaladora) – nunca no painel também. Comprimento pela rota do 3D (bornes de entrada → canaleta de SINAL → módulo; "
-                "IHM: até a porta com laço de 600 mm na dobradiça; IHM móvel: até a tomada M12 da porta + 2 m de cabo espiralado) + 300 mm de sobra. Ponteira tubular isolada em todo condutor "
+                "IHM: até a porta com laço de 600 mm na dobradiça) + 300 mm de sobra. Ponteira tubular isolada em todo condutor "
                 "flexível (exceto RJ45). Ligações geral → barra NÃO são fio: ver a união H1."))
     lin_s = [[l["fio"], l["tipo"], l["de"], l["para"], str(l.get("secao") or "–"), l.get("cor") or "–",
               "–" if l.get("tipo") == "Terminação" or str(l["fio"]).startswith("ETH") else _v(_comp_sinal(l, D)),

@@ -346,22 +346,6 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None, rotulos=False,
             c.drawRightString(xo - 1.6 * mm, oy + z * esc - 1.8, f"{z:.0f}")
         c.drawRightString(xo - 1.6 * mm, oy - 1.8, "0")
     for ih in (m.get("ihm") or []):                      # recorte da IHM na porta superior (porta não aparece na vista: tracejado)
-        if ih.get("lado") == "movel":                    # v1.53.2 (REQ-PNL-036): IHM móvel – posição de guarda + prensa-cabo
-            c.saveState(); c.setDash(2, 2); c.setLineWidth(0.5); c.setStrokeColorRGB(0.1, 0.3, 0.7)
-            c.rect(ox1 + ih["x"] * esc, oy + ih["z"] * esc, ih["L"] * esc, ih["A"] * esc, stroke=1, fill=0)
-            c.setDash()
-            c.circle(ox1 + ih["xg"] * esc, oy + ih["zg"] * esc, 10 * esc, stroke=1, fill=0)
-            c.restoreState()
-            c.setFont("Helvetica", 5.6); c.setFillColorRGB(0.1, 0.3, 0.7)
-            for k_, l_ in enumerate((_t2d(f"IHM 7\" MÓVEL – caixa {ih['L']:.0f} × {ih['A']:.0f} mm, base magnética (PREMISSA)",
-                                          f"7\" MOVABLE HMI – {ih['L']:.0f} × {ih['A']:.0f} mm housing, magnetic base (ASSUMPTION)"),
-                                     _t2d(f"guarda: base a {ih['z']:.0f} mm; prende na porta a ≈ 1,6 m ou na mão",
-                                          f"parking: bottom {ih['z']:.0f} mm; attaches to the door at ≈ 1.6 m or hand-held"),
-                                     _t2d(f"círculo = furo da tomada M12 8 polos a {ih['zg']:.0f} mm (cabo espiralado)",
-                                          f"circle = M12 8-pole socket hole at {ih['zg']:.0f} mm (coiled cable)"))):
-                c.drawString(ox1 + ih["x"] * esc, oy + ih["z"] * esc - 6 - k_ * 2.4 * mm, l_)
-            c.setFillColorRGB(0, 0, 0)
-            continue
         c.saveState(); c.setDash(2, 2); c.setLineWidth(0.5); c.setStrokeColorRGB(0.1, 0.3, 0.7)
         c.rect(ox1 + ih["x"] * esc, oy + ih["z"] * esc, ih["L"] * esc, ih["A"] * esc, stroke=1, fill=0)
         c.restoreState()
@@ -371,9 +355,9 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None, rotulos=False,
               f"{ih['A']:.0f}", 4 * mm, mm, vertical=True)
         c.setFont("Helvetica", 5.6); c.setFillColorRGB(0.1, 0.3, 0.7)
         c.drawString(ox1 + ih["x"] * esc, oy + ih["z"] * esc - 6,
-                     _t2d(f"recorte IHM {ih['L']:.0f} × {ih['A']:.0f} mm (PREMISSA – conferir no manual da IHM): base a {ih['z']:.0f} mm do "
+                     _t2d(f"recorte IHM {ih['L']:.0f} × {ih['A']:.0f} mm (desenho do gabinete do fabricante dos módulos): base a {ih['z']:.0f} mm do "
                           f"piso, {ih['x']:.0f} mm da borda esquerda",
-                          f"HMI cut-out {ih['L']:.0f} × {ih['A']:.0f} mm (ASSUMPTION – check the HMI manual): bottom {ih['z']:.0f} mm above "
+                          f"HMI cut-out {ih['L']:.0f} × {ih['A']:.0f} mm (module manufacturer's cabinet drawing): bottom {ih['z']:.0f} mm above "
                           f"floor, {ih['x']:.0f} mm from the left edge"))
         c.setFillColorRGB(0, 0, 0)
     if rotulos and md_.get("w"):                       # v1.53.1: cadeia de cotas horizontais – faixa lateral | módulo | faixa lateral
@@ -386,9 +370,9 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None, rotulos=False,
             xa += cc["largura"]
     c.setFont("Helvetica", 7)
     c.drawString(ox1, oy - 16 * mm, _t2d(f"Escala ≈ 1:{1 / (esc / mm):.0f}. Ordenadas à esquerda = altura da BASE de cada módulo a partir do "
-                 "piso; cotas verticais = demais peças; embaixo: faixa lateral | módulo | faixa lateral; tracejado azul = IHM na porta (recorte, ou posição de guarda da IHM móvel).",
+                 "piso; cotas verticais = demais peças; embaixo: faixa lateral | módulo | faixa lateral; tracejado azul = recorte da IHM na porta.",
                  f"Scale ≈ 1:{1 / (esc / mm):.0f}. Ordinates on the left = height of the BOTTOM of each module above the floor; vertical "
-                 "dimensions = other parts; below: side strip | module | side strip; blue dashed = HMI on the door (cut-out, or parking position of the movable HMI)."))
+                 "dimensions = other parts; below: side strip | module | side strip; blue dashed = HMI cut-out in the door."))
     moldura(1, "PAINEL 2D DE MONTAGEM – VISTAS FRONTAL E TRASEIRA (sem portas)")
     c.showPage()
     # folha 2: lateral + topo
@@ -492,10 +476,6 @@ def gerar(m, pasta, cod, ped, versao="", log=print, titulos=None, rotulos=False,
                                       dxfattribs={"layer": "COTAS"}).render()
                     ms.add_linear_dim(base=(x_off, ih["z"] - 40), p1=(x_off, ih["z"]), p2=(x_off + ih["x"], ih["z"]), dimstyle="EZDXF",
                                       dxfattribs={"layer": "COTAS"}).render()
-                    if ih.get("lado") == "movel":                # v1.53.2: furo da tomada M12 da IHM móvel (ø 20)
-                        ms.add_circle((x_off + ih["xg"], ih["zg"]), 10, dxfattribs={"layer": "COTAS"})
-                        ms.add_text("IHM MOVEL - TOMADA M12 8P", dxfattribs={"layer": "COTAS", "height": 18}).set_placement(
-                            (x_off + ih["xg"] + 20, ih["zg"] + 20))
                 for k_, z_ in enumerate(zs):                     # demais cotas verticais da frontal (peças fora dos módulos)
                     ms.add_linear_dim(base=(x_off - 300 - 60 * k_, 0), p1=(x_off, 0), p2=(x_off, z_), angle=90, dimstyle="EZDXF",
                                       dxfattribs={"layer": "COTAS"}).render()

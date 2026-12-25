@@ -39,11 +39,7 @@ DERIV_DZ = 35.0            # v1.53.2 (REQ-PNL-035): desnível entre as 2 deriva�
 DERIV_FACE = {"E": {"L1": "L2", "L2": "L3", "L3": "L2"}, "D": {"L1": "L2", "L2": "L1", "L3": "L2"}}
 DERIV_OFF = {"E": {"L1": 0.0, "L2": 0.0, "L3": DERIV_DZ}, "D": {"L1": DERIV_DZ, "L2": 0.0, "L3": 0.0}}
 JANELA_APOIO = 33.0        # v1.53.2: |z suporte − z derivação| ≥ meia altura do suporte 15 + meia palma 13 + 5 mm
-IHM_MOV_L, IHM_MOV_A, IHM_MOV_P = 230.0, 170.0, 70.0   # v1.53.2: caixa de sobrepor da IHM 7" móvel (L × A × P) – PREMISSA até o manual
-IHM_CABO_EXT = 2000.0  # cabo espiralado esticado: da tomada na porta (≈ 2,2 m) até a IHM na mão (≈ 1,0 m do piso, 0,5 m à frente) – PREMISSA
-IHM_CONECTOR = "conector M12 8 polos blindado (IP67) na porta – 1 +24 V, 2 0 V, 3 A, 4 B, 5 GND, 6 4A, 7 9B, 8 GND2 (PREMISSA de pinagem)"
-IHM_CABO = "cabo espiralado de dados, capa PUR, condutores classe 6 (IEC 60228), 4 pares trançados 0,25 mm² com blindagem geral (RS485-1, RS485-2, GND/GND2, 24 V), 2 m esticado; com ≤ 3 m a linha é eletricamente curta e a impedância não é crítica (TIA/TSB-89) – preferir 120 Ω se houver"
-IHM_IMA_FATOR = 3.0    # base magnética: força de cisalhamento total ≥ 3 × peso (porta vertical) – PREMISSA (catálogo do ímã)
+IHM_REC_L, IHM_REC_A = 192.0, 138.0   # recorte da IHM 7" na porta – desenho do gabinete V1.1 do fabricante dos módulos
 JUNTA_H1 = 90.0      # v1.53.2: sobreposição da união geral → barra (≥ largura 50 mm) + meia garra do suporte 20 + folga 20 mm – PREMISSA até o desenho H1 da montadora
 FOLGA_BARRA_COL = 8         # v1.53.1 (auditoria 4): afastamento mínimo barra ↔ coluna do gabinete (distância de isolação, IEC 61439-1 tab. 1)
 
@@ -786,27 +782,12 @@ def _geral_gab(p, ped, pn, c, i, x0, Lc, xa, xb, H, zbar, zona_geral, faltam, D,
     _terra(p, "frente", xb - 40, Y_BARRA_DISJ - 4, z0 - 120, nome=f"placa do gabinete {i + 1}")
     # porta de cima: IHM 7", sinaleiros (a manopla já está acima)
     zi = max(z_mod_top + 180, z0 - 40)
-    if vert and not cmd_ext:
-        # v1.53.2 (decisão do engenheiro 25/12/2026, REQ-PNL-036): no rack vertical a porta da frente é perfurada na altura toda da
-        # pilha de módulos e a parte lisa fica acima de 2 m – a IHM é MÓVEL: caixa de sobrepor com base magnética, guardada na parte
-        # lisa de cima da porta; o operador a prende na porta (aço, perfurada ou lisa) na altura de leitura (≈ 1,6 m – ISO 9355-2 /
-        # EN 894-2; NBR IEC 61439-1 §8.5.5) ou a usa na mão. Cabo espiralado ultraflexível blindado (IHM_CABO) com plugue M12 8 polos
-        # na tomada M12 da porta (blindagem 360° na porta); a IHM segue na ponta do barramento com os 120 Ω – o cabo prolonga a
-        # ponta, não cria derivação. Dimensões da caixa, do cabo e pinagem = PREMISSA até o manual.
-        zi = min(z_mod_top + 120, H - 40 - IHM_MOV_A)
-        xi_ = xc - IHM_MOV_L / 2
-        _cx(p, "porta_f", xi_, -24 - IHM_MOV_P, zi, IHM_MOV_L, IHM_MOV_P, IHM_MOV_A, "#20384e")
-        _cx(p, "porta_f", xi_ + 27, -27 - IHM_MOV_P, zi + 35, 176, 3, 100, "#3fa7d6")
-        xg_ = x0 + Lc - 90                                            # tomada M12 no lado da dobradiça, acima da IHM
-        _cx(p, "porta_f", xg_ - 15, -24 - 25, zi + IHM_MOV_A - 30, 30, 25, 30, "#263238")
-        pn.setdefault("_ihm2d", []).append(dict(x=xi_, z=zi, L=IHM_MOV_L, A=IHM_MOV_A, lado="movel", xg=xg_ - x0 + x0,
-                                                zg=zi + IHM_MOV_A - 15))
-        p.append(dict(t="rotulo", g="porta_f", x=xc, y=-40 - IHM_MOV_P, z=zi - 20, txt=f"-A{i + 1}1 IHM 7\" móvel"))
-    else:
-        _cx(p, "porta_f", xc + 60, -24, zi, 200, 6, 130, "#20384e")
-        pn.setdefault("_ihm2d", []).append(dict(x=xc + 60, z=zi, L=200.0, A=130.0))
-        _cx(p, "porta_f", xc + 72, -27, zi + 12, 176, 3, 100, "#3fa7d6")
-        p.append(dict(t="rotulo", g="porta_f", x=xc + 160, y=-40, z=zi - 20, txt=f"-A{i + 1}1 IHM 7\""))
+    # v1.53.2 (REQ-PNL-036): IHM FIXA embutida na porta de cima (padrão do fabricante dos módulos); altura a revisar depois
+    # recorte 192 × 138 mm da IHM 7" fixa na porta: desenho do gabinete 800 × 800 × 2200 V1.1 do fabricante dos módulos (v1.53.2)
+    _cx(p, "porta_f", xc + 60, -24, zi, IHM_REC_L, 6, IHM_REC_A, "#20384e")
+    pn.setdefault("_ihm2d", []).append(dict(x=xc + 60, z=zi, L=IHM_REC_L, A=IHM_REC_A))
+    _cx(p, "porta_f", xc + 68, -27, zi + 15, 176, 3, 108, "#3fa7d6")
+    p.append(dict(t="rotulo", g="porta_f", x=xc + 160, y=-40, z=zi - 20, txt=f"-A{i + 1}1 IHM 7\""))
     if cmd_ext:
         for k, (tg, cor) in enumerate(((f"-H{i + 1}1", "#2e7d32"), (f"-H{i + 1}2", "#c62828"))):
             _cl(p, "porta_f", xc - 200 + 60 * k, -30, zi + 60, 22, 12, cor, eixo="y")
@@ -1006,11 +987,6 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         CK.ATENCAO if pn["modulo"].get("peso_estimado") else CK.APROVADO)
     add("Acesso", "frente: módulos, disjuntores e IHM; trás: bornes, canaletas e barra PE (portas com 90° livres)",
         "frente ≥ 1000 / trás ≥ 800 / acima ≥ 500 mm", "manutenção (NBR 5410 / NR-10)", True)
-    if vert and not getattr(ped, "comando_externo", False):             # v1.53.2 (REQ-PNL-036): IHM móvel
-        add("IHM móvel (base magnética)", f"caixa {IHM_MOV_L:.0f} × {IHM_MOV_A:.0f} × {IHM_MOV_P:.0f} mm na porta de aço; cabo RS485 "
-            f"espiralado {IHM_CABO_EXT / 1000:.1f} m (esticado) com plugue M12 na tomada da porta".replace(".", ","),
-            f"ímãs com capa de borracha, cisalhamento total ≥ {IHM_IMA_FATOR:.0f} × peso da IHM + caixa", "PREMISSA – catálogo do ímã e "
-            "manual da IHM (caixa de sobrepor)", True, CK.ATENCAO)
 
 
 # ----------------------------------------------------------------------------------------------- folhas A3
