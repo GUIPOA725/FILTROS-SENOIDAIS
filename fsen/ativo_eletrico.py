@@ -706,6 +706,8 @@ def calcular(ped, res, pn):
         Ik1_min_mod = Ik1_min_p
     sc = curto_geral_unico(ped, pn, out_g, kp_loc, In_mod, s_mod, it, Ik_min_ka=Ik_min_p, Ik1_max_ka=Ik1_max_p, pe_ramal=pe_r,
                            Ik1_min_mod_ka=Ik1_min_mod, Ik1_min_fim_ka=Ik1_min_p, t_feed_s=t_feed, t_informado=bool(t_inf)) if so_geral else None
+    if sc and sc.get("pe_ramal"):                    # v1.56.1: PE escolhido pelo adiabático vale para esquema, listas e executivo
+        pe_r = sc["pe_ramal"]                        # (Ik1 mín. do módulo ficou com o PE menor – conservador)
     # ------------------------------------------------------------ contatos indiretos TN (v1.54.0, banca cabos/curto)
     ii_arc = (sc or {}).get("I_arc_min_ka")
     ii_qf = min(Ik1_min_p, ii_arc or Ik1_min_p) / TOL_II
@@ -884,9 +886,12 @@ def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it, Ik_min_ka=None, Ik1_
         kp1 = kp
         i2t_pe = i2t_curto(Ik1, t_g, kp1, f1, i2t_cat)
         s_pe_min = math.sqrt(i2t_pe) / K_PE_ISOLADO
-        ok_pe = float(pe_ramal) >= s_pe_min
         s_pe_sug = next((x for x in SERIE_PE if x >= s_pe_min), SERIE_PE[-1])
-        it(G, "Ramal barramento → módulo: PE (adiabático)", f"PE {pe_ramal:g} mm² ≥ {s_pe_min:.0f} mm²",
+        pe_tab = float(pe_ramal)                     # v1.56.1 (Guilherme, Fraport: "PE 50 mm2"): o PE do ramal é o MAIOR entre a
+        pe_ramal = max(pe_tab, s_pe_sug)             # tab. 54.2 e o adiabático (§543.1.2) – sem depender de geral limitador
+        ok_pe = float(pe_ramal) >= s_pe_min
+        it(G, "Ramal barramento → módulo: PE (adiabático)", f"PE {pe_ramal:g} mm² ≥ {s_pe_min:.0f} mm²"
+           + (f" (a tab. 54.2 daria {pe_tab:g} mm²; vale o adiabático)" if pe_ramal > pe_tab else ""),
            f"Ik1 máx. fase-PE no barramento {Ik1:.1f} kA (c_max, cabo a 20 °C, Z0 = Z1 do trafo – PREMISSA) durante {t_g * 1000:.0f} ms, "
            f"I²t = Ik1²·(m+n)·t = {i2t_pe / 1e6:.1f} MA²s, k {K_PE_ISOLADO} (PE isolado separado)"
            + ("" if ok_pe else f" – PE de {s_pe_sug:g} mm² ou geral LIMITADOR com I²t deixado passar ≤ {(K_PE_ISOLADO * float(pe_ramal)) ** 2 / 1e6:.1f} "

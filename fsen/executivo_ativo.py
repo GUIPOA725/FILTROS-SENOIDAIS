@@ -438,7 +438,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
     folha("Aterramento e equipotencialização")
     pe_ent = [l for l in D["externos"] if l.get("tipo") == "PE" and str(l.get("para", "")).startswith("-PE")]
     E.append(tab(["Ligação", "De", "Para", "Condutor", "Fonte / critério"], (
-        [[c["fio"], c["de"], c["para"], f"{c['secao']} mm² VD/AM, corte {_v(c['L'])} mm", "PE do módulo: NBR IEC 61439-1 tab. 5 (S/2 da fase)"]
+        [[c["fio"], c["de"], c["para"], f"{c['secao']} mm² VD/AM, corte {_v(c['L'])} mm", "PE do módulo: adiabático IEC 60364-5-54 §543.1.2 (≥ tab. 54.2) – memória elétrica"]
          for c in D["cabos"] if c["tipo"] == "PE"]
         + [[l["fio"], l["de"], l["para"], f"{l.get('secao')} mm² VD/AM (instaladora)", "PE do alimentador: cálculo adiabático no curto "
             "(IEC 60364-5-54 §543.1.2), eliminação no instantâneo do QGBT (50 ms – PREMISSA)"] for l in pe_ent]

@@ -1167,9 +1167,11 @@ def lista_orcamento(ped, res, pn):
                    "altura dos módulos")
     a(("Estrutura", f"Gabinete autoportante modular {W / ncol:.0f} × {P:.0f} × {H:.0f} mm (L × P × A) + base/soleira 100 mm, chapa ≥ 1,5 mm "
        "(portas 2 mm), RAL 7035, com: teto, laterais (só nas extremidades), porta frontal em duas partes (" + _portas_txt + "), porta "
-       + ("traseira lisa com UMA janela " + _perf + " na altura de toda a pilha de módulos (saída do ar quente, conforme o 3D), fechos "
+       f"traseira DUPLA (2 folhas de {W / ncol / 2:.0f} mm com dobradiças, abrindo 90° no espaço atrás do painel; folha com a fechadura "
+       "e a outra com ferrolhos internos em cima e embaixo – só abre depois da primeira) "
+       + ("lisa com UMA janela " + _perf + " na altura de toda a pilha de módulos (saída do ar quente, conforme o 3D), fechos "
           if arr.get("barramento_vertical") else
-          "traseira com faixas " + _perf + " em frente à saída de ar de cada módulo e uma no alto (conforme o 3D), fechos ") +
+          "com faixas " + _perf + " em frente à saída de ar de cada módulo e uma no alto (conforme o 3D), fechos ") +
        "com chave" + (" e intertravamento da porta traseira (item próprio)" if alim2 or arr.get("barramento_vertical") else "")
        + ", olhais de içamento, cordoalhas de aterramento de portas" + _areas,
        "linha modular tipo Rittal VX25, Schneider PanelSeT SFN ou equivalente (mesmas medidas, chapa e grau de proteção); "

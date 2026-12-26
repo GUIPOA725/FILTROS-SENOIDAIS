@@ -818,3 +818,37 @@ Continuam pendentes porque só terceiros resolvem:
 - Decisão: pode publicar
 
 **Análise (v1.56.0):** a regressão do REQ-PNL-033 é o ID duplicado de sempre (alternância REQ-PNL-032/033, sem efeito real). Fraport 0033: 0 Traceback, 0 textos sem tradução, PDFs ao fabricante citam só a CoePower, RFQ de instalação/DXF/IFC/e-mail sem o nome do fornecedor. Localização: painel de frente para o QGBT, corredor 1,50 m, parede 0,95 m, ar atrás 0,91 m/s; -QF1 7,6 m, -QF2 8,4 m, TCs 12,1 m (antes 20/30 m PREMISSA); canaleta nova ≈ 2,2 m (ATENÇÃO). **Achado:** com o alimentador real mais curto, o Ik1 fase-PE no barramento vai a 33,6 kA e o PE de 35 mm² do ramal do módulo pede 48 mm² a 50 ms → PE de 50 mm² ou geral limitador (decisão do engenheiro). Pendências: posição das reservas 105/107, TCs e saída de cabos do QGBT na vistoria; 4 pontos para fotomontagem; estender ao senoidal e aos bancos. CASAN G4 (v1.55.1 + clima): 0 Traceback, 0 sem tradução.
+
+## Revisão – v1.56.1 – 2026-12-26 02:13
+- Requisitos: 210 | APROVADO 129 | ATENÇÃO 52 | REPROVADO 29
+- Projetos conferidos: AHF-1200A-380V_20261226_0150 (filtro ativo: AHF-1200A-380V_20261226_0150 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-005 REGREDIU (APROVADO→REPROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): REQ-ATV-005 | regredidos: REQ-ATV-005
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: NÃO PUBLICAR
+
+## Revisão – v1.56.1 – 2026-12-26 02:33
+- Requisitos: 210 | APROVADO 129 | ATENÇÃO 52 | REPROVADO 29
+- Projetos conferidos: AHF-1200A-380V_20261226_0212 (filtro ativo: AHF-1200A-380V_20261226_0212 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): REQ-ATV-005 | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: NÃO PUBLICAR
+
+## Revisão – v1.56.1 – 2026-12-26 02:54
+- Requisitos: 210 | APROVADO 130 | ATENÇÃO 52 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261226_0234 (filtro ativo: AHF-1200A-380V_20261226_0234 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-005 MELHOROU (REPROVADO→APROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.56.1):**
+- **As duas rodadas de 02:13 e 02:33 (NÃO PUBLICAR)** pararam no REQ-ATV-005: a frase nova do PE do ramal estava sem tradução EN, com e sem ponto final. A tradução foi incluída e a Fraport regenerada (0234): 0 Traceback, 0 textos sem tradução. A regressão do REQ-PNL-033 é o ID duplicado de sempre.
+- **Instalação:**
+  - Novo modelo BIM no padrão de catálogo: leitos em escada, trifólios + PE, suportes a 1,5 m e a 0,3 m das curvas, eletroduto dos TCs, giro das portas, sala recortada e rótulos com chamada.
+  - Corte B-B da canaleta.
+  - A saída dos cabos do QGBT da Fraport não está confirmada: a RFQ traz a opção A (canaleta: −QF1 7,7 m, −QF2 8,5 m, TCs 12,2 m) e a opção B (leito aéreo: 9,4 m, 9,8 m, TCs 10,8 m). O cabo vai pelo maior comprimento. Verificação ATENÇÃO até a vistoria.
+- **Portas:** a do painel e a do QGBT abertas juntas cabem no corredor de 1,60 m. A porta traseira dupla deixa 0,45 m livres.
+- **PE do ramal:** 50 mm² pelo adiabático, na memória, no EPLAN e no executivo.
+- **Pendências:** vistoria (saída de cabos, reservas 105/107, TCs, ocupação da canaleta, pé-direito para os tirantes); 3D do painel3d_ativo ainda com a porta traseira simples; estender o módulo ao senoidal e aos bancos.

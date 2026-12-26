@@ -162,6 +162,12 @@ def _pe_de(s):
     return f"{min(x for x in (1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240) if x >= v):g}"
 
 
+def _pe_r(calc, s):
+    """PE do ramal do módulo: o da memória elétrica (maior entre tab. 54.2 e adiabático – v1.56.1); sem ela, a tab. 54.2."""
+    v = ((calc or {}).get("ramal") or {}).get("pe")
+    return f"{float(v):g}" if v else _pe_de(s)
+
+
 def _bus(f, ys, xs, nomes, cor=None):
     """Barramento de 3 fases nas alturas ys, com nós nas posições xs (cada fase com seu x). Devolve {(k, x): nó}."""
     nos = {}
@@ -373,8 +379,8 @@ def construir(ped, res, pn, calc, cod, versao, P):
             ff.texto(4, 596, f"{_pe_tag(pn, g, jj)} BARRA PE", 7, PE_COR)
             for x, t in pe_x:
                 tt = t.term("n") if hasattr(t, "term") else t
-                ff.fio(tt, nos_pe[x].term("n"), cor=PE_COR, marca="VD/AM", secao=_pe_de(s_mod) if x > 400 else "", potencia=True)
-            ff.texto(430, 580, f"Ramal: {s_mod} mm² Cu flexível 90 °C (PE {_pe_de(s_mod)} mm²) · "
+                ff.fio(tt, nos_pe[x].term("n"), cor=PE_COR, marca="VD/AM", secao=_pe_r(calc, s_mod) if x > 400 else "", potencia=True)
+            ff.texto(430, 580, f"Ramal: {s_mod} mm² Cu flexível 90 °C (PE {_pe_r(calc, s_mod)} mm²) · "
                                + (f"MCCB {pr['modulo']['In']} A Icu {pr['modulo']['Icu_ka']} kA · " if pr.get("por_modulo", True) else
                                   f"sem disjuntor por módulo (fusível interno; curto protegido pelo geral {q0}) · ")
                                + f"Ik3 no barramento {g.get('Ik_gab_ka', '–')} kA", 6.5, "#555555")
@@ -779,7 +785,7 @@ def dispositivos(ped, res, pn, calc, cod, versao):
         else:
             P.cabos.append(dict(id="-W21", de="gabinete 1", para="gabinete 2…", tipo="par trançado blindado", secao=f"{calc['tc']['secao']:g}",
                                 n_cond=6, comp_m=3.0, funcao="laço de TC entre gabinetes"))
-        P.cabos.append(dict(id="-W22", de="-PE1", para="-PE2…", tipo="cabo Cu verde-amarelo 0,6/1 kV", secao=_pe_de(calc["ramal"]["secao"]),
+        P.cabos.append(dict(id="-W22", de="-PE1", para="-PE2…", tipo="cabo Cu verde-amarelo 0,6/1 kV", secao=_pe_r(calc, calc["ramal"]["secao"]),
                             n_cond=1, comp_m=3.0, funcao="equipotencialização das barras PE dos gabinetes (IEC 61439-1 §8.4.3.2)"))
     _virgula(_QDummy(), P)
     return P
@@ -960,7 +966,7 @@ def gerar(ped, res, pn, pasta, cod, versao, log=print):
                   + [dict(tag="PORTAS", para="ESTRUTURA (cordoalha por porta)", secao="16 – cordoalha Cu estanhado 300 mm", cor="cordoalha"),
                      dict(tag=("ESTRUTURA DO GABINETE" if _PAE.n_fisicos(pn) == 1 else "ESTRUTURA DOS GABINETES"),
                           secao="contato direto – 2 parafusos M8 da barra PE na estrutura", cor="–")],
-                  secao_pe=_pe_de(calc["ramal"]["secao"]).replace(".", ","),
+                  secao_pe=_pe_r(calc, calc["ramal"]["secao"]).replace(".", ","),
                   local_interno="Interior do painel – rack",
                   porta=("-A",),                 # v1.53.1: só a IHM (-A11) fica na porta; os módulos -U ficam no rack
                   sem_plaqueta=["-QF0"] + [f"-QF{j_}" for j_ in range(1, len(calc["gabinetes"]) + 1)]

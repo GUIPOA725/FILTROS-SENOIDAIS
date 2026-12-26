@@ -180,13 +180,44 @@ def _secao_localizacao(D, lay, ajp=lambda t: t):
     D.figura(a["planta_png"], 470)
     D.titulo(2, "3.2", "Corte e circulação do ar")
     D.figura(a["corte_png"], 470)
-    if a.get("iso_png"):
-        D.titulo(2, "3.3", "Vista 3D da instalação")
-        D.figura(a["iso_png"], 430)
+    if a.get("bim_corte_canaleta"):
+        D.par("Corte B-B: arranjo na canaleta – um leito por alimentador (FCA sem agrupamento entre alimentadores), cabos em trifólio "
+              "com o PE encostado, suportes a cada vão e o eletroduto de aço dos TCs na parede da canaleta.", pequeno=True)
+        D.figura(a["bim_corte_canaleta"], 470)
+    if a.get("bim_iso") or a.get("iso_png"):
+        D.titulo(2, "3.3", "Modelo 3D da instalação (BIM)")
+        if a.get("bim_iso"):
+            D.par("Vista geral: painel do filtro de frente para o QGBT, espaços livres de frente (entrada de ar) e de trás (saída de "
+                  "ar quente), arcos de abertura das portas no piso, leitos na canaleta e eletroduto dos TCs.", pequeno=True)
+            D.figura(a["bim_iso"], 470)
+            for k_, t_ in (("bim_canaleta", "Detalhe da canaleta sem as tampas: saída dos alimentadores sob o QGBT, leitos com travessas e "
+                            "suportes, trifólios + PE e subida na base do painel; eletroduto dos TCs encostado na parede."),
+                           ("bim_portas", "Corredor com a porta da coluna do QGBT e a porta da frente do filtro abertas a 90° ao mesmo tempo: "
+                            "não batem (corredor ≥ soma das folhas)."),
+                           ("bim_planta", "Planta superior do modelo (projeção paralela): arcos de abertura das portas do QGBT (amarelo), "
+                            "da frente do filtro (verde) e da porta traseira dupla (vermelho).")):
+                if a.get(k_):
+                    D.par(t_, pequeno=True)
+                    D.figura(a[k_], 470)
+        else:
+            D.figura(a["iso_png"], 430)
     if a.get("foto_png"):
         D.par("Foto do local (" + a.get("foto_msg", "") + ").", pequeno=True)
         D.figura(a["foto_png"], 300)
-    D.titulo(2, "3.4", "Rotas, comprimentos e verificações")
+    ob = lay.get("opcao_b")
+    if ob and a.get("bim_iso_b"):
+        D.titulo(2, "3.4", "Opção B – saída dos cabos por cima do QGBT (confirmar na vistoria)")
+        D.par("A saída dos cabos do QGBT existente não está confirmada: a planta e as fotos indicam canaleta no piso (opção A, "
+              "desenhada acima), mas o QGBT pode ter saída por cima. Na opção B os alimentadores saem pelo topo do QGBT em leito "
+              "aéreo sobre tirantes, descem em curva vertical junto à lateral do painel do filtro e entram pela base (o painel tem "
+              "entrada por baixo). A instaladora confirma a saída na vistoria e cota a opção válida; os cabos são comprados pelo maior "
+              "comprimento das duas opções.", pequeno=True)
+        D.figura(a["bim_iso_b"], 470)
+        if a.get("bim_canaleta_b"):
+            D.par("Detalhe da opção B: leitos sobre trapézios, descida vertical ao lado do painel e eletroduto dos TCs no mesmo "
+                  "trapézio, ao lado dos leitos.", pequeno=True)
+            D.figura(a["bim_canaleta_b"], 470)
+    D.titulo(2, "3.5" if (ob and a.get("bim_iso_b")) else "3.4", "Rotas, comprimentos e verificações")
     rows = [["Circuito", "Rota", "Comprimento"]]
     for r in lay["rotas"]:
         cb = next((c for c in eq.get("cabos") or [] if c.get("tag") == r["tag"]), None)
@@ -195,9 +226,17 @@ def _secao_localizacao(D, lay, ajp=lambda t: t):
         rows.append([f"Alimentador {r['tag']}" + (f" – {cb['texto']}" if cb and cb.get("texto") else ""),
                      rota + "; condutor PE junto, na mesma rota", f"≈ {r['L_cabo']:.1f} m por condutor"])
     if lay["rota_tc"]:
-        rows.append(["TCs e comunicação (QGBT → painel)", "eletroduto de aço próprio, ≥ 200 mm da força (IEC 60364-4-44 §444.6.2)",
+        rows.append(["TCs e comunicação (QGBT → painel)", "eletroduto de aço galvanizado 1\" próprio, aterrado nas 2 pontas, na parede da "
+                     "canaleta (IEC 60364-4-44 tab. 444.1: separação 0 mm em eletroduto de aço)",
                      f"≈ {lay['rota_tc']['L']:.1f} m"])
-    if lay.get("alt"):
+    if ob:
+        for r in ob["rotas"]:
+            rows.append([f"Opção B – alimentador {r['tag']}", "saída por cima do QGBT, leito aéreo sobre tirantes, descida junto ao painel e "
+                         "entrada pela base", f"≈ {r['L_cabo']:.1f} m por condutor"])
+        if ob.get("rota_tc"):
+            rows.append(["Opção B – TCs e comunicação", "eletroduto de aço 1\" no trapézio, ao lado dos leitos",
+                         f"≈ {ob['rota_tc']['L']:.1f} m"])
+    elif lay.get("alt"):
         rows.append([f"Alternativa ({'aérea' if lay['alt_tipo'] == 'aerea' else 'no piso'})",
                      "exige abrir o teto do QGBT existente – não adotada" if lay["alt_tipo"] == "aerea" and not lay["qgbt"].get("alteravel")
                      else "para comparação", f"≈ {max(x['L_cabo'] for x in lay['alt']):.1f} m"])

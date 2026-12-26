@@ -36,9 +36,20 @@ afastamentos:
     fonte: >-
       painel de frente para outro painel: com uma porta aberta a 90° ainda resta o corredor de 700 mm (IEC 60364-7-729:2007
       §729.513.2 e §729.513.2.1 b) – PREMISSA (anexo A da norma, larguras de evacuação, não consultado)
-  porta_m:
+  porta_qgbt_m:
     valor: 0.8
-    fonte: "largura da folha da porta: a do painel (até 800 mm por folha); QGBT existente 800 mm – PREMISSA até a vistoria"
+    fonte: "largura da folha da porta do QGBT existente: 800 mm – PREMISSA até a vistoria (medir as portas das colunas)"
+  portas_simultaneas:
+    valor: 1
+    fonte: >-
+      painel de frente para o QGBT: as portas dos dois têm de abrir a 90° AO MESMO TEMPO sem bater (corredor ≥ folha do painel +
+      folha do QGBT) e, com uma aberta, ainda sobra a passagem de 700 mm (IEC 60364-7-729:2007 §729.513.2: portas abrindo pelo
+      menos 90°; §729.513.2.1 b)
+  porta_traseira:
+    valor: 2
+    fonte: >-
+      porta traseira do painel DUPLA (2 folhas de metade da largura, com dobradiças, intertravada com os gerais) – decisão do
+      engenheiro 26/12/2026: abre 90° no espaço atrás do painel (a folha tem de caber no espaço livre de trás)
   v_ar_tras_max_ms:
     valor: 2.0
     fonte: "velocidade do ar quente no espaço atrás do painel ≤ 2 m/s (PREMISSA – o mesmo critério das portas perfuradas)"
@@ -68,6 +79,15 @@ rota:
   vao_suporte_m:
     valor: 1.5
     fonte: "PREMISSA: suporte do leito a cada 1,5 m – conferir com a carga admissível do fabricante do leito (IEC 61537)"
+  suporte_curva_m:
+    valor: 0.3
+    fonte: "PREMISSA (prática de montagem de leito): suporte a 0,3 m de cada lado das curvas, tês e descidas – conferir no catálogo do leito (IEC 61537)"
+  raio_curva_xD:
+    valor: 12
+    fonte: "PREMISSA: raio interno das curvas do leito ≥ 12 × Ø externo do cabo unipolar – confirmar no catálogo do fabricante do cabo"
+  pe_direito_m:
+    valor: 4.0
+    fonte: "PREMISSA: pé-direito da sala para os tirantes do leito aéreo – medir na vistoria"
   pe_mesma_rota:
     fonte: >-
       o condutor de proteção vai na mesma rota, encostado aos trifólios: é a condição usada no cálculo do seccionamento

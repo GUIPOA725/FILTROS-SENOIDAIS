@@ -6,6 +6,24 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.56.1 – 26/12/2026 – Instalação em BIM (padrão de catálogo), opção A/B de saída do QGBT, PE do ramal e portas
+- **Novo `fsen/instalacao_bim.py`: modelo construtivo da instalação**, uma só geometria para o 3D, a planta, o DXF e o IFC. Vale para todos os tipos de filtro.
+  - Leito em escada (longarinas + travessas a cada 0,3 m), um por alimentador, largura e altura comerciais pelo Ø real dos cabos. Curvas com raio ≥ 12 × Ø do cabo (PREMISSA, catálogo do cabo).
+  - Trifólios com o PE encostado.
+  - Suportes a cada ≤ 1,5 m e a 0,3 m de cada curva (PREMISSA, catálogo do leito, IEC 61537): perfilado na parede, na canaleta; tirante Ø 3/8" + trapézio, no leito aéreo.
+  - Jumper de 16 mm² nas emendas (PREMISSA).
+  - Eletroduto de aço 1" dos TCs, na parede da canaleta ou no trapézio, ao lado dos leitos.
+  - Vistas no padrão de catálogo/Revit: fundo branco, axonometria, sala recortada, arestas e rótulos com chamada (LEITO W × H, EL.). São quatro: geral, detalhe da canaleta sem tampas, planta superior e corredor com as portas do QGBT e do filtro abertas a 90°.
+  - Corte B-B da canaleta com cotas.
+- **Saída dos cabos do QGBT a confirmar** (`saida_cabos: "confirmar"`): a RFQ traz a opção A (por baixo, canaleta) e a opção B (por cima, leito aéreo, descida ao lado do painel e entrada pela base). Os cabos são dimensionados e comprados pelo maior comprimento. Verificação ATENÇÃO até a vistoria.
+- **Entrada dos cabos unipolares pela base, em placa de alumínio**, com fases e PE do circuito juntos (IEC 60364-5-52 §521.5).
+- **TCs:** a separação da força em eletroduto de aço passa a citar a tab. 444.1 da IEC 60364-4-44 (0 mm). A distância real ao cabo de força entra na verificação.
+- **Portas:** com o painel de frente para o QGBT, o corredor tem que caber a porta do painel e a do QGBT abertas ao mesmo tempo (IEC 60364-7-729 §729.513.2). Porta traseira dupla de 2 folhas com dobradiças como padrão; a porta única de 800 mm deixava só 0,15 m livres.
+- **PE do ramal do módulo** pelo cálculo adiabático (IEC 60364-5-54 §543.1.2), nunca abaixo da tab. 54.2. Vale na memória elétrica, no EPLAN (-W22) e no executivo.
+- **Fraport:**
+  - Painel com frente a 1,60 m do QGBT e traseira a 0,85 m da parede.
+  - Opção A: −QF1 ≈ 7,7 m e −QF2 ≈ 8,5 m. Opção B: ≈ 9,4 m e 9,8 m. TCs ≈ 12,2 m.
+  - PE do ramal: 50 mm².
 ## v1.56.0 – 26/12/2026 – Localização do painel e rotas de instalação (2D, 3D, BIM)
 A RFQ de instalação passa a mostrar onde o painel fica no local e por onde passam os cabos, desenhado sobre a planta do cliente (REQ-ATV-038). Vale para todos os tipos de filtro; a Fraport (AHF) é o piloto.
 - **Novo `fsen/instalacao_local.py` e `dados/instalacao_regras.yaml`.** Entrada é o campo `instalacao` do pedido: planta do cliente (escala e origem), área livre, equipamentos existentes, QGBT com saídas e TCs, canaleta existente.
