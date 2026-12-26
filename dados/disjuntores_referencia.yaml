@@ -1,0 +1,24 @@
+# v1.55.0 – disjuntores de REFERÊNCIA (catálogo publicado) para fechar o curto do ramal e as premissas do disjuntor geral do painel
+# AHF/SVG quando a montadora ainda não escolheu a marca. NÃO é a escolha do disjuntor: é a prova de que existe no mercado um
+# disjuntor que cumpre o requisito; o requisito de compra (I²t deixado passar, Icu, alimentação reversa, temperatura) vai na
+# especificação do geral. Valores lidos de gráfico log-log (leitura aproximada, arredondada para o lado conservador).
+fonte: "Schneider Electric – Compact NS circuit breakers and switch-disconnectors from 630b to 3200 A, catálogo 2011"
+modelos:
+  - modelo: "Compact NS800H"
+    tipo: MCCB
+    In_a: 800
+    Icu_ka_400v: 70
+    # curva 'Thermal-stress curves – Limited energy – 400/440 V AC' (pág. E-4): a curva NS630bN…NS1600N / NS630bH…NS1600H vai de
+    # ≈ 40,5 kA (4,7×10⁷ A²s) a 50 kA (6,3×10⁷ A²s, marca N) e 70 kA (1,0×10⁸ A²s, marca H); abaixo de 40,5 kA o gráfico não dá valor.
+    i2t_400v: [[40.5, 4.7e7], [50.0, 6.3e7], [70.0, 1.0e8]]     # [kA rms presumidos, A²s]
+    i2t_fonte: "catálogo 2011 pág. E-4 (Limited energy, 400/440 V) – leitura do gráfico"
+    # pág. E-4 (Limited short-circuit current, 400/440 V): N e H praticamente sem limitação de crista (curva junto da reta da crista presumida)
+    limitador_crista: false
+    t_inst_max_ms: 50                  # Micrologic 2.0/5.0/6.0: instantâneo – 'Max break time: 50 ms' (pág. A-9, A-11, A-13)
+    t_inst_fonte: "catálogo 2011 pág. A-9 (Micrologic 2.0 e 5.0/6.0, instantâneo: max break time 50 ms)"
+    alimentacao_reversa: true          # pág. B-3: 'can be supplied from either the top or the bottom without any reduction in performance'
+    reversa_fonte: "catálogo 2011 pág. B-3 (Power supply)"
+    # pág. B-8 (Temperature derating, fixo, ligação frontal ou traseira horizontal): a tabela traz NS800 N/L = 800 A de 40 a 70 °C;
+    # o H não aparece na tabela – PREMISSA: mesma caixa do N/L (confirmar com o fabricante do disjuntor escolhido).
+    derating_c: {40: 800, 45: 800, 50: 800, 55: 800, 60: 800, 65: 800, 70: 800}
+    derating_fonte: "catálogo 2011 pág. B-8 (NS800 N/L fixo, ligação frontal) – H por analogia (PREMISSA)"

@@ -195,6 +195,35 @@ def fator_m(kp, Tk, f_hz=60.0):
     return 1 / (2 * f_hz * Tk * x) * (math.exp(4 * f_hz * Tk * x) - 1)
 
 
+def disjuntor_referencia(In_a, Icu_min_ka=0.0):
+    """v1.55.0: disjuntor de REFERÊNCIA de catálogo publicado (dados/disjuntores_referencia.yaml) com a mesma corrente nominal e
+    Icu ≥ Icu_min – prova de mercado para o requisito de compra do geral; não é a escolha da marca. None se não houver."""
+    import os
+    try:
+        import yaml
+        p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dados", "disjuntores_referencia.yaml")
+        d = yaml.safe_load(open(p, encoding="utf-8")) or {}
+    except Exception:
+        return None
+    for m in d.get("modelos") or []:
+        if float(m.get("In_a") or 0) == float(In_a) and float(m.get("Icu_ka_400v") or 0) >= float(Icu_min_ka or 0):
+            return dict(m, fonte_cat=d.get("fonte", ""))
+    return None
+
+
+def i2t_referencia(ref, Ik_ka):
+    """v1.55.0: I²t deixado passar (A²s) pelo disjuntor de referência em Ik (kA), interpolado log-log na curva do catálogo; None
+    fora da faixa do gráfico (não extrapola)."""
+    pts = sorted((float(a), float(b)) for a, b in ((ref or {}).get("i2t_400v") or []))
+    if len(pts) < 2 or not (pts[0][0] <= Ik_ka <= pts[-1][0]):
+        return None
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if x0 <= Ik_ka <= x1:
+            t = (math.log(Ik_ka) - math.log(x0)) / (math.log(x1) - math.log(x0))
+            return math.exp(math.log(y0) + t * (math.log(y1) - math.log(y0)))
+    return None
+
+
 def i2t_curto(Ik_ka, Tk, kp, f_hz=60.0, i2t_catalogo_a2s=0.0):
     """v1.54.0 (banca H6): integral de Joule (A²s) – I²t de catálogo do dispositivo, se informado (IEC 60364-4-43 §434.5.2), senão
     Ik²·(m+n)·Tk (IEC 60909-0 §4.8, n = 1)."""
@@ -434,10 +463,22 @@ def calcular(ped, res, pn):
     except Exception:                                      # noqa: BLE001
         _tl = {}
     if _tl:
+        _dtr = ((esc.get("modulo") or {}).get("derating_temperatura") or (res.get("catalogo") or {}).get("derating_temperatura") or {})
+        _ok_tl = bool(_dtr) and float(_tl["tdd_max"]) <= float(_tl["alvo"]) + 1e-9          # v1.55.0: com regra de redução
+        _cap_ext = ""
+        if _dtr and _tl.get("ar_max_ext"):
+            _fx = max(0.0, 1 - float(_dtr.get("pct_por_c", 0)) / 100 * max(0.0, float(_tl["ar_max_ext"]) - float(_dtr.get("acima_de_c", 40))))
+            _Ix = float(esc.get("I_total") or 0) * _fx
+            _cap_ext = (f"; no ano extremo ({_tl['ar_max_ext']:.0f} °C) {_Ix:.0f} A disponíveis "
+                        f"{'≥' if _Ix >= float(res['necessidade']['I_req']) else '<'} {float(res['necessidade']['I_req']):.0f} A necessários (sem margem)")
         it("Ambiente", "Ar na entrada dos módulos ao longo do ano (sala não climatizada)",
            f"{_tl['ar_min']:.0f} … {_tl['ar_max']:.0f} °C; > {_tl['Ta_max']:g} °C em {_tl['h_fora']} h/ano",
-           f"acima de {_tl['Ta_max']:g} °C vale a curva do fabricante (pedida); TDD máx. no ano {_tl['tdd_max']:.1f} % ≤ {_tl['alvo']:g} % (AHF ideal – só o efeito da temperatura; o previsto com o residual real é a linha da TDD)",   # v1.54.0 (banca H4)
-           "ano típico + ano extremo de 20 anos – estudo ATP 3.5; IEC 61439-1 §7.2 (condição especial acordada)", st="ATENÇÃO")
+           (f"acima de {float(_dtr.get('acima_de_c', 40)):g} °C redução de {float(_dtr.get('pct_por_c', 0)):g} %/K "
+            + ("(PREMISSA de mercado – curva do fabricante pedida)" if _dtr.get("premissa") else "(catálogo)") if _dtr else
+            f"acima de {_tl['Ta_max']:g} °C vale a curva do fabricante (pedida)")
+           + f"; TDD máx. no ano {_tl['tdd_max']:.1f} % ≤ {_tl['alvo']:g} % (AHF ideal – só o efeito da temperatura; o previsto com o residual real é a linha da TDD)"   # v1.54.0 (banca H4)
+           + _cap_ext,
+           "ano típico + ano extremo de 20 anos – estudo ATP 3.5; IEC 61439-1 §7.2 (condição especial acordada)", st="OK" if _ok_tl else "ATENÇÃO")
     # v1.53.1 (auditoria 3, I6): sala abrigada sem climatização – cabos, gerais e barramento verificados no ar MÁXIMO do ano extremo
     T_sala = max(T, float(_tl.get("ar_max_ext") or 0)) if _tl else T
     T_ger = T_sala + DT_ZONA_GERAIS
@@ -560,9 +601,15 @@ def calcular(ped, res, pn):
                I_B <= max(In_g, Ir_qgbt) <= c["Iz"] and 1.3 * max(In_g, Ir_qgbt) <= 1.45 * c["Iz"])
         if T_sala > T:                                # v1.53.1 (I6): gerais no ar quente do ano extremo
             k_dj = max(0.0, 1 - K_DJ_POR_K * max(0.0, T_ger - 40))
+            _rf = disjuntor_referencia(In_g)                  # v1.55.0: tabela de temperatura do catálogo de referência
+            _dc = {float(k_): float(v_) for k_, v_ in ((_rf or {}).get("derating_c") or {}).items()}
+            _tc = next((t_ for t_ in sorted(_dc) if t_ >= T_ger), None)
+            _ref_txt = (f"; disjuntor de referência {_rf['modelo']}: {_dc[_tc]:.0f} A até {_tc:.0f} °C ({_rf['derating_fonte']}) – "
+                        f"REQUISITO DE COMPRA: corrente nominal ≥ IB {I_B:.0f} A a {T_ger:.0f} °C na tabela de temperatura do catálogo"
+                        ) if (_rf and _tc is not None and _dc[_tc] >= I_B) else ""
             it("Alimentador", f"{tag}: disjuntor geral a {T_ger:.0f} °C", f"{In_g:.0f} A × {_f(k_dj, 2)} = {In_g * k_dj:.0f} A ≥ IB {I_B:.0f} A",
                f"redução conservadora de {K_DJ_POR_K * 100:.0f} %/K acima de 40 °C (PREMISSA até a curva de temperatura do catálogo do "
-               "disjuntor escolhido)", "catálogo do fabricante do disjuntor (IEC 60947-1 §6.1.1: 40 °C é o limite das condições normais)",
+               "disjuntor escolhido)" + _ref_txt, "catálogo do fabricante do disjuntor (IEC 60947-1 §6.1.1: 40 °C é o limite das condições normais)",
                In_g * k_dj >= I_B, None if In_g * k_dj >= I_B else "ATENÇÃO")
         it("Alimentador", f"{tag}: disjuntor do QGBT", f"ajustar Ir = {Ir_qgbt:.0f} A" + (f" (disjuntor {In_qgbt:.0f} A)" if In_qgbt else ""),
            ("Ir ≥ 1,25 × IB (critério Electric; a NBR 5410/IEC 60364-4-43 pedem IB ≤ In ≤ Iz); o cabo é protegido só contra curto (sem "
@@ -804,23 +851,32 @@ def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it, Ik_min_ka=None, Ik1_
        "sobrecarga: o módulo limita a própria corrente (limite de corrente da IHM) – ramal não sobrecarregável; curto: protegido pelo "
        "geral a montante, ramal curto (≤ 3 m), sem risco de curto na instalação (cabo isolado, fixado, longe de material combustível)",
        "IEC 60364-4-43 §433.3.1 b) e §434.2.1 (NBR 5410 equivalente); NBR IEC 61439-1 §8.6.4", st="OK")
-    it(G, "Tempo de eliminação pelo geral", f"{t_g * 1000:.0f} ms (PREMISSA default 50 ms no instantâneo – típico {tipo} {CICLOS_GERAL.get(tipo, 3.0):g} ciclos)",
+    _ref = disjuntor_referencia(pr["geral"]["In"], pr["geral"].get("Icu_ka") or 0)     # v1.55.0: prova de mercado (catálogo)
+    _t_ref = (f"; disjuntor de referência {_ref['modelo']}: instantâneo com tempo máximo de interrupção {_ref['t_inst_max_ms']:g} ms "
+              f"({_ref['t_inst_fonte']})") if (_ref and _ref.get("t_inst_max_ms")) else ""
+    it(G, "Tempo de eliminação pelo geral", f"{t_g * 1000:.0f} ms (PREMISSA default 50 ms no instantâneo – típico {tipo} {CICLOS_GERAL.get(tipo, 3.0):g} ciclos"
+       + _t_ref + ")",
        "vale se a corrente de falta passar do ajuste Ii (ver energia incidente); confirmar com a curva do disjuntor escolhido",
-       "IEEE 1584-2018 (tempos típicos de abertura de disjuntores BT)", st="OK")
+       "IEEE 1584-2018 (tempos típicos de abertura de disjuntores BT)" + ("; catálogo do disjuntor de referência" if _t_ref else ""), st="OK")
     # ---- ramal do módulo: I²t até o geral abrir (sem limitação de corrente – pior caso), com o fator m
     i2t_r = i2t_curto(Ik, t_g, kp, f1, i2t_cat)
     s_cc = math.sqrt(i2t_r) / K_CU_XLPE
     i2t_adm = (K_CU_XLPE * s_mod) ** 2                    # A²s que o ramal instalado suporta
     s_sug = next((x for x in SECOES if x >= s_cc), SECOES[-1])
     ok_r = s_mod >= s_cc
+    i2t_ref = None if (ok_r or i2t_cat) else i2t_referencia(_ref, Ik)      # v1.55.0: curva de energia limitada do catálogo de referência
+    ok_ref = bool(i2t_ref) and i2t_ref <= i2t_adm
     _i2t_txt = (f"I²t de catálogo do geral {i2t_r / 1e6:.1f} MA²s" if i2t_cat else
                 f"I²t = Ik² × (m + n) × t = {Ik:.1f}² kA² × ({m_g:.2f} + 1) × {t_g * 1000:.0f} ms = {i2t_r / 1e6:.1f} MA²s (κ do painel {kp:.2f})")
     it(G, "Ramal barramento → módulo: curto (adiabático)", f"S ≥ {s_cc:.0f} mm² sem limitação (instalado {s_mod:g} mm², suporta "
        f"I²t {i2t_adm / 1e6:.2f} MA²s)",
        _i2t_txt + f", k {K_CU_XLPE}" + ("" if ok_r else
+       (f" – ATENDE com o I²t deixado passar pelo geral: disjuntor de referência {_ref['modelo']} ≈ {i2t_ref / 1e6:.0f} MA²s em {Ik:.1f} kA "
+        f"({_ref['i2t_fonte']}) ≤ {i2t_adm / 1e6:.2f} MA²s; REQUISITO DE COMPRA do geral: I²t deixado passar ≤ {i2t_adm / 1e6:.0f} MA²s "
+        f"em {Ik:.1f} kA (curva de energia limitada do catálogo)") if ok_ref else
        f" – ATENDE se o geral for LIMITADOR com I²t deixado passar ≤ {i2t_adm / 1e6:.2f} MA²s em {Ik:.1f} kA (curva do fabricante "
        f"do disjuntor); senão: ramal de {s_sug} mm² (se o borne do módulo aceitar) ou a 2ª opção (disjuntor por módulo)"),
-       "IEC 60364-4-43 §434.5.2 (NBR 5410 equivalente); IEC 60909-0 §4.8", ok_r, None if ok_r else "ATENÇÃO")
+       "IEC 60364-4-43 §434.5.2 (NBR 5410 equivalente); IEC 60909-0 §4.8", ok_r or ok_ref, None if (ok_r or ok_ref) else "ATENÇÃO")
     # ---- PE do ramal (v1.54.0, banca curto 2.6): falta fase-PE nos bornes do módulo
     s_pe_min, ok_pe = 0.0, True
     if pe_ramal:
@@ -945,4 +1001,7 @@ def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it, Ik_min_ka=None, Ik1_
                 pe_ramal=pe_ramal, pe_ramal_ok=ok_pe, E_linha=round(linha["E"], 2), E_carga=round(carga["E"], 2),
                 EC_linha=linha["EC"], EC_carga=carga["EC"], AFB_linha_mm=round(linha["AFB_mm"]), AFB_carga_mm=round(carga["AFB_mm"]),
                 Ibf_min_ka=round(Ibf_min, 1), I_arc_min_ka=round(i_red, 1), Ii_max_ka=round(ii_max, 1), t_montante_ms=t_m,
-                i2t_ramal_adm=round(i2t_adm), i2t_ramal_a2s=round(i2t_r), ramal_ok=ok_r, barra=pr["barramento"]["barra"])
+                i2t_ramal_adm=round(i2t_adm), i2t_ramal_a2s=round(i2t_r), ramal_ok=ok_r or ok_ref,
+                i2t_geral_max_a2s=(round(i2t_adm) if ok_ref else None), i2t_ref_a2s=(round(i2t_ref) if i2t_ref else None),
+                ref_geral=(_ref or {}).get("modelo"), ref_reversa=bool((_ref or {}).get("alimentacao_reversa")),
+                ref_reversa_fonte=(_ref or {}).get("reversa_fonte"), barra=pr["barramento"]["barra"])

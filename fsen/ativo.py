@@ -301,6 +301,41 @@ def rede(ped: PedidoAtivo):
     return out
 
 
+# v1.55.0: IEC 60076-5:2006 tab. 1 (impedância de curto mínima reconhecida, trafo de 2 enrolamentos) e tab. 2 (potência de curto
+# da rede a usar quando não especificada – §3.2.2.4), e tolerância de Z da IEC 60076-1 (±10 % para Z < 10 %)
+Z_MIN_IEC60076_5 = [(630, 4.0), (1250, 5.0), (2500, 6.0), (6300, 7.0), (25000, 8.0), (40000, 10.0), (63000, 11.0), (100000, 12.5)]
+SCC_IEC60076_5 = [(24.0, 500.0), (36.0, 1000.0), (72.5, 3000.0), (123.0, 6000.0)]     # Um (kV) → MVA (prática europeia)
+UM_DE_UN = [(6.6, 7.2), (11.0, 12.0), (15.0, 17.5), (22.0, 24.0), (33.0, 36.0), (46.0, 52.0), (69.0, 72.5), (115.0, 123.0)]
+TOL_Z = 0.10
+
+
+def z_min_iec60076_5(kva):
+    return next((z for lim, z in Z_MIN_IEC60076_5 if kva <= lim), None)
+
+
+def scc_iec60076_5(un_kv):
+    """Potência de curto da rede (MVA) da IEC 60076-5 tab. 2 para a tensão nominal un_kv (Um = próxima tensão máxima)."""
+    um = next((u for un, u in UM_DE_UN if un_kv <= un), None)
+    return next((s for u, s in SCC_IEC60076_5 if um is not None and um <= u), None), um
+
+
+def faixa_isc_il(ped, rd, isc_il):
+    """v1.55.0: Isc/IL mínimo e máximo dentro das incertezas – Z do trafo ±10 % (IEC 60076-1) se é premissa e, sem a Scc, de
+    barramento infinito até a Scc da IEC 60076-5 tab. 2. Devolve (lo, hi, scc_norma, um)."""
+    V = float(ped.tensao_v)
+    Zb = V * V / (ped.trafo_kva * 1000)
+    Xt = ped.trafo_z_pct / 100 * Zb
+    Xr = V * V / (ped.scc_rede_mva * 1e6) if ped.scc_rede_mva else 0.0
+    X = Xt + Xr
+    tol = TOL_Z if rd.get("z_premissa") else 0.0
+    un = float((((getattr(ped, "unifilar_cliente", None) or {}).get("rede") or {}).get("v_kv")) or 13.8)
+    s_n, um = scc_iec60076_5(un)
+    Xr_lo = (V * V / (s_n * 1e6) if s_n else 0.0) if rd.get("rede_infinita") else Xr
+    hi = isc_il * X / ((1 - tol) * Xt + Xr)
+    lo = isc_il * X / ((1 + tol) * Xt + Xr_lo)
+    return lo, hi, s_n, um
+
+
 def z_premissa(ped):
     """v1.54.0 (banca H2): Z do trafo sem placa? (fonte do unifilar do cliente vazia ou marcada premissa/a confirmar)."""
     fz = str(((getattr(ped, "unifilar_cliente", None) or {}).get("fontes") or {}).get("trafo.z_pct") or "").lower()
@@ -638,10 +673,21 @@ def conferencias(ped, cg, rd, nec, esc):
                  else f"Scc da rede {ped.scc_rede_mva:g} MVA + trafo")
     _z = f"Z do trafo {ped.trafo_z_pct:g} % " + ("(PREMISSA, sem placa – tolerância ±10 %)" if rd.get("z_premissa") else "(placa)")
     if not ped.thdi_alvo_pct:
+        _lo, _hi, _sn, _um = faixa_isc_il(ped, rd, nec["isc_il"])           # v1.55.0: robustez da classe às incertezas
+        _t_lo, _t_hi = classe_ieee519(_lo, 0)["tdd"], classe_ieee519(_hi, 0)["tdd"]
+        _robusta = cls["tdd"] <= min(_t_lo, _t_hi) + 1e-9
+        _zmin = z_min_iec60076_5(ped.trafo_kva)
+        _rob_txt = (f"Conclusão robusta: Isc/IL entre {_lo:.1f} e {_hi:.1f} dentro das incertezas ("
+                    + ("Z ±10 % – IEC 60076-1; " if rd.get("z_premissa") else "")
+                    + (f"rede de barramento infinito até {_sn:g} MVA – Scc da IEC 60076-5 tab. 2 para Um {_um:g} kV, §3.2.2.4; " if (rd.get("rede_infinita") and _sn) else "")
+                    + f"classes {_t_lo:g} % e {_t_hi:g} %) – o projeto atende TDD ≤ {cls['tdd']:g} %, a mais severa delas. "
+                    ) if _robusta else ""
+        _zref = (f" Z {ped.trafo_z_pct:g} % = mínimo reconhecido da IEC 60076-5 tab. 1 para {ped.trafo_kva:g} kVA."
+                 if (rd.get("z_premissa") and _zmin and abs(_zmin - ped.trafo_z_pct) < 1e-6) else "")
         c("Classe da IEEE 519 (Isc/IL)", f"Isc/IL = {nec['isc_il']:.1f} ({_base_isc}; {_z}; IL = {cg['I1']:.0f} A)",
           f"TDD ≤ {cls['tdd']:g} %" + (f" – classe mais severa (sem a banda: {cls['tdd_sem_banda']:g} %)" if cls["severa"] else ""),
-          True, (cls["motivo"] + ". " if cls["severa"] else "") + "IEEE 519-2022 tab. 2 (Isc = curto máximo no PCC, IL = demanda máxima)",
-          "ATENÇÃO" if (cls["severa"] or rd.get("rede_infinita") or rd.get("z_premissa")) else "INFO")
+          True, (cls["motivo"] + ". " if cls["severa"] else "") + _rob_txt + "IEEE 519-2022 tab. 2 (Isc = curto máximo no PCC, IL = demanda máxima)." + _zref,
+          "OK" if _robusta else ("ATENÇÃO" if (cls["severa"] or rd.get("rede_infinita") or rd.get("z_premissa")) else "INFO"))
     _pcc = str(getattr(ped, "pcc", "") or "") or (f"barra de BT do ponto de ligação (secundário do trafo {ped.trafo_kva:g} kVA)")
     c("Ponto de avaliação da IEEE 519 (PCC)", _pcc, "PCC declarado", True,
       "Se o PCC com a concessionária estiver na média tensão, a avaliação na BT é interna (exigência do cliente) – IEEE 519-2022 (PCC)", "INFO")

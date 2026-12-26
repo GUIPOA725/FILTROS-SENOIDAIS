@@ -405,8 +405,9 @@ def secao_montagem(d, ped, res, pn, num):
                 L.append(f"Entrada dos cabos no geral: ALIMENTAÇÃO REVERSA – os cabos do QGBT sobem retos do piso aos bornes de BAIXO e a "
                          f"ligação H1 sai dos bornes de CIMA para o barramento; por cima do geral não cabe o raio de curvatura do cabo "
                          f"({_eg['k']:g} × Ø ≈ {_eg['R']:.0f} mm + {_eg['reta']:.0f} mm reto > {_eg['folga']:.0f} mm livres – PREMISSA de raio "
-                         "até o catálogo do cabo). PREMISSA: o disjuntor escolhido aceita alimentação reversa sem redução de Icu (conferir "
-                         "no catálogo e declarar no desenho H1).")
+                         "até o catálogo do cabo). REQUISITO DE COMPRA: o disjuntor geral aceita alimentação reversa sem redução de Icu "
+                         "(existe no mercado – catálogo do disjuntor de referência: alimentação por cima ou por baixo sem redução de "
+                         "desempenho); declarar no desenho H1.")
         else:
             L.append(_fix[0].upper() + _fix[1:] + ", da base até acima do último módulo; defletor horizontal entre o topo dos "
                      "módulos e a placa dos disjuntores. Topo de cada gabinete (de cima para baixo): disjuntor geral MCCB com manopla na porta, "

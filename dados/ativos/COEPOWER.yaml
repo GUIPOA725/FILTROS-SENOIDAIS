@@ -4,7 +4,7 @@
 #         (BIBLIOTECA\FILTRO_ATIVO\COEPOWER_resposta_2026-12-22). Páginas antigas citadas abaixo = V1.2.
 #         Installation Guide V4.0 (2023-08). "pág" = página do PDF. conferir: true = dado conflitante/ausente no manual.
 fabricante: COEPOWER
-revisao: "2026-12-25"    # v1.54.0 (banca H4): thdi_residual_pct nos E-AHF. v1.51.0: série SiC MOSFET (Edge) padrão, IGBT 2ª opção; cotação Fraport 24/12/2026
+revisao: "2026-12-25b"   # v1.55.0: derating de temperatura PREMISSA de mercado nos SiC. v1.54.0 (banca H4): thdi_residual_pct nos E-AHF. v1.51.0: série SiC MOSFET (Edge) padrão, IGBT 2ª opção; cotação Fraport 24/12/2026
 # v1.51.0 – SiC MOSFET (série "Edge", E-AHF/E-SVG): comparativo "CoEpower IGBT vs SiC MOSFET" e brochura "AHF&SVG (SiC-MOSFET)"
 #   (e-mail Flavia 24/12/2026, BIBLIOTECA\FILTRO_ATIVO\COEPOWER_cotacao_2026-12-24). SiC é o PADRÃO da plataforma; IGBT = 2ª opção
 #   (decisão do engenheiro 24/12/2026: "acho que a sic ganha em tudo"). Sem manual do SiC ainda: o que o comparativo não diz é PREMISSA.
@@ -88,6 +88,9 @@ notas:
   - "Modos de prioridade quando satura: 1 reativo, 2 harmônico, 3 desequilíbrio (AHF pág 66)."
   - "Com banco de capacitores na barra: informar o fabricante; o cabo do AHF/SVG não passa pelo TC do controlador do banco (AHF pág 127)."
   - "Teste Electric/Ecoplan (abr/2025, trafo 1000 kVA 380 V): 1 módulo AHF 150 A em modo reativo saturou em ~95 kvar – precisava de mais um."
+# v1.55.0 – derating_temperatura PREMISSA dos SiC (fontes só aqui – nunca em documento ao fabricante): Schaffner ecosine active sync
+#   (armário, 3 %/K acima de 40 °C, manual pág. 29), GEYA GY-AHF-SiC (≤ 30 % de 40 a 50 °C = 3 %/K), InPower (2 %/K, máx. 55 °C) e
+#   REVCON RHF-Active (10 %/5 K) – páginas públicas dos fabricantes consultadas em 25/12/2026.
 modulos:
   # ---------------- v1.51.0 – SiC MOSFET 400 V (série Edge) – PADRÃO. Fontes: comparativo "CoEpower IGBT vs SiC MOSFET" (24/12/2026) e
   #   brochura "AHF&SVG (SiC-MOSFET)". Rendimento 98,5–99 % (adotado 98,5 % → perdas 1,5 %); operação até 55 °C (IGBT 50 °C);
@@ -97,27 +100,31 @@ modulos:
   #   ponto de campo térmico (medido no IGBT) não vale. Nome E-SVG por analogia com E-AHF da cotação – confirmar.
   - {familia: AHF, modelo: E-AHF/100-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 100, disjuntor_a: 150, cabo_mm2: 35,
      montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo,
-     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
+     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40,
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, max_c: 55, premissa: true, fonte: "PREMISSA de mercado (o fabricante não publica a curva do SiC): a MAIOR redução entre 4 fabricantes similares de AHF (3 %/K; os outros declaram 2 %/K) – confirmar a curva no RFQ"}, termico: {ponto_campo: null},
      paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8, fonte_paralelo: "IHM: até 8 módulos por controlador (manual da IHM 7\", PREMISSA para a linha SiC até a A1 c); brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      thdi_residual_pct: 5.0, thdi_residual_tipo: tipico, thdi_residual_fonte: "comparativo CoEpower IGBT vs SiC MOSFET / brochura SiC (24/12/2026): THDi residual típico < 5 % – valor típico, NÃO garantia (pedir a garantia à carga nominal no RFQ)",
      fonte: "comparativo CoEpower IGBT vs SiC MOSFET (24/12/2026): 100A/75kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC pág. 2-10",
      obs: "sem preço (cotação 24/12/2026 só do 150 A); disjuntor e cabo iguais ao IGBT de 100 A até o manual do SiC"}
   - {familia: AHF, modelo: E-AHF/150-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], corrente_a: 150, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo,
-     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
+     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40,
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, max_c: 55, premissa: true, fonte: "PREMISSA de mercado (o fabricante não publica a curva do SiC): a MAIOR redução entre 4 fabricantes similares de AHF (3 %/K; os outros declaram 2 %/K) – confirmar a curva no RFQ"}, termico: {ponto_campo: null},
      paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8, fonte_paralelo: "IHM: até 8 módulos por controlador (manual da IHM 7\", PREMISSA para a linha SiC até a A1 c); brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      thdi_residual_pct: 5.0, thdi_residual_tipo: tipico, thdi_residual_fonte: "comparativo CoEpower IGBT vs SiC MOSFET / brochura SiC (24/12/2026): THDi residual típico < 5 % – valor típico, NÃO garantia (pedir a garantia à carga nominal no RFQ)",
      fonte: "cotação CoePower 24/12/2026 (E-AHF/150-0.4-D); comparativo IGBT vs SiC: 150A/100kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      obs: "disjuntor e cabo iguais ao IGBT de 150 A até o manual do SiC"}
   - {familia: SVG, modelo: E-SVG/75-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 75, corrente_a: 108.3, disjuntor_a: 125, cabo_mm2: 35,
      montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo, conferir: true,
-     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
+     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40,
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, max_c: 55, premissa: true, fonte: "PREMISSA de mercado (o fabricante não publica a curva do SiC): a MAIOR redução entre 4 fabricantes similares de AHF (3 %/K; os outros declaram 2 %/K) – confirmar a curva no RFQ"}, termico: {ponto_campo: null},
      paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8, fonte_paralelo: "IHM: até 8 módulos por controlador (manual da IHM 7\", PREMISSA para a linha SiC até a A1 c); brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      fonte: "comparativo CoEpower IGBT vs SiC MOSFET (24/12/2026): 100A/75kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC (AHF e SVG)",
      obs: "nome do modelo por analogia (E-AHF) – confirmar; sem preço"}
   - {familia: SVG, modelo: E-SVG/100-0.4, tecnologia: SiC, gabinete_fabricante: {largura_mm: 800, profundidade_mm: 800, fonte: "brochura CoePower SiC Edge: more than 8 × 150 A AHF / 100 kvar SVG in an 800 × 800 × 2200 mm cabinet"}, tamanho: SiC, tensao_v: [400], fios: [3P3W, 3P4W], kvar: 100, corrente_a: 144.3, disjuntor_a: 200, cabo_mm2: 50,
      montagens: {rack: {dim_mm: [522, 576.5, 104.5], peso_kg: 28}, parede: {dim_mm: [522, 104.5, 576.5], peso_kg: 28}}, status: ativo, conferir: true,
-     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40, termico: {ponto_campo: null},
+     perdas_pct: 1.5, faixa_temperatura_c: [-10, 40], t_operacao_max_c: 55, freq_chaveamento_khz: 40,
+     derating_temperatura: {acima_de_c: 40, pct_por_c: 3.0, max_c: 55, premissa: true, fonte: "PREMISSA de mercado (o fabricante não publica a curva do SiC): a MAIOR redução entre 4 fabricantes similares de AHF (3 %/K; os outros declaram 2 %/K) – confirmar a curva no RFQ"}, termico: {ponto_campo: null},
      paralelo: CAN, tc_so_mestre: true, tc_secundario_a: [1, 5], max_por_gabinete: 8, fonte_paralelo: "IHM: até 8 módulos por controlador (manual da IHM 7\", PREMISSA para a linha SiC até a A1 c); brochura SiC: mais de 8 módulos de 150 A num gabinete 800 × 800 × 2200",
      fonte: "comparativo CoEpower IGBT vs SiC MOSFET (24/12/2026): 150A/100kvar 576,5 × 522 × 104,5 mm, 28 kg; brochura SiC: mais de oito SVG de 100 kvar por gabinete 800 × 800 × 2200",
      obs: "nome do modelo por analogia (E-AHF) – confirmar; sem preço"}

@@ -772,7 +772,7 @@ def _dados_barramento(ped, res, pn, mt, y_vb, D):
                 vao=float(b.get("vao_mm") or 300), I_adm=b.get("I_adm"), n_barr=2 if alim2 else 1,
                 Ik=gu.get("Ik_ka"), ip=gu.get("ip_ka"), ip_adm=gu.get("ip_adm_ka"), sigma=gu.get("sigma_mpa"),
                 sigma_lim=gu.get("sigma_lim_mpa"), F_apoio=gu.get("F_apoio_kn"), t_ms=gu.get("t_geral_ms"),
-                limitador=gu.get("limitador"), Ii=gu.get("Ii_max_ka"), torque=dict(mt.get("torque_nm") or {}),
+                limitador=gu.get("limitador"), Ii=gu.get("Ii_max_ka"), i2t=gu.get("i2t_geral_max_a2s"), torque=dict(mt.get("torque_nm") or {}),
                 sic=str(((res.get("escolha") or {}).get("modulo") or {}).get("tecnologia") or "").upper() == "SIC", In_geral=((pn.get("protecao") or {}).get("geral") or {}).get("In"),
                 y_vb=y_vb, D=D)
 

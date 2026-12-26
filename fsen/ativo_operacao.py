@@ -181,16 +181,27 @@ def operacao(ped, res, pn=None):
         req.append(f"Sala climatizada a {T:g} °C: ar-condicionado de {_d(a['kw'], 1)} kW ({_d(a['tr'], 1)} TR) – {a['unidades']}; "
                    "insuflar na FRENTE do painel (entrada de ar dos módulos) e não na traseira.")
     elif sala == "abrigada":                        # v1.50.0 (REQ-ATV-020): sala grande, abrigada, não climatizada
-        c("Sala abrigada não climatizada", f"ar dos módulos acompanha o ar externo (máxima anual média {T_ext:g} °C, ASHRAE) com amortecimento",
-          f"fabricante garante até {tmax:g} °C; acima vale a curva dele (pedida)", "ATENÇÃO",
-          "Simulação anual 8760 h (estudo ATP, seção 3.5) – horas acima da faixa e filtragem entregue")
+        _cq = cenario("dia mais quente (abrigada)", T_ext + 5.0)     # v1.55.0: capacidade pela regra de redução do catálogo
+        _dtr = ((esc or {}).get("modulo") or {}).get("derating_temperatura") or (res.get("catalogo") or {}).get("derating_temperatura") or {}
+        _Ip = float(nec.get("I_proj") or I_req)
+        if _cq["fator"] is not None and _dtr:
+            _okq = _cq["I_disp"] >= _Ip - 1e-6
+            c("Sala abrigada não climatizada", f"ar dos módulos acompanha o ar externo (máxima anual média {T_ext:g} °C, ASHRAE) com amortecimento; "
+              f"no dia mais quente ({T_ext + 5:g} °C) {_cq['I_disp']:.0f} A disponíveis (fator {_d(_cq['fator'], 2)})",
+              f"≥ {_Ip:.0f} A (com margem); redução de {float(_dtr.get('pct_por_c', 0)):g} %/K acima de {float(_dtr.get('acima_de_c', 40)):g} °C "
+              + ("(PREMISSA de mercado – curva do fabricante pedida)" if _dtr.get("premissa") else "(catálogo)"),
+              "OK" if _okq else ("ATENÇÃO" if _cq["I_disp"] >= I_req - 1e-6 else "REPROVADO"),
+              "Simulação anual 8760 h (estudo ATP, seção 3.5); " + str(_dtr.get("fonte") or "regra de redução do catálogo"))
+        else:
+            c("Sala abrigada não climatizada", f"ar dos módulos acompanha o ar externo (máxima anual média {T_ext:g} °C, ASHRAE) com amortecimento",
+              f"fabricante garante até {tmax:g} °C; acima vale a curva dele (pedida)", "ATENÇÃO",
+              "Simulação anual 8760 h (estudo ATP, seção 3.5) – horas acima da faixa e filtragem entregue")
         req += ["Sala abrigada não climatizada: tomada de ar dos painéis na parte BAIXA da sala (ar mais frio) e saída do ar quente "
                 "pelo alto ou por duto para fora da sala – o calor do filtro não pode voltar à frente dos painéis;",
                 "Venezianas/ventilação da sala desobstruídas; alarme de temperatura do ar dos painéis e dos módulos integrado ao "
                 "supervisório; registrador de temperatura na sala no primeiro verão (calibra a simulação anual);",
                 "Nas horas mais quentes do verão os módulos reduzem a corrente (curva do fabricante): a filtragem cai dentro do previsto "
                 "na simulação anual – não é defeito."]
-        cenario("dia mais quente (abrigada)", T_ext + 5.0)
     else:
         dT = tmax - T_ext
         if T < T_ext + 3:

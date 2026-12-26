@@ -233,7 +233,7 @@ def _folha_barramento(c, m, mm, W_, H_):
              ("Short circuit at the panel", f"Isc {v(B['Ik'])} kA, peak {v(B['ip'], 0)} kA, cleared by the main breaker in {v(B['t_ms'], 0)} ms"),
              ("Stress in the bar", f"σ {v(B['sigma'], 0)} N/mm² ≤ {v(B['sigma_lim'], 0)} N/mm² – permissible peak {v(B['ip_adm'], 0)} kA "
               "(IEC 60865-1; Rp0.2 180 N/mm² ASSUMPTION – confirm on the bar certificate)"),
-             ("Main breaker", (f"long-time setting Ir = {v(B['In_geral'], 0)} A (= In); " if B.get("In_geral") else "") + f"instantaneous setting Ii ≤ {v(B['Ii'])} kA" + (f"; CURRENT-LIMITING, peak ≤ {v(B['ip_adm'], 0)} kA" if B.get("limitador") else "")),
+             ("Main breaker", (f"long-time setting Ir = {v(B['In_geral'], 0)} A (= In); " if B.get("In_geral") else "") + f"instantaneous setting Ii ≤ {v(B['Ii'])} kA" + (f"; CURRENT-LIMITING, peak ≤ {v(B['ip_adm'], 0)} kA" if B.get("limitador") else "") + (f"; let-through I²t ≤ {v(B['i2t'] / 1e6, 0)} MA²s at {v(B['Ik'])} kA (catalogue limited-energy curve)" if B.get("i2t") else "")),
              ("Module power terminals", ("tightening " + ", ".join(f"{k_} {v_} N·m" for k_, v_ in B["torque"].items())
               + (" (manufacturer's IGBT-line manual – ASSUMPTION for the SiC module; final value in the module manual sent by Electric before "
                  "assembly)" if B.get("sic") else " (manufacturer manual)"))
@@ -250,7 +250,7 @@ def _folha_barramento(c, m, mm, W_, H_):
          ("Curto no ponto do painel", f"Icc {v(B['Ik'])} kA, crista {v(B['ip'], 0)} kA, eliminada pelo geral em {v(B['t_ms'], 0)} ms"),
          ("Esforço na barra", f"σ {v(B['sigma'], 0)} N/mm² ≤ {v(B['sigma_lim'], 0)} N/mm² – crista admissível {v(B['ip_adm'], 0)} kA "
           "(IEC 60865-1; Rp0,2 180 N/mm² PREMISSA – confirmar no certificado da barra)"),
-         ("Disjuntor geral", (f"ajuste Ir = {v(B['In_geral'], 0)} A (= In); " if B.get("In_geral") else "") + f"ajuste do instantâneo Ii ≤ {v(B['Ii'])} kA" + (f"; LIMITADOR com crista ≤ {v(B['ip_adm'], 0)} kA" if B.get("limitador") else "")),
+         ("Disjuntor geral", (f"ajuste Ir = {v(B['In_geral'], 0)} A (= In); " if B.get("In_geral") else "") + f"ajuste do instantâneo Ii ≤ {v(B['Ii'])} kA" + (f"; LIMITADOR com crista ≤ {v(B['ip_adm'], 0)} kA" if B.get("limitador") else "") + (f"; I²t deixado passar ≤ {v(B['i2t'] / 1e6, 0)} MA²s em {v(B['Ik'])} kA (curva de energia limitada do catálogo)" if B.get("i2t") else "")),
          ("Bornes de força do módulo", ("aperto " + ", ".join(f"{k_} {v_} N·m" for k_, v_ in B["torque"].items())
           + (" (manual da linha IGBT do fabricante – PREMISSA para o módulo SiC; valor final no manual do módulo, que a Electric envia antes "
              "da montagem)" if B.get("sic") else " (manual do fabricante)"))

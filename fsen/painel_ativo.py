@@ -532,11 +532,22 @@ def projetar(ped, res):
     _an = (((res.get("estudo_hf") or {}).get("termico") or {}).get("anual") or {}).get("principal") or {}
     if (getattr(ped, "sala", "climatizada") or "climatizada") != "climatizada":   # v1.50.0: sala NÃO climatizada → ar do ano típico
         _tar = float(_an.get("T_ar_max") or 0)
-        chk("Temperatura do ar na frente dos módulos",
-            (f"até {_tar:.0f} °C no ano típico (sala {ped.sala}, sem climatização)" if _tar else f"sala {ped.sala} sem climatização"),
-            f"≤ {tmax:g} °C sem redução (fabricante)", bool(_tar) and _tar <= tmax,
-            "Manual do fabricante; acima do limite vale a capacidade × temperatura da memória (N e N−1) – confirmar a curva com o "
-            "fabricante", None if (_tar and _tar <= tmax) else "ATENÇÃO")
+        _dtr = m.get("derating_temperatura") or (res.get("catalogo") or {}).get("derating_temperatura") or {}
+        _Ip = float((res.get("necessidade") or {}).get("I_proj") or 0)
+        if _tar > tmax and _dtr and _tar <= float(_dtr.get("max_c", tmax)) and _Ip:      # v1.55.0: capacidade com a regra de redução
+            _f = max(0.0, 1 - float(_dtr.get("pct_por_c", 0)) / 100 * (_tar - float(_dtr.get("acima_de_c", 40))))
+            _Id = I_tot * _f
+            chk("Temperatura do ar na frente dos módulos", f"até {_tar:.0f} °C no ano típico (sala {ped.sala}, sem climatização) → "
+                f"{_Id:.0f} A disponíveis (fator {_f:.2f})",
+                f"≥ {_Ip:.0f} A (com margem); redução de {float(_dtr.get('pct_por_c', 0)):g} %/K acima de {float(_dtr.get('acima_de_c', 40)):g} °C "
+                + ("(PREMISSA de mercado – curva do fabricante pedida)" if _dtr.get("premissa") else "(catálogo)"), _Id >= _Ip,
+                str(_dtr.get("fonte") or "regra de redução do catálogo"), None if _Id >= _Ip else "ATENÇÃO")
+        else:
+          chk("Temperatura do ar na frente dos módulos",
+              (f"até {_tar:.0f} °C no ano típico (sala {ped.sala}, sem climatização)" if _tar else f"sala {ped.sala} sem climatização"),
+              f"≤ {tmax:g} °C sem redução (fabricante)", bool(_tar) and _tar <= tmax,
+              "Manual do fabricante; acima do limite vale a capacidade × temperatura da memória (N e N−1) – confirmar a curva com o "
+              "fabricante", None if (_tar and _tar <= tmax) else "ATENÇÃO")
     else:
         chk("Temperatura do ar na frente dos módulos", f"{ped.amb_c:g} °C (ar da sala)", f"≤ {tmax:g} °C (fabricante)", ped.amb_c <= tmax,
             "Manual do fabricante – acima disso, climatizar a sala")
@@ -1193,8 +1204,11 @@ def lista_orcamento(ped, res, pn):
               "lado de carga, cálculo Electric pela IEEE 1584)" if gu.get("Ii_max_ka") else "")
            + (f"; LIMITADOR: crista deixada passar ≤ {gu['ip_adm_ka']:.0f} kA em {gu['Ik_ka']:.1f} kA (curva do fabricante)"
               if gu.get("limitador") else "")
+           + (f"; I²t deixado passar ≤ {gu['i2t_geral_max_a2s'] / 1e6:.0f} MA²s em {gu['Ik_ka']:.1f} kA (curva de energia limitada do "
+              "catálogo – protege os ramais dos módulos)" if gu.get("i2t_geral_max_a2s") else "")
            + ("; ALIMENTAÇÃO REVERSA: cabos do QGBT nos bornes de BAIXO e ligação H1 nos bornes de CIMA – o disjuntor tem de aceitar "
-              "alimentação reversa sem redução de Icu (PREMISSA: confirmar no catálogo do disjuntor escolhido, junto com o desenho H1)"
+              "alimentação reversa sem redução de Icu (REQUISITO DE COMPRA – existe no mercado: catálogo do disjuntor de referência, "
+              "alimentação por cima ou por baixo sem redução de desempenho; declarar no desenho H1)"
               if _eg.get("reversa") else ""),
            # v1.54.0 (banca H9): "equivalente" definido pelo que a verificação do §10.11 exige
            "família de referência: Schneider ComPacT NS (NS800 H), ABB Tmax T6 H – outro modelo só com Icu ≥ o especificado em 380/415 V e "

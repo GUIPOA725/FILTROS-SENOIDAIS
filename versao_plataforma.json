@@ -1,5 +1,5 @@
 {
- "versao": "1.54.0",
+ "versao": "1.55.0",
  "data": "2026-12-25",
- "resumo": "Filtro ativo: anteparos IP2X e barreira cotados no executivo; correções da auditoria independente (montadora e instaladora)"
+ "resumo": "Filtro ativo: pendências fechadas com fontes publicadas – disjuntor de referência (I²t, 50 ms, reversa, temperatura), IEC 60076-5 (Z e Scc) e redução de temperatura dos módulos SiC"
 }

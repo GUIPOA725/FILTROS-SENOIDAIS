@@ -340,8 +340,8 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print, _pags=Non
          + (" – manual da linha IGBT: PREMISSA para o módulo SiC até o manual dele" if D["sic"] else ""), "manual do fabricante do módulo"],
         ["H1 – ligação geral → barra vertical", "a montadora desenha a ligação do borne "
          + ("de CIMA de cada geral (ALIMENTAÇÃO REVERSA: os cabos do QGBT entram retos pelos bornes de BAIXO – o raio de curvatura do "
-            "alimentador não cabe sobre o geral; PREMISSA: o disjuntor escolhido aceita alimentação reversa sem redução de Icu – conferir "
-            "no catálogo e declarar no desenho)" if (D["geo"].get("entrada") or {}).get("reversa") else "de saída de cada geral")
+            "alimentador não cabe sobre o geral; REQUISITO DE COMPRA: o disjuntor geral aceita alimentação reversa sem redução de Icu – "
+            "existe no mercado, catálogo do disjuntor de referência; declarar no desenho)" if (D["geo"].get("entrada") or {}).get("reversa") else "de saída de cada geral")
          + " até a ponta de baixo da barra "
          f"vertical com a extensão de borne do disjuntor que escolheu: seção ≥ {B.get('barra', '50 × 10')} mm, sobreposição ≥ largura da barra "
          f"com 2 × M10, mesmas distâncias de isolação (≥ 8 mm de ar entre fases e até a massa), apoio isolante a ≤ 100 mm do borne e a "

@@ -784,3 +784,27 @@ As linhas "Revisão – vX" são geradas por `python gestao/verificar_requisitos
   - registrador de temperatura da sala.
 - **Ficaram como declaração (não modelados):** admitância ativa do conversor e atraso real do controle no ATP; espectro acima de h25 sem fonte; valores da IEC 61000-2-4 e da IEC TR 61000-3-6 a confirmar na fonte primária.
 - **"Regressão" do REQ-PNL-033:** é ID duplicado, sem efeito.
+
+## Revisão – v1.55.0 – 2026-12-25 21:58
+- Requisitos: 209 | APROVADO 129 | ATENÇÃO 52 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261225_2139 (filtro ativo: AHF-1200A-380V_20261225_2139 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.55.0):** a regressão do REQ-PNL-033 é o ID duplicado de sempre (sem efeito real). Fraport F29: 0 Traceback, 0 textos sem tradução, PDFs ao fabricante citam só a CoePower, 0 reprovados, ATENÇÃO de 29 para 24. Saíram de ATENÇÃO:
+- classe da IEEE 519 (conclusão robusta, Isc/IL de 17,3 a 22,5 → TDD 5 %);
+- sala abrigada (1103 A a 42,7 °C);
+- ar na frente dos módulos (1053 A a 44 °C ≥ 979 A);
+- faixa anual (963 A no ano extremo ≥ 816 A sem margem);
+- curto no ramal de 70 mm² (NS800H ≈ 51 MA²s ≤ 100 MA²s).
+
+Continuam pendentes porque só terceiros resolvem:
+- residual garantido e pico de compensação;
+- tempo de resposta × TR;
+- comportamento com um geral aberto e fusível interno (fabricante);
+- vazão e curva do ventilador (fabricante);
+- carga do C.A.G. (cliente);
+- §10.10/§10.11 e suportes ensaiados (montadora);
+- curto e arco com o tempo de 50 ms do disjuntor do QGBT (instaladora/cliente).

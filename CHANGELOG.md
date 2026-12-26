@@ -6,6 +6,21 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.55.0 – 25/12/2026 – Pendências do AHF/SVG fechadas com fontes publicadas
+Dados que dependiam de terceiros, agora tirados de normas e catálogos públicos. Cada valor tem a fonte citada; o que é aproximação continua marcado como PREMISSA:
+- **Disjuntor de referência** (`dados/disjuntores_referencia.yaml`, catálogo Schneider Compact NS 2011): prova que existe no mercado um disjuntor que cumpre o requisito. Não define a marca.
+  - Curto no ramal do módulo: curva de energia limitada (pág. E-4). O NS800H deixa passar ≈ 51 MA²s em 43,2 kA, e o ramal de 70 mm² suporta 100 MA²s, então o item passa a OK. O I²t máximo vira requisito de compra do geral (memória, RFQ da montadora e folha do barramento).
+  - Instantâneo Micrologic com tempo máximo de interrupção de 50 ms (pág. A-9): confirma os 50 ms usados.
+  - Alimentação por cima ou por baixo sem redução de desempenho (pág. B-3): a premissa da alimentação reversa vira requisito de compra.
+  - NS800 N/L com 800 A até 70 °C (pág. B-8), citado no item do geral a 52 °C.
+- **IEC 60076-5:2006:**
+  - Tab. 1: 6 % é a impedância mínima reconhecida para trafos de 1251–2500 kVA.
+  - Tab. 2 (§3.2.2.4): rede de 500 MVA quando a Scc não é informada (Um 7,2–24 kV).
+  - Classe da IEEE 519: a plataforma calcula a faixa de Isc/IL com Z ±10 % (IEC 60076-1) e a rede entre barramento infinito e a Scc da tab. 2. Quando o projeto atende a classe mais severa dessa faixa, a conclusão é robusta e o item passa a OK.
+- **Redução de temperatura dos módulos SiC** (CoePower E-AHF/E-SVG): PREMISSA de mercado de 3 %/K acima de 40 °C (até 55 °C), a maior entre quatro fabricantes similares. Os outros declaram 2 %/K, e as fontes ficam só em comentário do catálogo.
+  - Sala abrigada, ar na frente dos módulos e faixa anual passam a ser verificados pela capacidade com redução, contra a corrente com margem: Fraport tem 1053 A a 44 °C, para 979 A necessários.
+  - A curva do fabricante continua pedida no RFQ.
+- **Catálogo do Drive:** o loader escolhe a revisão mais nova; COEPOWER.yaml passa a "2026-12-25b" e é copiado para CATALOGO_ATIVOS.
 ## v1.54.0 – 25/12/2026 – Banca técnica independente do AHF/SVG (6 áreas) e correções na fonte
 Seis revisores independentes refizeram os cálculos do zero e compararam com normas e literatura. Pareceres em gestao/analises/BANCA_AHF_2026-12-25.md e banca_2026-12-25/. Correções que valem para toda a plataforma:
 - **Harmônicos (IEEE 519):**
