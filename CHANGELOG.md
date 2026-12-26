@@ -6,6 +6,24 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.57.0 – 26/12/2026 – Proposta técnica e comercial no layout novo da Electric
+- **Novo `fsen/proposta_electric.py`:** a proposta ao cliente do filtro ativo/SVG sai no layout novo da Electric. O modelo é a P4144 (PROELT, 15/12/2026); o código copia os elementos do modelo e troca só o texto.
+  - Capa com o tipo de solução e o quadro de dados (cliente, A/C, proposta, data, validade). Rodapé com número, revisão, título e cliente.
+  - Seções: resumo, sobre a Electric, diagnóstico e solução (antes × depois, solução ofertada, modelo 3D da instalação, quadro IMPORTANTE), escopo com equipe técnica, cronograma por etapas, premissas e exclusões (consumo de energia sempre explícito), proposta comercial (itens e opcionais, marcos de medição, condições), cadastro e aceite.
+  - Preços em branco; PDF junto (Word ou LibreOffice).
+- **Novo campo `proposta` no pedido:** número, revisão, A/C, referências, nota de escopo, itens com unidade e quantidade (os da planilha do cliente), opcionais, marcos, cabe ao cliente, não incluso, condições técnicas e de garantia, pagamento e seguros. Sem número, o arquivo mantém o nome antigo.
+- **O modelo não vai ao GitHub** (tem dados bancários da empresa). Fica em `dados/modelos_local/` e em `PlataformaFILTROS\MODELOS` no Drive. Sem o modelo, sai a proposta antiga.
+- **Fraport:** P4151, só o Aeroporto de Porto Alegre. Itens 3.1–3.8 e 4.1–4.3 da planilha RFQ deles, opcionais (chassis NT10 e reator de linha) e marcos M1–M6. Respostas aos questionamentos aplicadas: consumo não garantido, relatórios trimestrais, janela das 22 h às 4 h e seguros a alinhar com suprimentos. Condições técnicas declaradas: impedância de entrada dos inversores ≥ 3 %, medição da Etapa 2 antes da compra, TDD no limite com o residual típico do fabricante e tempo de resposta de 10 ms.
+
+- **Medições existentes e nova campanha na proposta** (pedido do Guilherme: "preciso me blindar nessa parte"):
+  - Seção "Medições existentes – não utilizadas": tabela com cada constatação nos relatórios do cliente e por que ela invalida a medição, mais a lista do que não foi medido. Dados no pedido (`proposta.medicoes_existentes`).
+  - Seção "Nova campanha de medição, análise e simulação" (`proposta.campanha`: instrumento, quantidade, dias e pontos). Explica como as medições são feitas (IEC 61000-4-30 classe A, IEC 61000-4-7, IEC 61000-4-15, IEEE 1459) e como são analisadas (IEEE 519-2022 §5 e tab. 2, PRODIST Mód. 8, nova simulação ATP).
+  - Subseção sobre as formas de onda em alta resolução e o porquê: modelo real da carga, ângulo de fase das harmônicas, validação do modelo, notching e alta frequência, degraus de carga, fundo de tensão.
+  - Quadro IMPORTANTE: a solução é um pré-dimensionamento e só é confirmada após a medição e a simulação; qualquer mudança passa por revisão técnica e comercial aprovada pelo cliente.
+- **Fraport:**
+  - 13 inconsistências nos 6 relatórios da Dicel (12/2025) e 14 itens não medidos.
+  - Campanha com 3 Dranetz HDPQ simultâneos por 7 dias (QGBT da CAG e dois chillers).
+  - Planilha RFQ da Fraport preenchida para POA: dados do proponente e Dados Técnicos; preços em branco; Fortaleza "não ofertado".
 ## v1.56.1 – 26/12/2026 – Instalação em BIM (padrão de catálogo), opção A/B de saída do QGBT, PE do ramal e portas
 - **Novo `fsen/instalacao_bim.py`: modelo construtivo da instalação**, uma só geometria para o 3D, a planta, o DXF e o IFC. Vale para todos os tipos de filtro.
   - Leito em escada (longarinas + travessas a cada 0,3 m), um por alimentador, largura e altura comerciais pelo Ø real dos cabos. Curvas com raio ≥ 12 × Ø do cabo (PREMISSA, catálogo do cabo).

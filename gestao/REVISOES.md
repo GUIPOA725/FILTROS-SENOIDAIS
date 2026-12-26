@@ -852,3 +852,25 @@ Continuam pendentes porque só terceiros resolvem:
 - **Portas:** a do painel e a do QGBT abertas juntas cabem no corredor de 1,60 m. A porta traseira dupla deixa 0,45 m livres.
 - **PE do ramal:** 50 mm² pelo adiabático, na memória, no EPLAN e no executivo.
 - **Pendências:** vistoria (saída de cabos, reservas 105/107, TCs, ocupação da canaleta, pé-direito para os tirantes); 3D do painel3d_ativo ainda com a porta traseira simples; estender o módulo ao senoidal e aos bancos.
+
+## Revisão – v1.57.0 – 2026-12-26 08:24
+- Requisitos: 212 | APROVADO 132 | ATENÇÃO 52 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261226_0801 (filtro ativo: AHF-1200A-380V_20261226_0801 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.57.0):**
+- **Rodada de 08:24 (Fraport 0801):** sem nenhum Traceback e sem nenhum texto sem tradução; "Decisão: pode publicar". A regressão do REQ-PNL-033 é o ID duplicado de sempre: o teste de canaleta não tem projeto de banco para conferir.
+- **Proposta no layout novo:** a P4151 sai pela plataforma (`02_Cliente`, .docx + PDF), copiando a P4144. O modelo fica em `dados/modelos_local` e em `MODELOS` no Drive, fora do GitHub; sem ele, sai a proposta antiga.
+- **Blindagem da medição:**
+  - A seção 3.2 lista 13 inconsistências dos relatórios Dicel, com o item de cada relatório, e 14 itens não medidos.
+  - A seção 3.3 descreve a campanha com 3 Dranetz HDPQ simultâneos por 7 dias, as formas de onda em alta resolução e o porquê.
+  - Quadro IMPORTANTE: os 8 × 150 A só se confirmam após a medição, a análise e a simulação; qualquer mudança passa por revisão aprovada pela FRAPORT.
+- **Pendências:**
+  - Reservar o P4151 na planilha de acompanhamento (com o ok do Guilherme).
+  - Confirmar com a FRAPORT os pontos P2 e P3 e o A/C.
+  - Ordem máxima de compensação do SiC a confirmar com o fabricante.
+  - Estender o layout novo às propostas de banco e senoidal.
+  - A planilha RFQ da Fraport foi preenchida por script do rascunho, não pela plataforma (formulário específico do cliente).

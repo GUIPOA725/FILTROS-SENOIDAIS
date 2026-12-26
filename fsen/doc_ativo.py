@@ -1137,6 +1137,14 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
 
 def proposta(ped, res, pn, pasta, cod, cat, fig=None):
     """Proposta técnica e comercial ao cliente (preços em branco)."""
+    try:                                            # v1.57.0: layout novo da Electric (modelo P4144); sem modelo, a antiga
+        from . import proposta_electric as PE
+        _bim = os.path.join(os.path.dirname(pasta), "06_Instalacao", f"_bim_iso_{cod}.png")
+        _a = PE.gerar_ativo(ped, res, pn, pasta, cod, cat, {"bim_iso": _bim})
+        if _a:
+            return _a
+    except Exception as _e:                         # nunca derruba o projeto: cai na proposta antiga e avisa
+        print(f"   ⚠ proposta no layout novo falhou ({_e}) – gerada no formato antigo")
     from .doc_banco import _novo, _data_ext
     from .documentos import _bullets
     from docx.shared import Cm

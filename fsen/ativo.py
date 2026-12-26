@@ -225,6 +225,7 @@ class PedidoAtivo:
     proposta_etapas: bool = False         # proposta em 2 etapas: medição/estudo firme + filtro orientativo
     garantia_meses: int = 12
     relatorios_garantia: str = ""         # ex. "trimestrais" (relatórios do medidor durante a garantia)
+    proposta: Dict[str, Any] = field(default_factory=dict)   # v1.57.0: dados da proposta no layout novo (fsen/proposta_electric.py)
 
     def to_dict(self):
         return asdict(self)
