@@ -70,6 +70,7 @@ class PedidoAtivo:
     instaladora: str = ""                 # nome da empresa de instalação ("" = genérico)
     turnkey: bool = False                 # contrato turnkey com o cliente final (a Electric responde pelo conjunto)
     descricao_local: List[str] = field(default_factory=list)      # o que se viu no local (levantamento de campo)
+    instalacao: Dict[str, Any] = field(default_factory=dict)       # v1.56.0: planta, QGBT, área livre, rotas (fsen/instalacao_local.py)
     fotos_campo: Dict[str, Any] = field(default_factory=dict)      # {origem: pasta|zip (só leitura), legendas: {arquivo: legenda}}
     anexos_cliente: List[Dict[str, str]] = field(default_factory=list)  # [{titulo, origem, membro (no zip)}] – ex.: unifilar do QGBT
     tipo: str = "ahf"                     # "ahf" (harmônicas + reativo + deseq.) | "svg" (reativo + desequilíbrio) –
@@ -677,7 +678,9 @@ def conferencias(ped, cg, rd, nec, esc):
         _t_lo, _t_hi = classe_ieee519(_lo, 0)["tdd"], classe_ieee519(_hi, 0)["tdd"]
         _robusta = cls["tdd"] <= min(_t_lo, _t_hi) + 1e-9
         _zmin = z_min_iec60076_5(ped.trafo_kva)
-        _rob_txt = (f"Conclusão robusta: Isc/IL entre {_lo:.1f} e {_hi:.1f} dentro das incertezas ("
+        _rob_txt = (f"Z de placa e Scc da rede informada: sem faixa de incerteza na Isc/IL (classe {_t_lo:g} %). "
+                    if (_hi - _lo) < 0.05 else
+                    f"Conclusão robusta: Isc/IL entre {_lo:.1f} e {_hi:.1f} dentro das incertezas ("
                     + ("Z ±10 % – IEC 60076-1; " if rd.get("z_premissa") else "")
                     + (f"rede de barramento infinito até {_sn:g} MVA – Scc da IEC 60076-5 tab. 2 para Um {_um:g} kV, §3.2.2.4; " if (rd.get("rede_infinita") and _sn) else "")
                     + f"classes {_t_lo:g} % e {_t_hi:g} %) – o projeto atende TDD ≤ {cls['tdd']:g} %, a mais severa delas. "
@@ -780,6 +783,12 @@ def conferencias(ped, cg, rd, nec, esc):
 def dimensionar(ped: PedidoAtivo, catalogo=None):
     catalogo = catalogo if catalogo is not None else AC.carregar()
     cat_fab = catalogo.get(ped.fabricante) or {}
+    if getattr(ped, "instalacao", None):           # v1.56.0: comprimentos do alimentador e do TC medidos na planta do local
+        try:
+            from . import instalacao_local as IL
+            IL.aplicar_distancias(ped)
+        except Exception:                            # noqa: BLE001 – sem planta legível fica o valor informado
+            pass
     cg = carga(ped)
     rd = rede(ped)
     nec = necessidade(ped, cg, rd)

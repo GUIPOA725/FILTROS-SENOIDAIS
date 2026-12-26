@@ -253,8 +253,9 @@ def operacao(ped, res, pn=None):
           "ATENÇÃO", "Manual do fabricante – umidade relativa máx. 95 % sem condensação")
         req.append("Resistência de aquecimento + higrostato no painel; manter a alimentação auxiliar ligada com o filtro parado.")
     if exa == "frente_tras":
-        req.append("Ar frente → trás: 1000 mm livres na frente e ≥ 800 mm atrás; não encostar o painel em parede; não bloquear as "
-                   "portas perfuradas; o ar quente de trás não pode voltar para a frente (curto-circuito de ar).")
+        from .instalacao_local import texto_afastamentos
+        req.append("Ar frente → trás – afastamentos: " + texto_afastamentos() + "; não bloquear as portas perfuradas; o ar quente "
+                   "de trás não pode voltar para a frente (curto-circuito de ar).")
 
     # ---------------------------------------------------------------- 3. grau de carga
     It = float(esc["I_total"])

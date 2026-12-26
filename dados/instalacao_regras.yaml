@@ -1,0 +1,74 @@
+# Regras de localização do painel e das rotas de instalação (v1.56.0) – fsen/instalacao_local.py
+# Cada valor com a fonte lida (página/cláusula) ou marcado PREMISSA. Vale para todos os tipos de filtro.
+# Fontes lidas (só aqui, nunca nos documentos ao fabricante): Circutor AFQ manual §3.2 (frente 800, laterais e topo 200 mm);
+# Schneider AccuSine PCSn PHA57270-03 pág. 23 (300 mm frente/trás, 1 m de serviço) e pág. 19 (zero side clearance);
+# IEC 60364-7-729:2007 (amostra iTeh, págs. 7-9); IEC 60364-4-44:2007/AMD2:2018 (amostra iTeh, págs. 3-4).
+revisao: "2026-12-26"
+
+afastamentos:
+  frente_m:
+    valor: 1.0
+    fonte: >-
+      maior entre: corredor de 700 mm entre o painel e outro painel ou parede e portas abrindo a 90° (IEC 60364-7-729:2007
+      §729.513.2 e §729.513.2.1 b); 800 mm na frente para abrir a porta (manual de filtro ativo de armário similar);
+      1 m livre na frente recomendado para manutenção (manual de filtro ativo em rack similar)
+  tras_m_acesso:
+    valor: 0.7
+    fonte: >-
+      porta traseira de acesso (barramento vertical traseiro): corredor de 700 mm entre o painel e a parede
+      (IEC 60364-7-729:2007 §729.513.2.1 b)
+  tras_m_ar:
+    valor: 0.3
+    fonte: "saída de ar traseira: 300 mm livres atrás (manual de filtro ativo em rack similar, 'airflow clearance')"
+  acima_m:
+    valor: 0.2
+    fonte: "200 mm entre o topo do painel e o teto/obstáculo (manual de filtro ativo de armário similar)"
+  lateral_m:
+    valor: 0.0
+    fonte: "ar frente → trás: sem afastamento lateral exigido (manual de filtro ativo em rack similar: 'zero side clearance')"
+  qgbt_frente_m:
+    valor: 1.0
+    fonte: >-
+      corredor em frente ao QGBT existente: o mesmo critério da frente do painel (portas a 90°, disjuntores extraíveis na
+      posição de isolamento – IEC 60364-7-729:2007 §729.513.2.1 a: 600 mm na frente de manoplas) – PREMISSA 1,0 m até a vistoria
+  passagem_porta_aberta_m:
+    valor: 0.7
+    fonte: >-
+      painel de frente para outro painel: com uma porta aberta a 90° ainda resta o corredor de 700 mm (IEC 60364-7-729:2007
+      §729.513.2 e §729.513.2.1 b) – PREMISSA (anexo A da norma, larguras de evacuação, não consultado)
+  porta_m:
+    valor: 0.8
+    fonte: "largura da folha da porta: a do painel (até 800 mm por folha); QGBT existente 800 mm – PREMISSA até a vistoria"
+  v_ar_tras_max_ms:
+    valor: 2.0
+    fonte: "velocidade do ar quente no espaço atrás do painel ≤ 2 m/s (PREMISSA – o mesmo critério das portas perfuradas)"
+
+separacao_sinal:
+  fonte: >-
+    IEC 60364-4-44:2007/AMD2:2018 §444.6.2 e tab. 444.1: 200 mm ao ar; 150 mm com leito/cesto aberto; 100 mm com bandeja de
+    aço perfurada (≥ 1,0 mm, ≤ 20 % de furos); 0 mm com eletroduto de aço (≥ 1,5 mm de parede) – válido até 600 A por feixe
+    de cabos de força; acima disso vale a ISO/IEC 14763-2 §7.9.2
+  distancia_m: 0.2
+  conduto: "eletroduto rígido de aço galvanizado (parede ≥ 1,5 mm), aterrado nas duas pontas"
+  cruzamento: "cruzar os cabos de força a ≈ 90° (IEC 60364-4-44 §444.6.2)"
+
+rota:
+  altura_leito_m:
+    valor: 3.0
+    fonte: "PREMISSA: leito aéreo a 3,0 m do piso (acima do topo dos painéis + raio de curvatura) – confirmar na vistoria"
+  prof_canaleta_m:
+    valor: 0.4
+    fonte: "PREMISSA: profundidade da canaleta no piso 0,4 m – confirmar na vistoria"
+  folga_ponta_m:
+    valor: 1.0
+    fonte: "PREMISSA: 1,0 m por ponta para o percurso interno até os bornes (QGBT e painel)"
+  fator_percurso:
+    valor: 1.05
+    fonte: "PREMISSA: +5 % sobre o percurso medido na planta (curvas, desvios)"
+  vao_suporte_m:
+    valor: 1.5
+    fonte: "PREMISSA: suporte do leito a cada 1,5 m – conferir com a carga admissível do fabricante do leito (IEC 61537)"
+  pe_mesma_rota:
+    fonte: >-
+      o condutor de proteção vai na mesma rota, encostado aos trifólios: é a condição usada no cálculo do seccionamento
+      automático (laço fase-PE, IEC 60364-4-41 §411.4.4) – PE afastado aumenta a impedância do laço

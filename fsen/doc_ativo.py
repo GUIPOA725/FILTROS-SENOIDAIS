@@ -373,8 +373,8 @@ def secao_montagem(d, ped, res, pn, num):
         L.append("Ventilação: área livre dos furos das portas ≥ a calculada na verificação térmica do painel (vazão MÍNIMA por balanço "
                  "térmico até o fabricante informar a vazão e a curva de pressão do ventilador do módulo – PREMISSA), com os furos "
                  "ALINHADOS às entradas de ar dos módulos; não reduzir a área nem o furo das faixas desenhadas; ventilação natural (sem exaustor) é a primeira opção em IP2X/IP3X; "
-                 "com exaustor (IP4X ou mais) o desenho do gabinete vai para aprovação do fabricante. Afastamentos: frente ≥ 1000 mm, "
-                 "trás ≥ 800 mm, acima ≥ 500 mm (PREMISSA – saída do ar quente; a retirada dos módulos é pela frente).")
+                 "com exaustor (IP4X ou mais) o desenho do gabinete vai para aprovação do fabricante. Afastamentos: "
+                 + __import__("fsen.instalacao_local", fromlist=["x"]).texto_afastamentos() + ".")
         if vert:                                   # v1.52.0: padrão vertical – geral embaixo (ou em cima), barramento vertical traseiro
             L.append(_fix[0].upper() + _fix[1:] + "; módulos empilhados. "
                      + ("2 disjuntores gerais MCCB lado a lado" if alim2 else "Disjuntor geral MCCB") + (" em cima" if cima else " embaixo")
@@ -780,6 +780,14 @@ def declaracao_temperatura(tl, L):
              f"covered by the standard warranty.")
 
 
+def _ret20(v, lg):
+    """v1.55.1: retorno de 20 anos só quando o .stat traz os extremos anuais (estações sem tabela ASHRAE, ex.: Chapecó, não trazem)."""
+    if v is None:
+        return ("sem extremo de retorno (a estação não tem tabela do ASHRAE Handbook)" if lg == "pt" else
+                "no return-period extreme (the station has no ASHRAE Handbook table)")
+    return (f"retorno de 20 anos {v:.1f} °C" if lg == "pt" else f"20-year return {v:.1f} °C")
+
+
 def _bloco_temperatura(ped, res, L):
     """Quadro 'ler antes de cotar' – curto; o detalhe está na seção 3.5 do estudo ATP. Só valores do arquivo climático e da simulação."""
     tl = temperatura_local(ped, res)
@@ -793,9 +801,9 @@ def _bloco_temperatura(ped, res, L):
               "detalhes no estudo ATP, seção 3.5)",
               "Site temperature – the main point we would like to align with you (sheltered room without air-conditioning; "
               "details in the ATP study, section 3.5)"),
-            L(f"- Ar externo {tl['ext_min']:.1f} … {tl['ext_max']:.1f} °C no ano típico; retorno de 20 anos {tl['ext_20']:.1f} °C{ur} "
+            L(f"- Ar externo {tl['ext_min']:.1f} … {tl['ext_max']:.1f} °C no ano típico; {_ret20(tl.get('ext_20'), 'pt')}{ur} "
               f"(arquivo {tl['arquivo']}; ASHRAE Fundamentals 2025 cap. 14 / NBR 16401-1).",
-              f"- Outdoor air {tl['ext_min']:.1f} … {tl['ext_max']:.1f} °C in the typical year; 20-year return {tl['ext_20']:.1f} °C{ur} "
+              f"- Outdoor air {tl['ext_min']:.1f} … {tl['ext_max']:.1f} °C in the typical year; {_ret20(tl.get('ext_20'), 'en')}{ur} "
               f"(file {tl['arquivo']}; ASHRAE Fundamentals 2025 ch. 14 / NBR 16401-1)."),
             L(f"- Ar na entrada dos módulos ≈ {tl['ar_min']:.0f} … {tl['ar_max']:.0f} °C; acima de {tl['Ta_max']:g} °C em {tl['h_fora']} h/ano "
               f"({_meses(tl['meses_fora'], lg)})" + (f"; pior caso sem inércia da sala: {cv['T_ar_max']:.0f} °C" if cv else "") + ".",

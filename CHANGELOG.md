@@ -6,6 +6,20 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.56.0 – 26/12/2026 – Localização do painel e rotas de instalação (2D, 3D, BIM)
+A RFQ de instalação passa a mostrar onde o painel fica no local e por onde passam os cabos, desenhado sobre a planta do cliente (REQ-ATV-038). Vale para todos os tipos de filtro; a Fraport (AHF) é o piloto.
+- **Novo `fsen/instalacao_local.py` e `dados/instalacao_regras.yaml`.** Entrada é o campo `instalacao` do pedido: planta do cliente (escala e origem), área livre, equipamentos existentes, QGBT com saídas e TCs, canaleta existente.
+  - Posição escolhida pela plataforma entre todas as que cabem na área livre: atende aos afastamentos e dá o menor cabo + obra civil nova.
+  - Afastamentos com fonte: frente 1,0 m e trás 0,7 m com porta traseira, ou 0,3 m só para o ar (IEC 60364-7-729 §729.513.2). Corredor do QGBT mantido livre; com o painel de frente para o QGBT, porta aberta + 700 mm. O ar quente atrás fica ≤ 2 m/s (PREMISSA).
+  - Rotas: força com o PE junto, na mesma rota; TCs e comunicação em eletroduto de aço a ≥ 200 mm da força (IEC 60364-4-44 §444.6.2). A rota aérea, que exigiria abrir o QGBT existente, entra só como alternativa.
+  - Os comprimentos medidos voltam ao cálculo do cabo (`dist_qgbt_m`, `dist_tc_m`), marcados "medido na planta – confirmar na vistoria".
+  - Saídas: planta A3 sobre o desenho do cliente, planta ampliada para a RFQ, corte com a circulação do ar, vista 3D, foto anotada (fotomontagem em escala só com 4 pontos medidos na vistoria), DXF em camadas e IFC4.
+- **RFQ de instalação, seção 3:** subseções 3.1 a 3.4 com os desenhos, a tabela de rotas e comprimentos e as verificações com fonte.
+- **Uma só frase de afastamentos** (`texto_afastamentos`) em todos os documentos. Saem os "1000/800/500 mm" que não tinham fonte.
+- **Correções da CASAN** (estação climática sem tabela ASHRAE; texto da Isc/IL sem faixa de incerteza) e 30 traduções EN.
+- **Fraport:** painel de frente para o QGBT, 1,50 m de corredor, 0,95 m até a parede. Alimentadores −QF1 ≈ 7,6 m e −QF2 ≈ 8,4 m (eram 20 m de PREMISSA); TCs ≈ 12,1 m; ≈ 2,2 m de canaleta nova (ATENÇÃO, obra civil).
+  - Com o cabo mais curto, o Ik1 no barramento sobe e o PE de 35 mm² do ramal do módulo fica ATENÇÃO: pede 50 mm² ou geral limitador.
+
 ## v1.55.0 – 25/12/2026 – Pendências do AHF/SVG fechadas com fontes publicadas
 Dados que dependiam de terceiros, agora tirados de normas e catálogos públicos. Cada valor tem a fonte citada; o que é aproximação continua marcado como PREMISSA:
 - **Disjuntor de referência** (`dados/disjuntores_referencia.yaml`, catálogo Schneider Compact NS 2011): prova que existe no mercado um disjuntor que cumpre o requisito. Não define a marca.

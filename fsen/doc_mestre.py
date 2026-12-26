@@ -1046,7 +1046,7 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                   "together in writing. Every value has its source (section 14); values still without a source are marked ASSUMPTION and the "
                   "open points are in section 13.")))
     try:                                                     # v1.50.0 (REQ-ATV-020): temperatura anual em destaque, na capa
-        from .doc_ativo import temperatura_local, declaracao_temperatura
+        from .doc_ativo import temperatura_local, declaracao_temperatura, _ret20
         _tl = temperatura_local(ped, res)
     except Exception:                                        # noqa: BLE001
         _tl = {}
@@ -1055,11 +1055,11 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
         _q = [[P(T(L, "Temperatura do local – sala abrigada, sem climatização",
                        "Site temperature – sheltered room without air-conditioning"), sH2)],
               [P(T(L, f"{_tl['local']}: ar externo de {_tl['ext_min']:.1f} °C (inverno) a {_tl['ext_max']:.1f} °C (verão) no ano típico; "
-                      f"retorno de 20 anos {_tl['ext_20']:.1f} °C. Ar na entrada dos módulos de ≈ {_tl['ar_min']:.0f} a ≈ {_tl['ar_max']:.0f} °C; "
+                      f"{_ret20(_tl.get('ext_20'), 'pt')}. Ar na entrada dos módulos de ≈ {_tl['ar_min']:.0f} a ≈ {_tl['ar_max']:.0f} °C; "
                       f"acima de {_tl['Ta_max']:g} °C em {_tl['h_fora']} h/ano (tardes de verão). Considerado no dimensionamento (estudo ATP, "
                       "seção 3.5).",
                       f"{_tl['local']}: outdoor air from {_tl['ext_min']:.1f} °C (winter) to {_tl['ext_max']:.1f} °C (summer) in the typical "
-                      f"year; 20-year return {_tl['ext_20']:.1f} °C. Air at the module inlet from ≈ {_tl['ar_min']:.0f} to ≈ {_tl['ar_max']:.0f} °C; "
+                      f"year; {_ret20(_tl.get('ext_20'), 'en')}. Air at the module inlet from ≈ {_tl['ar_min']:.0f} to ≈ {_tl['ar_max']:.0f} °C; "
                       f"above {_tl['Ta_max']:g} °C for {_tl['h_fora']} h/year (summer afternoons). Taken into account in the sizing (ATP study, "
                       "section 3.5)."))],
               [P(T(L, f"Pedimos, por gentileza, que a cotação traga a corrente do módulo com ar de entrada de 0 a {_Tm} °C (a cada 5 °C) "
@@ -1116,6 +1116,10 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                  f"{_pr['T_ar_max']:.0f} °C (typical year – ATP study, section 3.5)")],
            [T(L, "Temperatura externa máxima", "Maximum outdoor temperature"),
             f"{ped.temp_externa_max_c:g} °C" if not _st.get("tbs_04") else
+            T(L, f"TBS de projeto 0,4 % = {_st['tbs_04']:.1f} °C, calculada do ano típico ({_an['clima']['local']}; a estação não "
+                 "tem tabela do ASHRAE Handbook, sem extremos de retorno)",
+                 f"design dry bulb 0.4 % = {_st['tbs_04']:.1f} °C, calculated from the typical year ({_an['clima']['local']}; the station "
+                 "has no ASHRAE Handbook table, no return-period extremes)") if _st.get("ext_20anos") is None else
             T(L, f"TBS de projeto 0,4 % = {_st['tbs_04']:.1f} °C; máxima anual média {_st['ext_max_media']:.1f} °C; retorno 20 anos "
                  f"{_st['ext_20anos']:.1f} °C ({_an['clima']['local']}, ASHRAE 2025)",
                  f"design dry bulb 0.4 % = {_st['tbs_04']:.1f} °C; mean annual extreme {_st['ext_max_media']:.1f} °C; 20-year return "
@@ -1894,8 +1898,10 @@ def base_tecnica(ped, res, L, T, P, tab, sH2=None):
              T(L, f"arquivo {an['clima'].get('arquivo', '')} (TMYx 2011–2025, climate.onebuilding.org); ASHRAE Handbook – Fundamentals 2025 cap. 14; "
                   "ABNT NBR 16401-1", f"file {an['clima'].get('arquivo', '')} (TMYx 2011–2025, climate.onebuilding.org); ASHRAE Handbook – "
                   "Fundamentals 2025 ch. 14; ABNT NBR 16401-1"), D + " / " + N, "—"),
-            (T(L, "Extremos de retorno", "Return-period extremes"), f"20 a: {st_.get('ext_20anos', 0):.1f} °C; 50 a: {st_.get('ext_50anos', 0):.1f} °C"
-             if L == "pt" else f"20 y: {st_.get('ext_20anos', 0):.1f} °C; 50 y: {st_.get('ext_50anos', 0):.1f} °C",
+            (T(L, "Extremos de retorno", "Return-period extremes"), (f"20 a: {st_['ext_20anos']:.1f} °C; 50 a: {st_['ext_50anos']:.1f} °C"
+             if L == "pt" else f"20 y: {st_['ext_20anos']:.1f} °C; 50 y: {st_['ext_50anos']:.1f} °C")
+             if st_.get("ext_20anos") is not None else T(L, "não disponível (estação sem tabela do ASHRAE Handbook)",
+                                                            "not available (station without ASHRAE Handbook table)"),
              T(L, "distribuição de Gumbel sobre os extremos anuais – ASHRAE Handbook – Fundamentals 2025 cap. 14",
                "Gumbel distribution of annual extremes – ASHRAE Handbook – Fundamentals 2025 ch. 14"), D, "—"),
             (T(L, "Sala abrigada: inércia, calor interno, insolação", "Sheltered room: inertia, internal heat, solar gain"),

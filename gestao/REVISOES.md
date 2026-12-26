@@ -808,3 +808,13 @@ Continuam pendentes porque só terceiros resolvem:
 - carga do C.A.G. (cliente);
 - §10.10/§10.11 e suportes ensaiados (montadora);
 - curto e arco com o tempo de 50 ms do disjuntor do QGBT (instaladora/cliente).
+
+## Revisão – v1.56.0 – 2026-12-26 00:54
+- Requisitos: 210 | APROVADO 130 | ATENÇÃO 52 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261226_0033 (filtro ativo: AHF-1200A-380V_20261226_0033 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.56.0):** a regressão do REQ-PNL-033 é o ID duplicado de sempre (alternância REQ-PNL-032/033, sem efeito real). Fraport 0033: 0 Traceback, 0 textos sem tradução, PDFs ao fabricante citam só a CoePower, RFQ de instalação/DXF/IFC/e-mail sem o nome do fornecedor. Localização: painel de frente para o QGBT, corredor 1,50 m, parede 0,95 m, ar atrás 0,91 m/s; -QF1 7,6 m, -QF2 8,4 m, TCs 12,1 m (antes 20/30 m PREMISSA); canaleta nova ≈ 2,2 m (ATENÇÃO). **Achado:** com o alimentador real mais curto, o Ik1 fase-PE no barramento vai a 33,6 kA e o PE de 35 mm² do ramal do módulo pede 48 mm² a 50 ms → PE de 50 mm² ou geral limitador (decisão do engenheiro). Pendências: posição das reservas 105/107, TCs e saída de cabos do QGBT na vistoria; 4 pontos para fotomontagem; estender ao senoidal e aos bancos. CASAN G4 (v1.55.1 + clima): 0 Traceback, 0 sem tradução.

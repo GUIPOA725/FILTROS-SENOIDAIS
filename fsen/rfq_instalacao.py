@@ -18,6 +18,7 @@ import zipfile
 
 from . import rtm_rfq as RR
 from . import rfq_montadora as RM
+from . import instalacao_local as IL
 
 
 def _so_filtros(s):
@@ -168,6 +169,50 @@ def _ka_cima(x):
     return _v(math.ceil(float(x) * 10 - 1e-9) / 10, 1)
 
 
+def _secao_localizacao(D, lay, ajp=lambda t: t):
+    """3.1 a 3.4: planta com o painel, as zonas livres e as rotas; corte; vista 3D; foto; verificações; arquivos BIM."""
+    a, eq, cfg = lay["arquivos"], lay["eq"], lay["cfg"]
+    tit = (cfg.get("planta") or {}).get("titulo", "planta do cliente")
+    D.titulo(2, "3.1", "Posição do painel e rotas dos cabos (planta)")
+    D.par(f"Desenho sobre a planta do cliente {tit}. Coordenadas em metros a partir do canto do {lay['qgbt'].get('id', 'QGBT')}. "
+          "A posição foi escolhida pela plataforma entre todas as que cabem na área livre: atende aos afastamentos de "
+          "frente, trás e corredor do QGBT e dá o menor comprimento de cabo + obra civil nova.")
+    D.figura(a["planta_png"], 470)
+    D.titulo(2, "3.2", "Corte e circulação do ar")
+    D.figura(a["corte_png"], 470)
+    if a.get("iso_png"):
+        D.titulo(2, "3.3", "Vista 3D da instalação")
+        D.figura(a["iso_png"], 430)
+    if a.get("foto_png"):
+        D.par("Foto do local (" + a.get("foto_msg", "") + ").", pequeno=True)
+        D.figura(a["foto_png"], 300)
+    D.titulo(2, "3.4", "Rotas, comprimentos e verificações")
+    rows = [["Circuito", "Rota", "Comprimento"]]
+    for r in lay["rotas"]:
+        cb = next((c for c in eq.get("cabos") or [] if c.get("tag") == r["tag"]), None)
+        rota = ("canaleta existente no piso + prolongamento novo até a base do painel" if lay["tipo_rota"] == "piso"
+                else f"leito aéreo a {r['pts'][1][2]:.1f} m")
+        rows.append([f"Alimentador {r['tag']}" + (f" – {cb['texto']}" if cb and cb.get("texto") else ""),
+                     rota + "; condutor PE junto, na mesma rota", f"≈ {r['L_cabo']:.1f} m por condutor"])
+    if lay["rota_tc"]:
+        rows.append(["TCs e comunicação (QGBT → painel)", "eletroduto de aço próprio, ≥ 200 mm da força (IEC 60364-4-44 §444.6.2)",
+                     f"≈ {lay['rota_tc']['L']:.1f} m"])
+    if lay.get("alt"):
+        rows.append([f"Alternativa ({'aérea' if lay['alt_tipo'] == 'aerea' else 'no piso'})",
+                     "exige abrir o teto do QGBT existente – não adotada" if lay["alt_tipo"] == "aerea" and not lay["qgbt"].get("alteravel")
+                     else "para comparação", f"≈ {max(x['L_cabo'] for x in lay['alt']):.1f} m"])
+    D.tabela(rows, [150, 240, 90])
+    D.tabela([["Verificação", "Valor", "Critério", "Situação", "Fonte"]]
+             + [[v["item"], v["valor"], v["criterio"], v["st"], v["fonte"]] for v in lay["verificacoes"]], [85, 105, 90, 45, 155])
+    D.par("Comprimentos = percurso medido na planta × 1,05 + 1,0 m por ponta (PREMISSA). A instaladora confirma na vistoria a "
+          "posição das gavetas reserva, dos TCs e da saída de cabos do QGBT e informa qualquer diferença antes da proposta. "
+          f"Arquivos para sobrepor ao projeto do cliente: {os.path.basename(a['dxf'])} (DXF, camadas por sistema) e "
+          f"{os.path.basename(a['ifc'])} (IFC4, para visualizador BIM).", pequeno=True)
+    for p_ in (lay["qgbt"].get("premissas"),):
+        if p_:
+            D.item("PREMISSA: " + ajp(p_))
+
+
 def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
     from . import doc_ativo as DA, relatorio_final as RF
     esc = res["escolha"]
@@ -264,6 +309,14 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
         D.item(ajp(t))
     D.par("As fotos do levantamento de campo estão no anexo; distâncias, rota dos cabos e estado dos chassis do QGBT precisam ser "
           "confirmados na vistoria antes da proposta (vistoria recomendada).", pequeno=True)
+    lay = None
+    try:                                                # v1.56.0: localização do painel e rotas sobre a planta do cliente
+        lay = IL.gerar(ped, res, pn, pasta, cod, log)
+    except Exception as ex:                             # noqa: BLE001
+        import traceback
+        log(f"   (localização do painel não gerada: {type(ex).__name__}: {ex})\n{traceback.format_exc()[-600:]}")
+    if lay and lay.get("ok"):
+        _secao_localizacao(D, lay, ajp)
 
     D.titulo(1, "4", "Requisitos do cliente final para a instalação", quebra=True)
     D.par("Cada linha precisa de resposta na proposta: atende, atende com alternativa (descrever) ou não atende.")
@@ -279,7 +332,7 @@ def gerar(ped, res, pn, pasta, cod, versao="", anexos=None, log=print):
                          f"(L × A × P) + base {dim.get('base', 100)} mm"],
               ["Peso", f"≈ {pn['peso_kg']} kg com os módulos (olhais de içamento no topo)"],
               ["Ar de refrigeração", "entra pela frente e sai por trás (portas perfuradas): não encostar o fundo na parede"],
-              ["Afastamentos", "frente ≥ 1000 mm (retirada de módulo), trás ≥ 800 mm, acima ≥ 500 mm"],
+              ["Afastamentos", IL.texto_afastamentos()],
               ["Entrada de cabos", "por baixo, pelas placas de passagem com prensa-cabos"],
               *([["Duas alimentações no mesmo gabinete", "o gabinete recebe 2 alimentadores, esquerdo e direito (um por disjuntor geral, cada um de uma "
                   "reserva do QGBT); identificar os cabos e as 2 reservas com o nome do disjuntor do painel; para qualquer intervenção, "

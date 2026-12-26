@@ -1127,7 +1127,7 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         "trilhos + 4 × M6 frontais", "apoio lateral nos trilhos, não só nas orelhas", True,
         CK.ATENCAO if pn["modulo"].get("peso_estimado") else CK.APROVADO)
     add("Acesso", "frente: módulos, disjuntores e IHM; trás: bornes, canaletas e barra PE (portas com 90° livres)",
-        "frente ≥ 1000 / trás ≥ 800 / acima ≥ 500 mm", "manutenção (NBR 5410 / NR-10)", True)
+        "frente ≥ 1000 / trás ≥ 700 / acima ≥ 200 mm", "IEC 60364-7-729 §729.513.2", True)
 
 
 # ----------------------------------------------------------------------------------------------- folhas A3
@@ -1197,8 +1197,8 @@ def _topo(c, m, x0, y0, w, h, mm):
     c.setFont("Helvetica", 8)
     c.drawString(X(0), Y(-Lmax) - 30, f"Rack sem placa de montagem: montantes perfurados a {m['y_placa']:.0f} mm da porta, módulos nos trilhos, "
                                      "tampas cegas nos vãos.")
-    c.drawString(X(0), Y(-Lmax) - 41, "Não encostar a traseira na parede: deixar ≥ 800 mm atrás, ≥ 1000 mm na frente e ≥ 500 mm acima "
-                                      "(frente: retirada dos módulos; acima: PREMISSA – ar quente).")
+    c.drawString(X(0), Y(-Lmax) - 41, "Não encostar a traseira na parede: deixar ≥ 700 mm atrás, ≥ 1000 mm na frente e ≥ 200 mm acima "
+                                      "(IEC 60364-7-729 §729.513.2; localização na planta do RFQ de instalação).")
 
 
 def _lang_en():
