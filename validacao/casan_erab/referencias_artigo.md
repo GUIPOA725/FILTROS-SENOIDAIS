@@ -12,6 +12,7 @@ Regra: V e P entram; M entra só como citação de apoio; B fica até ser confer
 | V | B. Xie, L. Zhou, M. Mao et al., "Analysis of resonance and harmonic amplification for grid-connected inverters", *IET Gener. Transm. Distrib.* 13(10), abr/2019. doi:10.1049/iet-gtd.2018.6499 | Amplificação harmônica sempre acompanha baixa margem de estabilidade; o centro da distribuição harmônica é onde a margem é menor – o conversor precisa de margem de fase contra as harmônicas de fundo da rede. Base teórica para a amplificação de 2–2,5 kHz do AHF. |
 | V | X. Chen, K. Dai, C. Xu et al., "Harmonic Compensation and Resonance Damping for Shunt Active Power Filter with Selective Closed-Loop Regulation of Terminal Voltage", *IET Power Electronics* 10(6), dez/2016. doi:10.1049/iet-pel.2016.0344 | Com ressonância paralela entre a impedância da linha e carga capacitiva, o APF convencional (que só compensa a corrente da carga) não elimina a distorção da tensão no PCC; propõe condutância virtual seletiva. Exatamente o mecanismo da CASAN (C da MT + L da Celesc). |
 | B | Overview "Damping techniques for grid-connected VSC based on LCL filter", *Renew. Sustain. Energy Rev.* (ScienceDirect S1364032117311206) | Lacuna: a maioria dos trabalhos supõe rede sem harmônicas – o nosso caso é rede distorcida e ressonante (contribuição do artigo). |
+| V | K. Lee, W. Yao, D. Carnovale, Y. Huang, "Harmonics Performance and System Stability Evaluation between 18-Pulse and LCL Filter Based Active Front End Converters under Weak Grid Condition", IEEE APEC 2017, pp. 2476–2483 (texto completo, Drive da Electric) | Conversor PWM com LCL em rede fraca: ressonância LCL+rede cai para ≈1,98 kHz e domina o espectro (THDi 19,6 % simulado, 32,3 % medido em 10 kW, no limite da instabilidade); corrigido reduzindo a banda do controle de corrente de 220 para 110 Hz. O retificador a diodos é inerentemente estável na mesma rede. Mesmo fenômeno e faixa da CASAN (2–2,5 kHz). |
 
 ## 2. Inversor 6 pulsos, indutor CC × reator CA, barramento CC
 | St | Referência | O que sustenta |
@@ -34,6 +35,7 @@ Regra: V e P entram; M entra só como citação de apoio; B fica até ser confer
 | St | Referência | O que sustenta |
 |---|---|---|
 | V | IEEE Std 1531-2020, *Guide for the Application and Specification of Harmonic Filters* (aprovada 24/09/2020) | Norma do passivo shunt (dimensionamento, componentes, proteção). Ressonância paralela abaixo da sintonia (h 4,8 → paralela abaixo de 288 Hz) – conferir a cláusula no texto da norma. |
+| V | IEEE Std 1531-2003, *Guide for Application and Specification of Harmonic Filters* (texto completo, Drive da Electric) | §6.6.2: o filtro sintonizado cria ressonância paralela com o sistema logo abaixo da sintonia; desvios dos componentes ou da rede a deslocam e pode haver "amplificação de tensão danosa" – por isso sintonizar 3–15 % abaixo. §6.6.6.2: o passa-banda tem ressonância paralela alta abaixo da sintonia e filtragem pobre muito acima dela. §5.2.8: o filtro passa-alta amortecido é usado para atenuar notches de comutação (Ludbrook 1988). Citar a 2003 com cláusula; a 2020 só como edição vigente. |
 | B | EC&M "The Devil in the Details" | Ressonância paralela ~1 ordem abaixo da sintonia (secundária – só apoio). |
 
 ## 5. 2–150 kHz (supraharmônicas) e chaveamento do AHF
@@ -63,4 +65,4 @@ Regra: V e P entram; M entra só como citação de apoio; B fica até ser confer
 
 ## Lacunas desta rodada
 - Não achei estudo de campo público passivo × ativo em estação de bombeamento de água (só comparação de fabricante em data center – Mirus, viés comercial). → reforça a originalidade do artigo.
-- Ainda abrir o texto: IEEE 1531 (cláusula da ressonância paralela – norma paga), Wu & Lu 2014 (Springer fora do ar), Rönnberg 2017 (ScienceDirect/DiVA bloqueados). ResearchGate pede verificação anti-robô na busca (não marcada) – abrir pelos links diretos dos artigos.
+- Ainda abrir o texto: Wu & Lu 2014 (Springer fora do ar), Rönnberg 2017 (ScienceDirect/DiVA bloqueados). ResearchGate pede verificação anti-robô na busca (não marcada) – abrir pelos links diretos dos artigos.
