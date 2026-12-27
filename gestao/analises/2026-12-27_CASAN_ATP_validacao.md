@@ -36,6 +36,9 @@ Etapa de 2 inversores (a medição do INV500 tem THDv 9,9 % = DJ_2inv), medido I
 | 8 | 162 | 15,8 | 100 | 24,0 | 8,1 | 26,6 | 2,26 |
 Conclusão: o indutor CC equivalente fica entre 1,5 e 3 % (≥ 5 % descartado); o Cdc não é identificável pela corrente a plena
 carga. A I7 simulada fica ~2 p.p. abaixo em todos os casos (sensível ao ângulo do V7 de fundo e ao desequilíbrio).
+Referências similares públicas: Cdc – ABB ACS880-04F (400 V) 649 A = 14 mF, 725 A = 21 mF (“DC connection data”) → os 15,8 mF
+do modelo estão na faixa; indutor CC – WEG (interno até o tamanho G; tamanho H com reator de 3 %), Yaskawa A1000 grande com reator CC
+interno equivalente a 3 %. O manual de manutenção CFW-11 R05 (seção 4.4.3) não está aberto ao público.
 Diagrama: `validacao/casan_erab/figuras/diagrama_link_cc.png`.
 
 ## Alternativas

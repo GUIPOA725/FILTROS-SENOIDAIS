@@ -38,7 +38,11 @@ cargas:
                identificacao_link_cc: "validacao/casan_erab/link_cc_varredura.py (etapa de 2 inversores = THDv 9,9 % da medição):
                  ldc 1,5–3 % (30–61 µH lado CC por inversor) reproduz I5 e THDi medidos com erro 0,8–1,1 p.p.; 5 % e 8 % ficam fora (1,5–2,3 p.p.).
                  O capacitor CC (6–40 mF) quase não muda o espectro a plena carga: não é identificável pela medição de corrente – precisa da WEG
-                 ou da ondulação medida no barramento CC. Mantido 3 % e 40 µF/kW (15,8 mF por inversor)"}
+                 ou da ondulação medida no barramento CC. Mantido 3 % e 40 µF/kW (15,8 mF por inversor)",
+               referencia_similar: "Cdc – ABB ACS880-04F hardware manual (mar/2019), 'DC connection data', UN 400 V: 649 A = 14 mF, 725 A = 21 mF
+                 → 15,8 mF do modelo dentro da faixa de inversor similar (mesma classe de corrente). Indutor CC – WEG brochura pág. 12 (interno até G,
+                 sem reator adicional) e WEG manual F–H: tamanho H exige reator de 3 %; Yaskawa A1000 grande: reator CC interno equivalente a 3 %.
+                 Manual de manutenção CFW-11 R05 (seção 4.4.3, banco de capacitores e indutor da mecânica G) existe mas só com login/captcha"}
   gerador: {inversor_cv: 300, THDv_pct: 14.5, obs: "alimentado só por gerador – caso à parte"}
 calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o DJ geral, 3 inversores, 1184 kW
   S_tr: 2000000.0
