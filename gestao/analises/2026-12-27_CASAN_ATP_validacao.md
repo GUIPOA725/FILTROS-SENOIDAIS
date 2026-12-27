@@ -36,7 +36,7 @@ Inversor 500 cv medido: I1 ~590 A, THDi 32–34 % (guia WEG CFW-11 com indutor C
 - Sem a capacitância de MT: AHF 6,7 % × passivo 7,1 %.
 
 ## Pendências
-- Código da placa do CFW-11 (capacitor CC, indutor CC / reator de linha, filtro RFI) – manual WEG.
+- CFW-11 identificado: CFW110720T4SZ, tamanho G, indutor CC interno, 2 kHz (brochura WEG 50019076 pág. 12, 19, 33). Falta o valor do indutor CC e do capacitor CC (WEG não publica).
 - LCL, atraso e amortecimento ativo reais do AHF SiC – CoePower.
 - C_mt da rede Celesc (dado da concessionária ou sensibilidade).
 - Caso "AHF ligado sem injeção" (comp_harm False) dá erro no deck do ATP – corrigir.

@@ -27,9 +27,14 @@ rede:
     - {de: QTA, para: CCM, n_par: 5, mm2: 185, m: 10}
   capacitores_fp: false     # Guilherme 27/12/2026: não há banco de correção na instalação
 cargas:
-  inversores: {fabricante: WEG, modelo: CFW-11, codigo: null, n: 3, cv: 500, retificador: diodo_6p,
-               ldc_pct: 3.0, fsw_hz: 2000, P_kw_cada: 395,
-               obs: "código da placa não fotografado; THDi medido 32–34 % (I1 ~590 A) dentro do guia WEG com indutor CC (30–40 %)"}
+  inversores: {fabricante: WEG, modelo: CFW-11, codigo: CFW110720T4SZ, tamanho: G, n: 3, cv: 500, retificador: diodo_6p,
+               I_nom_ND_A: 720, I_nom_HD_A: 560, motor_ND_380V_60Hz: "370 kW / 500 cv (IEC)",
+               entrada: indutor_cc_interno, ldc_pct: 3.0, fsw_hz: 2000, P_kw_cada: 395,
+               fonte: "código: etiqueta junto à IHM (foto de campo 05/03/2024 10:09:59, leitura com foto borrada);
+                       tamanho G, corrente e motor: brochura WEG CFW11 50019076 pág. 19 e 33 ('Models 720T4 and 760T4 (Frame G)');
+                       indutor CC interno até o tamanho G, sem reator de linha adicional: pág. 12; chaveamento 2 kHz (F, G, H): pág. 33",
+               premissa: "valor do indutor CC (3 %) e capacitor do barramento CC não publicados pela WEG – 3 % coerente com a THDi medida",
+               obs: "THDi medido 32–34 % (I1 ~590 A) dentro do guia WEG com indutor CC (30–40 %)"}
   gerador: {inversor_cv: 300, THDv_pct: 14.5, obs: "alimentado só por gerador – caso à parte"}
 calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o DJ geral, 3 inversores, 1184 kW
   S_tr: 2000000.0
@@ -62,6 +67,6 @@ alternativas:
                            com hmax 13 a faixa cai a 5,5–6,6 V. LCL mais amortecido e atraso 99 % não mudam. Referência do AHF
                            no modelo é iterativa (não malha fechada contínua) – limitação declarada para as ordens altas"}
 pendencias:
-  - "código da placa do CFW-11 (capacitor CC, indutor CC ou reator de linha, filtro RFI) – manual WEG"
+  - "CFW-11 0720 T4: valor do indutor CC e do capacitor do barramento CC (WEG não publica) – pedir à WEG"
   - "LCL, atraso e amortecimento ativo reais do AHF SiC – CoePower"
   - "capacitância da rede de MT (C_mt_nf) – dado da Celesc ou sensibilidade"
