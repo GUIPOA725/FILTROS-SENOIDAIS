@@ -6,6 +6,12 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.60.0 – 27/12/2026 – ATP com a rede completa e biblioteca de casos de campo validados (CASAN)
+- **`fsen/atp_ativo.py` – rede completa no ATP:** nó de MT opcional com capacitância da rede (`C_mt_nf`, `V_mt`, `R_mt_fator`), X/R da rede separado (`xr_rede`), cabos em série com o trafo (`serie_R`, `serie_L`), assimetria por fase (`fase_tr`), distorção de fundo com ângulo (`v_fundo` = [%, graus]) e ramos passivos sintonizados (`passivo` = kvar, h, q, n). Valores padrão neutros: os decks antigos saem iguais.
+- **Novo `fsen/casos_campo.py` + `dados/casos_campo/`:** caso de campo validado salvo para reaproveitar (`listar`, `carregar`, `parecidos`, `rede`). Primeiro caso: CASAN ERAB Chapecó (2 × 1000 kVA, 3 × CFW-11 500 cv), com rede do PTW, Thévenin medido, calibração, passivo do ET-133 e AHF SiC.
+- **Validação contra o Dranetz (DJ geral, 3 inversores):** THDv simulada 12,47 / 11,59 / 10,96 % × medida 12,50 / 11,55 / 11,36 %; I5 dentro de 5 %. Scripts e dados em `validacao/casan_erab/`; análise em `gestao/analises/2026-12-27_CASAN_ATP_validacao.md`.
+- **Integração das plataformas:** medição lida pela PlataformaQEE (.ddbx), rede lida pelo leitor de PTW da PlataformaPROTECAO (só leitura) e simulação no ATP da plataforma de filtros.
+
 ## v1.59.0 – 27/12/2026 – Instalação no local e RFQ da instaladora para banco, sintonizado e senoidal
 - **Instalação no local para todos os tipos de filtro:** o banco dessintonizado, o filtro sintonizado e o filtro senoidal em caixa também geram a pasta `07_Instalacao`, como o filtro ativo.
   - Conteúdo: planta, corte, modelo 3D/BIM, DXF, IFC e verificações com fonte (afastamentos IEC 60364-7-729, separação força × sinal IEC 60364-4-44, entrada dos cabos IEC 60364-5-52).

@@ -119,6 +119,19 @@ class RedeHF:
     carga_med: Dict[int, Any] = dataclasses.field(default_factory=dict)
     P_med_w: float = 0.0
     Q_med_var: float = 0.0
+    # v1.60.0 (estudo CASAN, passivo × ativo): rede desequilibrada, capacitância da MT e filtro passivo sintonizado
+    fase_tr: Dict[str, float] = dataclasses.field(default_factory=dict)   # multiplicador da impedância trafo→barra por fase
+    #                                  ({"A": 1.3} = fase A com 30 % mais impedância – ex.: condutores em paralelo desligados)
+    C_mt_nf: float = 0.0             # nF por fase à terra no lado de MT (cabos/rede da concessionária) – exige scc_mva > 0:
+    #                                  a Scc fica antes do nó de MT e a capacitância é referida à BT por (V_mt/V)²
+    V_mt: float = 23100.0            # V linha do primário (só para referir C_mt_nf)
+    R_mt_fator: float = 0.0          # amortecimento da MT: R em paralelo com a Scc = fator × X(60 Hz); 0 = sem
+    xr_rede: float = 10.0            # X/R da rede a montante (10 = RQ = 0,1·XQ da IEC 60909-0, como antes)
+    serie_R: float = 0.0             # Ω por fase em série com o trafo (cabos trafo → barra, equivalente dos paralelos)
+    serie_L: float = 0.0             # H por fase (idem) – fase_tr multiplica trafo + série
+    passivo: List[Dict[str, float]] = dataclasses.field(default_factory=list)
+    #                                  ramos sintonizados na barra: {"kvar": Q efetivo a V e f1 (total do ramo), "h": sintonia,
+    #                                  "q": fator de qualidade do reator (X_L(h)/R), "n": estágios iguais em paralelo}
 
     # ---------------------------------------------------------------- derivados
     @property
@@ -134,8 +147,32 @@ class RedeHF:
         R = X / self.xr_tr
         if self.scc_mva:
             XQ = self.V ** 2 / (self.scc_mva * 1e6)
-            X, R = X + XQ, R + 0.1 * XQ
+            X, R = X + XQ, R + XQ / self.xr_rede
         return R, X / self.w1
+
+    def mt_split(self):
+        """Com C_mt_nf: (R, L) da rede a montante (Scc) e (R, L) só do trafo, referidos à BT; senão None."""
+        if not (self.C_mt_nf and self.scc_mva):
+            return None
+        Zb = self.V ** 2 / self.S_tr
+        Z = self.z_pct / 100 * Zb
+        X = Z * self.xr_tr / math.sqrt(1 + self.xr_tr ** 2)
+        XQ = self.V ** 2 / (self.scc_mva * 1e6)
+        return (XQ / self.xr_rede, XQ / self.w1), (X / self.xr_tr, X / self.w1)
+
+    def C_mt_bt(self):
+        """Capacitância de MT por fase referida à BT (F)."""
+        return self.C_mt_nf * 1e-9 * (self.V_mt / self.V) ** 2
+
+    def passivo_RLC(self, ramo):
+        """R, L, C por fase (estrela) de um ramo sintonizado: Q efetivo = V²/(Xc − XL) a f1, XL = Xc/h², R = XL·h/q."""
+        Q = float(ramo["kvar"]) * 1e3
+        h = float(ramo["h"])
+        Xef = self.V ** 2 / Q
+        Xc = Xef * h * h / (h * h - 1)
+        XL = Xc / (h * h)
+        q = float(ramo.get("q", 50.0))
+        return XL * h / q, XL / self.w1, 1 / (self.w1 * Xc)
 
     def isc(self):
         """Corrente de curto (A) na barra, sem fator c (a da razão Isc/IL da IEEE 519) – trafo + rede."""
@@ -333,16 +370,32 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     Rt, Lt = r.trafo_RL()
     if r.trafo_curto:
         Rt, Lt = 1e-6, 0.0
+    sp = None if r.trafo_curto else r.mt_split()           # v1.60.0: nó de MT com capacitância (Scc antes, trafo depois)
     for k in FASES:
         if vz:
             a(_ramo(f"SRC{k}", "", R=1e-6))                      # varredura: fonte ideal = curto
-        a(_ramo(f"SRC{k}", f"TR{k}", R=Rt, L=Lt))
+        ft = float((r.fase_tr or {}).get(k, 1.0))
+        n_tr = f"SRC{k}"
+        if sp:
+            (RQ, LQ), (Rt, Lt) = sp
+            a(_ramo(f"SRC{k}", f"MT{k}", R=RQ, L=LQ))
+            if r.R_mt_fator > 0:
+                a(_ramo(f"SRC{k}", f"MT{k}", R=r.R_mt_fator * LQ * r.w1))
+            a(_ramo(f"MT{k}", "", R=0.01, C=r.C_mt_bt()))
+            n_tr = f"MT{k}"
+        a(_ramo(n_tr, f"TR{k}", R=(Rt + r.serie_R) * ft, L=(Lt + r.serie_L) * ft))
         if r.Rp_tr_fator > 0 and not r.trafo_curto:
-            a(_ramo(f"SRC{k}", f"TR{k}", R=r.Rp_tr_fator * Lt * r.w1))
+            a(_ramo(n_tr, f"TR{k}", R=r.Rp_tr_fator * Lt * ft * r.w1))
         if r.C_tr:
             a(_ramo(f"TR{k}", "", C=r.C_tr))
         if r.C_tr_serie and not r.trafo_curto:
-            a(_ramo(f"SRC{k}", f"TR{k}", R=0.1, C=r.C_tr_serie))       # v1.53.0: capacitância série do enrolamento
+            a(_ramo(n_tr, f"TR{k}", R=0.1, C=r.C_tr_serie))       # v1.53.0: capacitância série do enrolamento
+    for j, rp in enumerate(r.passivo or []):                 # v1.60.0: filtro passivo sintonizado (estrela isolada por ramo)
+        Rp_, Lp_, Cp_ = r.passivo_RLC(rp)
+        for k in FASES:
+            a(_ramo(f"PF{j}{k}", f"PG{j}{k}", R=Rp_, L=Lp_))
+            a(_ramo(f"PG{j}{k}", f"PN{j}", R=1e-4, C=Cp_))
+        a(_ramo(f"PN{j}", "", R=1e6))
     # alimentador dos inversores (agregado)
     npar = r.n_drv * r.cabo_par
     Rc = r.cabo_R_mohm_m * 1e-3 * r.cabo_m / npar
@@ -431,6 +484,8 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     for k in FASES:
         a(_medidor(f"TR{k}", f"BUS{k}"))           # corrente da rede (trafo)
         a(_medidor(f"BUS{k}", f"FD{k}"))           # corrente dos inversores
+        for j in range(len(r.passivo or [])):
+            a(_medidor(f"BUS{k}", f"PF{j}{k}"))    # v1.60.0: corrente do ramo passivo j
         if r.Cx_uf > 0:
             a(_medidor(f"RC{k}", f"CX{k}"))        # corrente nos capacitores EMC dos inversores
         if igbt:
@@ -463,6 +518,12 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         # ATP tipo 14 = cosseno → seno de referência com −90°
         a(_fonte(14, f"SRC{k}", Vp * r.fonte_amp, r.f1, math.degrees(DEFAS[k]) + r.fonte_fase_graus - 90.0))
         for h, pct in sorted((r.v_fundo or {}).items()):   # fundo da rede: fase 0° (premissa – ângulo não medido)
+            if isinstance(pct, (list, tuple)):             # v1.60.0: [%, ângulo° em relação a h × fundamental] – medido (Thévenin)
+                pc, ang = float(pct[0]), float(pct[1])
+                if pc > 0 and not r.trafo_curto:
+                    a(_fonte(14, f"SRC{k}", Vp * pc / 100.0, r.f1 * h,
+                             h * (math.degrees(DEFAS[k]) + r.fonte_fase_graus - 90.0) + ang))
+                continue
             if pct > 0 and not r.trafo_curto:
                 a(_fonte(14, f"SRC{k}", Vp * pct / 100.0, r.f1 * h, h * math.degrees(DEFAS[k]) - 90.0))
     for k in ([] if vz else FASES):                # carga medida: corrente consumida = −(corrente injetada)

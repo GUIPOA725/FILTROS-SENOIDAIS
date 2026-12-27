@@ -1,0 +1,42 @@
+# CASAN ERAB Chapecó – ATP validado contra a medição (v1.60.0, 27/12/2026)
+
+Caso salvo para reaproveitar: `dados/casos_campo/casan_erab_chapeco.yaml` + `fsen/casos_campo.py`
+(`rede("casan_erab_chapeco", alternativa=...)`). Scripts e dados medidos: `validacao/casan_erab/`.
+
+## Integração das plataformas
+- **QEE** (`C:\PlataformaQEE`, `qee/formas_onda`, `dranetz_ddb`): leitura direta dos .ddbx – alvos (`alvo_medido.json`) e
+  equivalente de Thévenin por harmônica (`thevenin.json`, etapas 2 → 3 inversores, Z = −ΔV/ΔI).
+- **PROTEÇÃO** (`protecao/ptw_input.ler`, só leitura): rede do PTW CASAN001 – Celesc 2000 A X/R 8, 2 × 1000 kVA
+  1,03 + j5,89 %, tap −4,85 %, cabos 5/6 × 150 mm² (5 m + 50 m) e 5 × 185 mm² (10 m).
+- **FILTROS / ATP** (`fsen/atp_ativo.py`): rede completa com nó de MT, assimetria por fase, cabos em série, passivo e AHF.
+
+## Conferência da rede
+- Impedância calculada pelo PTW 21,9 µH × medida 23,1–26,8 µH (fase C/B/A) → fase_tr 1,04/1,127/1,25.
+- Distância dos cabos: GPS das fotos de campo – subestação a 39 m em linha reta do painel do DJ geral (caminho 50–80 m) →
+  confirma os 65 m do PTW (os 250 m citados no Eng-Tips em 2024 não se confirmam).
+- Sem banco de correção de FP na instalação → a capacitância da ressonância 2–3 kHz fica na rede de MT (PREMISSA C_mt 200 nF).
+
+## Validação (DJ geral, 3 inversores, 1184 kW) – simulado / medido
+| Fase | THDv % | V5 % | I5 A | THDi % |
+|---|---|---|---|---|
+| A | 12,47 / 12,50 | 8,86 / 8,82 | 465 / 455 | 26,5 / 27,6 |
+| B | 11,59 / 11,55 | 8,16 / 8,14 | 475 / 454 | 27,4 / 26,6 |
+| C | 10,96 / 11,36 | 7,48 / 8,08 | 473 / 451 | 26,4 / 25,3 |
+
+Inversor 500 cv medido: I1 ~590 A, THDi 32–34 % (guia WEG CFW-11 com indutor CC: 30–40 %) – coerente com ldc 3 %.
+
+## Alternativas
+- Passivo ET-133 (3 × 75 kvar, h 4,8): THDv 7,4 / 6,9 / 6,7 %; 172 A eficaz por estágio (131 A de 5ª – parte vem da Celesc);
+  não amortece 2–3 kHz.
+- AHF SiC CoePower 6 × 150 A, 40 kHz, 3 níveis (PREMISSA): V5 1,7 %, THDi da rede 7 %, 612 A; THDv 8,6 % porque, compensando até
+  a 50ª, amplifica 2–2,5 kHz (4,5 → 9,5 V). hmax 13: faixa 5,5–6,6 V. LCL mais amortecido e eficiência de compensação 99 % não
+  mudam → efeito da injeção de ordens altas sobre a ressonância (coerente com a recomendação da literatura de excluir ordens
+  próximas da ressonância / amortecimento ativo – amarrar às referências na revisão bibliográfica). Limitação: referência
+  iterativa do AHF no modelo (não malha fechada contínua).
+- Sem a capacitância de MT: AHF 6,7 % × passivo 7,1 %.
+
+## Pendências
+- Código da placa do CFW-11 (capacitor CC, indutor CC / reator de linha, filtro RFI) – manual WEG.
+- LCL, atraso e amortecimento ativo reais do AHF SiC – CoePower.
+- C_mt da rede Celesc (dado da concessionária ou sensibilidade).
+- Caso "AHF ligado sem injeção" (comp_harm False) dá erro no deck do ATP – corrigir.

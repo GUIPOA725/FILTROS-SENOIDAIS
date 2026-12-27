@@ -1,0 +1,67 @@
+# Caso de campo validado – CASAN ERAB São José, Chapecó/SC (estação de recalque de água bruta)
+# v1.60.0 (27/12/2026). Reutilizável: fsen/casos_campo.py monta a RedeHF do ATP a partir deste arquivo
+# (mesma configuração ou similar: saneamento, 2 trafos 1000 kVA em paralelo, inversores 6 pulsos a diodo).
+# Cada valor traz a fonte; o que não tem fonte é PREMISSA (ajustada à medição) e está marcado.
+nome: "CASAN ERAB São José – Chapecó/SC"
+setor: saneamento
+local:
+  endereco: "R. Eduardo Pedroso da Silva, 530 – Engenho Braun, Chapecó/SC (Google Maps: Estação Elevatória Casan)"
+  gps_subestacao: [-27.096348, -52.656194]     # foto de campo 05/03/2024 10:20 (trafo seco)
+  gps_painel_inversores: [-27.095995, -52.656224]   # foto 10:09 (DJ geral Siemens 3WT8 2000 A)
+  distancia_linha_reta_m: 39                   # GPS das fotos; caminho do cabo 50–80 m → confirma o PTW (65 m)
+fontes:
+  medicao: "RT-QEE-131-01-00 (05/03/2024 09:37–11:07, 3 × Dranetz HDPQ Visa): DJ geral, inversor 500 cv, inversor 300 cv no gerador"
+  estudo: "ET-QEE-133-01-00 (PTW 7.0.2.4 HI_WAVE): passivo 3 × 75 kvar 380 V sintonia 288 Hz"
+  ptw: "1-ESTUDO/PTW/CASAN001/INPUT.RPT (lido pelo leitor de PTW da PlataformaPROTECAO, protecao/ptw_input.ler)"
+  campo: "Eng-Tips 'VFD Resonance With AC Grid' (threads/vfd-resonance-with-ac-grid.517486, mar/2024) – relato e discussão da oscilação"
+rede:
+  V: 388.0                  # V medida no DJ geral (RT-131)
+  f1: 60.0
+  concessionaria: {nome: Celesc, kV: 23.1, I3_A: 2000, xr: 8.0}   # PTW
+  trafos: {n: 2, kva: 1000, z_pct: [1.03, 5.89], tap_pct: -4.85, ligacao: "D/Yg", seco: true}   # PTW + folha de dados
+  cabos_bt:                 # PTW (Ω/km por condutor) – comprimentos confirmados pelo GPS das fotos
+    - {de: TR01, para: BUS-0005, n_par: 5, mm2: 150, m: 5}
+    - {de: TR02, para: BUS-0006, n_par: 6, mm2: 150, m: 5}
+    - {de: BUS-0005, para: QTA, n_par: 5, mm2: 150, m: 50}
+    - {de: BUS-0006, para: QTA, n_par: 6, mm2: 150, m: 50}
+    - {de: QTA, para: CCM, n_par: 5, mm2: 185, m: 10}
+  capacitores_fp: false     # Guilherme 27/12/2026: não há banco de correção na instalação
+cargas:
+  inversores: {fabricante: WEG, modelo: CFW-11, codigo: null, n: 3, cv: 500, retificador: diodo_6p,
+               ldc_pct: 3.0, fsw_hz: 2000, P_kw_cada: 395,
+               obs: "código da placa não fotografado; THDi medido 32–34 % (I1 ~590 A) dentro do guia WEG com indutor CC (30–40 %)"}
+  gerador: {inversor_cv: 300, THDv_pct: 14.5, obs: "alimentado só por gerador – caso à parte"}
+calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o DJ geral, 3 inversores, 1184 kW
+  S_tr: 2000000.0
+  z_pct: 5.98
+  xr_tr: 5.72
+  scc_mva: 80.0
+  xr_rede: 8.0
+  serie_R: 0.00082          # Ω/fase – cabos do PTW reduzidos à barra
+  serie_L: 0.0000059           # H/fase
+  fase_tr: {A: 1.25, B: 1.127, C: 1.04}    # assimetria por fase do Thévenin medido (h5–h13): L 26,8 / 24,65 / 23,1 µH
+  v_fundo: {5: [1.85, 172], 7: [1.55, -148]}   # distorção de fundo da Celesc (Thévenin medido), % e graus
+  C_mt_nf: 200.0             # PREMISSA ajustada: capacitância da rede de MT (Celesc) que forma a ressonância 2–3 kHz
+  cabo_m: 30.0
+  cabo_par: 4
+  ldc_pct: 3.0
+  fsw_inv: 2000.0
+  saida_igbt: true
+validacao:                   # simulado / medido (DJ geral, 3 inversores) – THDv %, I5 A
+  THDv: {A: [12.47, 12.50], B: [11.59, 11.55], C: [10.96, 11.36]}
+  V5:   {A: [8.86, 8.82], B: [8.16, 8.14], C: [7.48, 8.08]}
+  I5:   {A: [465, 455], B: [475, 454], C: [473, 451]}
+  THDi: {A: [26.5, 27.6], B: [27.4, 26.6], C: [26.4, 25.3]}
+alternativas:
+  passivo_ET133: {passivo: [{kvar: 75, h: 4.8, q: 50}, {kvar: 75, h: 4.8, q: 50}, {kvar: 75, h: 4.8, q: 50}],
+                  THDv_pct: {A: 7.36, B: 6.94, C: 6.70}, I_estagio_rms_A: 172, I5_estagio_A: 131,
+                  obs: "não amortece a ressonância 2–3 kHz; parte da 5ª vem da Celesc (V5 de fundo 1,85 %)"}
+  ahf_sic_coepower: {ahf: true, n_mod: 6, I_mod: 150.0, fs: 40000.0, niveis: 3, Vdc_ahf: 750.0,
+                     THDv_pct: {A: 8.61, B: 8.72, C: 8.39}, V5_pct: 1.68, I_ahf_rms_A: 612,
+                     obs: "limpa h5–h13 melhor que o passivo, mas compensando até a 50ª amplifica a faixa 2–2,5 kHz (4,5 → 9,5 V);
+                           com hmax 13 a faixa cai a 5,5–6,6 V. LCL mais amortecido e atraso 99 % não mudam. Referência do AHF
+                           no modelo é iterativa (não malha fechada contínua) – limitação declarada para as ordens altas"}
+pendencias:
+  - "código da placa do CFW-11 (capacitor CC, indutor CC ou reator de linha, filtro RFI) – manual WEG"
+  - "LCL, atraso e amortecimento ativo reais do AHF SiC – CoePower"
+  - "capacitância da rede de MT (C_mt_nf) – dado da Celesc ou sensibilidade"

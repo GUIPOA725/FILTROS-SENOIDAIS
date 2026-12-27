@@ -6,3 +6,4 @@ dados/config_local.yaml
 .env
 gestao/saida/
 dados/precos_local.yaml
+dados/modelos_local/
