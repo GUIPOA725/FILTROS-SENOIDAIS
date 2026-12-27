@@ -25,6 +25,19 @@ Caso salvo para reaproveitar: `dados/casos_campo/casan_erab_chapeco.yaml` + `fse
 
 Inversor 500 cv medido: I1 ~590 A, THDi 32–34 % (guia WEG CFW-11 com indutor CC: 30–40 %) – coerente com ldc 3 %.
 
+## Barramento CC do CFW-11 identificado pela medição (link_cc_varredura.py)
+Etapa de 2 inversores (a medição do INV500 tem THDv 9,9 % = DJ_2inv), medido I5 30,4 % · I7 8,3 % · THDi 32,5 %:
+| ldc % | L CC µH/inv | Cdc mF/inv | f res. CC Hz | I5 % | I7 % | THDi % | erro p.p. |
+|---|---|---|---|---|---|---|---|
+| 1,5 | 30 | 15,8 | 230 | 30,6 | 6,2 | 32,1 | 0,82 |
+| 3 | 61 | 5,9 | 266 | 29,7 | 5,9 | 31,1 | 0,94 |
+| 3 | 61 | 15,8 | 163 | 28,2 | 6,2 | 29,9 | 1,10 |
+| 5 | 101 | 15,8 | 126 | 26,0 | 7,0 | 28,1 | 1,62 |
+| 8 | 162 | 15,8 | 100 | 24,0 | 8,1 | 26,6 | 2,26 |
+Conclusão: o indutor CC equivalente fica entre 1,5 e 3 % (≥ 5 % descartado); o Cdc não é identificável pela corrente a plena
+carga. A I7 simulada fica ~2 p.p. abaixo em todos os casos (sensível ao ângulo do V7 de fundo e ao desequilíbrio).
+Diagrama: `validacao/casan_erab/figuras/diagrama_link_cc.png`.
+
 ## Alternativas
 - Passivo ET-133 (3 × 75 kvar, h 4,8): THDv 7,4 / 6,9 / 6,7 %; 172 A eficaz por estágio (131 A de 5ª – parte vem da Celesc);
   não amortece 2–3 kHz.

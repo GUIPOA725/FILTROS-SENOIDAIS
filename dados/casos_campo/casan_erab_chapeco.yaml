@@ -34,7 +34,11 @@ cargas:
                        tamanho G, corrente e motor: brochura WEG CFW11 50019076 pág. 19 e 33 ('Models 720T4 and 760T4 (Frame G)');
                        indutor CC interno até o tamanho G, sem reator de linha adicional: pág. 12; chaveamento 2 kHz (F, G, H): pág. 33",
                premissa: "valor do indutor CC (3 %) e capacitor do barramento CC não publicados pela WEG – 3 % coerente com a THDi medida",
-               obs: "THDi medido 32–34 % (I1 ~590 A) dentro do guia WEG com indutor CC (30–40 %)"}
+               obs: "THDi medido 32–34 % (I1 ~590 A) dentro do guia WEG com indutor CC (30–40 %)",
+               identificacao_link_cc: "validacao/casan_erab/link_cc_varredura.py (etapa de 2 inversores = THDv 9,9 % da medição):
+                 ldc 1,5–3 % (30–61 µH lado CC por inversor) reproduz I5 e THDi medidos com erro 0,8–1,1 p.p.; 5 % e 8 % ficam fora (1,5–2,3 p.p.).
+                 O capacitor CC (6–40 mF) quase não muda o espectro a plena carga: não é identificável pela medição de corrente – precisa da WEG
+                 ou da ondulação medida no barramento CC. Mantido 3 % e 40 µF/kW (15,8 mF por inversor)"}
   gerador: {inversor_cv: 300, THDv_pct: 14.5, obs: "alimentado só por gerador – caso à parte"}
 calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o DJ geral, 3 inversores, 1184 kW
   S_tr: 2000000.0
