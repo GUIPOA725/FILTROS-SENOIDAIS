@@ -327,8 +327,10 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                 a(_tacs98(nr, (prev_r + "+" if prev_r else "") + f"{_num(amp, 4)}*SIN({wh:.5f}*{tvar}+{_num(phx, 6)})"))
                 a(_tacs98(nd, (prev_d + "+" if prev_d else "") + f"{_num(amp * wh, 2)}*COS({wh:.5f}*{tvar}+{_num(phx, 6)})"))
                 prev_r, prev_d = nr, nd
-            a(_tacs98(f"IR{k}", f"RMP*{prev_r}"))
-            a(_tacs98(f"DR{k}", f"RMP*{prev_d}"))
+            # v1.60.1: referência vazia (AHF ligado sem injeção: comp_harm=False e sem reativo) → IR = DR = 0
+            # (antes escrevia "RMP*None" e o ATP abortava o deck)
+            a(_tacs98(f"IR{k}", f"RMP*{prev_r}" if prev_r else "0.0*RMP"))
+            a(_tacs98(f"DR{k}", f"RMP*{prev_d}" if prev_d else "0.0*RMP"))
         vd2 = f"{r.Vdc_ahf / 2:.3f}"
         for g in range(G):
             sg = "" if g == 0 else str(g)

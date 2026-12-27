@@ -50,9 +50,12 @@ Diagrama: `validacao/casan_erab/figuras/diagrama_link_cc.png`.
   próximas da ressonância / amortecimento ativo – amarrar às referências na revisão bibliográfica). Limitação: referência
   iterativa do AHF no modelo (não malha fechada contínua).
 - Sem a capacitância de MT: AHF 6,7 % × passivo 7,1 %.
+- AHF ligado SEM injeção (comp_harm False – só LCL e chaveamento 40 kHz): THDv 12,52 / 11,83 / 11,26 % (= sem filtro), faixa
+  2–2,5 kHz 4,5 → 5,2 V, faixa 2–9 kHz 3,4 → 2,8 V, 33 A no filtro. → A amplificação de 2–2,5 kHz (9,5 V) é do CONTROLE
+  (injeção até a 50ª sobre a ressonância), não do hardware LCL – argumento central do artigo (`ahf_sem_injecao.py`).
 
 ## Pendências
 - CFW-11 identificado: CFW110720T4SZ, tamanho G, indutor CC interno, 2 kHz (brochura WEG 50019076 pág. 12, 19, 33). Falta o valor do indutor CC e do capacitor CC (WEG não publica).
 - LCL, atraso e amortecimento ativo reais do AHF SiC – CoePower.
 - C_mt da rede Celesc (dado da concessionária ou sensibilidade).
-- Caso "AHF ligado sem injeção" (comp_harm False) dá erro no deck do ATP – corrigir.
+- (resolvido v1.60.1) deck do AHF sem injeção.

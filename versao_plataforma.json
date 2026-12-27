@@ -1,5 +1,5 @@
 {
- "versao": "1.60.0",
+ "versao": "1.60.1",
  "data": "2026-12-27",
- "resumo": "ATP com a rede completa (MT, cabos, assimetria, passivo) e biblioteca de casos de campo validados – CASAN ERAB Chapecó"
+ "resumo": "AHF ligado sem injeção no ATP (correção do deck) e barramento CC do CFW-11 da CASAN identificado"
 }

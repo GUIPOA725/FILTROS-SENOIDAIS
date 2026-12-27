@@ -917,3 +917,13 @@ Continuam pendentes porque só terceiros resolvem:
 - Decisão: pode publicar
 
 **Análise (v1.60.0):** ATP com a rede completa (nó de MT com capacitância, X/R da rede, cabos em série, assimetria por fase, fundo com ângulo, ramos passivos) e biblioteca de casos de campo (`fsen/casos_campo.py`, `dados/casos_campo/`). Conferido: (1) decks padrão iguais aos da v1.59.0 em três configurações (sem argumentos, sem AHF, Scc 50 MVA com V5 de fundo); (2) o caso salvo `casan_erab_chapeco` reconstrói o modelo validado e reproduz a THDv 12,47 / 11,59 / 10,96 % (medida 12,50 / 11,55 / 11,36 %). Rede do PTW lida pelo leitor da PlataformaPROTECAO sem alterar o código dela; comprimentos dos cabos confirmados pelo GPS das fotos de campo. REQ-PNL-033 "regrediu" pela mesma razão das v1.57–1.59 (sem projeto de banco na verificação), não é regressão real. Pendentes: código da placa do CFW-11 (manual WEG), dados internos do AHF SiC (CoePower), C_mt da Celesc e o erro do deck com `comp_harm=False`.
+
+## Revisão – v1.60.1 – 2026-12-27 19:25
+- Requisitos: 214 | APROVADO 134 | ATENÇÃO 52 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261226_0801 (filtro ativo: AHF-1200A-380V_20261226_0801 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.60.1):** corrigido o deck do AHF com referência vazia (`comp_harm=False`): escrevia `RMP*None` nos TACS e o ATP abortava; agora IR = DR = 0. Conferido: decks com referência iguais aos da v1.60.0 em três configurações e o caso CASAN "AHF sem injeção" roda (THDv 12,52 % = sem filtro; 2–2,5 kHz 4,5 → 5,2 V). Isso separa o efeito do hardware LCL (pequeno) do efeito do controle (injeção até a 50ª, 9,5 V). Caso de campo atualizado com o CFW-11 identificado (WEG), o indutor CC pela medição (1,5–3 %) e o capacitor CC por referência similar (ABB ACS880-04F 14–21 mF). REQ-PNL-033 "regrediu" pela mesma razão das versões anteriores (sem projeto de banco na verificação).
