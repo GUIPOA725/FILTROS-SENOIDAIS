@@ -28,7 +28,7 @@ Regra: V e P entram; M entra só como citação de apoio; B fica até ser confer
 | P | Eng-Tips, "VFD Resonance With AC Grid" (thread 517486, mar/2024 – tópico do autor) – respostas de M. Empson (impedância incremental negativa / Middlebrook) e iop95 (rede sem amortecimento) | Hipóteses de campo que o ATP confirma: ressonância 2–3 kHz excitada pela comutação, sem amortecimento. Citar como discussão técnica, não como fonte de valor. |
 | M | M. Wu, D. D.-C. Lu, "Active stabilization methods of electric power systems with constant power loads: a review", *J. Mod. Power Syst. Clean Energy* 2:233–243, 2014. doi:10.1007/s40565-014-0066-y | Revisão de instabilidade com carga de potência constante (Middlebrook) – apoio à hipótese do Empson. |
 | B | arXiv 1803.01918 "Stability of DC Networks with Generic Load Models" | Origem e limite do critério de Middlebrook (ganho de laço menor < 1). |
-| M | A. H. Hoevenaars, M. McGraw, K. Rittammer, "Preventing Centrifuge Failures Due to Voltage Distortion on a Drilling Rig", *IEEE Trans. Ind. Appl.* 52:633–640, 2016. doi:10.1109/TIA.2015.2461620 | Distorção de tensão/notches de inversores em rede fraca derrubando equipamentos – caso de campo análogo. |
+| V | A. H. Hoevenaars, M. McGraw, K. Rittammer, "Preventing Centrifuge Failures Due to Voltage Distortion on a Drilling Rig", *IEEE Trans. Ind. Appl.* 52(1):633–640, 2016. doi:10.1109/TIA.2015.2461620 (texto completo lido) | Notches de comutação e o "voltage ringing" também ocorrem com ponte de diodos (mais severos com tiristores); o ringing vem da ressonância entre a capacitância do sistema e a indutância natural (seção II-D). THDv até 25 % em rede fraca, falhas de inversores; filtro passivo série reduziu a profundidade do notch pela metade. Sustenta o mecanismo ① da CASAN (notches dos diodos excitando a ressonância 2–3 kHz). |
 
 ## 4. Filtro passivo sintonizado
 | St | Referência | O que sustenta |
@@ -47,7 +47,7 @@ Regra: V e P entram; M entra só como citação de apoio; B fica até ser confer
 ## 6. Equivalente de Thévenin harmônico pela medição
 | St | Referência | O que sustenta |
 |---|---|---|
-| M | A. S. de Beer, S. Kasemuana, J. H. C. Pretorius, "A Practical Method to Identify Contributions of Harmonics in Power Systems", AUPEC 2018, pp. 1–4. doi:10.1109/AUPEC.2018.8757956 (e versão IREE 16(4), 2021, doi:10.15866/iree.v16i4.19194) | Dois instantes de carga + superposição, sem injeção – mesmo princípio do nosso Z = −ΔV/ΔI (2 → 3 inversores). |
+| V | S. Kasemuana, A. S. de Beer, J. H. C. Pretorius, "A Practical Method to Identify Contributions of Harmonics in Power Systems: Method and Application", *IREE* 16(4):304, 2021. doi:10.15866/iree.v16i4.19194 (resumo lido, hdl 10210/493857); versão AUPEC 2018 doi:10.1109/AUPEC.2018.8757956 | Dois instantes de carga + superposição, sem injeção – mesmo princípio do nosso Z = −ΔV/ΔI (2 → 3 inversores). |
 | B | IEEE Access 2020 (doaj 7da9cc7c…); MDPI Energies 13(16):4259 | Variações e limitações (fundo variável do lado da concessionária). |
 
 ## 7. Trabalhos do autor (ResearchGate, perfil conferido no Chrome)
@@ -63,4 +63,4 @@ Regra: V e P entram; M entra só como citação de apoio; B fica até ser confer
 
 ## Lacunas desta rodada
 - Não achei estudo de campo público passivo × ativo em estação de bombeamento de água (só comparação de fabricante em data center – Mirus, viés comercial). → reforça a originalidade do artigo.
-- Ainda abrir o texto: IEEE 1531 (cláusula da ressonância paralela), Wu & Lu 2014, Rönnberg 2017, de Beer 2018, Hoevenaars 2016. ResearchGate pede verificação anti-robô na busca (não marcada) – abrir pelos links diretos dos artigos.
+- Ainda abrir o texto: IEEE 1531 (cláusula da ressonância paralela – norma paga), Wu & Lu 2014 (Springer fora do ar), Rönnberg 2017 (ScienceDirect/DiVA bloqueados). ResearchGate pede verificação anti-robô na busca (não marcada) – abrir pelos links diretos dos artigos.
