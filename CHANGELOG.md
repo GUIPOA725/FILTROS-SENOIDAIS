@@ -6,6 +6,24 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.59.0 – 27/12/2026 – Instalação no local e RFQ da instaladora para banco, sintonizado e senoidal
+- **Instalação no local para todos os tipos de filtro:** o banco dessintonizado, o filtro sintonizado e o filtro senoidal em caixa também geram a pasta `07_Instalacao`, como o filtro ativo.
+  - Conteúdo: planta, corte, modelo 3D/BIM, DXF, IFC e verificações com fonte (afastamentos IEC 60364-7-729, separação força × sinal IEC 60364-4-44, entrada dos cabos IEC 60364-5-52).
+  - Novas funções `equipamento_banco` (medidas, perdas e ventilação do gabinete; cabo de entrada e disjuntor geral do banco) e `equipamento_senoidal` (caixa, perdas e cabo do estudo).
+  - **Sem a planta do cliente:** o local é uma sala ILUSTRATIVA (`cfg_generico`), marcada como PREMISSA nos desenhos, nas verificações e nos textos. A posição e os comprimentos são confirmados na vistoria.
+  - Dados do local no pedido: `instalacao` (banco) e `local_instalacao` (senoidal; o campo `instalacao` do senoidal continua sendo "abrigada"/"ao tempo").
+- **Novo `fsen/rfq_instalacao_passivo.py`:** RFQ da instalação para a instaladora, no padrão do RFQ do filtro ativo, mais o e-mail.
+  - Seções: escopo; local com planta, corte, 3D, rotas e verificações; equipamento; circuitos de força; sequência e desligamentos; ensaios; segurança e documentação; o que cotar.
+  - Circuitos de força: cabo NBR 5410 com PE da tab. 58, disjuntor de saída na origem.
+  - Banco: TC do controlador (cabo 2 × 2,5 mm² em eletroduto de aço, polaridade e fase de referência).
+  - Senoidal: PTC do indutor, frequência de chaveamento fixa e cabo até o motor igual ao do estudo.
+  - O filtro senoidal aberto vai dentro do painel do cliente e não tem RFQ de instalação.
+- **Propostas de banco e senoidal:**
+  - seção "Instalação no local" com o modelo 3D e os dados do alimentador;
+  - cronograma por etapas;
+  - instalação como item opcional ("a cotar" no senoidal, preço em branco no banco).
+- **Rótulos do 3D e da planta** seguem o equipamento: painel do banco, caixa do filtro senoidal, porta traseira só quando existe, trás como "acesso" quando a exaustão é pelo teto.
+- **Pasta da instalação renomeada para `07_Instalacao`** em todos os tipos, inclusive no filtro ativo: o número 06 já é da pasta `06_Evidencias` (maturidade). Projetos antigos continuam com a pasta antiga; a próxima rodada grava na nova.
 ## v1.58.0 – 27/12/2026 – Layout novo da proposta também para banco e senoidal
 - **Banco dessintonizado e filtro sintonizado (`gerar_banco`):** a proposta sai no layout novo da Electric, com a capa destacando "BANCO / FILTRO PASSIVO".
   - Seções: resumo; sobre a Electric; solução (como funciona, dados de entrada do estudo, solução ofertada com estágios, capacitores, sintonia e reatores, e o quadro IMPORTANTE); escopo; premissas e exclusões; proposta comercial com preços em branco; cadastro e aceite.

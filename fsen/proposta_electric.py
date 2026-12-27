@@ -422,6 +422,34 @@ def _nome_arq(P, cli, sigla, padrao):
     return f"{num} - {cli} - Proposta Tecnica e Comercial {sigla} - Rev.{rev}.docx" if P.get("numero") else padrao
 
 
+def _sec_instalacao(D, num, pasta, cod, ped, linhas, origem="QGBT"):
+    """v1.59.0: seção "Instalação no local" com o modelo 3D (07_Instalacao/_bim_iso_<cod>.png, gerado antes da proposta)."""
+    from . import instalacao_local as IL
+    fig = os.path.join(os.path.dirname(pasta), "07_Instalacao", f"_bim_iso_{cod}.png")
+    if not os.path.isfile(fig):
+        return False
+    D.h2(f"{num}   Instalação no local")
+    gen = IL.cfg_de(ped) is None
+    D.p(f"Posição do equipamento, espaços livres e rota dos cabos de força (com o PE) a partir do {origem}"
+        + (" – local ILUSTRATIVO: a planta do local não foi informada; a posição e os comprimentos são confirmados na vistoria."
+           if gen else " conforme a planta do local; rotas e comprimentos finais confirmados na vistoria."))
+    if linhas:
+        D.kv(linhas, [1, 3.2])
+    D.figura(fig, 16.5, "Modelo 3D da instalação (estudo Electric)" + (" – local ilustrativo (PREMISSA)." if gen else "."))
+    return True
+
+
+def _cronograma(D, num, et, notas=None):
+    """Tabela de etapas do modelo (5 colunas)."""
+    D.h1(f"{num}.   Cronograma")
+    t = copy.deepcopy(D.T["etapas"])
+    for tc_, v in zip(t.find(qn("w:tr")).findall(qn("w:tc")), list(et)[:5]):
+        _cel(tc_, list(v))
+    D.add(t)
+    D.vazio()
+    if notas:
+        D.quadro("IMPORTANTE", notas)
+
 # ---------------------------------------------------------------- campanha de medição (ativo/SVG)
 def _campanha(D, c, sec, esc, mod, ped):
     """Campanha de medição classe A antes da compra: como é feita, como é analisada e a regra de confirmação."""
@@ -856,6 +884,15 @@ def gerar_banco(ped, res, pasta, cod, cat=None, inds=None, n_banco=1):
         "Na mesma barra, só bancos dessintonizados (com reator); capacitores sem reator podem entrar em ressonância com "
         + ("o filtro." if sint else "o banco."),
         f"Ambiente até {n(ped.amb_c)} °C, abrigado, sem pó condutivo."])
+    _inst = res.get("instalacao") or {}
+    from . import instalacao_local as _IL
+    _eqi = _IL.equipamento_banco(ped, res, pn or B.painel(ped, res))
+    tem_inst = _sec_instalacao(D, "3.4", pasta, cod, ped, [
+        ("Alimentador QGBT → painel", _eqi["cabo"]["texto"]
+         + (f"; ≈ {n(_inst['L_alimentador_m'], 1)} m por condutor" if _inst.get("L_alimentador_m") else "")),
+        ("Disjuntor de saída no QGBT", f"≥ {_eqi['disjuntor']['In']} A, Icu ≥ {_eqi['disjuntor']['Icu_kA']} kA (reserva a confirmar)"),
+        ("TC do controlador", "na fase de referência do QGBT, a montante das cargas; cabo 2 × 2,5 mm² em eletroduto de aço"),
+        ("Afastamentos", _IL.texto_afastamentos(porta_tras=True, ar=_eqi["ar"]))])
 
     # 4. escopo
     D.h1("4.   Escopo de fornecimento")
@@ -874,22 +911,37 @@ def gerar_banco(ped, res, pasta, cod, cat=None, inds=None, n_banco=1):
     itens = P.get("itens") or itens
     D.tab("cab2", [(i["item"], i["descricao"]) for i in itens], cab=["Item", "Descrição"], pesos=[0.5, 5])
 
-    # 5. premissas
-    D.h1("5.   Premissas e exclusões")
-    D.h2("5.1   Cabe ao cliente")
+    # 5. cronograma
+    _cronograma(D, 5, P.get("etapas") or [
+        ("ETAPA 1", "Pedido e projeto", "Confirmação dos dados de rede, projeto executivo e aprovação", "Até 10 dias"),
+        ("ETAPA 2", "Fabricação", ("Reatores, montagem e ensaio do painel" if sint else "Reatores e montagem dos módulos"),
+         P.get("prazo") or ("120 a 150 dias" if sint else "45 a 60 dias")),
+        ("ETAPA 3", "Entrega", "Transporte até o local", "A combinar"),
+        ("ETAPA 4", "Instalação", "Posicionamento, cabos, TC e ensaios (opcional – RFQ de instalação)" if tem_inst
+         else "Pela contratada do cliente", "Janela do cliente"),
+        ("ETAPA 5", "Comissionamento", "Parametrização do controlador, energização e medição", f"Garantia {gar} meses")],
+        P.get("cronograma_notas"))
+
+    # 6. premissas
+    D.h1("6.   Premissas e exclusões")
+    D.h2("6.1   Cabe ao cliente")
     D.li(P.get("cabe_cliente") or ["Emitir o pedido de compra correspondente ao escopo ofertado;",
                                    "Confirmar os dados de rede e de carga usados no estudo (seção 3.2);",
                                    "Instalação, cabos de alimentação e proteção a montante, se não incluídos;",
                                    "Programar o desligamento para a ligação."])
-    D.h2("5.2   Não incluso na proposta")
-    D.li(P.get("nao_incluso") or ["Instalação e ligação em campo, salvo se cotadas;", "Frete, salvo se indicado;",
+    D.h2("6.2   Não incluso na proposta")
+    D.li(P.get("nao_incluso") or ["Instalação e ligação em campo, salvo se contratada como opcional;", "Frete, salvo se indicado;",
                                   "Obras civis e adequações do quadro existente."])
 
-    # 6. comercial
+    # 7. comercial
     D.quebra()
-    D.h1("6.   Proposta comercial")
+    D.h1("7.   Proposta comercial")
     linhas = [(i["item"], i["descricao"], i.get("und", "pç"), str(i.get("qtd", 1)), "R$ ______", "R$ ______") for i in itens]
-    for o in P.get("opcionais") or []:
+    _opc = P.get("opcionais")
+    if _opc is None and tem_inst:
+        _opc = [dict(descricao="Instalação no local: posicionamento, alimentador QGBT → painel com PE, TC do controlador, "
+                               "ensaios e documentação (seção 3.4)", und="vb", qtd=1)]
+    for o in _opc or []:
         linhas.append(("Opc.", o["descricao"], o.get("und", "cj"), str(o.get("qtd", 1)), "R$ ______", "R$ ______"))
     linhas.append(("", "Total", "", "", "", "R$ ______"))
     D.tab("preco", linhas, cab=["ITEM", "DESCRIÇÃO", "UND", "QTD", "PREÇO UNIT. (R$)", "PREÇO TOTAL (R$)"],
@@ -902,7 +954,7 @@ def gerar_banco(ped, res, pasta, cod, cat=None, inds=None, n_banco=1):
                    ("Garantia", f"{gar} meses contra defeitos de fabricação e de funcionamento."),
                    ("Atraso", "Correção e compensação financeira de 3% a.m., pro rata die."),
                    ("Validade da proposta", f"{val} dias")], n_cab=0)
-    return _fim(D, 7, cli, pasta, _nome_arq(P, cli, sig, f"Proposta_Tecnica_Comercial_{cod}.docx"))
+    return _fim(D, 8, cli, pasta, _nome_arq(P, cli, sig, f"Proposta_Tecnica_Comercial_{cod}.docx"))
 
 
 # ---------------------------------------------------------------- conteúdo: filtro senoidal (saída de inversor)
@@ -954,10 +1006,30 @@ def gerar_senoidal(proj, arr, orc, cat, pasta):
     D.h2("3.3   Documentos que acompanham a proposta")
     D.li(["Folha de dados técnica do filtro;", "Memorial de cálculo e relatório de simulação;",
           "Desenho dimensional e diagrama elétrico;", "Relatório de ensaios de rotina, emitido na entrega de cada unidade."])
+    tem_inst = False
+    if getattr(proj, "forma", "caixa") != "aberto":
+        from . import instalacao_local as _IL
+        _eqs = _IL.equipamento_senoidal(proj, arr)
+        tem_inst = _sec_instalacao(D, "3.4", pasta, DC.proj_codigo(proj), ped, [
+            ("Posição", "o mais perto possível do inversor; o cabo longo fica entre o filtro e o motor"),
+            ("Cabos", _eqs["cabos"][0]["texto"] + (f"; filtro → motor ≈ {n(_eqs['cabo_motor_m'])} m (o do estudo)"
+                                                   if _eqs["cabo_motor_m"] else "")),
+            ("PTC do indutor", "cabo 2 × 1,5 mm² até a entrada de termistor do inversor, separado da força"),
+            ("Afastamentos", _IL.texto_afastamentos(porta_tras=False, ar="porta_tras", modulos=False))], origem="painel do inversor")
 
-    # 4. comercial
+    # 4. cronograma
+    _cronograma(D, 4, P.get("etapas") or [
+        ("ETAPA 1", "Pedido", "Confirmação da aplicação (inversor, cabo e motor) e aprovação dos desenhos", "Até 5 dias"),
+        ("ETAPA 2", "Fabricação", "Indutor, montagem e ensaios de rotina", com["prazo_entrega"]),
+        ("ETAPA 3", "Entrega", "FOB Porto Alegre/RS (CIF sob consulta)", "A combinar"),
+        ("ETAPA 4", "Instalação", "Caixa, cabos e PTC (opcional – RFQ de instalação)" if tem_inst else "No painel do cliente",
+         "Janela do cliente"),
+        ("ETAPA 5", "Partida", "Inversor com fs fixa; medição no motor no comissionamento", com["garantia"])],
+        P.get("cronograma_notas"))
+
+    # 5. comercial
     D.quebra()
-    D.h1("4.   Proposta comercial")
+    D.h1("5.   Proposta comercial")
     linhas = [("01", DC.descricao_fornecimento(proj, arr), "pç", str(orc.quantidade), rs(orc.preco_unit), rs(orc.preco_total))]
     if formas:
         if formas["aberto"]:
@@ -966,6 +1038,9 @@ def gerar_senoidal(proj, arr, orc, cat, pasta):
         else:
             linhas.append(("Opc.", f"Opção: aberto (IP00) em base de montagem {formas['base']}, para o painel do cliente",
                            "pç", str(orc.quantidade), rs(formas["aberto_preco"]), rs(formas["aberto_preco"] * orc.quantidade)))
+    if tem_inst:
+        linhas.append(("Opc.", "Instalação no local: posicionamento da caixa, cabos inversor → filtro → motor com PE, PTC, ensaios "
+                               "e documentação (seção 3.4)", "vb", "1", "a cotar", "a cotar"))
     D.tab("preco", linhas, cab=["ITEM", "DESCRIÇÃO", "UND", "QTD", "PREÇO UNIT. (R$)", "PREÇO TOTAL (R$)"],
           del_cols=[1, 2], pesos=[0.6, 5.2, 0.6, 0.6, 1.5, 1.5])
     if formas:
@@ -981,4 +1056,4 @@ def gerar_senoidal(proj, arr, orc, cat, pasta):
                    ("Pagamento", com["pagamento"]),
                    ("Garantia", com["garantia"] + " contra defeitos de fabricação"),
                    ("Validade da proposta", f"{val} dias")], n_cab=0)
-    return _fim(D, 5, cli, pasta, _nome_arq(P, cli, "FSEN", f"{DC.proj_codigo(proj)}_Proposta_Comercial.docx"))
+    return _fim(D, 6, cli, pasta, _nome_arq(P, cli, "FSEN", f"{DC.proj_codigo(proj)}_Proposta_Comercial.docx"))

@@ -104,6 +104,7 @@ class PedidoBanco:
     exaustao: str = "teto"                # "teto" (AGCO: exaustores no teto) | "porta" (porta traseira, no alto)
     capacitor_codigo: str = ""            # lata padrão da casa (ex.: Epcos B32344E4152A080 18 kvar 480 V Ø85 × 273) – "" = automático
     capacitores_fileiras_prof: int = 2    # fileiras de latas na profundidade da placa da frente (AGCO: 2)
+    instalacao: Dict[str, object] = field(default_factory=dict)  # v1.59.0: planta do local, QGBT, área livre (fsen/instalacao_local.py)
     proposta: Dict[str, object] = field(default_factory=dict)   # v1.58.0: dados da proposta no layout novo (fsen/proposta_electric.py)
 
     @property

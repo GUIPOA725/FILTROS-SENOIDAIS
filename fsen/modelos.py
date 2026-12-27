@@ -72,6 +72,7 @@ class Pedido:
     entrada_cabos: str = ""                    # por baixo / por cima
     carga_tipo: str = ""                       # torque quadrático (bomba/ventilador) ou constante
     informados: List[str] = field(default_factory=list)   # campos que vieram de fato no pedido
+    local_instalacao: Dict[str, Any] = field(default_factory=dict)  # v1.59.0: planta do local e quadro de origem (fsen/instalacao_local.py; "instalacao" é abrigada/ao tempo)
     proposta: Dict[str, Any] = field(default_factory=dict)   # v1.58.0: dados da proposta no layout novo (fsen/proposta_electric.py)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -82,7 +83,7 @@ class Pedido:
         campos = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
         if "informados" not in campos:
             campos["informados"] = [k for k, v in d.items() if k in cls.__dataclass_fields__ and v not in (None, "", 0, [])
-                                    and k not in ("lacunas", "informados", "proposta")]
+                                    and k not in ("lacunas", "informados", "proposta", "local_instalacao")]
         return cls(**campos)
 
     def salvar(self, caminho: str):

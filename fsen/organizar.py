@@ -60,6 +60,7 @@ LEIA_ME = """ORGANIZAÇÃO DESTE PROJETO (Plataforma FSEN)
 04_Montadora ............. (4_Base_Montagem = forma (A) aberta em base, desenho + ET) NÃO é fornecedor: pacote de cotação da montagem (RFQ + e-mail + ETs dos itens que ela compra:
                            caixa, plaqueta/adesivos, cabos e miscelânea), caderno de montagem, desenhos do painel
 05_Desenhos .............. 1_Painel (vistas, 3D, diagrama, cabos)  |  2_Indutor (projeto de referência)
+07_Instalacao ............ instalação no local: planta, corte, 3D/BIM, DXF, IFC e RFQ da instaladora (v1.59.0)
 graficos ................. figuras da simulação
 """
 FICAM = {"projeto.json", "arranjo_orcamento.json", "indutor_projeto.json", "alternativa_indutancia.json", "pedido.json"}

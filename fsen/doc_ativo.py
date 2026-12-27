@@ -1139,7 +1139,7 @@ def proposta(ped, res, pn, pasta, cod, cat, fig=None):
     """Proposta técnica e comercial ao cliente (preços em branco)."""
     try:                                            # v1.57.0: layout novo da Electric (modelo P4144); sem modelo, a antiga
         from . import proposta_electric as PE
-        _bim = os.path.join(os.path.dirname(pasta), "06_Instalacao", f"_bim_iso_{cod}.png")
+        _bim = os.path.join(os.path.dirname(pasta), "07_Instalacao", f"_bim_iso_{cod}.png")
         _a = PE.gerar_ativo(ped, res, pn, pasta, cod, cat, {"bim_iso": _bim})
         if _a:
             return _a
@@ -1487,9 +1487,9 @@ def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
             except Exception as ex:                 # noqa: BLE001
                 import traceback
                 log(f"   (RFQ da montadora não gerado: {type(ex).__name__}: {ex})\n{traceback.format_exc()[-800:]}")
-            try:                                    # v1.50.0 (REQ-ATV-024): RFQ da instalação no local (pasta 06_Instalacao)
+            try:                                    # v1.50.0 (REQ-ATV-024): RFQ da instalação no local (pasta 07_Instalacao)
                 from . import rfq_instalacao as RI
-                _pi = os.path.join(pasta, "06_Instalacao")
+                _pi = os.path.join(pasta, "07_Instalacao")
                 os.makedirs(_pi, exist_ok=True)
                 _ai = [(t_, f_) for t_, f_ in _an if t_ in ("Unifilar", "Painel – vistas e arranjo")]
                 arqs["rfq_instalacao"] = RI.gerar(ped, res, pn, _pi, cod, versao, _ai, log)

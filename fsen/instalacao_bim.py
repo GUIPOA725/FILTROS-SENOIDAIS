@@ -630,7 +630,10 @@ def _cena(lay, g, vista):
         zf_ = lay["zona_frente"].bounds
         tag(((zf_[0] + zf_[2]) / 2, (zf_[1] + zf_[3]) / 2, 2.0), (0.2, 0.5, 0.7), "Espaço livre da frente (entrada de ar, operação)")
         zt_ = lay["zona_tras"].bounds
-        tag(((zt_[0] + zt_[2]) / 2, (zt_[1] + zt_[3]) / 2, 2.0), (0.5, 0.4, 0.6), "Espaço livre de trás (saída de ar quente, porta dupla)")
+        tag(((zt_[0] + zt_[2]) / 2, (zt_[1] + zt_[3]) / 2, 2.0), (0.5, 0.4, 0.6), (("Espaço livre de trás (saída de ar quente" + (", porta dupla)" if lay.get("porta_tras", True) else ")"))
+                                                                   if lay["eq"].get("ar") in (None, "frente_tras", "porta_tras")
+                                                                   else "Espaço livre de trás (porta traseira – acesso)" if lay.get("porta_tras", True)
+                                                                   else "Espaço livre de trás"))
     # ---- lotes com arestas pretas
     for (cor, op, ar), ms in lotes.items():
         m = pv.merge(ms) if len(ms) > 1 else ms[0]
@@ -740,8 +743,8 @@ def _filtro(lay, caixa, add, tag, abertas):
         yt = b[1] if sf > 0 else b[3]
         caixa((xc - 0.004, xc + 0.004, yt - 0.006, yt + 0.006, 0.12, H - 0.03), "#444444")
         ent = (xc, yf - sf * eq["P"] / 2, 0.05)
-    tag(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, H), (0.3, 0.4, 0.5), f"PAINEL DO FILTRO {eq['L'] * 1000:.0f} × {eq['P'] * 1000:.0f} × "
-        f"{H * 1000:.0f} mm – porta traseira dupla")
+    tag(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, H), (0.3, 0.4, 0.5), f"{str(eq.get('nome') or 'Painel do filtro').upper()} {eq['L'] * 1000:.0f} × {eq['P'] * 1000:.0f} × "
+        f"{H * 1000:.0f} mm" + (" – porta traseira dupla" if lay.get("porta_tras", True) else ""))
     tag(ent, (0.7, -0.4, 0.5), "Entrada dos cabos pela base: placa de alumínio, fases do circuito juntas "
         "(IEC 60364-5-52 §521.5)")
     if abertas and ex:

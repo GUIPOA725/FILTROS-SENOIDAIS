@@ -260,6 +260,16 @@ def processar_banco(ped: B.PedidoBanco, pasta_base, cat=None, log=print, verific
         log(f"   (conferência cruzada não gerada: {type(ex).__name__}: {ex})")
     with open(os.path.join(pnl, "Email_Montadora.txt"), "w", encoding="utf-8") as fh:
         fh.write(DB.email_fornecedor("IFG", ped, res, grupos, anexos_pnl, cod, tipo="painel"))
+    try:                                            # v1.59.0 (REQ-PRP-002): instalação no local – planta/3D/BIM + RFQ da instaladora
+        from . import rfq_instalacao_passivo as RIP
+        _lay_i, arqs["rfq_instalacao"] = RIP.banco(ped, res, B.painel(ped, res), os.path.join(pasta, "07_Instalacao"), cod, log=log)
+        res["instalacao"] = {k_: v_ for k_, v_ in (_lay_i or {}).items() if k_ in ("arquivos", "verificacoes", "tipo_rota")}
+        if _lay_i and _lay_i.get("ok"):
+            res["instalacao"]["L_alimentador_m"] = _lay_i["rotas"][0]["L_cabo"]
+            res["instalacao"]["generico"] = bool(_lay_i["cfg"].get("generico"))
+    except Exception as ex:
+        import traceback as _tb
+        log(f"   (instalação no local / RFQ da instalação não gerados: {type(ex).__name__}: {ex})\n{_tb.format_exc()[-600:]}")
     arqs["proposta"] = DB.proposta(ped, res, sub["02_Cliente"], cod, cat, inds, n_bancos)
     log("5/5 Dados e carimbo de versão...")
     try:                                            # v1.23.0: folha de dados + verificação IEC 61439/61921 com check

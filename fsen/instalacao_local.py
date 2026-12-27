@@ -43,10 +43,10 @@ def _f(k, grupo="afastamentos"):
     return str(regras()[grupo][k]["fonte"]).strip()
 
 
-def texto_afastamentos(porta_tras=True, ar="frente_tras"):
+def texto_afastamentos(porta_tras=True, ar="frente_tras", modulos=True):
     """Frase única dos afastamentos do painel (com a cláusula), usada em todos os documentos."""
     f, ta, tr, ac = (_v("frente_m") * 1000, _v("tras_m_acesso") * 1000, _v("tras_m_ar") * 1000, _v("acima_m") * 1000)
-    t = (f"frente ≥ {f:.0f} mm (portas a 90° e retirada dos módulos – IEC 60364-7-729 §729.513.2); "
+    t = (f"frente ≥ {f:.0f} mm (portas a 90° e {'retirada dos módulos' if modulos else 'manutenção'} – IEC 60364-7-729 §729.513.2); "
          + (f"trás ≥ {ta:.0f} mm (porta traseira – IEC 60364-7-729 §729.513.2.1 b; só para o ar ≥ {tr:.0f} mm)" if porta_tras
             else f"trás ≥ {tr:.0f} mm (saída do ar quente)")
          + f"; acima ≥ {ac:.0f} mm")
@@ -73,12 +73,21 @@ def _corredor_qgbt(eq):
 
 
 def cfg_de(ped):
-    c = getattr(ped, "instalacao", None) or {}
+    c = ((ped.get("local_instalacao") or ped.get("instalacao")) if isinstance(ped, dict)
+         else (getattr(ped, "local_instalacao", None) or getattr(ped, "instalacao", None))) or {}
+    if not isinstance(c, dict):                          # senoidal: "instalacao" = "abrigada" / "ao tempo" (texto)
+        return None
     return c if (c.get("area_livre_m") and c.get("qgbt")) else None
 
 
 # ------------------------------------------------------------------ geometria
 _DIR = {"+x": (1, 0), "-x": (-1, 0), "+y": (0, 1), "-y": (0, -1)}
+
+
+def rotulo(eq):
+    """v1.59.0: rótulo curto do equipamento nos desenhos ("Filtro", "Banco", "Filtro sintonizado", "Filtro senoidal")."""
+    r = str((eq or {}).get("nome") or "Filtro").split(" do ", 1)[-1]
+    return r[:1].upper() + r[1:]
 
 
 def _ret_dir(cx, cy, L, P, frente, d_frente, d_tras):
@@ -166,6 +175,72 @@ def equipamento_ahf(ped, res, pn):
                             n_pe=int(g["cabo"].get("n_pe") or 1), texto=g["cabo"].get("texto", "")) for g in gabs])
 
 
+def _pe_nbr5410(secao):
+    """Seção do PE por condutor de fase (NBR 5410 tab. 58 / IEC 60364-5-54 tab. 54.2)."""
+    if secao <= 16:
+        return secao
+    if secao <= 35:
+        return 16
+    return next(x for x in (25, 35, 50, 70, 95, 120, 150, 185, 240) if x >= secao / 2)
+
+
+def equipamento_banco(ped, res, pn):
+    """v1.59.0: painel do banco dessintonizado / filtro sintonizado para o layout (mesmos campos de equipamento_ahf).
+    Dimensões, perdas e ventilação do gabinete (painel_gabinete); cabo de entrada e disjuntor geral do banco (banco.py)."""
+    from . import banco as B
+    g = pn.get("gabinete") or {}
+    D = g.get("dimensoes_mm") or {}
+    cols = g.get("colunas") or [{}]
+    djg = pn.get("disjuntor_geral") or B.disjuntor_geral(ped, res)
+    cb = B.cabos_entrada(ped, djg["In"])
+    L = float(D.get("largura") or (pn.get("dim") or (2000, 800, 800))[1]) / 1000
+    ar = "teto" if str(getattr(ped, "exaustao", "teto")) == "teto" else "porta_tras"
+    return dict(nome="Painel do banco" if ped.tipo != "sintonizado" else "Painel do filtro sintonizado",
+                tipo="banco", L=L, L_col=L / max(len(cols), 1), n_col=max(len(cols), 1),
+                P=float(D.get("profundidade") or 800) / 1000, H=(float(D.get("altura") or 2000) + 100) / 1000,
+                ar=ar, entrada=str(getattr(ped, "entrada_cabos", "baixo") or "baixo"),
+                vazao_m3h=float((g.get("ventilacao") or {}).get("vazao_instalada_m3h") or 0),
+                perdas_kw=float((g.get("perdas_w") or {}).get("total") or 0) / 1000, arco_m=None, peso_kg=None,
+                disjuntor=djg, cabo=cb,
+                cabos=[dict(tag="-QF1", secao=float(cb["secao"]), paralelos=int(cb["paralelos"]), pe=float(_pe_nbr5410(cb["secao"])),
+                            n_pe=int(cb["paralelos"]), texto=cb["texto"])])
+
+
+def equipamento_senoidal(proj, arr):
+    """v1.59.0: caixa do filtro senoidal (forma em caixa) para o layout – a fonte é o painel do inversor."""
+    ped = proj.pedido
+    sis = getattr(proj, "sistema", None) or {}
+    I = float(ped.get("corrente_a") or 0)
+    np_ = int(sis.get("cabo_paralelos") or 1)
+    sec = float(sis.get("cabo_secao_mm2") or 0)
+    txt = (f"{np_} × {sec:g} mm² por fase + PE (o mesmo cabo do inversor ao motor, conforme o estudo)" if sec else
+           "mesmo cabo do inversor ao motor (seção do projeto do cliente)")
+    return dict(nome="Caixa do filtro senoidal", tipo="senoidal", L=float(arr.caixa_l) / 1000, L_col=float(arr.caixa_l) / 1000, n_col=1,
+                P=float(arr.caixa_p) / 1000, H=float(arr.caixa_a) / 1000, ar="porta_tras", entrada="baixo",
+                vazao_m3h=0.0, perdas_kw=float(arr.perda_total_w) / 1000, arco_m=None, peso_kg=None,
+                cabos=[dict(tag="INV", secao=sec, paralelos=np_, pe=float(_pe_nbr5410(sec)) if sec else 0, n_pe=np_, texto=txt)],
+                cabo_motor_m=float(ped.get("cabo_m") or sis.get("cabo_m") or 0), corrente_a=I)
+
+
+def cfg_generico(eq, fonte="QGBT", tag="-QF1", tc=True, porta_traseira=True):
+    """v1.59.0: LOCAL ILUSTRATIVO (PREMISSA) quando o pedido não traz a planta do cliente: sala retangular com o quadro de origem
+    numa parede e o resto livre. Serve para mostrar no RFQ e na proposta o que a instaladora vai fazer; a posição e os comprimentos
+    são substituídos pelos da planta/vistoria (campo instalacao do pedido)."""
+    W = round(max(6.0, eq["L"] + 4.5), 1)
+    Dp = round(max(6.0, eq["P"] + 4.5), 1)
+    return dict(generico=True, janela_m=[-0.5, -0.5, W + 0.5, Dp + 0.5],
+                area_livre_m=[[1.2, 0.3], [W - 0.3, 0.3], [W - 0.3, Dp - 0.3], [1.2, Dp - 0.3]],
+                paredes_m=[[[0, 0], [W, 0]], [[W, 0], [W, Dp]], [[0, Dp], [W, Dp]], [[0, 0], [0, Dp]]],
+                obstaculos=[],
+                qgbt=dict(id=fonte, ret=[0.0, 0.5, 0.8, 3.3], h=2.2, frente="+x", saidas=[dict(tag=tag, y=1.5)],
+                          tc=([0.4, 3.0, 1.8] if tc else None), saida_cabos="baixo", alteravel=False,
+                          premissas=f"LOCAL ILUSTRATIVO: posição do {fonte}, saída dos cabos e espaço livre não informados – "
+                                    "substituir pela planta do cliente e confirmar na vistoria"),
+                painel=dict(pos="auto", frente="auto", porta_traseira=porta_traseira), rota=dict(tipo="auto"),
+                planta=dict(titulo="LOCAL ILUSTRATIVO (PREMISSA – sem planta do cliente)"),
+                fonte="PREMISSA – local ilustrativo (sem planta do cliente)")
+
+
 def calcular(cfg, eq):
     """Posição do painel, zonas livres, rotas e verificações. eq = equipamento_ahf(...) ou o equivalente de outro tipo de filtro."""
     from shapely.geometry import Polygon, box, LineString, Point
@@ -179,7 +254,7 @@ def calcular(cfg, eq):
     porta_tras = bool((cfg.get("painel") or {}).get("porta_traseira", True))
     dt = max(_v("tras_m_acesso"), _folha_tras(eq)) if porta_tras else _v("tras_m_ar")
     if eq["ar"] != "frente_tras":
-        dt = max(dt, _v("tras_m_ar")) if porta_tras else 0.0
+        dt = max(dt, _v("tras_m_ar")) if porta_tras else (_v("tras_m_ar") if eq["ar"] == "porta_tras" else 0.0)   # v1.59.0: ar sai por trás
     # zona livre na frente do QGBT existente (portas e extraíveis)
     qf = _DIR[q.get("frente", "+x")]
     dq = _v("qgbt_frente_m")
@@ -415,6 +490,12 @@ def verificacoes(lay):
             nova = max(r["nova"] for r in lay["rotas"])
             c("Canaleta nova no piso", f"≈ {nova:.1f} m (prolongamento até a base do painel)", "obra civil a cotar",
               nova <= 0.05, "planta do cliente + vistoria", st="ATENÇÃO" if nova > 0.05 else "OK")
+    if lay["cfg"].get("generico"):                       # v1.59.0: sem planta – tudo a confirmar
+        for v in out:
+            v["fonte"] = v["fonte"].replace("planta do cliente", "local ilustrativo (PREMISSA)")
+            v["item"] = v["item"].replace("(medido na planta)", "(local ilustrativo)")
+        c("Local da instalação", "ilustrativo – a planta do cliente não foi informada",
+          "posição, saída dos cabos e comprimentos confirmados na vistoria", False, "PREMISSA", st="ATENÇÃO")
     c("Condutor de proteção (PE)", "na mesma rota, encostado aos trifólios", "laço fase-PE do cálculo de seccionamento",
       True, _f("pe_mesma_rota", "rota"), st="OK")
     if lay["rota_tc"]:
@@ -529,10 +610,15 @@ def desenhar_planta(lay, arq_pdf, arq_png, titulo, lang="pt", retrato=False):
     poly(lay["zona_qgbt"], facecolor="#f1c40f", alpha=0.18, edgecolor="#b7950b", hatch="..", lw=0.8, zorder=2)
     poly(lay["zona_frente"], facecolor=_COR["frente"], alpha=0.22, edgecolor=_COR["frente"], hatch="//", lw=1, zorder=3)
     poly(lay["zona_tras"], facecolor=_COR["tras"], alpha=0.22, edgecolor=_COR["tras"], hatch="\\\\", lw=1, zorder=3)
+    if im is None:                                           # v1.59.0: sem planta do cliente o QGBT é desenhado aqui
+        _q = lay["qgbt"]["ret"]
+        ax.add_patch(Rectangle((_q[0], _q[1]), _q[2] - _q[0], _q[3] - _q[1], facecolor=_COR["qgbt"], edgecolor="black", lw=1.5, zorder=5))
+        ax.text((_q[0] + _q[2]) / 2, (_q[1] + _q[3]) / 2, lay["qgbt"].get("id", "QGBT"), ha="center", va="center", fontsize=8,
+                weight="bold", zorder=6, rotation=90 if (_q[3] - _q[1]) > (_q[2] - _q[0]) else 0)
     poly(lay["pegada"], facecolor=_COR["painel"], edgecolor="black", lw=2, zorder=5)
     c = lay["pegada"].centroid
-    ax.text(c.x, c.y, "FILTRO", ha="center", va="center", fontsize=8, weight="bold", zorder=6,
-            rotation=90 if lay["frente"] in ("+x", "-x") else 0)
+    ax.text(c.x, c.y, rotulo(eq).upper(), ha="center", va="center", fontsize=8, weight="bold", zorder=9,
+            rotation=90 if lay["frente"] in ("+x", "-x") else 0, bbox=dict(fc="white", ec="none", alpha=0.75, pad=1.5))
     dx, dy = _DIR[lay["frente"]]
     ax.annotate("", xy=(c.x + dx * (eq["P"] / 2 + 0.55), c.y + dy * (eq["P"] / 2 + 0.55)),
                 xytext=(c.x + dx * (eq["P"] / 2 + 0.05), c.y + dy * (eq["P"] / 2 + 0.05)),
@@ -633,10 +719,10 @@ def desenhar_planta(lay, arq_pdf, arq_png, titulo, lang="pt", retrato=False):
     # legenda e notas
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
-    leg = [Patch(fc=_COR["painel"], ec="black", label=f"Painel do filtro {_n(eq['L'] * 1000, 0)} × {_n(eq['P'] * 1000, 0)} mm, H {_n(eq['H'] * 1000, 0)} mm"),
-           Patch(fc=_COR["frente"], alpha=0.35, hatch="//", label=f"Livre na frente (entrada de ar, porta, retirada de módulo) ≥ {_n(lay['df'], 2)} m"),
-           Patch(fc=_COR["tras"], alpha=0.35, hatch="\\\\", label=f"Livre atrás (saída de ar quente{', porta traseira' if lay['porta_tras'] else ''}) ≥ {_n(lay['dt'], 2)} m"),
-           Patch(fc="#f1c40f", alpha=0.3, hatch="..", label=f"Corredor do QGBT existente mantido livre ({_n(_v('qgbt_frente_m'), 2)} m)"),
+    leg = [Patch(fc=_COR["painel"], ec="black", label=f"{eq.get('nome') or 'Painel do filtro'} {_n(eq['L'] * 1000, 0)} × {_n(eq['P'] * 1000, 0)} mm, H {_n(eq['H'] * 1000, 0)} mm"),
+           Patch(fc=_COR["frente"], alpha=0.35, hatch="//", label=f"Livre na frente (entrada de ar, porta{'' if eq.get('tipo') == 'senoidal' else ', retirada de módulo'}) ≥ {_n(lay['df'], 2)} m"),
+           Patch(fc=_COR["tras"], alpha=0.35, hatch="\\\\", label=f"Livre atrás ({'saída de ar quente' if eq.get('ar') in (None, 'frente_tras', 'porta_tras') else 'acesso'}{', porta traseira' if lay['porta_tras'] else ''}) ≥ {_n(lay['dt'], 2)} m"),
+           Patch(fc="#f1c40f", alpha=0.3, hatch="..", label=f"Corredor do {lay['qgbt'].get('id', 'QGBT')} existente mantido livre ({_n(_v('qgbt_frente_m'), 2)} m)"),
            Line2D([], [], color=_COR["forca"], lw=3, label=f"Alimentadores de força ({'canaleta no piso' if lay['tipo_rota'] == 'piso' else 'leito aéreo'})"),
            Line2D([], [], color=_COR["pe"], lw=1.2, label="Condutor de proteção PE (mesma rota)"),
            Line2D([], [], color=_COR["tc"], lw=1.6, ls="--", label="Cabos dos TCs/comunicação (eletroduto de aço separado)")]
@@ -681,25 +767,35 @@ def desenhar_corte(lay, arq_png):
     s0, s1 = (b[0], b[2]) if eixo == 0 else (b[1], b[3])
     fig, ax = plt.subplots(figsize=(11, 5.2))
     ax.add_patch(Rectangle((s0, 0), s1 - s0, eq["H"], fc=_COR["painel"], ec="black", lw=1.5))
-    ax.text((s0 + s1) / 2, eq["H"] / 2, "Filtro", ha="center", va="center", rotation=90, fontsize=9, weight="bold")
+    ax.text((s0 + s1) / 2, eq["H"] / 2, rotulo(eq), ha="center", va="center", rotation=90, fontsize=9, weight="bold")
     qr = q["ret"]
     qs0, qs1 = (qr[0], qr[2]) if eixo == 0 else (qr[1], qr[3])
-    ax.add_patch(Rectangle((qs0, 0), qs1 - qs0, float(q.get("h", 2.2)), fc=_COR["qgbt"], ec="black", lw=1.2))
-    ax.text((qs0 + qs1) / 2, float(q.get("h", 2.2)) / 2, q.get("id", "QGBT"), ha="center", va="center", rotation=90, fontsize=7)
+    _cc = lay["pegada"].centroid                               # v1.59.0: o QGBT está na linha do corte?
+    _no_corte = (qr[1] <= _cc.y <= qr[3]) if eixo == 0 else (qr[0] <= _cc.x <= qr[2])
+    if _no_corte:
+        ax.add_patch(Rectangle((qs0, 0), qs1 - qs0, float(q.get("h", 2.2)), fc=_COR["qgbt"], ec="black", lw=1.2, zorder=1))
+        ax.text((qs0 + qs1) / 2, float(q.get("h", 2.2)) / 2, q.get("id", "QGBT"), ha="center", va="center", rotation=90, fontsize=7)
+    else:                                                      # fora do corte (ao lado): só o contorno, ao fundo
+        ax.add_patch(Rectangle((qs0, 0), qs1 - qs0, float(q.get("h", 2.2)), fc="none", ec="#7f8c8d", lw=0.9, ls="--", zorder=0))
+        ax.text((qs0 + qs1) / 2, float(q.get("h", 2.2)) + 0.12, f"{q.get('id', 'QGBT')} (ao lado, fora do corte)", ha="center",
+                va="bottom", fontsize=7, color="#7f8c8d")
     fr = s1 if (dx > 0 or dy > 0) else s0
     tr = s0 if (dx > 0 or dy > 0) else s1
     sgn = 1 if (dx > 0 or dy > 0) else -1
     ax.add_patch(Rectangle((min(fr, fr + sgn * lay["df"]), 0), lay["df"], 2.0, fc=_COR["frente"], alpha=0.18, hatch="//", ec=_COR["frente"]))
     ax.add_patch(Rectangle((min(tr, tr - sgn * lay["dt"]), 0), lay["dt"], 2.0, fc=_COR["tras"], alpha=0.18, hatch="\\\\", ec=_COR["tras"]))
-    if lay["d_tras"] is not None:
-        xw = tr - sgn * lay["d_tras"]
+    _xw = tr - sgn * lay["d_tras"] if lay["d_tras"] is not None else None
+    if _xw is not None and not (_no_corte and qs0 - 0.05 <= _xw <= qs1 + 0.05):   # v1.59.0: o obstáculo atrás é o próprio quadro
+        xw = _xw
         ax.add_patch(Rectangle((xw - sgn * 0.0 - (0.25 if sgn > 0 else 0), -0.6), 0.25, 4.5, fc="#bdc3c7", ec="black", hatch="xx"))
     for k in range(3):                                       # setas do ar
         z = 0.6 + k * 0.6
         ax.annotate("", xy=(fr - sgn * 0.02, z), xytext=(fr + sgn * 0.45, z), arrowprops=dict(arrowstyle="-|>", color=_COR["frente"], lw=1.5))
-        ax.annotate("", xy=(tr - sgn * 0.45, z + 0.15), xytext=(tr - sgn * 0.02, z), arrowprops=dict(arrowstyle="-|>", color=_COR["tras"], lw=1.5))
-    ax.annotate("", xy=(tr - sgn * 0.3, eq["H"] + 0.6), xytext=(tr - sgn * 0.3, eq["H"] - 0.2),
-                arrowprops=dict(arrowstyle="-|>", color=_COR["tras"], lw=1.2, ls="--"))
+        if eq.get("ar") != "teto":                           # v1.59.0: exaustão pelo teto não sai por trás
+            ax.annotate("", xy=(tr - sgn * 0.45, z + 0.15), xytext=(tr - sgn * 0.02, z), arrowprops=dict(arrowstyle="-|>", color=_COR["tras"], lw=1.5))
+    _xs = (s0 + s1) / 2 if eq.get("ar") == "teto" else tr - sgn * 0.3
+    ax.annotate("", xy=(_xs, eq["H"] + 0.6), xytext=(_xs, eq["H"] - 0.2),
+                arrowprops=dict(arrowstyle="-|>", color=_COR["tras"], lw=1.2 if eq.get("ar") != "teto" else 2, ls="--"))
     r = lay["rotas"][0] if lay["rotas"] else None
     if r:
         if lay["tipo_rota"] == "aerea":
@@ -714,7 +810,7 @@ def desenhar_corte(lay, arq_png):
             zc = r["pts"][1][2]
             ax.add_patch(Rectangle((min(qs0, s0) - 0.2, zc - 0.05), abs(max(qs1, s1) - min(qs0, s0)) + 0.4, abs(zc) + 0.05,
                                    fc=_COR["exist"], alpha=0.3, ec="black"))
-            ax.text(min(qs0, s0), zc - 0.15, f"canaleta no piso (prof. {_n(abs(zc), 1)} m): força + PE; TCs em eletroduto de aço", fontsize=8)
+            ax.text(min(qs0, s0), zc - 0.15, f"canaleta no piso (prof. {_n(abs(zc), 1)} m): força + PE; {'PTC' if eq.get('tipo') == 'senoidal' else 'TCs'} em eletroduto de aço", fontsize=8)
     xs_ = [qs0, qs1, s0, s1, fr + sgn * lay["df"], tr - sgn * (lay["d_tras"] or lay["dt"])]
     ax.set_xlim(min(xs_) - 0.6, max(xs_) + 0.6)
     ax.axhline(0, color="black", lw=1.5)
@@ -755,7 +851,7 @@ def render_3d(lay, arq_png, vista="iso"):
                                   (cx - 0.1, cx + 0.1, min(a[1], b_[1]), max(a[1], b_[1]), 0, 3.5))), color="#f2f3f4", opacity=0.35)
     pb = lay["pegada"].bounds
     p.add_mesh(pv.Box(bounds=(pb[0], pb[2], pb[1], pb[3], 0, eq["H"])), color="#c9c2a8", show_edges=True, edge_color="#333333")
-    p.add_point_labels([((pb[0] + pb[2]) / 2, (pb[1] + pb[3]) / 2, eq["H"] + 0.25)], ["FILTRO"], font_size=18, text_color="#7b241c",
+    p.add_point_labels([((pb[0] + pb[2]) / 2, (pb[1] + pb[3]) / 2, eq["H"] + 0.25)], [rotulo(eq).upper()], font_size=18, text_color="#7b241c",
                        shape_opacity=0.0, show_points=False, always_visible=True)
     for g, cor in ((lay["zona_frente"], _COR["frente"]), (lay["zona_tras"], _COR["tras"])):
         zb = g.bounds
@@ -890,7 +986,7 @@ def exportar_dxf(lay, arq):
         for (cx_, cy_, r_, a0, a1, _c) in IB.arcos_portas(lay, g_):
             m.add_arc((cx_ * k, cy_ * k), r_ * k, math.degrees(a0), math.degrees(a1), dxfattribs={"layer": "PORTAS"})
     c = lay["pegada"].centroid
-    m.add_text(f"FILTRO {lay['eq']['L'] * 1000:.0f}x{lay['eq']['P'] * 1000:.0f} H{lay['eq']['H'] * 1000:.0f}", height=100,
+    m.add_text(f"{rotulo(lay['eq']).upper()} {lay['eq']['L'] * 1000:.0f}x{lay['eq']['P'] * 1000:.0f} H{lay['eq']['H'] * 1000:.0f}", height=100,
                dxfattribs={"layer": "TEXTO"}).set_placement((c.x * k, c.y * k))
     d.saveas(arq)
     return arq
@@ -951,7 +1047,7 @@ def exportar_ifc(lay, arq, projeto="Instalação do filtro"):
         el = e(f"{tipo}({gid()},{own},'{nome}',$,$,{lp},{ps},$,$)")
         elems.append(el)
     b = lay["pegada"].bounds
-    caixa("Painel do filtro", b[0], b[1], 0, b[2], b[3], lay["eq"]["H"])
+    caixa(lay["eq"].get("nome") or "Painel do filtro", b[0], b[1], 0, b[2], b[3], lay["eq"]["H"])
     for o in lay["obst"] + [lay["qgbt"]]:
         x0, y0, x1, y1 = o["ret"]
         caixa(str(o.get("id", "existente")).replace("'", ""), x0, y0, 0, x1, y1, float(o.get("h", 2.2)))
@@ -984,9 +1080,10 @@ def exportar_ifc(lay, arq, projeto="Instalação do filtro"):
     return arq
 
 
-def gerar(ped, res, pn, pasta, cod, log=print, eq=None):
-    """Gera os arquivos de localização/rotas em `pasta` e devolve o layout com os caminhos (ou None sem dados de planta)."""
-    cfg = cfg_de(ped)
+def gerar(ped, res, pn, pasta, cod, log=print, eq=None, cfg=None):
+    """Gera os arquivos de localização/rotas em `pasta` e devolve o layout com os caminhos (ou None sem dados de planta).
+    cfg: v1.59.0 – outro local (ex.: cfg_generico) quando o pedido não traz a planta."""
+    cfg = cfg or cfg_de(ped)
     if not cfg:
         return None
     eq = eq or equipamento_ahf(ped, res, pn)
@@ -995,7 +1092,9 @@ def gerar(ped, res, pn, pasta, cod, log=print, eq=None):
         log(f"   Localização do painel: {lay.get('motivo')}")
         return lay
     os.makedirs(pasta, exist_ok=True)
-    tit = f"Localização do painel e rotas de instalação – {getattr(ped, 'cliente', '')} – {cod}"
+    _cli = getattr(ped, "cliente", "") or (ped.get("cliente", "") if isinstance(ped, dict) else "")
+    tit = (f"Localização do painel e rotas de instalação – {_cli} – {cod}"
+           + (" – LOCAL ILUSTRATIVO (PREMISSA)" if cfg.get("generico") else ""))
     arqs = {}
     try:                                                 # v1.56.1: geometria construtiva (leitos, cabos, eletroduto, portas)
         from . import instalacao_bim as IB

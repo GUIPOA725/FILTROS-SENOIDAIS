@@ -448,6 +448,14 @@ def processar(ped: Pedido, pasta_base: str = None, cat=None, registrar=True, zip
             shutil.copy(esq_sen[k_], sub["04_Montadora"])
     except Exception as e:
         log(f"   (esquema elétrico / etiquetas não gerados: {type(e).__name__}: {e})")
+    _rfq_inst = None
+    if getattr(proj, "forma", "caixa") != "aberto":  # v1.59.0 (REQ-PRP-002): filtro em caixa – instalação no local + RFQ
+        try:
+            from . import rfq_instalacao_passivo as RIP
+            _lay_i, _rfq_inst = RIP.senoidal(proj, arr, os.path.join(pasta, "07_Instalacao"), cod, log=log)
+        except Exception as e:
+            import traceback as _tb
+            log(f"   (instalação no local / RFQ da instalação não gerados: {type(e).__name__}: {e})\n{_tb.format_exc()[-600:]}")
     log("6/7 Documentos (memorial, proposta, ETs, montagem, planilha)...")
     arqs = {
         "memorial": D.memorial(proj, arr, orc, graf, pngs, cat, sub["01_Engenharia"]),
@@ -456,6 +464,8 @@ def processar(ped: Pedido, pasta_base: str = None, cat=None, registrar=True, zip
         "folha_dados": D.folha_dados(proj, arr, cat, sub["02_Cliente"], pngs),
         "desenhos_pdf": pdf_des,
     }
+    if _rfq_inst:
+        arqs["rfq_instalacao"] = _rfq_inst
     for k_ in ("pdf", "qet", "dxf", "etq_xlsx", "etq_pdf"):
         if esq_sen.get(k_):
             arqs[f"esquema_{k_}"] = esq_sen[k_]
