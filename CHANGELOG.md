@@ -6,6 +6,18 @@
 - ET do painel com a montagem pelo manual do fabricante (catálogo CoePower rev. 2026-12-20): medidas do módulo, placa frontal com recorte e fixação, cabo uma bitola acima, torque, TC (relação 1,2 ×, posição; com vários módulos e TC do lado da rede entra o 2º jogo de TC em oposição), cabo de sinal, IHM/RS485, endereços DIP, checklist antes de energizar e ensaios (dielétrico com os módulos desconectados). Lista de material com 21 itens. Nova escolha 'Posição dos TC'.
 - Filtro de ar dos módulos: limpeza/troca mensal (manual CoePower).
 - Caso real: Fraport POA – relatório com THDi 90 % e FP 0,96 (impossível juntos); pela placa e pela medição corrigida o AHF cai de 1.650 A para 900 A.
+## v1.58.0 – 27/12/2026 – Layout novo da proposta também para banco e senoidal
+- **Banco dessintonizado e filtro sintonizado (`gerar_banco`):** a proposta sai no layout novo da Electric, com a capa destacando "BANCO / FILTRO PASSIVO".
+  - Seções: resumo; sobre a Electric; solução (como funciona, dados de entrada do estudo, solução ofertada com estágios, capacitores, sintonia e reatores, e o quadro IMPORTANTE); escopo; premissas e exclusões; proposta comercial com preços em branco; cadastro e aceite.
+  - No sintonizado entram também a TAG, o painel e os componentes.
+- **Filtro senoidal (`gerar_senoidal`):** mesmo layout, com a capa destacando "FILTRO SENOIDAL".
+  - Seções: resumo (objeto, inversor, motor, frequência de chaveamento); características garantidas; condições de aplicação no quadro IMPORTANTE; documentos; proposta comercial com os preços do orçamento e a outra forma de fornecimento (aberto × caixa) como opção; condições comerciais; cadastro e aceite.
+  - As garantias, as observações e a descrição do item saíram de `documentos.proposta` para funções próprias (`linhas_garantidas`, `observacoes_proposta`, `descricao_fornecimento`). A proposta antiga e a nova usam a mesma fonte.
+  - Números com vírgula decimal (ex.: "750,0 V"). Números de parâmetro do inversor e o NCM ficam como estão.
+- **Partes comuns separadas** em `proposta_electric.py` (`_capa`, `_sobre`, `_fim`): a capa escolhe a solução destacada e o filtro ativo usa as mesmas funções. O texto da campanha de medição deixou de citar "chillers" e "QGBT" (termos da Fraport).
+- **Campo `proposta`** também no pedido de banco e no de senoidal (número, revisão, A/C, itens, opcionais, condições). Sem número, o arquivo mantém o nome antigo; sem o modelo, sai a proposta antiga.
+- O organizador de pastas reconhece o nome novo da proposta.
+- Testado com Panatlântica (BCD 400 kvar), PLASBIL (FHSBT 300 kvar), A & W (FSEN LC 269 A) e de novo com a Fraport (P4151).
 ## v1.57.0 – 26/12/2026 – Proposta técnica e comercial no layout novo da Electric
 - **Novo `fsen/proposta_electric.py`:** a proposta ao cliente do filtro ativo/SVG sai no layout novo da Electric. O modelo é a P4144 (PROELT, 15/12/2026); o código copia os elementos do modelo e troca só o texto.
   - Capa com o tipo de solução e o quadro de dados (cliente, A/C, proposta, data, validade). Rodapé com número, revisão, título e cliente.

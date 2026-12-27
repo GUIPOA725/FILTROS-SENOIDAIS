@@ -339,6 +339,89 @@ def _data_ext(dt=None):
     return f"{dt.day} de {MESES[dt.month - 1]} de {dt.year}"
 
 
+
+# ---------------------------------------------------------------- partes comuns a todas as propostas
+_DEC = re.compile(r"(?:(?<=FP )|(?<![\d.,]))(\d+)\.(\d+)(?=\s?(?:V|A|%|kV|µs|Hz|kHz|W|K|mm|°C|kvar)\b|\s?%|(?<=FP \d\.\d\d))")
+
+
+def pt(txt):
+    """Vírgula decimal nos números com unidade que vêm de textos em formato inglês (ex.: "750.0 V" → "750,0 V").
+    Números de parâmetro de inversor ("30.17"), NCM e normas ficam como estão."""
+    return _DEC.sub(r"\1,\2", str(txt)) if txt is not None else txt
+
+CHIPS = ("BANCO / FILTRO PASSIVO", "FILTRO ATIVO / SVG", "FILTRO SENOIDAL")
+
+
+def _cab(P, cli):
+    """Número, revisão e validade da proposta (do pedido; sem número = P____)."""
+    return (P.get("numero") or "P____", int(P.get("rev", 0) or 0), int(P.get("validade_dias", 30) or 30))
+
+
+def _capa(D, P, cli_nome, titulo, sub2, chip, rodape):
+    """Capa do modelo: título, solução destacada (chip 0 banco, 1 ativo, 2 senoidal), quadro de dados e rodapé."""
+    num, rev, val = _cab(P, cli_nome)
+    _texto_par(D.capa[0], "PROPOSTA TÉCNICA E COMERCIAL")
+    _texto_par(D.capa[1], titulo)
+    _texto_par(D.capa[2], sub2)
+    _texto_par(D.rot_capa, "SOLUÇÃO PROPOSTA")
+    tr = D.T["chips"].find(qn("w:tr"))
+    tcs = tr.findall(qn("w:tc"))
+    normal, destaque = copy.deepcopy(tcs[0]), copy.deepcopy(tcs[2])     # no modelo o destacado é o do meio
+    for i, k in enumerate((0, 2, 4)):
+        novo = copy.deepcopy(destaque if i == chip else normal)
+        w_old = tcs[k].find(qn("w:tcPr") + "/" + qn("w:tcW"))
+        w_new = novo.find(qn("w:tcPr") + "/" + qn("w:tcW"))
+        if w_old is not None and w_new is not None:
+            w_new.attrib.update(w_old.attrib)
+        _cel(novo, CHIPS[i])
+        tcs[k].addprevious(novo)
+        tr.remove(tcs[k])
+    vals = [("CLIENTE", cli_nome), ("A/C", P.get("ac") or "—"), ("PROPOSTA", f"{num} – Rev. {rev}"),
+            ("DATA", _dt.date.today().strftime("%d/%m/%Y")), ("VALIDADE", f"{val} dias")]
+    for tr_, (k, v) in zip(_linhas(D.T["card"]), vals):
+        c = tr_.findall(qn("w:tc"))
+        _cel(c[0], k)
+        _cel(c[1], v)
+    _rodape(D.d, rodape)
+
+
+def _sobre(D, nsec):
+    D.h1(f"{nsec}.   Sobre a Electric")
+    D.p("Desde 1985, a Electric presta serviços de engenharia ao setor elétrico em todo o Brasil, com medições e diagnóstico "
+        "de qualidade de energia, estudos elétricos e soluções de correção do fator de potência e de mitigação de harmônicas "
+        "– bancos de capacitores, filtros passivos, filtros senoidais e filtros ativos – do estudo ao comissionamento, com "
+        "equipe própria treinada em NR-10 Básico e SEP.")
+
+
+def _fim(D, nsec, cli, pasta, nome_arq):
+    """Dados para cadastro e aceite (do modelo), grava o .docx e o PDF. Devolve o caminho do .docx."""
+    D.h1(f"{nsec}.   Dados para cadastro")
+    D.add(copy.deepcopy(D.T["cadastro"]))
+    D.vazio()
+    D.quebra()
+    D.h1(f"{nsec + 1}.   Aceite")
+    D.add(copy.deepcopy(D.aceite_txt))
+    D.vazio()
+    D.add(copy.deepcopy(D.T["assin"]))
+    D.vazio()
+    t = copy.deepcopy(D.T["deacordo"])
+    _texto_par(t.find(qn("w:tr")).find(qn("w:tc")).find(qn("w:p")), f"DE ACORDO – {cli}")
+    D.add(t)
+    arq = os.path.join(pasta, nome_arq)
+    D.d.save(arq)
+    try:                                            # a proposta vai ao cliente em PDF (Word instalado ou LibreOffice)
+        from .relatorio_final import _pdf
+        _pdf(arq, lambda *a: None)
+    except Exception:
+        pass
+    return arq
+
+
+def _nome_arq(P, cli, sigla, padrao):
+    num, rev, _ = _cab(P, cli)
+    return f"{num} - {cli} - Proposta Tecnica e Comercial {sigla} - Rev.{rev}.docx" if P.get("numero") else padrao
+
+
 # ---------------------------------------------------------------- campanha de medição (ativo/SVG)
 def _campanha(D, c, sec, esc, mod, ped):
     """Campanha de medição classe A antes da compra: como é feita, como é analisada e a regra de confirmação."""
@@ -376,7 +459,7 @@ def _campanha(D, c, sec, esc, mod, ped):
           "reator de entrada (pulso duplo e estreito sem reator; arredondado com reator) – o que define o espectro e a premissa "
           "de impedância ≥ 3 % desta proposta;",
           "Ângulo de fase de cada harmônica: só a forma de onda dá a fase, e é a fase que decide quanto as harmônicas de "
-          "chillers diferentes se somam ou se cancelam no QGBT; com módulos (porcentagens), como nos relatórios existentes, a "
+          "cargas diferentes se somam ou se cancelam no quadro; com módulos (porcentagens), como em relatórios que só trazem a THD, a "
           "soma não pode ser feita corretamente;",
           "Validação do modelo: a simulação no domínio do tempo (ATP) é comparada com a forma de onda medida no mesmo ponto e na "
           "mesma carga; o modelo só é usado para dimensionar depois de reproduzir a medição;",
@@ -440,22 +523,7 @@ def gerar_ativo(ped, res, pn, pasta, cod, cat=None, figs=None):
     gar = int(getattr(ped, "garantia_meses", 12) or 12)
 
     # --- capa
-    _texto_par(D.capa[0], "PROPOSTA TÉCNICA E COMERCIAL")
-    _texto_par(D.capa[1], titulo)
-    _texto_par(D.capa[2], sub2)
-    _texto_par(D.rot_capa, "SOLUÇÃO PROPOSTA")
-    chips = [tc for tc in D.T["chips"].find(qn("w:tr")).findall(qn("w:tc"))]
-    _cel(chips[0], "BANCO DE CAPACITORES")
-    _cel(chips[2], "FILTRO ATIVO / SVG")
-    _cel(chips[4], "FILTRO SENOIDAL / PASSIVO")
-    card = _linhas(D.T["card"])
-    vals = [("CLIENTE", cli_nome), ("A/C", P.get("ac") or "—"), ("PROPOSTA", f"{num} – Rev. {rev}"),
-            ("DATA", _dt.date.today().strftime("%d/%m/%Y")), ("VALIDADE", f"{val} dias")]
-    for tr, (k, v) in zip(card, vals):
-        tcs = tr.findall(qn("w:tc"))
-        _cel(tcs[0], k)
-        _cel(tcs[1], v)
-    _rodape(d, f"{num} – Rev. {rev}  ·  Proposta Técnica e Comercial – {titulo} |  {cli}")
+    _capa(D, P, cli_nome, titulo, sub2, 1, f"{num} – Rev. {rev}  ·  Proposta Técnica e Comercial – {titulo} |  {cli}")
 
     # --- 1. resumo
     D.h1("1.   Resumo da proposta")
@@ -490,11 +558,7 @@ def gerar_ativo(ped, res, pn, pasta, cod, cat=None, figs=None):
         D.quadro("ESCOPO DESTA PROPOSTA", [P["escopo_nota"]], "defin")
 
     # --- 2. sobre
-    D.h1("2.   Sobre a Electric")
-    D.p("Desde 1985, a Electric presta serviços de engenharia ao setor elétrico em todo o Brasil, com medições e diagnóstico "
-        "de qualidade de energia, estudos elétricos e soluções de correção do fator de potência e de mitigação de harmônicas "
-        "– bancos de capacitores, filtros passivos, filtros senoidais e filtros ativos – do estudo ao comissionamento, com "
-        "equipe própria treinada em NR-10 Básico e SEP.")
+    _sobre(D, 2)
 
     # --- 3. diagnóstico e solução
     D.h1("3.   Diagnóstico e solução")
@@ -681,26 +745,240 @@ def gerar_ativo(ped, res, pn, pasta, cod, cat=None, figs=None):
                    ("Validade da proposta", f"{val} dias")], n_cab=0)
 
     # --- 8/9 cadastro e aceite (do modelo)
-    D.h1("8.   Dados para cadastro")
-    D.add(copy.deepcopy(D.T["cadastro"]))
-    D.vazio()
-    D.quebra()
-    D.h1("9.   Aceite")
-    D.add(copy.deepcopy(D.aceite_txt))
-    D.vazio()
-    D.add(copy.deepcopy(D.T["assin"]))
-    D.vazio()
-    t = copy.deepcopy(D.T["deacordo"])
-    p0 = t.find(qn("w:tr")).find(qn("w:tc")).find(qn("w:p"))
-    _texto_par(p0, f"DE ACORDO – {cli}")
-    D.add(t)
+    return _fim(D, 8, cli, pasta, f"{num} - {cli} - Proposta Tecnica e Comercial {sig} - Rev.{rev}.docx"
+                if P.get("numero") else f"Proposta_Tecnica_Comercial_{cod}.docx")
 
-    arq = os.path.join(pasta, f"{num} - {cli} - Proposta Tecnica e Comercial {sig} - Rev.{rev}.docx"
-                       if P.get("numero") else f"Proposta_Tecnica_Comercial_{cod}.docx")
-    d.save(arq)
-    try:                                            # a proposta vai ao cliente em PDF (Word instalado ou LibreOffice)
-        from .relatorio_final import _pdf
-        _pdf(arq, lambda *a: None)
-    except Exception:
-        pass
-    return arq
+
+# ---------------------------------------------------------------- conteúdo: banco dessintonizado / filtro sintonizado
+def gerar_banco(ped, res, pasta, cod, cat=None, inds=None, n_banco=1):
+    """Proposta do banco dessintonizado (módulos) ou do filtro sintonizado (painel FHSBT) no layout novo. Preços em branco.
+    Devolve o caminho do .docx ou None (sem modelo)."""
+    arq_mod = modelo()
+    if not arq_mod:
+        return None
+    from . import banco as B
+    from .doc_banco import _cap_txt
+    P = dict(getattr(ped, "proposta", None) or {})
+    sint = ped.tipo == "sintonizado"
+    E = res["estagios"]
+    grupos = B.reatores_distintos(res)
+    D = _Doc(arq_mod)
+    cli = ped.cliente or "Cliente"
+    cli_nome = P.get("cliente_nome") or cli
+    num, rev, val = _cab(P, cli)
+    val = int(P.get("validade_dias", 15) or 15)
+    P.setdefault("validade_dias", val)
+    q = res["Q_total_kvar"]
+    if sint:
+        hs = "/".join(f"{h:g}ª" for h in sorted(set(ped.ordens)))
+        titulo, sig = "Filtro de Harmônicas Sintonizado", "FHSBT"
+        sub2 = f"{n(q)} kvar / {n(ped.tensao_v)} V – {hs} harmônica"
+    else:
+        fd = E[0]["p_pct"]
+        titulo, sig = "Banco de Capacitores Dessintonizado", "BCD"
+        sub2 = f"{n(q)} kvar / {n(ped.tensao_v)} V – FD {n(fd, 2)} %"
+    _capa(D, P, cli_nome, titulo, sub2, 0, f"{num} – Rev. {rev}  ·  Proposta Técnica e Comercial – {titulo} |  {cli}")
+    pn = B.painel(ped, res) if sint else None
+    gar = int(P.get("garantia_meses", 12) or 12)
+    n_est = sum(len(g) for g in grupos)
+    est_txt = " + ".join(f"{len(g)} × {n(E[g[0]]['Q_alvo'])} kvar" for g in grupos)
+
+    # 1. resumo
+    D.h1("1.   Resumo da proposta")
+    D.p(f"A Electric apresenta à {cli} sua proposta técnica e comercial para o fornecimento de "
+        + (f"filtro de harmônicas sintonizado na {hs} harmônica, em painel, para correção do fator de potência e absorção das "
+           "correntes harmônicas da carga." if sint else
+           f"módulos de banco de capacitores dessintonizado (fator de dessintonia {n(fd, 2)} %), para correção do fator de "
+           "potência sem ressonância com o sistema.")
+        + " Os principais pontos estão resumidos abaixo e detalhados nas seções seguintes.")
+    kv = [("Objeto", f"{titulo} – {n(q)} kvar efetivos em {n(ped.tensao_v)} V / {n(ped.freq_hz)} Hz, {est_txt}"
+                     + (f" ({n_banco} bancos iguais)" if n_banco > 1 else ""))]
+    if ped.projeto:
+        kv.append(("Referência", ped.projeto))
+    if P.get("local") or getattr(ped, "barra_ligacao", ""):
+        kv.append(("Local", P.get("local") or ped.barra_ligacao))
+    if res.get("thd"):
+        _eq = "o filtro" if sint else "o banco"
+        kv.append(("Resultado previsto", f"distorção de tensão na barra de {n(res['thd']['sem'], 2)} % sem {_eq} para "
+                                         f"{n(res['thd']['com'], 2)} % com {_eq} (estudo Electric)"))
+    kv.append(("Garantia", f"{gar} meses"))
+    D.kv(kv, [1, 3.2])
+    _sobre(D, 2)
+
+    # 3. solução
+    D.h1("3.   Solução")
+    D.h2("3.1   Como funciona")
+    if sint:
+        D.p("O filtro sintonizado tem a frequência de ressonância próxima da harmônica perturbadora e absorve grande parte da "
+            "corrente dessa harmônica. Cada estágio também corrige o fator de potência, ao mesmo tempo que filtra.")
+    else:
+        D.p("O reator em série com os capacitores desloca a ressonância do banco para baixo da 5ª harmônica. Assim o banco não "
+            "entra em ressonância com o sistema, não amplifica as harmônicas existentes e os capacitores não sobrecarregam. "
+            "Dependendo do fator de dessintonia e da impedância do sistema, parte das harmônicas também é absorvida.")
+        D.li(["Evita ressonância com o sistema;", "Reduz a distorção harmônica do sistema;", "Aumenta a vida útil do capacitor;",
+              "Diminui o desgaste dos componentes de manobra;", "Funciona com o controlador automático existente."])
+    D.h2("3.2   Dados de entrada do estudo")
+    hv = getattr(ped, "harm_tensao_pct", {}) or {}
+    ent = [("Rede", f"{n(ped.tensao_v)} V / {n(ped.freq_hz)} Hz; transformador de {n(ped.trafo_kva)} kVA, Z = {n(ped.trafo_z_pct, 1)} %"),
+           ("Harmônicas de tensão consideradas", "; ".join(f"h{h}: {n(v, 1)} %" for h, v in sorted(hv.items())) or "—")]
+    if sint:
+        ent.append(("Distorção de corrente da carga (DHTi)", f"{n(ped.dhti_carga_pct, 1)} %"))
+    ent.append(("Origem dos dados", P.get("origem_dados") or "Dados informados pelo cliente (e-mail e anexos)"))
+    D.kv(ent, [1, 3.2])
+    D.h2("3.3   Solução ofertada")
+    if sint:
+        sol = [("TAG", "FHSBT#1"), ("Potência efetiva", f"{n(q)} kvar em {n(ped.tensao_v)} V"),
+               ("Harmônica(s) sintonizada(s)", hs), ("Estágios", est_txt),
+               ("Equipamento", "Filtro sintonizado com reatores de núcleo de ferro"
+                               + (" (3 monofásicos de 2 colunas por ramo)" if ped.monofasico else " (trifásicos)")),
+               ("Proteção geral", "Chave seccionadora-fusível geral"),
+               ("Painel", "{} × {} × {} mm (A × L × P, orientativo)".format(*pn["dim"]))]
+        D.kv(sol, [1, 3.2])
+        D.sub("Componentes")
+        D.li([("Reatores monofásicos de 2 colunas (3 por ramo)" if ped.monofasico else "Reatores trifásicos")
+              + f", núcleo de ferro, classe {ped.classe}, isolação 1 kV;",
+              f"Capacitores {B.texto_capacitor(ped)}, especiais para filtros, tensão nominal de {E[0]['U_cap_nom']} V;",
+              "Contatoras de manobra dimensionadas para a corrente efetiva e a distorção prevista;",
+              "Chave desconectora tripolar com base NH e fusíveis para a proteção de cada estágio;",
+              "Chave seccionadora-fusível geral, botoeira de 3 posições e controlador automático;",
+              "Multimedidores por estágio, CLP, comando e ventilação."])
+    lin = []
+    for g in grupos:
+        e = E[g[0]]
+        lin.append((e.get("codigo") or "—", f"{len(g) * n_banco}", f"{n(e['Q_alvo'])} kvar ({n(e['Q_kvar'], 1)} calc.)",
+                    _cap_txt(e), f"{n(e['p_pct'], 2)} % / {n(e['nr'], 2)} ({e['f_sintonia']:.0f} Hz)",
+                    f"{e['L_uH']:.0f} µH / {e['requisitos']['In']:.0f} A"))
+    D.tab("cab3", lin, cab=["Código", "Qtd", "Potência efetiva", "Capacitor", "Sintonia (p / Nr)", "Reator"],
+          pesos=[1.6, 0.6, 1.6, 1.8, 1.6, 1.4])
+    D.quadro("IMPORTANTE", P.get("condicoes_tecnicas") or [
+        "O dimensionamento usa os dados de rede da seção 3.2. Outro transformador, outra carga ou outros capacitores na mesma "
+        "barra mudam a ressonância e exigem revisão do estudo.",
+        "Na mesma barra, só bancos dessintonizados (com reator); capacitores sem reator podem entrar em ressonância com "
+        + ("o filtro." if sint else "o banco."),
+        f"Ambiente até {n(ped.amb_c)} °C, abrigado, sem pó condutivo."])
+
+    # 4. escopo
+    D.h1("4.   Escopo de fornecimento")
+    if sint:
+        itens = [dict(item="1", descricao=f"Painel do filtro sintonizado FHSBT de {n(q)} kvar / {n(ped.tensao_v)} V, montado e "
+                                          "ensaiado (ABNT NBR IEC 61439), com reatores, capacitores, manobra, proteção e "
+                                          "controle", und="cj", qtd=n_banco),
+                 dict(item="2", descricao="Medição de qualidade de energia após a entrada em operação, com relatório",
+                      und="vb", qtd=1),
+                 dict(item="3", descricao="Termografia do filtro em operação", und="vb", qtd=1)]
+    else:
+        itens = [dict(item=str(k + 1), descricao=f"Módulo de banco dessintonizado {n(E[g[0]]['Q_alvo'])} kvar / "
+                                                 f"{n(ped.tensao_v)} V, FD {n(E[g[0]]['p_pct'], 2)} % – código "
+                                                 f"{E[g[0]].get('codigo') or '—'}", und="pç", qtd=len(g) * n_banco)
+                 for k, g in enumerate(grupos)]
+    itens = P.get("itens") or itens
+    D.tab("cab2", [(i["item"], i["descricao"]) for i in itens], cab=["Item", "Descrição"], pesos=[0.5, 5])
+
+    # 5. premissas
+    D.h1("5.   Premissas e exclusões")
+    D.h2("5.1   Cabe ao cliente")
+    D.li(P.get("cabe_cliente") or ["Emitir o pedido de compra correspondente ao escopo ofertado;",
+                                   "Confirmar os dados de rede e de carga usados no estudo (seção 3.2);",
+                                   "Instalação, cabos de alimentação e proteção a montante, se não incluídos;",
+                                   "Programar o desligamento para a ligação."])
+    D.h2("5.2   Não incluso na proposta")
+    D.li(P.get("nao_incluso") or ["Instalação e ligação em campo, salvo se cotadas;", "Frete, salvo se indicado;",
+                                  "Obras civis e adequações do quadro existente."])
+
+    # 6. comercial
+    D.quebra()
+    D.h1("6.   Proposta comercial")
+    linhas = [(i["item"], i["descricao"], i.get("und", "pç"), str(i.get("qtd", 1)), "R$ ______", "R$ ______") for i in itens]
+    for o in P.get("opcionais") or []:
+        linhas.append(("Opc.", o["descricao"], o.get("und", "cj"), str(o.get("qtd", 1)), "R$ ______", "R$ ______"))
+    linhas.append(("", "Total", "", "", "", "R$ ______"))
+    D.tab("preco", linhas, cab=["ITEM", "DESCRIÇÃO", "UND", "QTD", "PREÇO UNIT. (R$)", "PREÇO TOTAL (R$)"],
+          del_cols=[1, 2], pesos=[0.6, 5.2, 0.7, 0.6, 1.4, 1.5])
+    D.sub("Condições comerciais")
+    D.tab("cond", [("Prazo de entrega", P.get("prazo") or ("A definir (referência: 120 a 150 dias para painéis)" if sint else
+                                                           "A definir (referência: 45 a 60 dias para módulos)")),
+                   ("Pagamento", P.get("pagamento") or "A definir."),
+                   ("Frete", P.get("frete") or "A definir."),
+                   ("Garantia", f"{gar} meses contra defeitos de fabricação e de funcionamento."),
+                   ("Atraso", "Correção e compensação financeira de 3% a.m., pro rata die."),
+                   ("Validade da proposta", f"{val} dias")], n_cab=0)
+    return _fim(D, 7, cli, pasta, _nome_arq(P, cli, sig, f"Proposta_Tecnica_Comercial_{cod}.docx"))
+
+
+# ---------------------------------------------------------------- conteúdo: filtro senoidal (saída de inversor)
+def gerar_senoidal(proj, arr, orc, cat, pasta):
+    """Proposta do filtro senoidal no layout novo, com os preços do orçamento da plataforma (como a proposta antiga).
+    Devolve o caminho do .docx ou None (sem modelo)."""
+    arq_mod = modelo()
+    if not arq_mod:
+        return None
+    from . import documentos as DC
+    ped = proj.pedido
+    P = dict(ped.get("proposta") or {})
+    com = cat["comercial"]
+    D = _Doc(arq_mod)
+    cli = ped["cliente"] or "Cliente"
+    cli_nome = P.get("cliente_nome") or cli
+    P.setdefault("ac", ped.get("contato") or "")
+    P.setdefault("validade_dias", com.get("validade_dias", 30))
+    num, rev, val = _cab(P, cli)
+    titulo = f"Filtro Senoidal {proj.topologia}"
+    sub2 = f"{ped['corrente_a']:g} A / {ped['tensao_v']:g} V – saída de inversor de frequência"
+    _capa(D, P, cli_nome, titulo, sub2, 2, f"{num} – Rev. {rev}  ·  Proposta Técnica e Comercial – {titulo} |  {cli}")
+    obs, formas, fim_txt = DC.observacoes_proposta(proj, arr, orc, cat)
+    rs = lambda v: "R$ " + n(v, 2)
+
+    # 1. resumo
+    D.h1("1.   Resumo da proposta")
+    D.p(f"A Electric agradece a consulta e apresenta à {cli} sua proposta para o fornecimento de filtro senoidal "
+        f"{proj.topologia}, projetado e simulado especificamente para a aplicação informada"
+        + (f" ({ped['referencia']})" if ped.get("referencia") else "") + ".")
+    kv = [("Objeto", DC.descricao_fornecimento(proj, arr)), ("Quantidade", f"{orc.quantidade} pç")]
+    if ped.get("inversor"):
+        kv.append(("Inversor", ped["inversor"] + (f" – {ped['inversor_corrente_a']:g} A" if ped.get("inversor_corrente_a") else "")))
+    if ped.get("motor_corrente_a") or ped.get("motor_cv"):
+        kv.append(("Motor", ", ".join(x for x in (f"{ped['motor_cv']:g} cv" if ped.get("motor_cv") else "",
+                                                  f"{ped['motor_corrente_a']:g} A" if ped.get("motor_corrente_a") else "") if x)))
+    kv.append(("Frequência de chaveamento", f"{proj.fs_hz / 1000:g} kHz fixa no inversor (seção 3.2)"))
+    kv.append(("Prazo de entrega", com["prazo_entrega"]))
+    D.kv(kv, [1, 3.2])
+    _sobre(D, 2)
+
+    # 3. técnico
+    D.h1("3.   Solução")
+    D.h2("3.1   Características técnicas garantidas")
+    D.tab("cab3", [tuple(pt(c) for c in r) for r in DC.linhas_garantidas(proj, arr, cat)], cab=["Requisito do cliente", "Solicitado", "Ofertado (simulado)"],
+          pesos=[2.2, 1.6, 3.6])
+    D.h2("3.2   Condições de aplicação")
+    D.quadro("IMPORTANTE", [pt(x) for x in obs + [fim_txt]])
+    D.h2("3.3   Documentos que acompanham a proposta")
+    D.li(["Folha de dados técnica do filtro;", "Memorial de cálculo e relatório de simulação;",
+          "Desenho dimensional e diagrama elétrico;", "Relatório de ensaios de rotina, emitido na entrega de cada unidade."])
+
+    # 4. comercial
+    D.quebra()
+    D.h1("4.   Proposta comercial")
+    linhas = [("01", DC.descricao_fornecimento(proj, arr), "pç", str(orc.quantidade), rs(orc.preco_unit), rs(orc.preco_total))]
+    if formas:
+        if formas["aberto"]:
+            linhas.append(("Opc.", f"Opção: em caixa metálica própria {formas['caixa']}, com ventilação", "pç",
+                           str(orc.quantidade), rs(formas["caixa_preco"]), rs(formas["caixa_preco"] * orc.quantidade)))
+        else:
+            linhas.append(("Opc.", f"Opção: aberto (IP00) em base de montagem {formas['base']}, para o painel do cliente",
+                           "pç", str(orc.quantidade), rs(formas["aberto_preco"]), rs(formas["aberto_preco"] * orc.quantidade)))
+    D.tab("preco", linhas, cab=["ITEM", "DESCRIÇÃO", "UND", "QTD", "PREÇO UNIT. (R$)", "PREÇO TOTAL (R$)"],
+          del_cols=[1, 2], pesos=[0.6, 5.2, 0.6, 0.6, 1.5, 1.5])
+    if formas:
+        D.nota(f"Na forma aberta, o painel do cliente deve dissipar ≈ {n(formas['perda_w'])} W e dar a proteção contra contato "
+               "(guia de instalação anexo).")
+    D.sub("Condições comerciais")
+    D.tab("cond", [("Preço", "Valores unitários com impostos inclusos (ICMS, PIS, COFINS)"),
+                   ("NCM", f"{com['ncm_sugerido']} (indutores – confirmar)"),
+                   ("ICMS", f"{n(com['impostos']['icms_interestadual_pct'], 0)} % (RS → {ped['cidade_uf'][-2:] or 'UF'})"),
+                   ("IPI", f"{n(com['impostos']['ipi_pct'], 0)} %"),
+                   ("Frete", "FOB – Porto Alegre/RS (CIF sob consulta)"),
+                   ("Prazo de entrega", com["prazo_entrega"]),
+                   ("Pagamento", com["pagamento"]),
+                   ("Garantia", com["garantia"] + " contra defeitos de fabricação"),
+                   ("Validade da proposta", f"{val} dias")], n_cab=0)
+    return _fim(D, 5, cli, pasta, _nome_arq(P, cli, "FSEN", f"{DC.proj_codigo(proj)}_Proposta_Comercial.docx"))

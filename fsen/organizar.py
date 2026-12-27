@@ -20,7 +20,7 @@ REGRAS = [
     ("01_Engenharia", "5_Compras_Interno", [r"^INTERNO_"]),
     ("01_Engenharia", "6_Players_Mercado", [r"^Players_Mercado_"]),
     ("01_Engenharia", "7_Manuais_Tecnicos", [r"^Inversor_Manual_", r"^Motor_Cabo_Manual_"]),
-    ("02_Cliente", "1_Proposta_e_Email", [r"Proposta_Comercial", r"Email_Resposta_Cliente"]),
+    ("02_Cliente", "1_Proposta_e_Email", [r"Proposta_Comercial", r"Proposta Tecnica e Comercial", r"Email_Resposta_Cliente"]),
     ("02_Cliente", "2_Folha_de_Dados", [r"Folha_de_Dados"]),
     ("02_Cliente", "3_Relatorio_Tecnico", [r"Relatorio_Tecnico"]),
     ("02_Cliente", "4_Dados_Faltantes", [r"Email_Solicitacao_Dados", r"Questionario_Tecnico"]),

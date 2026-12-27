@@ -594,6 +594,13 @@ def et_painel(ped, res, pasta, cod, cat, n_banco=1):
 
 def proposta(ped, res, pasta, cod, cat, inds=None, n_banco=1):
     """Proposta técnica e comercial no formato Electric (módulos com código, ou filtro FHSBT em painel). Preços em branco."""
+    try:                                            # v1.58.0: layout novo da Electric (modelo P4144); falhou → proposta antiga
+        from . import proposta_electric as _PE
+        _arq = _PE.gerar_banco(ped, res, pasta, cod, cat, inds, n_banco)
+        if _arq:
+            return _arq
+    except Exception as _e:
+        print(f"   ! proposta no layout novo não gerada ({type(_e).__name__}: {_e}) – usando a proposta antiga")
     from .documentos import _tabela, _bullets
     from . import banco as B
     sint = ped.tipo == "sintonizado"

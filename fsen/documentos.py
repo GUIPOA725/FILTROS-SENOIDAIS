@@ -544,6 +544,13 @@ def memorial(proj, arr, orc, graf, desenhos_png, cat, pasta):
 
 # ------------------------------------------------------------------ proposta e folha de dados
 def proposta(proj, arr, orc, cat, pasta):
+    try:                                            # v1.58.0: layout novo da Electric (modelo P4144); falhou → proposta antiga
+        from . import proposta_electric as _PE
+        _arq = _PE.gerar_senoidal(proj, arr, orc, cat, pasta)
+        if _arq:
+            return _arq
+    except Exception as _e:
+        print(f"   ! proposta no layout novo não gerada ({type(_e).__name__}: {_e}) – usando a proposta antiga")
     ped = proj.pedido
     com = cat["comercial"]
     emp = cat["empresa"]
@@ -552,6 +559,33 @@ def proposta(proj, arr, orc, cat, pasta):
     d.add_paragraph("Prezados, agradecemos a consulta. Apresentamos nossa proposta para fornecimento do item abaixo, "
                     "projetado e simulado especificamente para a aplicação informada.")
     d.add_heading("1. Escopo de fornecimento", 1)
+    desc = descricao_fornecimento(proj, arr)
+    _tabela(d, ["Item", "Qtd", "Un", "Descrição", "Preço unit.", "Preço total"],
+            [("01", orc.quantidade, "pç", desc, _rs(orc.preco_unit), _rs(orc.preco_total))], [1.2, 1.2, 1.0, 8.6, 2.5, 2.5])
+    d.add_heading("2. Características técnicas garantidas", 1)
+    _tabela(d, ["Requisito do cliente", "Solicitado", "Ofertado (simulado)"], linhas_garantidas(proj, arr, cat), [5.5, 4.0, 7.5])
+    d.add_heading("3. Condições comerciais", 1)
+    _kv(d, [("Preço", "Valores unitários com impostos inclusos (ICMS, PIS, COFINS)"),
+            ("NCM", f"{com['ncm_sugerido']} (indutores – confirmar)"), ("ICMS", f"{com['impostos']['icms_interestadual_pct']:g} % (RS → {ped['cidade_uf'][-2:] or 'UF'}, contribuinte – revenda)"),
+            ("Substituição tributária", "Não aplicável ao NCM informado (confirmar)"), ("IPI", f"{com['impostos']['ipi_pct']:g} %"),
+            ("Frete", "FOB – Porto Alegre/RS (CIF sob consulta)"), ("Prazo de entrega", com["prazo_entrega"]),
+            ("Condição de pagamento", com["pagamento"]), ("Validade da proposta", f"{com['validade_dias']} dias"),
+            ("Garantia", com["garantia"] + " contra defeitos de fabricação")])
+    d.add_heading("4. Documentos que acompanham a proposta", 1)
+    _bullets(d, ["Folha de dados técnica do filtro (catálogo/ficha técnica).", "Memorial de cálculo e relatório de simulação.",
+                 "Desenho dimensional e diagrama elétrico.", "Relatório de ensaios de rotina emitido na entrega de cada unidade."])
+    d.add_heading("5. Observações", 1)
+    _obs, _formas, _fim = observacoes_proposta(proj, arr, orc, cat)
+    _bullets(d, _obs + ([_formas["txt"]] if _formas else []) + [_fim])
+    d.add_paragraph(f"\nAtenciosamente,\n\n{emp['responsavel']}\n{emp['nome']}\n{emp['email']} • {emp['telefone']}")
+    caminho = os.path.join(pasta, f"{proj_codigo(proj)}_Proposta_Comercial.docx")
+    d.save(caminho)
+    return caminho
+
+
+def descricao_fornecimento(proj, arr):
+    """v1.58.0: descrição do item de fornecimento do filtro senoidal (aberto em base ou em caixa)."""
+    ped = proj.pedido
     _aberto = getattr(proj, "forma", "caixa") == "aberto"
     if _aberto:                                     # v1.36.0 (REQ-SEN-031): padrão aberto em base
         from . import base_montagem as _BMp
@@ -563,11 +597,15 @@ def proposta(proj, arr, orc, cat, pasta):
         desc = (f"Filtro trifásico senoidal {proj.topologia} para saída de inversor de frequência – {ped['corrente_a']:g} A, {ped['tensao_v']:g} V, "
                 f"{ped['freq_rede_hz']:g} Hz, montado em caixa metálica IP{arr.caixa_ip} ({arr.caixa_l}×{arr.caixa_a}×{arr.caixa_p} mm), "
                 f"ventilação forçada, bornes de entrada/saída e barramento de terra.")
-    _tabela(d, ["Item", "Qtd", "Un", "Descrição", "Preço unit.", "Preço total"],
-            [("01", orc.quantidade, "pç", desc, _rs(orc.preco_unit), _rs(orc.preco_total))], [1.2, 1.2, 1.0, 8.6, 2.5, 2.5])
-    d.add_heading("2. Características técnicas garantidas", 1)
+    return desc
+
+
+def linhas_garantidas(proj, arr, cat=None):
+    """v1.58.0: linhas (requisito, solicitado, ofertado) da proposta do filtro senoidal – uma fonte para a proposta antiga e
+    para a do layout novo (fsen/proposta_electric.py)."""
+    ped = proj.pedido
     _g = garantias(proj, cat)
-    _tabela(d, ["Requisito do cliente", "Solicitado", "Ofertado (simulado)"], [
+    return [
         ("Tipo", "Senoidal", f"Senoidal {proj.topologia}, fr = {proj.fr_hz:.0f} Hz"),
         ("Corrente nominal", f"{ped.get('corrente_cliente_a') or ped['corrente_a']:g} A",
          (lambda cc: (f"{ped['corrente_a']:g} A contínuos, dimensionado pela carga real (motor {cc['i_motor_placa_a']:g} A × FS = "
@@ -587,18 +625,13 @@ def proposta(proj, arr, orc, cat, pasta):
         ("Frequência de chaveamento do inversor", "-", f"{proj.fs_hz / 1000:g} kHz FIXA (confirmar o derating do inversor nesta fs)"),
         ("Ruído", "-", _g["txt_ruido"]),
         ("Normas", "-", _g["txt_normas"]),
-    ], [5.5, 4.0, 7.5])
-    d.add_heading("3. Condições comerciais", 1)
-    _kv(d, [("Preço", "Valores unitários com impostos inclusos (ICMS, PIS, COFINS)"),
-            ("NCM", f"{com['ncm_sugerido']} (indutores – confirmar)"), ("ICMS", f"{com['impostos']['icms_interestadual_pct']:g} % (RS → {ped['cidade_uf'][-2:] or 'UF'}, contribuinte – revenda)"),
-            ("Substituição tributária", "Não aplicável ao NCM informado (confirmar)"), ("IPI", f"{com['impostos']['ipi_pct']:g} %"),
-            ("Frete", "FOB – Porto Alegre/RS (CIF sob consulta)"), ("Prazo de entrega", com["prazo_entrega"]),
-            ("Condição de pagamento", com["pagamento"]), ("Validade da proposta", f"{com['validade_dias']} dias"),
-            ("Garantia", com["garantia"] + " contra defeitos de fabricação")])
-    d.add_heading("4. Documentos que acompanham a proposta", 1)
-    _bullets(d, ["Folha de dados técnica do filtro (catálogo/ficha técnica).", "Memorial de cálculo e relatório de simulação.",
-                 "Desenho dimensional e diagrama elétrico.", "Relatório de ensaios de rotina emitido na entrega de cada unidade."])
-    d.add_heading("5. Observações", 1)
+    ]
+
+
+def observacoes_proposta(proj, arr, orc, cat):
+    """v1.58.0: observações da proposta do filtro senoidal. Devolve (observações, formas de fornecimento ou None, nota final)."""
+    ped = proj.pedido
+    _g = garantias(proj, cat)
     _sis = getattr(proj, "sistema", None) or {}
     _blind = bool(ped.get("cabo_blindado"))
     _i_inv = float(ped.get("inversor_corrente_a") or 0)
@@ -617,6 +650,7 @@ def proposta(proj, arr, orc, cat, pasta):
                     f"corrente do inversor a {ped['corrente_a']:g} A (ABB ACS580: parâmetro 30.17 Maximum current) – aceite do cliente.")
     if _g["txt_mancal"]:
         _obs.append("Mancal do motor: " + _g["txt_mancal"] + ".")
+    _formas = None
     try:                                            # v1.35.0 (REQ-SEN-030): as duas formas de fornecimento
         from . import base_montagem as _BM
         _b = _BM.layout(proj, arr, None)
@@ -624,20 +658,19 @@ def proposta(proj, arr, orc, cat, pasta):
         _oa = orc if getattr(proj, "forma", "caixa") == "aberto" else _BM.preco_opcao_aberta(proj, orc, cat, _b)
         orc_b = _ocx
         _r = lambda v: f"{v:,.0f}".replace(",", ".")
-        _obs.append(f"Formas de fornecimento: (A) ABERTO (IP00) em base de montagem {_b['L']:.0f} × {_b['P']:.0f} mm, ≈ {_b['massa_conj']:.0f} kg, "
-                    f"para instalação dentro do painel do cliente – padrão dos fabricantes internacionais (TDK, Block, Danfoss, MTE) – "
-                    f"R$ {_r(_oa.preco_unit)}/unid.; (B) em caixa metálica própria {arr.caixa_l}×{arr.caixa_a}×{arr.caixa_p} mm IP{arr.caixa_ip} "
-                    f"com ventilação – R$ {_r(orc_b.preco_unit)}/unid. (OPCIONAL). Na forma (A) o painel do cliente deve dissipar "
-                    f"≈ {arr.perda_total_w:.0f} W e dar a proteção contra contato (guia de instalação anexo).")
+        _formas = dict(aberto_preco=_oa.preco_unit, caixa_preco=orc_b.preco_unit, base=f"{_b['L']:.0f} × {_b['P']:.0f} mm",
+                       massa=_b["massa_conj"], caixa=f"{arr.caixa_l}×{arr.caixa_a}×{arr.caixa_p} mm IP{arr.caixa_ip}",
+                       perda_w=arr.perda_total_w, aberto=getattr(proj, "forma", "caixa") == "aberto")
+        _formas["txt"] = (f"Formas de fornecimento: (A) ABERTO (IP00) em base de montagem {_b['L']:.0f} × {_b['P']:.0f} mm, ≈ {_b['massa_conj']:.0f} kg, "
+                          f"para instalação dentro do painel do cliente – padrão dos fabricantes internacionais (TDK, Block, Danfoss, MTE) – "
+                          f"R$ {_r(_oa.preco_unit)}/unid.; (B) em caixa metálica própria {arr.caixa_l}×{arr.caixa_a}×{arr.caixa_p} mm IP{arr.caixa_ip} "
+                          f"com ventilação – R$ {_r(orc_b.preco_unit)}/unid. (OPCIONAL). Na forma (A) o painel do cliente deve dissipar "
+                          f"≈ {arr.perda_total_w:.0f} W e dar a proteção contra contato (guia de instalação anexo).")
     except Exception:
         pass
-    _obs.append("Garantias de pico e THD válidas para a frequência de chaveamento, o cabo e o motor acima; o THD total no motor "
-                "depende do amortecimento real da instalação e é confirmado na medição de comissionamento.")
-    _bullets(d, _obs)
-    d.add_paragraph(f"\nAtenciosamente,\n\n{emp['responsavel']}\n{emp['nome']}\n{emp['email']} • {emp['telefone']}")
-    caminho = os.path.join(pasta, f"{proj_codigo(proj)}_Proposta_Comercial.docx")
-    d.save(caminho)
-    return caminho
+    _fim = ("Garantias de pico e THD válidas para a frequência de chaveamento, o cabo e o motor acima; o THD total no motor "
+            "depende do amortecimento real da instalação e é confirmado na medição de comissionamento.")
+    return _obs, _formas, _fim
 
 
 def vpk_garantia(proj):

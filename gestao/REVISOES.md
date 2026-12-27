@@ -874,3 +874,18 @@ Continuam pendentes porque só terceiros resolvem:
   - Ordem máxima de compensação do SiC a confirmar com o fabricante.
   - Estender o layout novo às propostas de banco e senoidal.
   - A planilha RFQ da Fraport foi preenchida por script do rascunho, não pela plataforma (formulário específico do cliente).
+
+## Revisão – v1.58.0 – 2026-12-27 12:54
+- Requisitos: 213 | APROVADO 133 | ATENÇÃO 52 | REPROVADO 28
+- Projetos conferidos: AHF-1200A-380V_20261226_0801 (filtro ativo: AHF-1200A-380V_20261226_0801 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+**Análise (v1.58.0):**
+- A proposta no layout novo agora cobre os quatro produtos: filtro ativo/SVG, banco dessintonizado, filtro sintonizado e filtro senoidal.
+- Conferido visualmente o PDF de cada um: Panatlântica BCD 400 kvar, PLASBIL FHSBT 300 kvar e A & W FSEN LC 269 A, com 6 páginas cada; a Fraport P4151 continua com 14 páginas.
+- Garantias e observações do senoidal vêm de uma fonte única, usada pela proposta antiga e pela nova.
+- REQ-PNL-033 "regrediu" por falta de projeto de banco na verificação (ID duplicado, já visto na v1.57.0); não é regressão real.
+- Pendente: conferir as propostas novas pelo pipeline completo num projeto real de banco e de senoidal. Nesta versão, a geração foi testada só pelas funções da proposta e por `doc_banco.proposta`.

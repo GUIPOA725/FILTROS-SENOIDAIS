@@ -1,5 +1,5 @@
 {
- "versao": "1.57.0",
- "data": "2026-12-26",
- "resumo": "Proposta técnica e comercial no layout novo da Electric (modelo P4144), com os dados da proposta no pedido; Fraport POA P4151"
+ "versao": "1.58.0",
+ "data": "2026-12-27",
+ "resumo": "Layout novo da proposta também para banco dessintonizado, filtro sintonizado e filtro senoidal"
 }
