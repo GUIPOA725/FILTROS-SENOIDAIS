@@ -160,6 +160,16 @@ def montar(ped, res, gab, prot, ext=None):
                 "Kron/Siemens (equiv.)", 3 * ng_, "pç", "ELECTRIC", "a cotar", "proteção do estágio")
             add("3 Estágios", B.tags_estagio("-P", ix), "Multimedidor de proteção com saída a relé (sobrecorrente / harmônicas), 96 × 96 mm, na porta",
                 "Embrasul MD4040", ng_, "pç", "ELECTRIC", "CONFERIR código", "1 por estágio")
+    from .painel_gabinete import caixas_resistor      # v1.61.0: ramo amortecido – resistor fora do painel, caixa no teto
+    for cr in caixas_resistor(res, gab):
+        add("3 Estágios", cr["tag"], f"Resistor de amortecimento de grade de aço inox, baixa indutância, {cr['R_ohm']:.3f} Ω por fase, "
+            f"{cr['I_A']:.0f} A, ≥ {cr['P_especificar_fase_W']:.0f} W por fase (1,5 × o espectro de projeto), isolação ≥ 1 kV – em paralelo "
+            f"com o reator -L{cr['estagio']}", "a especificar ao fornecedor", 3, "pç", "ELECTRIC", "a cotar",
+            f"perdas {cr['P_operacao_W'] / 1000:.2f} kW em operação, {cr['P_projeto_W'] / 1000:.2f} kW no espectro de projeto")
+        add("3 Estágios", cr["tag"], f"Caixa aletada/venezianada do resistor, no teto do painel (fora da térmica interna), ventilação natural, "
+            f"{cr['L']:.0f} × {cr['P']:.0f} × {cr['A']:.0f} mm (L × P × A, PREMISSA de arranjo – confirmar com o fornecedor do resistor), "
+            f"suportes isolados, entrada de cabos pelo teto do painel com prensa-cabos", "", 1, "pç", "ELECTRIC", "a cotar",
+            f"ligação aos terminais do reator -L{cr['estagio']}: cabo para {cr['I_A']:.0f} A, isolação para alta temperatura")
     comp_est = 0.6 + 1.6 + 0.5                        # barra→chave (cordoalha à parte); chave→contatora; contatora→reator; folga
     for G in GR:
         cb, cc = G["pr"]["cabo_calc"], G["pr"]["cabo_cap_calc"]

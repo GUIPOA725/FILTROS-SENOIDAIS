@@ -89,6 +89,11 @@ def construir(ped, res, cod, versao, n_banco=1):
         P.dispositivo(f"-C{i}", f"Capacitor trifásico {e['cap'][1]:g} kvar / {e['cap'][2]} V" + (" especial para filtro" if sint else "")
                       + " com resistores de descarga", "WEG/Epcos (equiv.)", "", e["cap"][0], grupo=f"Estágio {i}")
         P.dispositivo(f"-H{i}", "Sinaleiro LED vermelho Ø22 mm 220 V (estágio ligado)", "WEG/Schneider (equiv.)", "", 1, grupo=f"Estágio {i}")
+        if e.get("resistor_amort"):                    # v1.61.0: ramo amortecido
+            ra = e["resistor_amort"]
+            P.dispositivo(f"-RA{i}", f"Resistor de amortecimento de grade de aço inox, baixa indutância, {ra['R_ohm']:.3f} Ω por fase, "
+                          f"{ra['I_rms_A']:.0f} A, ≥ {ra['P_especificar_W']:.0f} W por fase, em paralelo com -L{i} – caixa aletada no teto",
+                          "a especificar ao fornecedor", "", 3, grupo=f"Estágio {i}")
         if sint:
             Imx = next(x for x in B.NH if x >= e["requisitos"]["In"])
             P.dispositivo(f"-T1{i}", f"Transformador de corrente {Imx}/5 A, 2,5 VA, classe 1 (3 por estágio)", "Kron/Siemens (equiv.)", "", 3,
@@ -184,8 +189,25 @@ def construir(ped, res, cod, versao, n_banco=1):
                 for xx in S._polos(x):
                     f.lin(xx, y, xx, y - 10, cam="POTENCIA", lw=0.5)
                 y -= 10
+            y_r0 = y
             y = S.reator_3f(f, x, y, f"-L{i}", f"{e['L_uH']:.0f} µH / {e['requisitos']['In']:.0f} A",
                             termostato_ref=P.ref(f"-B{i}", "contato"))
+            ra = e.get("resistor_amort")
+            if ra:                                   # v1.61.0: ramo amortecido – resistor em paralelo com cada fase do reator
+                xr0 = x + S.PF + 34
+                for kk, xx in enumerate(S._polos(x)):
+                    xr = xr0 + kk * 6
+                    for yy in (y_r0 - 3 - kk * 0.8, y_r0 - 17 + kk * 0.8):
+                        f.lin(xx, yy, xr, yy, cam="POTENCIA", lw=0.3)
+                        f.circ(xx, yy, 0.5, preenchido=True)
+                    f.lin(xr, y_r0 - 3 - kk * 0.8, xr, y_r0 - 6, cam="POTENCIA", lw=0.3)
+                    f.ret(xr - 1.2, y_r0 - 14, 2.4, 8, lw=0.4)
+                    f.lin(xr, y_r0 - 14, xr, y_r0 - 17 + kk * 0.8, cam="POTENCIA", lw=0.3)
+                f.ret(xr0 - 4, y_r0 - 20, 20, 19, lw=0.25, tracejado=True)
+                f.txt(xr0 + 18, y_r0 - 4, f"-RA{i}", fs=2.0, negrito=True)
+                f.txt(xr0 + 18, y_r0 - 8, f"{ra['R_ohm']:.3f} Ω/fase", fs=1.5)
+                f.txt(xr0 + 18, y_r0 - 11.5, "caixa no teto", fs=1.5, cor="0.3")
+                f.proj.registra(f"-RA{i}", "resistor", f, xr0)
             f.txt(x - S.PF - 8, y + 2, f"{pr['cabo_ind_cap_mm2']} mm²", fs=1.6, ha="right", rot=90, cor="0.3")
             for xx in S._polos(x):
                 f.lin(xx, y, xx, y - 14, cam="POTENCIA", lw=0.5)

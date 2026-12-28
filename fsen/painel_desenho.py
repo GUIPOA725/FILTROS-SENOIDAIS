@@ -123,6 +123,12 @@ def _frontal_portas(v, gab, ped, res):
             v.txt(x + w / 2 + 60, yc - 185, "EMERG.", fs=1.3)
             v.ret(x + w / 2 - 100, yc + 200, 200, 60, lw=0.25)                    # plaqueta TAG
             v.txt(x + w / 2, yc + 230, "TAG DO PAINEL", fs=1.2)
+    from .painel_gabinete import caixas_resistor          # v1.61.0: caixa do resistor do amortecido no teto
+    for cr in caixas_resistor(res, gab):
+        v.ret(cr["x"], H, cr["L"], cr["A"], lw=0.4)
+        _grelha(v, cr["x"] + 30, H + 60, cr["L"] - 60, cr["A"] - 120, n=6)
+        v.txt(cr["x"] + cr["L"] / 2, H + cr["A"] + 50, f"{cr['tag']} CAIXA DO RESISTOR (FORA DO PAINEL)", fs=1.2)
+        v.cota_v(H, H + cr["A"], cr["x"] + cr["L"], off=5)
     v.cota_h(0, L, 0, off=-7)
     if len(gab["colunas"]) > 1:
         for x, w, c in _xs(gab):
@@ -130,21 +136,30 @@ def _frontal_portas(v, gab, ped, res):
     v.cota_v(0, H, 0, off=-7)
 
 
-def _lateral(v, gab):
+def _lateral(v, gab, res=None):
     D = gab["dimensoes_mm"]
     H, P = D["altura"], D["profundidade"]
     v.ret(0, 0, P, RODAPE, lw=0.35, preench="0.85")
     v.ret(0, RODAPE, P, H - RODAPE, lw=0.5)
+    from .painel_gabinete import caixas_resistor
+    for cr in (caixas_resistor(res, gab) if res else [])[:1]:          # mesma posição em todas as colunas (metade frontal)
+        v.ret(P - 50 - cr["P"], H, cr["P"], cr["A"], lw=0.4)
+        _grelha(v, P - 50 - cr["P"] + 20, H + 60, cr["P"] - 40, cr["A"] - 120, n=6)
+        v.cota_h(P - 50 - cr["P"], P - 50, H + cr["A"], off=4)
     v.cota_h(0, P, 0, off=-7)
     v.cota_v(0, H, P, off=7)
     v.txt(P * 0.25, H + 60, "TRÁS", fs=1.4)
     v.txt(P * 0.75, H + 60, "FRENTE", fs=1.4)
 
 
-def _superior(v, gab):
+def _superior(v, gab, res=None):
     D = gab["dimensoes_mm"]
     L, P = D["largura"], D["profundidade"]
     v.ret(0, 0, L, P, lw=0.5)
+    from .painel_gabinete import caixas_resistor
+    for cr in (caixas_resistor(res, gab) if res else []):
+        v.ret(cr["x"], P - 50 - cr["P"], cr["L"], cr["P"], lw=0.4, preench="0.92")
+        v.txt(cr["x"] + cr["L"] / 2, P - 50 - cr["P"] / 2, cr["tag"], fs=1.4)
     v.lin(0, P / 2, L, P / 2, lw=0.13, tracejado=True)                            # chapa divisória (projeção)
     cols = _xs(gab)
     n = gab["ventilacao"]["n_exaustores"]
@@ -355,10 +370,10 @@ def construir(ped, res, gab, cod, versao):
     _frontal_portas(v, gab, ped, res)
     _titulo(f, v, L / 2, "VISTA FRONTAL")
     vl = _Vista(f, X0 + 22 + (L + 350) / esc, area_y0 + P / esc + 30, esc)
-    _lateral(vl, gab)
+    _lateral(vl, gab, res)
     _titulo(f, vl, P / 2, "VISTA LATERAL")
     vs = _Vista(f, X0 + 22, area_y0 + 8, esc)
-    _superior(vs, gab)
+    _superior(vs, gab, res)
     _titulo(f, vs, L / 2, "VISTA SUPERIOR")
     _tabela_itens(f, gab, ped, res, titulo_eq, esc)
     f2 = pr.nova("LAYOUT INTERNO", "=PAINEL", "+GAB")
@@ -412,6 +427,9 @@ def plaquetas(ped, res, gab):
                 (f"-L{k}", "C", 1, f"REATOR {k} | {e['L_uH'] / 1000:.3f} mH")]
     for i in range(gab["ventilacao"]["n_exaustores"]):
         out.append((f"-M{i + 1}", "E", 1, f"EXAUSTOR {i + 1}"))
+    from .painel_gabinete import caixas_resistor
+    for cr in caixas_resistor(res, gab):                              # v1.61.0
+        out.append((cr["tag"], "B", 1, f"RESISTOR AMORT. EST. {cr['estagio']}"))
     return out
 
 

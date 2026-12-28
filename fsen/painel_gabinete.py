@@ -59,6 +59,31 @@ def perdas(res):
     return d
 
 
+# v1.61.0: caixa do resistor do ramo amortecido – FORA do painel, no teto (prática da Electric: caixa aletada/venezianada,
+# ventilação natural). Medidas = PREMISSA de arranjo (a confirmar com o fornecedor do resistor de grade de inox, que é
+# especificado com 1,5 × a potência do espectro de projeto – banco.resistor_amortecimento); fica na metade FRONTAL do teto, longe dos exaustores (sobre os reatores).
+CAIXA_RESISTOR_MM = dict(P=450, A=400, L_max=700, folga_lateral=50)
+
+
+def caixas_resistor(res, gab):
+    """Uma caixa por estágio amortecido, sobre a coluna do estágio (fonte única para 3D, 2D e lista de material)."""
+    out = []
+    xs, x = [], 0
+    for c in gab["colunas"]:
+        xs.append((x, c["largura"], c.get("estagios", [])))
+        x += c["largura"]
+    for i, e in enumerate(res["estagios"]):
+        ra = e.get("resistor_amort")
+        if not ra:
+            continue
+        x0, w, _ = next((t for t in xs if i in t[2]), xs[-1])
+        L = min(w - 2 * CAIXA_RESISTOR_MM["folga_lateral"], CAIXA_RESISTOR_MM["L_max"])
+        out.append(dict(tag=f"-RA{i + 1}", estagio=i + 1, x=x0 + (w - L) / 2, L=L, P=CAIXA_RESISTOR_MM["P"], A=CAIXA_RESISTOR_MM["A"],
+                        R_ohm=ra["R_ohm"], I_A=ra["I_rms_A"], P_projeto_W=ra["P_total_W"], P_operacao_W=ra["P_operacao_W"],
+                        P_especificar_fase_W=ra["P_especificar_W"]))
+    return out
+
+
 def ventilacao(P_w, amb_c=40.0, dt_max=DT_MAX):
     """Vazão necessária (IEC 60890, ventilação forçada) e nº de ventiladores REAIS (catálogo, vazão com filtro a 60 Hz)."""
     V = 3.1 * P_w / dt_max                                   # m³/h

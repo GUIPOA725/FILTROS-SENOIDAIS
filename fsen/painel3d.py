@@ -491,6 +491,17 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
             xx = min(max(x - PERFIL / 2, 0), W - PERFIL)
             _cx(p, "estrutura", xx, 0, z, PERFIL, D, PERFIL, C_PERFIL)
     _cx(p, "teto", 0, 0, H, W, D, 3, C_TETO)
+    from .painel_gabinete import caixas_resistor as _cres     # v1.61.0: resistor do amortecido – caixa aletada no teto (fora do painel)
+    for cr in _cres(res, gab):
+        yr = 50
+        _cx(p, "teto", cr["x"], yr, H + 3, cr["L"], cr["P"], 40, "#8a8f93")                       # base/suportes isolados
+        _cx(p, "teto", cr["x"], yr, H + 43, cr["L"], cr["P"], cr["A"] - 80, "#c9ccce")             # corpo
+        _cx(p, "teto", cr["x"] - 15, yr - 15, H + cr["A"] - 37, cr["L"] + 30, cr["P"] + 30, 6, "#b4b8bc")   # chapéu
+        for k in range(int((cr["A"] - 140) // 45)):                                                # aletas/venezianas frente e trás
+            for yv in (yr - 4, yr + cr["P"]):
+                _cx(p, "teto", cr["x"] + 30, yv, H + 73 + k * 45, cr["L"] - 60, 4, 14, "#7d8286")
+        p.append(dict(t="rotulo", g="teto", x=cr["x"] + cr["L"] / 2, y=yr - 40, z=H + cr["A"] + 30,
+                      txt=f"{cr['tag']} resistor"))
     for xl in (-3, W):
         _cx(p, "lateral", xl, 0, BASE, 3, D, H - BASE, C_PORTA)
     for i, c in enumerate(cols):
