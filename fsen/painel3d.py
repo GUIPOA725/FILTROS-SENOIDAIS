@@ -531,6 +531,12 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
     for k in range(n_est_tot):
         _cl(p, "porta_f", x0c - 120 + k * 50, -30, H * 0.55, 22, 12, "#2e7d32", eixo="y")
         p.append(dict(t="rotulo", g="porta_f", x=x0c - 120 + k * 50, y=-40, z=H * 0.55 - 30, txt=f"-H{k + 1}"))
+    if ped.tipo == "sintonizado":   # v1.61.0: multimedidor de proteção por estágio na porta (esquema -Pi; Embrasul MD4040 96×96 mm)
+        x0p = cols[0]["largura"] * 0.5 - n_est_tot * 110 / 2
+        for k in range(n_est_tot):
+            _cx(p, "porta_f", x0p + k * 110, -24, H * 0.42, 96, 6, 96, "#20384e")
+            _cx(p, "porta_f", x0p + k * 110 + 10, -27, H * 0.42 + 40, 76, 3, 40, "#3fa7d6")
+            p.append(dict(t="rotulo", g="porta_f", x=x0p + k * 110 + 48, y=-40, z=H * 0.42 - 15, txt=f"-P{k + 1}"))
     _cl(p, "porta_f", x0c - 170, -30, H * 0.55, 22, 12, "#fbc02d", eixo="y")
     p.append(dict(t="rotulo", g="porta_f", x=x0c - 170, y=-40, z=H * 0.55 - 30, txt="-H0"))
     _cl(p, "porta_f", x0c + 230, -32, H * 0.62 + 30, 40, 16, "#d32f2f", eixo="y")
@@ -723,6 +729,11 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
                                         (xl_, ycn, z_ps[j] - 14), (xl_, yp, z_ps[j] - 14)], cap_d, "#1e1e1e")
             _rotulo(p, xm, yf - kd["P"] - 3, z_km - 22, f"-K{_n_est_acum + j + 1}")
             _rotulo(p, xm, yf - sd["P"] - 3, z_sc - 22, f"-Q{_n_est_acum + j + 1}")
+            if ped.tipo == "sintonizado":   # v1.61.0: 3 TCs de proteção por estágio (esquema -T1i), na saída da seccionadora
+                z_tc = z_km + kd["A"] + 0.45 * max(60, z_sc - z_km - kd["A"])
+                for f_ in range(3):
+                    _cx(p, "frente", xm - 60 + f_ * 42, yf - 75, z_tc, 36, 30, 40, "#3a3a3a")     # TC janela (PREMISSA 36×30×40 mm)
+                _rotulo(p, xm + 75, yf - 78, z_tc + 10, f"-T1{_n_est_acum + j + 1}")
         # ---------- ATERRAMENTO (REQ-PNL-031 – NBR IEC 61439-1 8.4.3, NBR 5410 6.4, NR-10): barra PE e TODAS as massas
         d_pe = _d_cabo(16)
         Lpe = min(420, xb - xa - 200)

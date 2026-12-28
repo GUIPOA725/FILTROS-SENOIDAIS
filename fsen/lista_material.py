@@ -154,6 +154,12 @@ def montar(ped, res, gab, prot, ext=None):
             str(e_.get("codigo", "")), ng_, "pç", "ELECTRIC", "projeto", "")
         add("3 Estágios", B.tags_estagio("-B", ix), "Termostato NF na bobina de cada reator (desliga o estágio) – fornecido com o reator",
             f"no reator {e_.get('codigo', '')}", ng_, "pç", "ELECTRIC", "projeto", "IEC 61921")
+        if ped.tipo == "sintonizado":   # v1.61.0: mesmos itens do esquema (fsen/eplan/banco_eletrico.py) – proteção por estágio
+            Imx_ = next(x for x in B.NH if x >= e_["requisitos"]["In"])
+            add("3 Estágios", B.tags_estagio("-T1", ix), f"Transformador de corrente {Imx_}/5 A, 2,5 VA, classe 1 (3 por estágio)",
+                "Kron/Siemens (equiv.)", 3 * ng_, "pç", "ELECTRIC", "a cotar", "proteção do estágio")
+            add("3 Estágios", B.tags_estagio("-P", ix), "Multimedidor de proteção com saída a relé (sobrecorrente / harmônicas), 96 × 96 mm, na porta",
+                "Embrasul MD4040", ng_, "pç", "ELECTRIC", "CONFERIR código", "1 por estágio")
     comp_est = 0.6 + 1.6 + 0.5                        # barra→chave (cordoalha à parte); chave→contatora; contatora→reator; folga
     for G in GR:
         cb, cc = G["pr"]["cabo_calc"], G["pr"]["cabo_cap_calc"]

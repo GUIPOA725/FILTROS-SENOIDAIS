@@ -668,7 +668,7 @@ def figuras(est, pasta, cod):
         fig.suptitle(f"{cod} – {c['codigo']}: {c['nome']}", fontsize=10)
         _st = check_caso(c)
         _ruins = [x for x in c["criterios"] if check_criterio(x) in (CK.REPROVADO, CK.ATENCAO)]
-        CK.selo(ax[0], _st, "; ".join(f"{x[0]} {x[6]:.0f} %" if x[6] is not None else x[0] for x in _ruins)[:70])
+        CK.selo(ax[0], _st, "; ".join(f"{x[0]} {x[6]:.0f} %" if len(x) > 6 and x[6] is not None else str(x[0]) for x in _ruins)[:70])   # v1.61.0: critério sem % (tupla curta)
         fig.tight_layout()
         arq = os.path.join(pasta, f"Transitorio_{c['codigo']}_{cod}.png")
         fig.savefig(arq, dpi=110)
@@ -693,7 +693,7 @@ def resumo_md(est, chk=None):
         if st == CK.INFO:
             obs = "caso proibido mostrado de propósito – exige bloqueio de religamento no controlador"
         else:
-            obs = "; ".join(f"{x[0]}: {x[2]} ({x[3]}){'' if x[6] is None else f' – {x[6]:.0f} %'}" for x in ruins) or "dentro de todos os critérios"
+            obs = "; ".join(f"{x[0]}: {x[2]} ({x[3]}){'' if len(x) < 7 or x[6] is None else f' – {x[6]:.0f} %'}" for x in ruins) or "dentro de todos os critérios"
         L.append(f"| {c['codigo']} | {c['nome']} | {m.get('ipk', m.get('i_rms', 0)):.0f} | {m.get('i2t', 0):.0f} | "
                  f"{m.get('vcap_pk', 0):.0f} | {m.get('vbus_pu', 0):.2f} | {CK.texto(st)} | {obs} |")
     L += ["", "Check: APROVADO (utilização < 90 % do limite), ATENÇÃO (90–100 % ou critério de aviso violado), "
