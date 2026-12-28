@@ -10,6 +10,8 @@ import streamlit as st
 
 from fsen import casos_campo as CC
 from fsen import estudo_calibracao as EC
+from fsen import estudo_relatorio as ER
+from fsen import ptw_rede as PTW
 
 FASES = "ABC"
 
@@ -70,6 +72,24 @@ def tela_estudo(pasta_saida):
                                                             "4 Alternativas de filtro", "5 Simular e comparar", "6 Salvar"])
 
     with t_dados:
+        with st.expander("Importar a rede de um estudo do PTW (INPUT.RPT)"):
+            st.caption("Lê cabos, transformadores, concessionária, inversores e motores do relatório de entrada do SKM PTW e reduz a "
+                       "rede à barra escolhida. Substitui `rede` e os parâmetros de trafo, rede e cabos do modelo; o resto do caso fica.")
+            arq_p = st.text_input("Caminho do INPUT.RPT", key="est_arq_ptw")
+            if arq_p:
+                try:
+                    imp0 = PTW.importar(arq_p.strip().strip('"'))
+                    bar = st.selectbox("Barra do estudo", imp0["barras"], index=imp0["barras"].index(imp0["barra"]))
+                    imp = imp0 if bar == imp0["barra"] else PTW.importar(arq_p.strip().strip('"'), barra=bar)
+                    for a in imp["avisos"]:
+                        st.warning(a)
+                    st.write({"Thévenin a 60 Hz (mΩ)": imp["zth_mohm"], **imp["calibracao_atp"]})
+                    if st.button("Aplicar a rede do PTW ao caso"):
+                        st.session_state["est_caso"] = PTW.aplicar_ao_caso(c, imp)
+                        st.session_state["est_v"] = ver + 1
+                        st.rerun()
+                except Exception as e:                      # noqa: BLE001 – arquivo ilegível ou barra desligada: mostra o motivo
+                    st.error(f"Não foi possível importar: {e}")
         st.caption("Uma linha por valor. `rede` e `cargas` descrevem a instalação; `calibracao_atp` são os parâmetros que o modelo ATP "
                    "usa de fato (nomes da RedeHF). Listas e mapas ficam numa célula, no formato [a, b] ou {chave: valor}. "
                    "Linhas podem ser acrescentadas ou apagadas.")
@@ -259,6 +279,15 @@ def tela_estudo(pasta_saida):
             st.info("Este é um caso de referência: salve as alterações com outro nome.")
         nome = st.text_input("Nome do arquivo do caso", "" if prot else st.session_state["est_nome"], key=f"est_salvar_{ver}")
         c_ed["nome"] = st.text_input("Título do caso", c_ed.get("nome", ""), key=f"est_titulo_{ver}")
+        if st.button("📄 Gerar o relatório do estudo (DOCX)"):
+            res_s = (st.session_state.get("est_res") or {}).get(st.session_state["est_nome"]) or {}
+            pasta_r = os.path.join(pasta_saida, "_estudos_rede", CC.slug(c_ed.get("nome", st.session_state["est_nome"])))
+            try:
+                arq_r = ER.gerar(c_ed, res_s, pasta_r)
+                st.success(f"Relatório em {arq_r}")
+                st.download_button("Baixar o relatório", open(arq_r, "rb").read(), os.path.basename(arq_r))
+            except Exception as e:                          # noqa: BLE001
+                st.error(f"Falha ao gerar o relatório: {e}")
         if st.button("💾 Salvar o caso", disabled=not nome or bool(erros)):
             try:
                 final = CC.salvar(nome, c_ed, sobrescrever=not prot and CC.slug(nome) == st.session_state["est_nome"])
