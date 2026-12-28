@@ -253,6 +253,7 @@ REFS = [
     ("abb", ("ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (dados do barramento CC, inversor similar).", "ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (DC-link data of a similar drive).")),
     ("ronnberg", ("S. K. Rönnberg et al., \"On waveform distortion in the frequency range of 2 kHz–150 kHz – Review and research challenges\", Electr. Power Syst. Res., vol. 150, pp. 1–10, 2017.",) * 2),
     ("hoevenaars13", ("A. H. Hoevenaars, I. C. Evans, B. Desai, \"Preventing AC drive failure due to commutation notches on a drilling rig\", IEEE Trans. Ind. Appl., 2013, doi: 10.1109/TIA.2013.2253078.",) * 2),
+    ("mansoor95", ("A. Mansoor, W. M. Grady, A. H. Chowdhury, M. J. Samotyj, \"An investigation of harmonics attenuation and diversity among distributed single-phase power electronic loads\" / \"Effect of supply voltage harmonics on the input current of single-phase diode bridge rectifier loads\", IEEE Trans. Power Del., vol. 10, no. 3, pp. 1416–1422, 1995, doi: 10.1109/61.400924.",) * 2),
     ("eaton", ("Eaton, \"Adjustable frequency drives and power factor correction capacitors\", Application Note AP040002EN, 2013.",) * 2),
     ("abs", ("ABS, \"Guidance Notes on Control of Harmonics in Electrical Power Systems\", American Bureau of Shipping, 2006.",) * 2),
     ("abb_tg6", ("ABB, \"Technical guide No. 6 – Guide to harmonics with AC drives\", 3AFE64292714 Rev F.",) * 2),
@@ -612,6 +613,8 @@ def gerar(lang="pt"):
               f"capacitores CC sobe de {n(s0['Icap_360_A'],0)} para {n(f3['Icap_360_A'],0)} A (os três inversores somados), cerca "
               f"de +{n(100*(f3['Icap_360_A']/s0['Icap_360_A']-1),0)} %. É o efeito que pouco se comenta: o filtro melhora a rede e "
               f"aumenta a solicitação do capacitor eletrolítico, cuja vida depende da corrente de ondulação e da temperatura. "
+              f"A base física é conhecida: tensão com topo achatado reduz a distorção da corrente de retificadores a diodo e tensão "
+              f"com pico a aumenta – a fase das harmônicas de tensão decide {c('mansoor95')}. "
               f"O aumento não é um defeito do filtro: a tensão achatada pela própria distorção aliviava os capacitores, e com o "
               f"filtro o inversor volta perto da condição senoidal para a qual foi projetado. "
               f"A corrente acima de 1 kHz que entra nos inversores também sobe ({n(s0['Iinv_hf_rms_A'],0)} → "
@@ -632,7 +635,9 @@ def gerar(lang="pt"):
               f"rises from {n(s0['Icap_360_A'],0)} to {n(f3['Icap_360_A'],0)} A (three drives together), about "
               f"+{n(100*(f3['Icap_360_A']/s0['Icap_360_A']-1),0)} %. This is the seldom-discussed effect: the filter improves the "
               f"network and increases the stress on the electrolytic capacitor, whose life depends on ripple current and "
-              f"temperature. The increase is not a filter defect: the voltage flattened by the distortion itself was relieving the "
+              f"temperature. The physical basis is known: a flat-topped voltage reduces the current distortion of diode rectifiers "
+              f"and a peaked one increases it – the phase of the voltage harmonics decides {c('mansoor95')}. "
+              f"The increase is not a filter defect: the voltage flattened by the distortion itself was relieving the "
               f"capacitors, and with the filter the drive returns close to the sinusoidal condition it was designed for. "
               f"The current above 1 kHz entering the drives also rises ({n(s0['Iinv_hf_rms_A'],0)} → "
               f"{n(f3['Iinv_hf_rms_A'],0)} A); the damped 11th reduces it ({n(fq['Iinv_hf_rms_A'],0)} A with q 5, "
