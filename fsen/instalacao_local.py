@@ -197,7 +197,7 @@ def equipamento_banco(ped, res, pn):
     ar = "teto" if str(getattr(ped, "exaustao", "teto")) == "teto" else "porta_tras"
     return dict(nome="Painel do banco" if ped.tipo != "sintonizado" else "Painel do filtro sintonizado",
                 tipo="banco", L=L, L_col=L / max(len(cols), 1), n_col=max(len(cols), 1),
-                P=float(D.get("profundidade") or 800) / 1000, H=(float(D.get("altura") or 2000) + 100) / 1000,
+                P=float(D.get("profundidade") or 800) / 1000, H=float(D.get("altura") or 2000) / 1000,   # v1.61.0: altura do banco JÁ inclui a base (painel_gabinete/painel3d)
                 ar=ar, entrada=str(getattr(ped, "entrada_cabos", "baixo") or "baixo"),
                 vazao_m3h=float((g.get("ventilacao") or {}).get("vazao_instalada_m3h") or 0),
                 perdas_kw=float((g.get("perdas_w") or {}).get("total") or 0) / 1000, arco_m=None, peso_kg=None,

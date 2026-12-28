@@ -419,22 +419,29 @@ def gerar(lang="pt"):
     D.p(T("Em 05/03/2024, das 09h37 às 11h07, três analisadores Dranetz HDPQ Visa foram instalados simultaneamente no "
           "disjuntor geral, na entrada de um inversor de 500 cv e em um inversor alimentado por gerador (fora do escopo). "
           "Registraram-se as grandezas até a 50ª ordem e capturas de forma de onda, das quais se obteve o espectro até 14 kHz "
-          "por bandas de 500 Hz. [A COMPLETAR PELO AUTOR: taxa de amostragem das capturas e classe do analisador.]",
+          "por bandas de 500 Hz. As capturas têm 512 amostras por ciclo (30,72 kHz), o que limita a análise a 15 kHz. "
+          "[A COMPLETAR PELO AUTOR: classe do analisador.]",
           "On 5 March 2024, from 09:37 to 11:07, three Dranetz HDPQ Visa analysers were installed simultaneously at the main "
           "breaker, at the input of a 500 hp drive and at a generator-fed drive (out of scope). Quantities up to the 50th "
           "order and waveform captures were recorded; the spectrum up to 14 kHz was obtained from the captures in 500 Hz "
-          "bands. [AUTHOR TO COMPLETE: capture sampling rate and analyser class.]"))
+          "bands. The captures have 512 samples per cycle (30.72 kHz), which limits the analysis to 15 kHz. "
+          "[AUTHOR TO COMPLETE: analyser class.]"))
     D.tab(T("Medição no disjuntor geral, três inversores em operação", "Measurement at the main breaker, three drives running"),
           [T("Fase", "Phase"), T("DTT (%)", "THDv (%)"), "V5 (%)", "I5 (A)", "THDi (%)", "I1 (A)"],
           [[f, n(m3[f]["THDv"]), n(m3[f]["Vh"]["5"]), n(m3[f]["Ih"]["5"], 0), n(m3[f]["THDi"], 1), n(m3[f]["I1"], 0)] for f in ph])
     D.p(T(f"A DTT medida ({L.faixa(thdv_med)} %) é mais que o dobro da meta do cliente e supera também os limites normativos. "
           f"O espectro das capturas mostra, na fase A, {n(HF['A'][1],1)} V eficazes na banda de 2,0–2,5 kHz e picos nas ordens "
           f"não características {HF['picos_nao_caract_A'].split('(')[1].rstrip(')').replace('ordens ','')}; as fases B e C têm "
-          f"ainda componentes de 12–14 kHz. [A COMPLETAR PELO AUTOR: figura com a forma de onda capturada mostrando a oscilação.]",
+          f"ainda componentes de 12–14 kHz. A Fig. {D.nfig + 1} mostra uma captura com os três inversores: a cada comutação da "
+          f"ponte a tensão dá um degrau (notch) seguido de uma oscilação amortecida de 2–3 kHz.",
           f"The measured THDv ({L.faixa(thdv_med)} %) is more than twice the customer's target and also exceeds the standard "
           f"limits. The capture spectrum shows, in phase A, {n(HF['A'][1],1)} V rms in the 2.0–2.5 kHz band and peaks at the "
           f"non-characteristic orders {HF['picos_nao_caract_A'].split('(')[1].rstrip(')').replace('ordens ','')}; phases B and "
-          f"C also show 12–14 kHz components. [AUTHOR TO COMPLETE: figure of the captured waveform showing the oscillation.]"))
+          f"C also show 12–14 kHz components. Fig. {D.nfig + 1} shows a capture with the three drives: at each bridge "
+          f"commutation the voltage steps (notch) and a damped 2–3 kHz oscillation follows."))
+    D.fig(os.path.join(AQUI, "figuras", f"fig_onda_medida_{'en' if lang == 'en' else 'pt'}.png"),
+          T("Tensão e corrente medidas na fase A do disjuntor geral (05/03/2024 10h54, três inversores, 512 amostras por ciclo) e detalhe dos notches.",
+            "Measured phase-A voltage and current at the main breaker (5 March 2024 10:54, three drives, 512 samples per cycle) and detail of the notches."), 12)
 
     # ---------------- IV explicação ----------------
     D.h(T("IV. O que é a oscilação de 2–3 kHz", "IV. What the 2–3 kHz oscillation is"))
@@ -830,8 +837,9 @@ def gerar(lang="pt"):
              f"{n(FI['arco'][2],1)} cal/cm² ({n(FI['arco'][0],1)} kA de arco), categoria 3, e o barramento após o disjuntor geral "
              f"(50 ms) com cerca de metade" if FI.get("arco") else "") + f". Para o AHF, os TCs ficam do lado da rede, "
           f"englobando toda a carga (4000/5 A, classe 0,5). A distância do painel das bombas ao local disponível foi estimada "
-          f"pelas fotografias georreferenciadas (≈ 39 m, PREMISSA a confirmar em campo). [A COMPLETAR: planta com a posição dos "
-          f"painéis, rotas de cabos e afastamentos.]",
+          f"pelas fotografias georreferenciadas (≈ 39 m, PREMISSA a confirmar em campo). A plataforma gera a planta, o modelo BIM (IFC) e as "
+          f"rotas de força, proteção e sinais com os afastamentos de operação e de abertura de portas (Fig. {D.nfig + 1}); a "
+          f"sala desenhada é PREMISSA e deve ser ajustada ao levantamento do local.",
           f"The filter is connected to the 380 V bus by a feeder sized per NBR 5410 {c('nbr5410')} for the design current "
           f"without overload, checked for short circuit by the adiabatic criterion with the breaker instantaneous trip (50 ms) "
           f"and with incident energy per IEEE 1584 {c('ieee1584')}"
@@ -839,8 +847,14 @@ def gerar(lang="pt"):
              f"{n(FI['arco'][2],1)} cal/cm² ({n(FI['arco'][0],1)} kA arcing current), category 3, and the bus after the main "
              f"breaker (50 ms) about half of that" if FI.get("arco") else "") + f". For the AHF, the CTs are on the grid side, enclosing the "
           f"whole load (4000/5 A, class 0.5). The distance from the pump switchboard to the available location was estimated "
-          f"from geotagged photographs (≈ 39 m, ASSUMPTION to be confirmed on site). [TO COMPLETE: plan with panel positions, "
-          f"cable routes and clearances.]"))
+          f"from geotagged photographs (≈ 39 m, ASSUMPTION to be confirmed on site). The platform generates the plan, the BIM model "
+          f"(IFC) and the power, protective and signal routes with operating and door-swing clearances (Fig. {D.nfig + 1}); "
+          f"the room drawn is an ASSUMPTION and must be adjusted to the site survey."))
+    _pl = glob.glob(os.path.join(FI.get("banq") or FI.get("ban") or "", "07_Instalacao", "_bim_planta_*.png"))
+    D.fig(_pl[0] if _pl else None, T("Planta de instalação do filtro sintonizado gerada pela plataforma: painel existente, painel do filtro, "
+                                     "faixas de operação e abertura de portas (sala = PREMISSA).",
+                                     "Installation plan of the tuned filter generated by the platform: existing switchboard, filter panel, "
+                                     "operating and door-swing zones (room = ASSUMPTION)."), 12)
 
     # ---------------- X roteiro ----------------
     D.h(T("X. Roteiro prático para outras estações", "X. Practical procedure for other stations"))
