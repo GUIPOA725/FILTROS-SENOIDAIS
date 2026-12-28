@@ -617,7 +617,9 @@ def gerar(lang="pt"):
               f"{n(f1['Iinv_hf_rms_A'],0)} A com q 1) e baixa a banda de 2–2,5 kHz de {n(s0['banda_2k_V'],1)} para "
               f"{n(fq['banda_2k_V'],1)} e {n(f1['banda_2k_V'],1)} V. A forma de mitigar a oscilação junto com o filtro é, portanto, o "
               f"ramo mais alto amortecido. O q 1 amortece mais, mas devolve parte da 11ª (DTT {n(f1['THDv_A'])} %); o q 5 atende a "
-              f"meta e reduz a oscilação à metade.",
+              f"meta e reduz a oscilação à metade. Como o fabricante do inversor não publica a capacitância nem a corrente de "
+              f"ondulação admissível, a verificação é de campo: no comissionamento, medir a ondulação da tensão CC (osciloscópio "
+              f"com ponta diferencial) e a temperatura dos capacitores, com e sem o filtro, à carga nominal.",
               f"Correcting the 5th, 7th and 11th is not enough if the 2–2.5 kHz oscillation remains, so the same ATP model measured "
               f"the drives' DC bus. Notches with ringing have caused AC-drive failures on weak buses {c('hoevenaars13')}, "
               f"{c('hoevenaars')}. Here, however, the oscillation is about 1 % of the voltage: the peak line voltage is "
@@ -633,7 +635,9 @@ def gerar(lang="pt"):
               f"{n(f1['Iinv_hf_rms_A'],0)} A with q 1) and lowers the 2–2.5 kHz band from {n(s0['banda_2k_V'],1)} to "
               f"{n(fq['banda_2k_V'],1)} and {n(f1['banda_2k_V'],1)} V. Mitigating the oscillation together with the filter is "
               f"therefore done by damping the highest branch. q 1 damps more but gives back part of the 11th (THDv "
-              f"{n(f1['THDv_A'])} %); q 5 meets the target and halves the oscillation."))
+              f"{n(f1['THDv_A'])} %); q 5 meets the target and halves the oscillation. Since the drive manufacturer does not publish the capacitance or the "
+              f"allowable ripple current, the check is done in the field: at commissioning, measure the DC-voltage ripple "
+              f"(oscilloscope with differential probe) and the capacitor temperature, with and without the filter, at rated load."))
         D.p(T("A ressonância própria do barramento CC não coincide com o fenômeno medido. Com o indutor CC de 3 % (≈ 61 µH por "
               "inversor) e o capacitor de ≈ 15,8 mF (PREMISSA de 40 µF/kW), o laço retificador–barramento ressoa em ≈ 163 Hz; "
               "somando o trafo, a rede e os cabos vistos pelos três inversores em paralelo, ≈ 90 Hz (1,5ª). Em kHz o capacitor "
