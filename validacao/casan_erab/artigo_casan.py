@@ -252,6 +252,7 @@ REFS = [
     ("weg", ("WEG, \"CFW11 – Inversor de frequência\", catálogo [A COMPLETAR PELO AUTOR: número/revisão].", "WEG, \"CFW11 – Variable speed drive\", catalogue [AUTHOR TO COMPLETE: number/revision].")),
     ("abb", ("ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (dados do barramento CC, inversor similar).", "ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (DC-link data of a similar drive).")),
     ("ronnberg", ("S. K. Rönnberg et al., \"On waveform distortion in the frequency range of 2 kHz–150 kHz – Review and research challenges\", Electr. Power Syst. Res., vol. 150, pp. 1–10, 2017.",) * 2),
+    ("hoevenaars13", ("A. H. Hoevenaars, I. C. Evans, B. Desai, \"Preventing AC drive failure due to commutation notches on a drilling rig\", IEEE Trans. Ind. Appl., 2013, doi: 10.1109/TIA.2013.2253078.",) * 2),
     ("eaton", ("Eaton, \"Adjustable frequency drives and power factor correction capacitors\", Application Note AP040002EN, 2013.",) * 2),
     ("abs", ("ABS, \"Guidance Notes on Control of Harmonics in Electrical Power Systems\", American Bureau of Shipping, 2006.",) * 2),
     ("abb_tg6", ("ABB, \"Technical guide No. 6 – Guide to harmonics with AC drives\", 3AFE64292714 Rev F.",) * 2),
@@ -593,6 +594,62 @@ def gerar(lang="pt"):
           f"{L.faixa(thd3(hib),2) if hib else '–'} %, the only alternative with real margin below 5 %. With three 5th branches "
           f"and a 3-module AHF without 7th/11th, the result is {L.faixa(thd3(S['E3_P5_AHF13']),2) if 'E3_P5_AHF13' in S else '–'} %."))
     D.fig(F["alt"], T("DTT simulada das alternativas (barra = pior fase; traços = três fases).", "Simulated THDv of the alternatives (bar = worst phase; ticks = three phases)."))
+
+    # ---------------- efeito nos inversores (v1.61.0) ----------------
+    _lj = os.path.join(RAIZ, "gestao", "saida", "casan_erab", "linkcc.json")
+    LC = json.load(open(_lj, encoding="utf-8")) if os.path.exists(_lj) else {}
+    if {"S0", "P5x3_7_11", "P5x3_7_11q5", "P5x3_7_11q1", "S0_carga20", "P5x3_7_11q5_carga20"} <= set(LC):
+        s0, f3, fq, f1 = LC["S0"], LC["P5x3_7_11"], LC["P5x3_7_11q5"], LC["P5x3_7_11q1"]
+        l0, lq = LC["S0_carga20"], LC["P5x3_7_11q5_carga20"]
+        D.h2(T("D. Efeito da oscilação e do filtro nos inversores", "D. Effect of the oscillation and of the filter on the drives"))
+        D.p(T(f"Corrigir a 5ª, a 7ª e a 11ª não basta se a oscilação de 2–2,5 kHz continuar. Por isso, o mesmo modelo ATP mediu o "
+              f"barramento CC dos inversores. Notches com ringing já causaram falhas de inversores CA em barramentos fracos "
+              f"{c('hoevenaars13')}, {c('hoevenaars')}. Neste caso, porém, a oscilação tem cerca de 1 % da tensão: a tensão de "
+              f"linha de pico fica em {n(s0['Vll_pico_pu'],3)} pu sem filtro e em {n(lq['Vll_pico_pu'],3)} pu a 20 % de carga com "
+              f"filtro, e o barramento CC chega no máximo a {n(lq['Vdc_max_V'],0)} V – longe do desarme por sobretensão. "
+              f"O inversor não queima por ela; o efeito do filtro é outro. Com a tensão senoidal, o retificador conduz em pulsos "
+              f"mais estreitos: a tensão CC sobe de {n(s0['Vdc_med_V'],0)} para {n(f3['Vdc_med_V'],0)} V e a corrente de 360 Hz nos "
+              f"capacitores CC sobe de {n(s0['Icap_360_A'],0)} para {n(f3['Icap_360_A'],0)} A (os três inversores somados), cerca "
+              f"de +{n(100*(f3['Icap_360_A']/s0['Icap_360_A']-1),0)} %. É o efeito que pouco se comenta: o filtro melhora a rede e "
+              f"aumenta a solicitação do capacitor eletrolítico, cuja vida depende da corrente de ondulação e da temperatura. "
+              f"A corrente acima de 1 kHz que entra nos inversores também sobe ({n(s0['Iinv_hf_rms_A'],0)} → "
+              f"{n(f3['Iinv_hf_rms_A'],0)} A); a 11ª amortecida a reduz ({n(fq['Iinv_hf_rms_A'],0)} A com q 5, "
+              f"{n(f1['Iinv_hf_rms_A'],0)} A com q 1) e baixa a banda de 2–2,5 kHz de {n(s0['banda_2k_V'],1)} para "
+              f"{n(fq['banda_2k_V'],1)} e {n(f1['banda_2k_V'],1)} V. A forma de mitigar a oscilação junto com o filtro é, portanto, o "
+              f"ramo mais alto amortecido. O q 1 amortece mais, mas devolve parte da 11ª (DTT {n(f1['THDv_A'])} %); o q 5 atende a "
+              f"meta e reduz a oscilação à metade.",
+              f"Correcting the 5th, 7th and 11th is not enough if the 2–2.5 kHz oscillation remains, so the same ATP model measured "
+              f"the drives' DC bus. Notches with ringing have caused AC-drive failures on weak buses {c('hoevenaars13')}, "
+              f"{c('hoevenaars')}. Here, however, the oscillation is about 1 % of the voltage: the peak line voltage is "
+              f"{n(s0['Vll_pico_pu'],3)} pu without filter and {n(lq['Vll_pico_pu'],3)} pu at 20 % load with filter, and the DC bus "
+              f"reaches at most {n(lq['Vdc_max_V'],0)} V – far from the overvoltage trip. The drive does not fail because of it; "
+              f"the filter's effect is a different one. With a sinusoidal voltage the rectifier conducts in narrower pulses: the DC "
+              f"voltage rises from {n(s0['Vdc_med_V'],0)} to {n(f3['Vdc_med_V'],0)} V and the 360 Hz current in the DC capacitors "
+              f"rises from {n(s0['Icap_360_A'],0)} to {n(f3['Icap_360_A'],0)} A (three drives together), about "
+              f"+{n(100*(f3['Icap_360_A']/s0['Icap_360_A']-1),0)} %. This is the seldom-discussed effect: the filter improves the "
+              f"network and increases the stress on the electrolytic capacitor, whose life depends on ripple current and "
+              f"temperature. The current above 1 kHz entering the drives also rises ({n(s0['Iinv_hf_rms_A'],0)} → "
+              f"{n(f3['Iinv_hf_rms_A'],0)} A); the damped 11th reduces it ({n(fq['Iinv_hf_rms_A'],0)} A with q 5, "
+              f"{n(f1['Iinv_hf_rms_A'],0)} A with q 1) and lowers the 2–2.5 kHz band from {n(s0['banda_2k_V'],1)} to "
+              f"{n(fq['banda_2k_V'],1)} and {n(f1['banda_2k_V'],1)} V. Mitigating the oscillation together with the filter is "
+              f"therefore done by damping the highest branch. q 1 damps more but gives back part of the 11th (THDv "
+              f"{n(f1['THDv_A'])} %); q 5 meets the target and halves the oscillation."))
+        D.p(T("A ressonância própria do barramento CC não coincide com o fenômeno medido. Com o indutor CC de 3 % (≈ 61 µH por "
+              "inversor) e o capacitor de ≈ 15,8 mF (PREMISSA de 40 µF/kW), o laço retificador–barramento ressoa em ≈ 163 Hz; "
+              "somando o trafo, a rede e os cabos vistos pelos três inversores em paralelo, ≈ 90 Hz (1,5ª). Em kHz o capacitor "
+              "CC é um curto e o indutor CC bloqueia: o barramento CC não participa dos 2–2,5 kHz, que é a capacitância da MT "
+              "com a indutância da distribuidora. Os 90 Hz ficam abaixo da 6ª do lado CC (360 Hz) e não são excitados pela "
+              "operação normal. Quem os excita é o desequilíbrio de tensão, que põe 120 Hz no barramento e devolve 3ª "
+              "harmônica à rede. A antirressonância do filtro em 4,28ª (257 Hz) aparece no lado CC em 197 e 317 Hz, longe dos "
+              "90 Hz. No ATP, o pico do espectro da tensão CC fica em 360 Hz em todos os casos, com e sem filtro.",
+              "The DC-bus own resonance does not coincide with the measured phenomenon. With the 3 % DC choke (≈ 61 µH per "
+              "drive) and the ≈ 15.8 mF capacitor (ASSUMPTION of 40 µF/kW), the rectifier–DC bus loop resonates at ≈ 163 Hz; "
+              "adding the transformer, network and cables seen by the three drives in parallel, ≈ 90 Hz (1.5th). At kHz the DC "
+              "capacitor is a short and the DC choke blocks: the DC bus does not take part in the 2–2.5 kHz, which is the MV "
+              "capacitance with the utility inductance. The 90 Hz is below the DC-side 6th (360 Hz) and is not excited in "
+              "normal operation. What excites it is voltage unbalance, which puts 120 Hz on the bus and returns 3rd harmonic "
+              "to the network. The filter's antiresonance at the 4.28th (257 Hz) appears on the DC side at 197 and 317 Hz, far "
+              "from 90 Hz. In ATP the peak of the DC-voltage spectrum stays at 360 Hz in every case, with and without filter."))
 
     # ---------------- VII construção ----------------
     D.h(T("VII. Construção do filtro sintonizado", "VII. Tuned-filter construction"))
