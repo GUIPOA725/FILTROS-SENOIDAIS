@@ -246,6 +246,16 @@ def tela_banco(tipo, pasta_saida, provedor=None, nome_ia="IA"):
             return
         p.fator_sintonia = c2.number_input("Nr = fator × h", 0.85, 0.99, float(base.fator_sintonia), 0.01, key=f"bcf_fs_{_R}",
                                            help="Electric: Nr 4,4–4,8 na 5ª (fator 0,88–0,96).")
+        _qa = c4.text_input("Amortecimento por ramo (q; 0 = sintonizado)", " + ".join(f"{q:g}" for q in (base.amort_q or [])) or "",
+                            key=f"bcf_amq_{_R}",
+                            help="v1.61.0 – passa-alta amortecido (IEEE 1531): resistor em paralelo com o reator, q = R/Xn. Ex. 5 ramos "
+                                 "5+5+5+7+11 com a 11ª amortecida: 0 + 0 + 0 + 0 + 5. q 5–10 tira a antirressonância entre ramos; "
+                                 "q menor amortece mais e perde mais (a plataforma mostra a potência do resistor).")
+        try:
+            p.amort_q = [float(x.replace(",", ".")) for x in _qa.replace(";", "+").split("+") if x.strip()]
+        except ValueError:
+            st.error("Amortecimento: ex. 0 + 0 + 0 + 0 + 5")
+            return
         p.dhti_carga_pct = c3.number_input("DHTi drenada da rede (%)", 0.0, 400.0, float(base.dhti_carga_pct), key=f"bcf_dhti_{_R}")
         _cons = list(B.CONSTRUCOES_SINT)
         _i0 = next((i for i, k in enumerate(_cons) if (B.CONSTRUCOES_SINT[k][1], B.CONSTRUCOES_SINT[k][2]) ==

@@ -128,7 +128,8 @@ def estagios_passivo(E, tipo, Q_kvar, casos_pior=None):
 
 
 def _y_estagio(e, h):
-    return 1 / complex(e["R_ohm"] * math.sqrt(h), h * e["Xl"] - e["Xc"] / h)
+    from . import banco as _B                  # v1.61.0: mesma impedância do banco (inclui ramo amortecido)
+    return 1 / complex(_B.z_ramo(e, h))
 
 
 def q_sintonizado(E, frac=1.0, passo=25.0, q_max=None):

@@ -85,6 +85,10 @@ class PedidoBanco:
     condutor: str = "AL"                  # "AL" (padrão Electric: chapa/barra de alumínio) | "CU"
     monofasico: bool = False              # sintonizado: 3 reatores monofásicos de 2 colunas em vez de 1 trifásico
     capacitor_dieletrico: str = "seco"
+    # v1.61.0 (Guilherme 28/12/2026): ramo AMORTECIDO – resistor em paralelo com o reator (passa-alta amortecido de 2ª ordem,
+    # IEEE 1531-2020). Por estágio: q = R_par / Xn (Xn = √(L/C) = Nr·XL); 0 = sintonizado puro. Típico 2–10 no ramo mais alto
+    # (11ª/13ª) para tirar a antirressonância entre ramos e amortecer ressonâncias de alta frequência.
+    amort_q: List[float] = field(default_factory=list)
     entrada_cabos: str = "baixo"          # v1.25.1 (REQ-PNL-025): entrada dos cabos do cliente no disjuntor geral – "baixo" ou "cima"    # v1.23.0 sintonizado: "seco" (PPM metalizado, ex. TDK série F) | "oleo" (impregnado em óleo – construção robusta, ex. Pirelli)
     # v1.16.0 – Plataforma de Estudos: cenários de curto da barra (estudo de proteção) e origem de cada dado
     cenarios_rede: List[dict] = field(default_factory=list)
@@ -172,7 +176,40 @@ def escolher_capacitor(ped, Q_alvo, nr, Vcap=None):
     return melhor[1]
 
 
-def estagio(ped, Q_alvo, cap=None, nr=None, ordem=None):
+def z_ramo(e, h):
+    """Impedância do ramo por fase na ordem h (escalar ou numpy). Amortecido: (R·√h + j·h·XL) ∥ R_par − j·Xc/h."""
+    zl = e["R_ohm"] * np.sqrt(h) + 1j * h * e["Xl"]
+    rp = e.get("R_par_ohm") or 0.0
+    if rp:
+        zl = zl * rp / (zl + rp)
+    return zl - 1j * e["Xc"] / h
+
+
+def resistor_amortecimento(ped, e):
+    """Corrente, tensão e potência do resistor de amortecimento (por fase) – fundamental a 110 % + espectro de projeto."""
+    rp = e.get("R_par_ohm") or 0.0
+    if not rp:
+        return None
+    parc = {}
+    for h, I in [(1, e["I60"] * ped.sobretensao)] + sorted(e.get("Ih_projeto", {}).items()):
+        zl = complex(e["R_ohm"] * math.sqrt(h), h * e["Xl"])
+        parc[h] = abs(I * zl / (zl + rp))          # divisor de corrente reator ∥ resistor
+    I_rms = math.sqrt(sum(v ** 2 for v in parc.values()))
+    P = 3 * I_rms ** 2 * rp
+    op = [(1, e["I60"])] + sorted(e.get("Ih", {}).items())                 # operação: espectro calculado (rede + carga)
+    P_op = 3 * rp * sum(abs(I * complex(e["R_ohm"] * math.sqrt(h), h * e["Xl"]) /
+                            (complex(e["R_ohm"] * math.sqrt(h), h * e["Xl"]) + rp)) ** 2 for h, I in op)
+    V_rms = I_rms * rp
+    return dict(R_ohm=rp, q=e["q_amort"], I_rms_A=I_rms, I_h=parc, V_rms_fase_V=V_rms, P_total_W=P, P_por_fase_W=P / 3, P_operacao_W=P_op,
+                P_especificar_W=1.5 * P / 3,
+                nota=("3 resistores (um por fase) ligados nos terminais de cada fase do reator, mesmo potencial do reator (isolação "
+                      "≥ 1 kV, classe do reator). Baixa indutância própria (fita/grade de aço inox ou fio enrolado bifilar) para "
+                      "valer até a faixa de kHz; montado no alto do painel, em compartimento ventilado, acima do reator, com "
+                      "termostato. Potência de especificação = 1,5 × a calculada (PREMISSA de margem térmica – IEEE 1531 pede "
+                      "o resistor dimensionado para fundamental + harmônicas no pior caso)."))
+
+
+def estagio(ped, Q_alvo, cap=None, nr=None, ordem=None, q_amort=0.0):
     """Estágio pelo método da planilha ESTAGIO da Electric + espectro físico."""
     V, f1 = ped.tensao_v, ped.freq_hz
     w1 = 2 * math.pi * f1
@@ -194,8 +231,10 @@ def estagio(ped, Q_alvo, cap=None, nr=None, ordem=None):
     hs = sorted(set(list(ped.harm_tensao_pct) + list(ped.harm_carga_a)))
     Xs = _x_rede(ped)
     Ih, Uch = {}, {}
+    R_par = float(q_amort or 0) * nr * Xl                         # v1.61.0: q = R_par / Xn, Xn = Nr·XL
+    _e = dict(R_ohm=R, Xl=Xl, Xc=Xc, R_par_ohm=R_par)
     for h in hs:
-        Zf = complex(R * math.sqrt(h), h * Xl - Xc / h)          # R cresce ~√h (pelicular) – conservador para o fator de mérito
+        Zf = complex(z_ramo(_e, h))                               # R cresce ~√h (pelicular) – conservador para o fator de mérito
         Vh = ped.harm_tensao_pct.get(h, 0) / 100 * V / math.sqrt(3)
         Ih[h] = abs(Vh / (complex(0, h * Xs) + Zf)) if ped.tipo == "sintonizado" else abs(Vh / Zf)
         Uch[h] = Ih[h] * (Xc / h) * math.sqrt(3)
@@ -203,7 +242,7 @@ def estagio(ped, Q_alvo, cap=None, nr=None, ordem=None):
     return dict(Q_alvo=Q_alvo, Q_kvar=Qe / 1e3, cap=[n, u, Vcap], Q_cap_nom_kvar=Qcap / 1e3, U_cap_nom=Vcap, nr=nr, p=p, p_pct=p * 100,
                 ordem=ordem, f_sintonia=ft, h_sintonia=nr, Xc=Xc, Xl=Xl, C_uF_estrela=1e6 / (w1 * Xc), C_delta_uF=1e6 / (w1 * Xc) / 3,
                 L_uH=Xl / w1 * 1e6, R_ohm=R, fq=fq, I1=I60, I60=I60, I_cap_nom=I_cap_nom, Ih=Ih, Uc1=Uc1, Uc1_110=Uc1 * 1.1,
-                Uch=Uch, P_fund_W=3 * I60 ** 2 * R, V_ajuste_fase=I60 * Xl)
+                Uch=Uch, P_fund_W=3 * I60 ** 2 * R, V_ajuste_fase=I60 * Xl, q_amort=float(q_amort or 0), R_par_ohm=R_par)
 
 
 def sintonizado_correntes_carga(ped, est_list):
@@ -211,7 +250,7 @@ def sintonizado_correntes_carga(ped, est_list):
     Xs = _x_rede(ped)
     for h, Ilh in ped.harm_carga_a.items():
         Zs = complex(0, h * Xs)
-        Yf = [1 / complex(e["R_ohm"] * math.sqrt(h), h * e["Xl"] - e["Xc"] / h) for e in est_list]
+        Yf = [1 / complex(z_ramo(e, h)) for e in est_list]
         Vbus = Ilh / (1 / Zs + sum(Yf))
         for e, y in zip(est_list, Yf):
             e["Ih"][h] = e["Ih"].get(h, 0) + abs(Vbus * y)          # soma (fase desconhecida → conservador)
@@ -224,7 +263,7 @@ def varredura(ped, est_list, hmax=25, n=2400):
     Xs = _x_rede(ped)
     h = np.linspace(1.0, hmax, n)
     Zs = 1j * h * Xs
-    Yb = sum(1 / (e["R_ohm"] * np.sqrt(h) + 1j * (h * e["Xl"] - e["Xc"] / h)) for e in est_list)
+    Yb = sum(1 / z_ramo(e, h) for e in est_list)
     Z = 1 / (1 / Zs + Yb)
     picos = [float(h[i]) for i in range(1, n - 1) if abs(Z[i]) > abs(Z[i - 1]) and abs(Z[i]) > abs(Z[i + 1]) and abs(Z[i]) > 1.5 * abs(Zs[i])]
     return dict(h=h, Z=np.abs(Z), Zs=np.abs(Zs), picos=picos)
@@ -239,7 +278,7 @@ def thd_tensao(ped, est_list):
     det = {}
     for h, Ilh in ped.harm_carga_a.items():
         Zs = complex(0, h * Xs)
-        Yf = sum(1 / complex(e["R_ohm"] * math.sqrt(h), h * e["Xl"] - e["Xc"] / h) for e in est_list)
+        Yf = sum(1 / complex(z_ramo(e, h)) for e in est_list)
         v0 = abs(Ilh * Zs) / Un_f * 100
         v1 = abs(Ilh / (1 / Zs + Yf)) / Un_f * 100
         det[h] = (v0, v1)
@@ -328,14 +367,15 @@ def dimensionar(ped, cat=None):
         cap = ped.caps[i] if i < len(ped.caps) and ped.caps[i] else None
         if ped.tipo == "sintonizado":
             ordem = ped.ordens[i] if i < len(ped.ordens) else ped.ordens[-1]
-            est.append(estagio(ped, Q, cap=cap, ordem=ordem))
+            qa = ped.amort_q[i] if i < len(ped.amort_q or []) else 0.0
+            est.append(estagio(ped, Q, cap=cap, ordem=ordem, q_amort=qa))
         else:
             est.append(estagio(ped, Q, cap=cap))
     if ped.tipo == "sintonizado" and len(est) > 1:   # fundo da rede com TODOS os ramos ligados
         Xs = _x_rede(ped)
         for h in list(est[0]["Ih"]):
             Vh = ped.harm_tensao_pct.get(h, 0) / 100 * ped.tensao_v / math.sqrt(3)
-            Yf = [1 / complex(e["R_ohm"] * math.sqrt(h), h * e["Xl"] - e["Xc"] / h) for e in est]
+            Yf = [1 / complex(z_ramo(e, h)) for e in est]
             Vbus = Vh / (1 + complex(0, h * Xs) * sum(Yf))
             for e, y in zip(est, Yf):
                 e["Ih"][h] = abs(Vbus * y)
@@ -352,6 +392,13 @@ def dimensionar(ped, cat=None):
         e["faixa_sintonia"] = faixa_sintonia(e, ped.tol_c_pct, ped.tol_l_pct)
         e["custo_cap_R"] = e["Q_cap_nom_kvar"] * R_POR_KVAR_CAP
         e["codigo"] = codigo_modulo(ped, e)
+        e["resistor_amort"] = resistor_amortecimento(ped, e)          # v1.61.0
+        if e["resistor_amort"]:
+            ra = e["resistor_amort"]
+            avisos.append(f"Estágio {i+1} amortecido (q {ra['q']:g}): resistor {ra['R_ohm']:.3f} Ω por fase em paralelo com o reator, "
+                          f"{ra['I_rms_A']:.0f} A, {ra['V_rms_fase_V']:.0f} V, {ra['P_por_fase_W']:.0f} W por fase "
+                          f"(especificar ≥ {ra['P_especificar_W']:.0f} W) – perdas no resistor: {ra['P_operacao_W']/1000:.2f} kW em operação (espectro calculado), "
+                          f"{ra['P_total_W']/1000:.2f} kW no espectro de projeto (dimensionar a ventilação por este).")
         for nome, v, lim in e["limites_cap"]:
             if v > lim:
                 avisos.append(f"Estágio {i+1}: capacitor {e['cap'][0]}×{e['cap'][1]:g} kvar/{e['U_cap_nom']} V – {nome.lower()} "

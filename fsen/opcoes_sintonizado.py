@@ -54,13 +54,19 @@ def _topologias(ped):
     if n >= 2:
         t[f"5ª + 7ª + 11ª ({n - 1} + 1 + 1)"] = [5.0] * (n - 1) + [7.0, 11.0]
     t[f"5ª + 7ª + 11ª ({n} + 1 + 1)"] = [5.0] * n + [7.0, 11.0]
-    return {k: ([q] * len(v), v) for k, v in t.items()}
+    out = {k: ([q] * len(v), v, []) for k, v in t.items()}
+    # v1.61.0: variantes com o ramo mais alto AMORTECIDO (resistor ∥ reator, q 5) – só onde há ramos de ordens diferentes
+    for k, v in list(t.items()):
+        if len(set(v)) > 1:
+            out[k + " – última amortecida q 5"] = ([q] * len(v), v, [0.0] * (len(v) - 1) + [5.0])
+    return out
 
 
-def _avaliar(ped, kvars, ordens):
+def _avaliar(ped, kvars, ordens, amort=None):
     from . import banco as B
     p = copy.deepcopy(ped)
     p.tipo, p.estagios_kvar, p.ordens, p.caps = "sintonizado", list(kvars), list(ordens), []
+    p.amort_q = list(amort or [])
     r = B.dimensionar(p)
     est = r["estagios"]
     pior_i = max(max(v for n_, v, lim in e.get("limites_cap", []) if "Corrente" in n_) for e in est) if est else 0
@@ -68,8 +74,10 @@ def _avaliar(ped, kvars, ordens):
     viol = [a for a in r["avisos"] if "IEEE 18" in a]
     i_rms = [(e["I1"] ** 2 + sum(x ** 2 for x in (e.get("espectro") or ([], []))[1])) ** 0.5 for e in est]
     perdas = sum(3 * e["Xl"] / e["fq"] * i ** 2 for e, i in zip(est, i_rms)) / 1e3
+    perdas += sum((e.get("resistor_amort") or {}).get("P_operacao_W", 0.0) for e in est) / 1e3   # v1.61.0: resistor do amortecido
     return dict(thd_sem=r["thd"]["sem"], thd_com=r["thd"]["com"], Q=r["Q_total_kvar"], pior_I_cap=pior_i, pior_Vpico=pior_v,
-                violacoes=viol, avisos=r["avisos"], perdas_kw=perdas, est=est, I_rms=i_rms)
+                violacoes=viol, avisos=r["avisos"], perdas_kw=perdas, est=est, I_rms=i_rms,
+                antirressonancias=[round(x, 2) for x in r["varredura"]["picos"]])
 
 
 def gerar(ped, alvo_thdv=None, thdv_externo=None):
@@ -77,11 +85,14 @@ def gerar(ped, alvo_thdv=None, thdv_externo=None):
     from . import banco as B
     alvo = float(alvo_thdv or getattr(ped, "thdv_alvo_pct", 0) or ALVO_THDV_PADRAO)
     tops = []
-    for nome, (kv, ords) in _topologias(ped).items():
-        a = _avaliar(ped, kv, ords)
+    for nome, (kv, ords, amq) in _topologias(ped).items():
+        a = _avaliar(ped, kv, ords, amq)
+        a["amort_q"] = amq
         thd = float((thdv_externo or {}).get(nome, a["thd_com"]))
+        sem_ext = bool(thdv_externo) and nome not in thdv_externo   # v1.61.0: não misturar fontes – sem estudo externo não concorre
         a.update(nome=nome, ordens=ords, kvars=kv, thd=thd, fonte_thd="estudo externo" if thdv_externo and nome in thdv_externo
-                 else "cálculo do banco (Thévenin + fundo + carga)", atende=thd <= alvo and not a["violacoes"])
+                 else ("cálculo do banco – SEM estudo externo, não concorre" if sem_ext else "cálculo do banco (Thévenin + fundo + carga)"),
+                 atende=thd <= alvo and not a["violacoes"] and not sem_ext)
         tops.append(a)
     cons = []
     for k, (txt, mono, diel) in B.CONSTRUCOES_SINT.items():
@@ -116,7 +127,8 @@ def tabela(op):
     for t in op["topologias"]:
         lin.append({"Topologia": t["nome"], "THDv com filtro (%)": round(t["thd"], 2), "Fonte": t["fonte_thd"],
                     "Q total (kvar)": round(t["Q"], 0), "I cap / nominal (pior)": round(t["pior_I_cap"], 2),
-                    "Perdas reatores (kW)": round(t["perdas_kw"], 2), "Atende": "sim" if t["atende"] else "não",
+                    "Perdas reatores + resistor (kW)": round(t["perdas_kw"], 2), "Antirressonâncias (ordem)": ", ".join(f"{x:g}" for x in t.get("antirressonancias", [])),
+                    "Atende": "sim" if t["atende"] else "não",
                     "Recomendada": "◀" if t["nome"] == op["escolha_topologia"] else ""})
     return pd.DataFrame(lin)
 

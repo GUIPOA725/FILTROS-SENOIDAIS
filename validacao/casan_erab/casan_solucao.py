@@ -53,6 +53,9 @@ casos = {
     "R2_HP11_35_q05": dict(K, passivo=[HP(35, 11.0, 0.5)]),
     "R3_HP11_35_q2": dict(K, passivo=[HP(35, 11.0, 2.0)]),
     "R4_5x3_7_HP11_35_q1": dict(K, passivo=P5 + [dict(kvar=75, h=6.72, q=50), HP(35, 11.0, 1.0)]),
+    "D4_5x2_7q5": dict(K, passivo=[dict(kvar=75, h=4.8, q=50)] * 2 + [HP(75, 6.72, 5.0)]),
+    "D5_5x2_7_11q5": dict(K, passivo=[dict(kvar=75, h=4.8, q=50)] * 2 + [dict(kvar=75, h=6.72, q=50), HP(75, 10.56, 5.0)]),
+    "D6_5_7_11q5": dict(K, passivo=[dict(kvar=75, h=4.8, q=50), dict(kvar=75, h=6.72, q=50), HP(75, 10.56, 5.0)]),
     "E5_P5x4_HP30": dict(K, passivo=[dict(kvar=75, h=4.8, q=50)] * 4 + [HP(100, 30, 1.0)]),
 }
 sel = sys.argv[1:] or list(casos)
