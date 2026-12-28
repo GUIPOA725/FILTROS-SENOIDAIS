@@ -253,7 +253,7 @@ REFS = [
     ("abb", ("ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (dados do barramento CC, inversor similar).", "ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (DC-link data of a similar drive).")),
     ("ronnberg", ("S. K. Rönnberg et al., \"On waveform distortion in the frequency range of 2 kHz–150 kHz – Review and research challenges\", Electr. Power Syst. Res., vol. 150, pp. 1–10, 2017.",) * 2),
     ("hoevenaars13", ("A. H. Hoevenaars, I. C. Evans, B. Desai, \"Preventing AC drive failure due to commutation notches on a drilling rig\", IEEE Trans. Ind. Appl., 2013, doi: 10.1109/TIA.2013.2253078.",) * 2),
-    ("mansoor95", ("A. Mansoor, W. M. Grady, A. H. Chowdhury, M. J. Samotyj, \"An investigation of harmonics attenuation and diversity among distributed single-phase power electronic loads\" / \"Effect of supply voltage harmonics on the input current of single-phase diode bridge rectifier loads\", IEEE Trans. Power Del., vol. 10, no. 3, pp. 1416–1422, 1995, doi: 10.1109/61.400924.",) * 2),
+    ("mansoor95", ("A. Mansoor, W. M. Grady et al., \"Effect of supply voltage harmonics on the input current of single-phase diode bridge rectifier loads\", IEEE Trans. Power Del., vol. 10, no. 3, pp. 1416–1422, 1995, doi: 10.1109/61.400924.",) * 2),
     ("eaton", ("Eaton, \"Adjustable frequency drives and power factor correction capacitors\", Application Note AP040002EN, 2013.",) * 2),
     ("abs", ("ABS, \"Guidance Notes on Control of Harmonics in Electrical Power Systems\", American Bureau of Shipping, 2006.",) * 2),
     ("abb_tg6", ("ABB, \"Technical guide No. 6 – Guide to harmonics with AC drives\", 3AFE64292714 Rev F.",) * 2),
