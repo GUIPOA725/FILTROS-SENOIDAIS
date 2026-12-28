@@ -92,6 +92,11 @@ def gerar(caso, resultados=None, pasta=".", nome_arquivo=None, autor="Electric C
     doc.add_heading("4 Modelo e calibração", 1)
     _tab(doc, ["Parâmetro do modelo", "Valor", "Fonte"],
          [[l["campo"].split(".", 1)[1], l["valor"][:90], fontes.get(l["campo"]) or "PREMISSA"] for l in CC.achatar(caso, ("calibracao_atp",))])
+    tr = caso["rede"].get("trafos") or {}
+    if tr.get("n", 1) > 1 and tr.get("kva"):
+        doc.add_paragraph(f"A instalação tem {_n(tr['n'], 0)} transformadores de {_n(tr['kva'], 0)} kVA em paralelo. No modelo eles entram "
+                          f"como um equivalente de {_n(tr['n'] * tr['kva'], 0)} kVA com a mesma impedância percentual (S_tr e z_pct acima); "
+                          "a diferença entre os cabos de cada transformador está na impedância série (serie_R e serie_L).")
     for r in caso.get("calibracao_registro") or []:
         if r.get("tipo") == "thevenin":
             doc.add_paragraph(f"Impedância da rede e tensão de fundo obtidas da medição pelo método de duas etapas de carga "
