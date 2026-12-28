@@ -195,6 +195,62 @@ def importar(caminho, barra=None, ligacoes=None, f1=60.0):
     cal = dict(S_tr=S, z_pct=round(abs(ztr_pu), 2), xr_tr=round(ztr_pu.imag / ztr_pu.real, 2),
                scc_mva=round(math.sqrt(3) * fonte["kv"] * fonte["i3"] / 1000, 1), xr_rede=fonte["xr"],
                serie_R=round(max(serie.real, 0.0), 6), serie_L=round(max(serie.imag, 0.0) / w, 8))
+    # v1.62.0: cada transformador com os cabos próprios (sem equivalente). Caminho de cada secundário até a barra pelos cabos;
+    # o trecho comum a todos é o tronco (serie_R/serie_L); o que vem antes é o ramo de cada trafo.
+    viz_c = {}
+    for cb in inp["cabos"]:
+        if cb["v"] == vb:
+            z = complex(cb["r_ohm_km"], cb["x_ohm_km"]) * cb["m"] / 1000 / cb["qtd"]
+            viz_c.setdefault(cb["de"], []).append((cb["para"], z))
+            viz_c.setdefault(cb["para"], []).append((cb["de"], z))
+    for a_, b_ in ligacoes or []:
+        viz_c.setdefault(a_, []).append((b_, 0j))
+        viz_c.setdefault(b_, []).append((a_, 0j))
+
+    def _caminho(origem):
+        fila, ant = [origem], {origem: None}
+        while fila:
+            n = fila.pop(0)
+            if n == barra:
+                break
+            for m_, z in viz_c.get(n, []):
+                if m_ not in ant:
+                    ant[m_] = (n, z)
+                    fila.append(m_)
+        if barra not in ant:
+            return None
+        cam, n = [], barra
+        while ant[n] is not None:
+            cam.append((n, ant[n][1]))
+            n = ant[n][0]
+        return [(origem, 0j)] + cam[::-1]
+
+    cams = [_caminho(t["sec"]) for t in trs]
+    if all(cams):
+        comuns = set.intersection(*[{n for n, _z in cm} for cm in cams])
+        juncao = next(n for n, _z in cams[0] if n in comuns)
+        lista, z_tronco = [], 0j
+        for t, cm in zip(trs, cams):
+            zr, depois = 0j, False
+            zt_ = 0j
+            for n, z in cm[1:]:
+                if depois:
+                    zt_ += z
+                else:
+                    zr += z
+                if n == juncao:
+                    depois = True
+            z_tronco = zt_
+            lista.append(dict(nome=t["nome"], kva=t["kva"], r_pct=t["r_pct"], x_pct=t["x_pct"],
+                              cabo_R=round(zr.real, 6), cabo_L=round(zr.imag / w, 8)))
+        cal["trafos"] = lista
+        cal["serie_R"], cal["serie_L"] = round(z_tronco.real, 6), round(z_tronco.imag / w, 8)
+        zchk = 1 / sum(1 / (complex(x["r_pct"], x["x_pct"]) / 100 * vb ** 2 / (x["kva"] * 1e3) + complex(x["cabo_R"], x["cabo_L"] * w))
+                       for x in lista) + z_tronco + zq
+        if abs(zchk - zth) > 0.02 * abs(zth):
+            avisos.append("A soma dos ramos por transformador não fecha com o Thévenin nodal (rede em malha): conferir os ramos.")
+    else:
+        avisos.append("Não foi possível separar os cabos de cada transformador: o modelo ficou com o equivalente (conferir).")
     out = dict(rede=rede, calibracao_atp=cal, avisos=avisos, barras=barras, barra=barra, data=inp["data"],
                zth_mohm=[round(zth.real * 1e3, 3), round(zth.imag * 1e3, 3)])
     fontes = {f"rede.{k}": origem for k in ("V", "concessionaria", "trafos", "cabos_bt")}

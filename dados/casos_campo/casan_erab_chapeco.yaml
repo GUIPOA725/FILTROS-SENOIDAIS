@@ -50,8 +50,11 @@ calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o 
   xr_tr: 5.72
   scc_mva: 80.0
   xr_rede: 8.0
-  serie_R: 0.00082          # Ω/fase – cabos do PTW reduzidos à barra
-  serie_L: 0.0000059           # H/fase
+  trafos:                    # v1.62.0 – um ramo por transformador, sem equivalente (Guilherme 28/12/2026); PTW INPUT.RPT
+    - {nome: TR-01, kva: 1000, r_pct: 1.03, x_pct: 5.89, cabo_R: 0.001364, cabo_L: 0.00000956}   # 5 m + 50 m, 5 × 150 mm² por fase
+    - {nome: TR-02, kva: 1000, r_pct: 1.03, x_pct: 5.89, cabo_R: 0.001137, cabo_L: 0.00000797}   # 5 m + 50 m, 6 × 150 mm² por fase
+  serie_R: 0.000198         # Ω/fase – trecho comum QTA → CCM (10 m, 5 × 185 mm²); antes 0,82 mΩ com os ramos reduzidos
+  serie_L: 0.00000153          # H/fase – antes 5,9 µH
   fase_tr: {A: 1.25, B: 1.127, C: 1.04}    # assimetria por fase do Thévenin medido (h5–h13): L 26,8 / 24,65 / 23,1 µH
   v_fundo: {5: [1.85, 172], 7: [1.55, -148]}   # distorção de fundo da Celesc (Thévenin medido), % e graus
   C_mt_nf: 200.0             # PREMISSA ajustada: capacitância da rede de MT (Celesc) que forma a ressonância 2–3 kHz
@@ -60,11 +63,12 @@ calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o 
   ldc_pct: 3.0
   fsw_inv: 2000.0
   saida_igbt: true
-validacao:                   # simulado / medido (DJ geral, 3 inversores) – THDv %, I5 A
-  THDv: {A: [12.47, 12.50], B: [11.59, 11.55], C: [10.96, 11.36]}
-  V5:   {A: [8.86, 8.82], B: [8.16, 8.14], C: [7.48, 8.08]}
-  I5:   {A: [465, 455], B: [475, 454], C: [473, 451]}
-  THDi: {A: [26.5, 27.6], B: [27.4, 26.6], C: [26.4, 25.3]}
+validacao:                   # simulado / medido (DJ geral, 3 inversores) – THDv %, I5 A; v1.62.0: dois trafos em ramos separados
+  THDv: {A: [12.97, 12.5], B: [12.05, 11.55], C: [11.40, 11.36]}
+  V5:   {A: [9.02, 8.82], B: [8.32, 8.14], C: [7.62, 8.08]}
+  I5:   {A: [464, 455], B: [475, 454], C: [471, 451]}
+  THDi: {A: [26.5, 27.6], B: [27.4, 26.6], C: [26.3, 25.3]}
+  equivalente_anterior: {THDv: {A: 12.47, B: 11.59, C: 10.96}, obs: "até a v1.61.0 os dois trafos eram um equivalente de 2000 kVA com o amortecimento sobre trafo + cabos"}
 alternativas:
   passivo_ET133: {passivo: [{kvar: 75, h: 4.8, q: 50}, {kvar: 75, h: 4.8, q: 50}, {kvar: 75, h: 4.8, q: 50}],
                   THDv_pct: {A: 7.36, B: 6.94, C: 6.70}, I_estagio_rms_A: 172, I5_estagio_A: 131,
@@ -88,6 +92,10 @@ medicao:                     # v1.62.0 – tensão fase-neutro eficaz por banda 
     A: {1500: 6.1, 2000: 7.4, 2500: 6.8, 3000: 5.8, 3500: 3.3, 4000: 1.0, 4500: 0.7, 5000: 0.5}
 calibracao_registro:
   - {tipo: varredura, data: "2026-12-28", grade: {C_mt_nf: [0, 100, 200, 400], ldc_pct: [1.5, 3, 5]},
-     melhor: {C_mt_nf: 200, ldc_pct: 3}, erro_pct: 18.36, segundo: {C_mt_nf: 200, ldc_pct: 5, erro_pct: 18.7},
+     melhor: {C_mt_nf: 200, ldc_pct: 3}, erro_pct: 18.36, modelo: "trafo equivalente (antes da v1.62.0)", segundo: {C_mt_nf: 200, ldc_pct: 5, erro_pct: 18.7},
      obs: "fsen/estudo_calibracao.varrer com as bandas (peso 0,3): confirma 200 nF e 3 %; só com THDv, V5, I5 e THDi o erro médio é 2,9 % e
            200 e 400 nF quase empatam (2,9 × 3,0 %) – quem distingue a capacitância da MT é a faixa de 2–3 kHz"}
+  - {tipo: varredura, data: "2026-12-28", modelo: "dois trafos em ramos separados", grade: {C_mt_nf: [100, 150, 200, 300], Rp_tr_fator: [20, 40]},
+     mantido: {C_mt_nf: 200, Rp_tr_fator: 40}, erro_pct: 18.39, menor_erro: {C_mt_nf: 150, Rp_tr_fator: 40, erro_pct: 15.15},
+     obs: "nas grandezas até a 50ª todos os pontos ficam entre 3,1 e 3,7 % de erro médio – a medição não distingue; mantidos 200 nF e 40
+           porque é o ponto que mais se aproxima da faixa de 2,0–2,5 kHz (−30 %) – continuam PREMISSA"}

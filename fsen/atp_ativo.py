@@ -135,6 +135,12 @@ class RedeHF:
     serie_R: float = 0.0             # Ω por fase em série com o trafo (cabos trafo → barra, equivalente dos paralelos)
     serie_L: float = 0.0             # H por fase (idem) – fase_tr multiplica trafo + série
     passivo: List[Dict[str, float]] = dataclasses.field(default_factory=list)
+    trafos: List[Dict[str, float]] = dataclasses.field(default_factory=list)
+    #                                  v1.62.0 (Guilherme 28/12/2026: "sempre representar os trafos sem fazer equivalente"): um item
+    #                                  por transformador em paralelo – {"kva", "r_pct", "x_pct", "cabo_R" Ω, "cabo_L" H (cabos do
+    #                                  secundário até o ponto comum), "C_tr" F opcional}. Com a lista, o deck tem um ramo por trafo
+    #                                  (dispersão, amortecimento, capacitâncias e cabos próprios); serie_R/serie_L passam a ser só
+    #                                  o trecho comum (ponto comum → barra). Sem a lista vale o trafo único S_tr/z_pct/xr_tr.
     #                                  ramos sintonizados na barra: {"kvar": Q efetivo a V e f1 (total do ramo), "h": sintonia,
     #                                  "q": fator de qualidade do reator (X_L(h)/R), "n": estágios iguais em paralelo}
     #                                  v1.61.0: "tipo": "passa_alta" = filtro amortecido de 2ª ordem (IEEE 1531-2020): C em série
@@ -148,24 +154,40 @@ class RedeHF:
     def trafo_RL(self):
         """R (Ω) e L (H) por fase do trafo + rede a montante referida à BT (v1.54.0, banca H2: Scc finita somada em série,
         RQ = 0,1·XQ como no cálculo de curto – IEC 60909-0)."""
-        Zb = self.V ** 2 / self.S_tr
-        Z = self.z_pct / 100 * Zb
-        X = Z * self.xr_tr / math.sqrt(1 + self.xr_tr ** 2)
-        R = X / self.xr_tr
+        R, X = self._trafo_RX()
         if self.scc_mva:
             XQ = self.V ** 2 / (self.scc_mva * 1e6)
             X, R = X + XQ, R + XQ / self.xr_rede
         return R, X / self.w1
 
+    def trafo_ramos(self):
+        """Com `trafos`: lista de (R, L, cabo_R, cabo_L, C_tr) por transformador, referidos à BT; senão lista vazia."""
+        out = []
+        for t in self.trafos or []:
+            Zb = self.V ** 2 / (float(t["kva"]) * 1e3)
+            out.append((float(t["r_pct"]) / 100 * Zb, float(t["x_pct"]) / 100 * Zb / self.w1, float(t.get("cabo_R", 0.0)),
+                        float(t.get("cabo_L", 0.0)), float(t.get("C_tr", self.C_tr))))
+        return out
+
+    def _trafo_RX(self):
+        """R e X (Ω, 60 Hz) do(s) transformador(es) vistos da barra, sem a rede a montante. Com `trafos`, é o paralelo dos
+        ramos (trafo + cabos de cada um) – só para as contas analíticas; o deck do ATP tem os ramos separados."""
+        ramos = self.trafo_ramos()
+        if ramos:
+            z = 1 / sum(1 / complex(R + cR, (L + cL) * self.w1) for R, L, cR, cL, _c in ramos)
+            return z.real, z.imag
+        Zb = self.V ** 2 / self.S_tr
+        Z = self.z_pct / 100 * Zb
+        X = Z * self.xr_tr / math.sqrt(1 + self.xr_tr ** 2)
+        return X / self.xr_tr, X
+
     def mt_split(self):
         """Com C_mt_nf: (R, L) da rede a montante (Scc) e (R, L) só do trafo, referidos à BT; senão None."""
         if not (self.C_mt_nf and self.scc_mva):
             return None
-        Zb = self.V ** 2 / self.S_tr
-        Z = self.z_pct / 100 * Zb
-        X = Z * self.xr_tr / math.sqrt(1 + self.xr_tr ** 2)
+        R, X = self._trafo_RX()
         XQ = self.V ** 2 / (self.scc_mva * 1e6)
-        return (XQ / self.xr_rede, XQ / self.w1), (X / self.xr_tr, X / self.w1)
+        return (XQ / self.xr_rede, XQ / self.w1), (R, X / self.w1)
 
     def C_mt_bt(self):
         """Capacitância de MT por fase referida à BT (F)."""
@@ -392,6 +414,26 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                 a(_ramo(f"SRC{k}", f"MT{k}", R=r.R_mt_fator * LQ * r.w1))
             a(_ramo(f"MT{k}", "", R=0.01, C=r.C_mt_bt()))
             n_tr = f"MT{k}"
+        ramos_tr = [] if r.trafo_curto else r.trafo_ramos()
+        if ramos_tr:                                          # v1.62.0: um ramo por transformador, sem equivalente
+            if r.scc_mva and not sp:                          # rede a montante sem capacitância de MT: ainda assim antes dos trafos
+                XQ = r.V ** 2 / (r.scc_mva * 1e6)
+                a(_ramo(f"SRC{k}", f"MT{k}", R=XQ / r.xr_rede, L=XQ / r.w1))
+                n_tr = f"MT{k}"
+            n_jun = f"TJ{k}" if (r.serie_R or r.serie_L) else f"TR{k}"
+            for jt, (Rj, Lj, cR, cL, Cj) in enumerate(ramos_tr, 1):
+                n_s = f"T{jt}{k}"
+                a(_ramo(n_tr, n_s, R=Rj * ft, L=Lj * ft))
+                if r.Rp_tr_fator > 0:
+                    a(_ramo(n_tr, n_s, R=r.Rp_tr_fator * Lj * ft * r.w1))
+                if r.C_tr_serie:
+                    a(_ramo(n_tr, n_s, R=0.1, C=r.C_tr_serie))
+                if Cj:
+                    a(_ramo(n_s, "", C=Cj))
+                a(_ramo(n_s, n_jun, R=max(cR * ft, 1e-6), L=cL * ft))
+            if n_jun != f"TR{k}":
+                a(_ramo(n_jun, f"TR{k}", R=max(r.serie_R * ft, 1e-6), L=r.serie_L * ft))
+            continue
         a(_ramo(n_tr, f"TR{k}", R=(Rt + r.serie_R) * ft, L=(Lt + r.serie_L) * ft))
         if r.Rp_tr_fator > 0 and not r.trafo_curto:
             a(_ramo(n_tr, f"TR{k}", R=r.Rp_tr_fator * Lt * ft * r.w1))

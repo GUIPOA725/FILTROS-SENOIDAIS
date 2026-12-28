@@ -94,9 +94,12 @@ def gerar(caso, resultados=None, pasta=".", nome_arquivo=None, autor="Electric C
          [[l["campo"].split(".", 1)[1], l["valor"][:90], fontes.get(l["campo"]) or "PREMISSA"] for l in CC.achatar(caso, ("calibracao_atp",))])
     tr = caso["rede"].get("trafos") or {}
     if tr.get("n", 1) > 1 and tr.get("kva"):
-        doc.add_paragraph(f"A instalação tem {_n(tr['n'], 0)} transformadores de {_n(tr['kva'], 0)} kVA em paralelo. No modelo eles entram "
-                          f"como um equivalente de {_n(tr['n'] * tr['kva'], 0)} kVA com a mesma impedância percentual (S_tr e z_pct acima); "
-                          "a diferença entre os cabos de cada transformador está na impedância série (serie_R e serie_L).")
+        sep = bool((caso.get("calibracao_atp") or {}).get("trafos"))
+        doc.add_paragraph(f"A instalação tem {_n(tr['n'], 0)} transformadores de {_n(tr['kva'], 0)} kVA em paralelo. " +
+                          ("No modelo cada um é um ramo próprio, com a sua impedância, as suas capacitâncias e os seus cabos até o "
+                           "ponto comum (parâmetro trafos); serie_R e serie_L são só o trecho comum até a barra." if sep else
+                           "ATENÇÃO: o modelo deste caso ainda usa um transformador equivalente (S_tr e z_pct); informar o parâmetro "
+                           "trafos para representar cada um separadamente."))
     for r in caso.get("calibracao_registro") or []:
         if r.get("tipo") == "thevenin":
             doc.add_paragraph(f"Impedância da rede e tensão de fundo obtidas da medição pelo método de duas etapas de carga "
