@@ -89,6 +89,11 @@ class RedeHF:
     L2_mod: float = 50e-6
     Kp: float = 0.5                  # ganho proporcional do controle de corrente (Ω, agregado)
     hmax: int = 50
+    # v1.61.0 (estudo CASAN – AHF em rede ressonante): modos de controle que os fabricantes oferecem (confirmar no manual):
+    ordens_excluir: List[int] = dataclasses.field(default_factory=list)   # compensação seletiva: ordens que o AHF NÃO injeta
+    #                                  (ex.: as próximas da ressonância da rede – Hou 2022, Chen 2017)
+    g_tensao_s: float = 0.0          # modo "resistor harmônico" (detecção da tensão, Akagi): além da carga, absorve g·Vh da barra
+    #                                  (S por fase) em cada ordem compensada – amortece a ressonância e a distorção de fundo
     # v1.53.0 – modelo do conversor SiC mais próximo do real (gestao/analises/2026-12-24_ATP_SiC_AHF_literatura.md):
     digital: bool = True             # referência amostrada e retida (ZOH) na taxa de amostragem; False = referência contínua ideal
     fsa_fator: float = 2.0           # amostragem = fator × fs (2 = atualização dupla, usual – PREMISSA; o fabricante não publica)
@@ -132,6 +137,8 @@ class RedeHF:
     passivo: List[Dict[str, float]] = dataclasses.field(default_factory=list)
     #                                  ramos sintonizados na barra: {"kvar": Q efetivo a V e f1 (total do ramo), "h": sintonia,
     #                                  "q": fator de qualidade do reator (X_L(h)/R), "n": estágios iguais em paralelo}
+    #                                  v1.61.0: "tipo": "passa_alta" = filtro amortecido de 2ª ordem (IEEE 1531-2020): C em série
+    #                                  com L ∥ R, R = q·Xn (Xn = XL(h) = Xc/h; q típico 0,5–2)
 
     # ---------------------------------------------------------------- derivados
     @property
@@ -394,8 +401,16 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             a(_ramo(n_tr, f"TR{k}", R=0.1, C=r.C_tr_serie))       # v1.53.0: capacitância série do enrolamento
     for j, rp in enumerate(r.passivo or []):                 # v1.60.0: filtro passivo sintonizado (estrela isolada por ramo)
         Rp_, Lp_, Cp_ = r.passivo_RLC(rp)
+        ph = str(rp.get("tipo", "")) == "passa_alta"
+        if ph:                                               # v1.61.0: R em paralelo com L (q = R/Xn)
+            Xn = Lp_ * r.w1 * float(rp["h"])
+            Rpar = float(rp.get("q", 1.0)) * Xn
         for k in FASES:
-            a(_ramo(f"PF{j}{k}", f"PG{j}{k}", R=Rp_, L=Lp_))
+            if ph:
+                a(_ramo(f"PF{j}{k}", f"PG{j}{k}", R=Rpar))
+                a(_ramo(f"PF{j}{k}", f"PG{j}{k}", R=1e-4, L=Lp_))
+            else:
+                a(_ramo(f"PF{j}{k}", f"PG{j}{k}", R=Rp_, L=Lp_))
             a(_ramo(f"PG{j}{k}", f"PN{j}", R=1e-4, C=Cp_))
         a(_ramo(f"PN{j}", "", R=1e6))
     # alimentador dos inversores (agregado)
@@ -618,10 +633,18 @@ def harm_referencia(pl4, r: RedeHF, lim_pct=0.3):
             Iq = I1c - (I1c * np.conj(u)).real * u
             if abs(Iq) > 1e-3:
                 lst.append((1, float(abs(Iq)), float(np.angle(Iq))))
+        exc = set(int(x) for x in (getattr(r, "ordens_excluir", None) or []))
+        g = float(getattr(r, "g_tensao_s", 0.0) or 0.0)
+        if g:
+            _fv, Av_, phv_ = espectro(t, _ser(D, f"V:BUS{k}"), r.f1)
         for h in (range(2, r.hmax + 1) if getattr(r, "comp_harm", True) else ()):
-            amp = A[h * n]
-            if amp > lim_pct / 100 * i1:
-                lst.append((h, amp, float(ph[h * n])))
+            if h in exc:
+                continue
+            Ic = A[h * n] * np.exp(1j * ph[h * n])
+            if g:                                        # v1.61.0: resistor harmônico – injeção −g·Vh (absorve corrente em fase com Vh)
+                Ic = Ic - g * Av_[h * n] * np.exp(1j * phv_[h * n])
+            if abs(Ic) > lim_pct / 100 * i1:
+                lst.append((h, float(abs(Ic)), float(np.angle(Ic))))
         ref[k] = lst
     return ref
 

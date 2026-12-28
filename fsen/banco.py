@@ -727,8 +727,10 @@ def painel(ped, res):
                 disjuntor_geral=djg, trafo_comando=trc)
 
 
-CONSTRUCOES_SINT = {
+CONSTRUCOES_SINT = {   # v1.61.0: as 4 combinações da prática Electric (Guilherme, 27–28/12/2026) – fsen/opcoes_sintonizado.py compara
     "padrao": ("Padrão: reator trifásico + capacitor trifásico seco (PPM metalizado, ex. TDK/Epcos série F)", False, "seco"),
+    "mono_seco": ("3 reatores monofásicos por ramo + capacitor trifásico seco (PPM, ex. TDK série F 690 V)", True, "seco"),
+    "tri_oleo": ("Reator trifásico + capacitor trifásico impregnado em óleo (ex. Inepar/Bree)", False, "oleo"),
     "robusta": ("Robusta (ex. Pirelli): 3 reatores monofásicos de 2 colunas por ramo + capacitor trifásico impregnado em óleo", True, "oleo"),
 }
 

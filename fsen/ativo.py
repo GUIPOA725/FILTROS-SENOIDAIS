@@ -195,6 +195,8 @@ class PedidoAtivo:
     requisitos_cliente: Dict = field(default_factory=dict)  # TR / RFQ: normas, metas, IP, idioma, ensaios… {item: texto}
     estudo_hf: str = "auto"               # v1.48.0: estudo ATP de alta frequência AHF × inversores × trafo ("auto" | "sim" | "nao")
     atp_modulos: str = "operacao"         # v1.48.8 (sem uso desde a v1.49.0 – o ATP simula os módulos LIGADOS)
+    modulo_modelo: str = ""               # v1.61.0: escolha do engenheiro – modelo do módulo (ex. "E-AHF/150-0.4"); "" = plataforma escolhe
+    #                                       (usar quando o estudo ATP pede mais corrente que o critério da IEEE 519 – ex. modo resistor harmônico)
     n_modulos_total: int = 0              # v1.49.0: escolha do engenheiro – total de módulos instalados (0 = dimensionamento da plataforma)
     modulos_desligados: int = 0           # v1.49.0: escolha do engenheiro – módulos desligados como reserva fria (0 = todos ligados)
     limite_corrente_pct: float = 0.0      # v1.49.1: set point "Current limit" do módulo (% da nominal); 0 = 100 % (sem limite)
@@ -584,6 +586,9 @@ def escolher_modulos(ped: PedidoAtivo, cat_fab, I_proj):
     mods = AC.modulos_para(cat_fab, familia, ped.tensao_v, ped.fios)
     if ped.tipo == "svg" and not mods:            # SVG pode ser feito com AHF em modo reativo (mesmo hardware na CoePower)
         mods = [dict(m, _via="AHF em modo reativo") for m in AC.modulos_para(cat_fab, "AHF", ped.tensao_v, ped.fios)]
+    _mm = str(getattr(ped, "modulo_modelo", "") or "").strip()
+    if _mm and any(str(m.get("modelo")) == _mm for m in mods):     # v1.61.0: modelo fixado pelo engenheiro
+        mods = [m for m in mods if str(m.get("modelo")) == _mm]
     opcoes = []
     for m in mods:
         der, notas = derating_modulo(cat_fab, m, ped.amb_c, ped.altitude_m)     # v1.54.0 (banca M): derating único (= ATP)
