@@ -68,7 +68,7 @@ validacao:                   # simulado / medido (DJ geral, 3 inversores) – TH
   V5:   {A: [9.02, 8.82], B: [8.32, 8.14], C: [7.62, 8.08]}
   I5:   {A: [464, 455], B: [475, 454], C: [471, 451]}
   THDi: {A: [26.5, 27.6], B: [27.4, 26.6], C: [26.3, 25.3]}
-  equivalente_anterior: {THDv: {A: 12.47, B: 11.59, C: 10.96}, obs: "até a v1.61.0 os dois trafos eram um equivalente de 2000 kVA com o amortecimento sobre trafo + cabos"}
+validacao_equivalente_anterior: {THDv: {A: 12.47, B: 11.59, C: 10.96}, obs: "até a v1.61.0 os dois trafos eram um equivalente de 2000 kVA com o amortecimento sobre trafo + cabos"}
 alternativas:
   passivo_ET133: {passivo: [{kvar: 75, h: 4.8, q: 50}, {kvar: 75, h: 4.8, q: 50}, {kvar: 75, h: 4.8, q: 50}],
                   THDv_pct: {A: 7.36, B: 6.94, C: 6.70}, I_estagio_rms_A: 172, I5_estagio_A: 131,
