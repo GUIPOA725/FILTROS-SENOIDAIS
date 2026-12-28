@@ -43,7 +43,7 @@ SI = ler(os.path.join(AQUI, "ahf_sem_injecao.json"))
 SIM = {k: ler(os.path.join(ATP, k + ".json")) for k in ("S0_C200", "PAS_C200", "AHF_C200", "s_h13", "S0_C0", "PAS_C0", "AHF_C0",
                                                        "s_eta99", "s_Cmod5_Rd2")}
 _sol = lambda k: ler(os.path.join(SOL, k + ".json"))
-SOLS = {k: _sol(k) for k in ("T_5x2_7", "T_5x1_7_11", "T_5x2_7_11", "T_5x3_7_11", "E1_P5_HP25", "E2_P5_HP30", "E10_E6_AHF2",
+SOLS = {k: _sol(k) for k in ("T_5x2_7", "T_5x1_7_11", "T_5x2_7_11", "T_5x3_7_11", "E1_P5_HP25", "E2_P5_HP30", "E10_P5_P7_HP11_AHF",
                              "E3_P5_AHF13", "A1_AHF6_h31", "A4_AHF6_h31_g10", "A6_AHF6_h25_g10", "A7_AHF6_h13_g10",
                              "A9_AHF8_h25_g10", "A11_AHF6_h25_g15", "A12_AHF6_h19_g10")
         if os.path.exists(os.path.join(SOL, k + ".json"))}
@@ -109,7 +109,7 @@ def figuras(L):
              ("T_5x3_7_11", T("Passivo 5/7/11 (3+1+1)", "Passive 5/7/11 (3+1+1)"), SOLS),
              ("AHF_C200", T("AHF corrente até h50", "AHF current mode to h50"), SIM),
              ("A6_AHF6_h25_g10", T("AHF resistor harm. h25", "AHF harmonic resistor h25"), SOLS),
-             ("E10_E6_AHF2", T("Híbrido 5/7/HP11 + AHF 2 mód.", "Hybrid 5/7/HP11 + 2-module AHF"), SOLS)]
+             ("E10_P5_P7_HP11_AHF", T("Híbrido 5/7/HP11 + AHF 2 mód.", "Hybrid 5/7/HP11 + 2-module AHF"), SOLS)]
     casos = [c for c in casos if c[0] in c[2]]
     fig, ax = plt.subplots(figsize=(3.4, 2.6), dpi=300)
     ys = range(len(casos))
@@ -255,8 +255,8 @@ REFS = [
                "Electric Service, \"ET-QEE-133-01-00 – Harmonic filtering – ERAB São José – drives\", technical study (SKM PTW 7.0, HI_WAVE module), CASAN, Chapecó/SC, Brazil, Apr. 2024.")),
     ("tr", ("CASAN, \"Termo de Referência – serviço de medição de qualidade de energia, diagnóstico e projeto de filtro para a subestação da ERAB São José\", Chapecó/SC, 2023; contrato STE nº 108/2024/SRO.",
             "CASAN, \"Terms of Reference – power quality measurement, diagnosis and filter design for the ERAB São José substation\", Chapecó/SC, Brazil, 2023; contract STE no. 108/2024/SRO.")),
-    ("prodist", ("ANEEL, \"PRODIST – Módulo 8: Qualidade do Fornecimento de Energia Elétrica\", revisão vigente [A COMPLETAR PELO AUTOR: número da revisão].",
-                 "ANEEL, \"PRODIST – Module 8: Power Quality\", current revision [AUTHOR TO COMPLETE: revision number].")),
+    ("prodist", ("ANEEL, \"PRODIST – Módulo 8: Qualidade do Fornecimento de Energia Elétrica\", aprovado pela Resolução Normativa ANEEL nº 956, de 7 de dezembro de 2021 (versão aplicada no relatório de medição).",
+                 "ANEEL, \"PRODIST – Module 8: Power Quality\", approved by ANEEL Normative Resolution No. 956 of 7 December 2021 (version applied in the measurement report).")),
     ("ieee519", ("IEEE Std 519-2022, \"IEEE Standard for Harmonic Control in Electric Power Systems\", IEEE, 2022.",) * 2),
     ("ieee519_92", ("IEEE Std 519-1992, \"IEEE Recommended Practices and Requirements for Harmonic Control in Electrical Power Systems\", IEEE, 1992.",) * 2),
     ("ieee1531", ("IEEE Std 1531-2020, \"IEEE Guide for the Application and Specification of Harmonic Filters\", IEEE, 2020.",) * 2),
@@ -283,7 +283,7 @@ REFS = [
     ("guzman", ("R. Guzman Iturra, P. Thiemann, \"Asymmetrical three-level inverter SiC-based topology for high performance shunt active power filter\", Energies, vol. 13, no. 1, 141, 2020.",) * 2),
     ("ranade", ("S. J. Ranade, W. Xu, \"An overview of harmonics modeling and simulation\", in Tutorial on Harmonics Modeling and Simulation, IEEE PES Task Force on Harmonics Modeling and Simulation.",) * 2),
     ("kasemuana", ("S. Kasemuana, A. S. de Beer, J. H. C. Pretorius, \"A practical method to identify contributions of harmonics in power systems: method and application\", Int. Rev. Electr. Eng., vol. 16, no. 4, p. 304, 2021.",) * 2),
-    ("weg", ("WEG, \"CFW11 – Inversor de frequência\", catálogo [A COMPLETAR PELO AUTOR: número/revisão].", "WEG, \"CFW11 – Variable speed drive\", catalogue [AUTHOR TO COMPLETE: number/revision].")),
+    ("weg", ("WEG, \"CFW11 – Inversor de frequência\", catálogo cód. 50019076.", "WEG, \"CFW11 – Variable speed drive\", catalogue code 50019076.")),
     ("abb", ("ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (dados do barramento CC, inversor similar).", "ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (DC-link data of a similar drive).")),
     ("ronnberg", ("S. K. Rönnberg et al., \"On waveform distortion in the frequency range of 2 kHz–150 kHz – Review and research challenges\", Electr. Power Syst. Res., vol. 150, pp. 1–10, 2017.",) * 2),
     ("hoevenaars13", ("A. H. Hoevenaars, I. C. Evans, B. Desai, \"Preventing AC drive failure due to commutation notches on a drilling rig\", IEEE Trans. Ind. Appl., 2013, doi: 10.1109/TIA.2013.2253078.",) * 2),
@@ -291,8 +291,8 @@ REFS = [
     ("eaton", ("Eaton, \"Adjustable frequency drives and power factor correction capacitors\", Application Note AP040002EN, 2013.",) * 2),
     ("abs", ("ABS, \"Guidance Notes on Control of Harmonics in Electrical Power Systems\", American Bureau of Shipping, 2006.",) * 2),
     ("abb_tg6", ("ABB, \"Technical guide No. 6 – Guide to harmonics with AC drives\", 3AFE64292714 Rev F.",) * 2),
-    ("ahf_cat", ("Catálogo de filtro ativo de harmônicas com função de prevenção de ressonância por ordem (desliga a injeção na ordem ressonante) [A COMPLETAR PELO AUTOR: decidir se o fabricante é citado].",
-                 "Active harmonic filter catalogue with per-order resonance-avoidance function (disables injection at the resonant order) [AUTHOR TO COMPLETE: decide whether the manufacturer is named].")),
+    ("ahf_cat", ("Schneider Electric, \"AccuSine PCS+ – Active Harmonic Filter\", catálogo e folha de dados, 2018 (função de prevenção de ressonância: desliga a injeção na ordem ressonante).",
+                 "Schneider Electric, \"AccuSine PCS+ – Active Harmonic Filter\", catalogue and datasheet, 2018 (resonance-avoidance function: disables injection at the resonant order).")),
     ("resi", ("Condensator Dominit, \"RεSI – Resonance Elimination Systems\", catálogo, Brilon, 2023.", "Condensator Dominit, \"RεSI – Resonance Elimination Systems\", brochure, Brilon, Germany, 2023.")),
     ("ieee1584", ("IEEE Std 1584-2018, \"IEEE Guide for Performing Arc-Flash Hazard Calculations\", IEEE, 2018.",) * 2),
 ]
@@ -321,15 +321,15 @@ def gerar(lang="pt"):
     s0, pas, ahf, h13 = SIM["S0_C200"], SIM["PAS_C200"], SIM["AHF_C200"], SIM["s_h13"]
     alt = CASO["alternativas"]; a = alt["ahf_sic_coepower"]
     S = SOLS
-    p57 = S.get("T_5x3_7_11"); hib = S.get("E10_E6_AHF2"); ar = S.get("A6_AHF6_h25_g10")
+    p57 = S.get("T_5x3_7_11"); hib = S.get("E10_P5_P7_HP11_AHF"); ar = S.get("A6_AHF6_h25_g10")
 
     # ---------------- título / resumo ----------------
     D.p(T("Da queima de transformadores à solução instalada: diagnóstico por medição e ATP, filtro sintonizado, "
           "filtro ativo e híbrido em uma estação de bombeamento com ressonância de 2–3 kHz",
           "From transformer failures to an installed solution: measurement- and ATP-based diagnosis, tuned, active and "
           "hybrid filters in a pumping station with a 2–3 kHz resonance"), bold=True, center=True, size=13)
-    D.p(T("[A COMPLETAR PELO AUTOR: nomes, filiação (Electric Consultoria e Serviços), e-mail, coautores]",
-          "[AUTHOR TO COMPLETE: names, affiliation (Electric Consultoria e Serviços), e-mail, co-authors]"), center=True, italic=True)
+    D.p(T("Guilherme Schallenberger, Norton Valentini, Kauê Carvalho – Electric Consultoria e Serviços (electricservice.com.br)",
+          "Guilherme Schallenberger, Norton Valentini, Kauê Carvalho – Electric Consultoria e Serviços (electricservice.com.br)"), center=True, italic=True)
     D.p(T("RESUMO", "ABSTRACT"), bold=True)
     D.p(T(f"Uma companhia de saneamento contratou o diagnóstico de falhas recorrentes em transformadores de uma estação de "
           f"bombeamento de água bruta com três inversores de 500 cv, exigindo distorção harmônica total de tensão (DTT) "
@@ -394,13 +394,13 @@ def gerar(lang="pt"):
     D.h(T("II. O problema do cliente", "II. The customer's problem"))
     D.p(T(f"A estação ERAB São José (CASAN, Chapecó/SC) registrava falhas recorrentes nos transformadores. O Termo de Referência "
           f"{c('tr')} descreve dois transformadores secos de 1000 kVA, 23,1 kV/380 V, 5,98 %, em paralelo no barramento do "
-          f"painel das bombas, que alimenta três bombas de 500 cv com inversores WEG CFW-11, uma de 100 cv e uma de 60 cv com "
+          f"painel das bombas, que alimenta três bombas de 500 cv com inversores WEG CFW-11 {c('weg')}, uma de 100 cv e uma de 60 cv com "
           f"inversores e duas com soft starters (30 e 75 cv). O escopo contratado tem três entregas: medições com 3, 2 e 1 "
           f"motores; diagnóstico e solução; e projeto executivo (memorial, layout com cotas, esquema, lista de materiais, "
           f"orçamento, barramento de cobre, IHM), segundo NR 10, NBR 5410 {c('nbr5410')}, IEEE 519 e IEC 61000.",
           f"The ERAB São José station (CASAN, Chapecó, Brazil) had recurring transformer failures. The Terms of Reference "
           f"{c('tr')} describe two 1000 kVA, 23.1 kV/380 V, 5.98 % dry-type transformers in parallel on the pump switchboard "
-          f"bus, which feeds three 500 hp pumps with WEG CFW-11 drives, a 100 hp and a 60 hp pump with drives and two soft-"
+          f"bus, which feeds three 500 hp pumps with WEG CFW-11 drives {c('weg')}, a 100 hp and a 60 hp pump with drives and two soft-"
           f"started motors (30 and 75 hp). The contracted scope has three deliverables: measurements with 3, 2 and 1 motors; "
           f"diagnosis and solution; and detailed design (calculation report, dimensioned layout, schematics, bill of materials, "
           f"budget, copper busbar, HMI) according to NR 10, NBR 5410 {c('nbr5410')}, IEEE 519 and IEC 61000."))
@@ -420,12 +420,12 @@ def gerar(lang="pt"):
           "disjuntor geral, na entrada de um inversor de 500 cv e em um inversor alimentado por gerador (fora do escopo). "
           "Registraram-se as grandezas até a 50ª ordem e capturas de forma de onda, das quais se obteve o espectro até 14 kHz "
           "por bandas de 500 Hz. As capturas têm 512 amostras por ciclo (30,72 kHz), o que limita a análise a 15 kHz. "
-          "[A COMPLETAR PELO AUTOR: classe do analisador.]",
+          f"O fabricante declara o analisador como classe A da IEC 61000-4-30 {c('iec61000_4_30')}.",
           "On 5 March 2024, from 09:37 to 11:07, three Dranetz HDPQ Visa analysers were installed simultaneously at the main "
           "breaker, at the input of a 500 hp drive and at a generator-fed drive (out of scope). Quantities up to the 50th "
           "order and waveform captures were recorded; the spectrum up to 14 kHz was obtained from the captures in 500 Hz "
           "bands. The captures have 512 samples per cycle (30.72 kHz), which limits the analysis to 15 kHz. "
-          "[AUTHOR TO COMPLETE: analyser class.]"))
+          f"The manufacturer declares the analyser as IEC 61000-4-30 Class A {c('iec61000_4_30')}."))
     D.tab(T("Medição no disjuntor geral, três inversores em operação", "Measurement at the main breaker, three drives running"),
           [T("Fase", "Phase"), T("DTT (%)", "THDv (%)"), "V5 (%)", "I5 (A)", "THDi (%)", "I1 (A)"],
           [[f, n(m3[f]["THDv"]), n(m3[f]["Vh"]["5"]), n(m3[f]["Ih"]["5"], 0), n(m3[f]["THDi"], 1), n(m3[f]["I1"], 0)] for f in ph])
@@ -483,13 +483,13 @@ def gerar(lang="pt"):
           "the signature of the resonance, not direct emission from the drives."))
     D.p(T(f"D. Consequências. A tensão de alta frequência sobre os transformadores e os capacitores dos inversores aumenta "
           f"perdas e solicitação de isolação, e componentes de alta frequência entram no barramento CC de inversores a diodo "
-          f"{c('moran')}. A relação causal com as falhas dos transformadores não foi provada neste trabalho. [A COMPLETAR PELO "
-          f"AUTOR: histórico de falhas fornecido pela CASAN, se houver.] As componentes de 12–14 kHz das fases B e C não foram "
+          f"{c('moran')}. A relação causal com as falhas dos transformadores não foi provada neste trabalho. O Termo de Referência "
+          f"registra apenas \"recorrentes falhas em transformadores\", sem datas nem laudos. As componentes de 12–14 kHz das fases B e C não foram "
           f"explicadas (hipóteses: chaveamento dos inversores pelos capacitores de EMC ou uma segunda ressonância de cabos de BT).",
           f"D. Consequences. High-frequency voltage on the transformers and on the drive capacitors increases losses and "
           f"insulation stress, and high-frequency components enter the DC link of diode drives {c('moran')}. A causal link to "
-          f"the transformer failures was not proven in this work. [AUTHOR TO COMPLETE: failure history provided by CASAN, if "
-          f"any.] The 12–14 kHz components of phases B and C were not explained (hypotheses: drive switching through EMC "
+          f"the transformer failures was not proven in this work. The Terms of Reference "
+          f"only record \"recurrent transformer failures\", with no dates or failure reports. The 12–14 kHz components of phases B and C were not explained (hypotheses: drive switching through EMC "
           f"capacitors or a second LV-cable resonance)."))
 
     # ---------------- V modelo ----------------
@@ -889,11 +889,11 @@ def gerar(lang="pt"):
     D.p(T("A capacitância da MT, o indutor e o capacitor CC dos inversores e os parâmetros internos do AHF são premissas; a "
           "amplitude simulada na faixa de 2–3 kHz é menor que a medida; a referência do AHF é iterativa e o modo resistor "
           "harmônico foi modelado de forma ideal; a margem do passivo 5ª/7ª/11ª na fase A é pequena; não há medição com os "
-          "filtros instalados. [A COMPLETAR PELO AUTOR: medição pós-instalação ou dados do fabricante do AHF.]",
+          "filtros instalados, porque a solução ainda não foi implantada.",
           "The MV capacitance, the drive DC inductor and capacitor and the AHF internal parameters are assumptions; the "
           "simulated amplitude in the 2–3 kHz range is lower than measured; the AHF reference is iterative and the harmonic-"
           "resistor mode was modelled ideally; the margin of the 5th/7th/11th passive filter in phase A is small; there is no "
-          "measurement with the filters installed. [AUTHOR TO COMPLETE: post-installation measurement or AHF manufacturer data.]"))
+          "measurement with the filters installed, because the solution has not been implemented yet."))
 
     # ---------------- XII conclusões ----------------
     D.h(T("XII. Conclusões", "XII. Conclusions"))
