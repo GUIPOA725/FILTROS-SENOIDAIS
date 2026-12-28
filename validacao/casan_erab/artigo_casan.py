@@ -142,9 +142,32 @@ def achar(padrao):
 def fisicos(L):
     pt = L.lang != "en"
     ahf = achar(os.path.join(FIS, "AHF-900A-380V_*"))
-    ban = achar(os.path.join(FIS, "FHSBT-H5-7-11-375kvar-380V_*"))
+    def _ped(pa):
+        try:
+            return json.load(open(os.path.join(pa, "pedido_banco.json"), encoding="utf-8"))
+        except Exception:
+            return {}
+    _bs = sorted(b for b in glob.glob(os.path.join(FIS, "FHSBT-H5-7-11-375kvar-380V_*")) if os.path.exists(os.path.join(b, "RESUMO.md")))   # só rodadas completas
+    # v1.61.0: duas variantes – toda sintonizada e 11ª amortecida (amort_q); mais recentes de cada
+    ban = next((b for b in reversed(_bs) if not any(_ped(b).get("amort_q") or [])), None)
+    banq = next((b for b in reversed(_bs) if any(_ped(b).get("amort_q") or [])), None)
     sub = "PT_Portugues" if pt else "EN_English"
-    o = dict(ahf=ahf, ban=ban)
+    o = dict(ahf=ahf, ban=ban, banq=banq)
+    for chave, pasta in (("q", banq), ("s", ban)):
+        if not pasta:
+            continue
+        rs = glob.glob(os.path.join(pasta, "**", "RESUMO*.md"), recursive=True)
+        txt = open(rs[0], encoding="utf-8").read() if rs else ""
+        o["res_" + chave] = txt
+        try:
+            br = json.load(open(glob.glob(os.path.join(pasta, "01_*", "banco_resultado.json"))[0], encoding="utf-8"))
+            g = br["_gab_final"]
+            o["dim_" + chave] = (g["dimensoes_mm"]["largura"], g["dimensoes_mm"]["altura"], g["dimensoes_mm"]["profundidade"], len(g["colunas"]))
+        except Exception:
+            o["dim_" + chave] = None
+        import re as _re
+        m = _re.search(r"perdas \((\d+) W\)", txt)
+        o["perdas_" + chave] = int(m.group(1)) / 1e3 if m else None
     if ahf:
         o["ahf3d"] = achar(os.path.join(ahf, sub, "05_*", "Pa*3D", "*", ("Painel3D_aberto_f_*" if pt else "Panel3D_open_front_*")))
         o["ahf2d"] = achar(os.path.join(ahf, sub, "05_*", ("Painel_AHF-*.png" if pt else "Panel_AHF-*.png")))
@@ -228,6 +251,8 @@ class Doc:
 
 
 REFS = [
+    ("et133", ("Electric Service, \"ET-QEE-133-01-00 – Filtragem de harmônicas – ERAB São José – inversores\", estudo técnico (SKM PTW 7.0, módulo HI_WAVE), CASAN, Chapecó/SC, abr. 2024.",
+               "Electric Service, \"ET-QEE-133-01-00 – Harmonic filtering – ERAB São José – drives\", technical study (SKM PTW 7.0, HI_WAVE module), CASAN, Chapecó/SC, Brazil, Apr. 2024.")),
     ("tr", ("CASAN, \"Termo de Referência – serviço de medição de qualidade de energia, diagnóstico e projeto de filtro para a subestação da ERAB São José\", Chapecó/SC, 2023; contrato STE nº 108/2024/SRO.",
             "CASAN, \"Terms of Reference – power quality measurement, diagnosis and filter design for the ERAB São José substation\", Chapecó/SC, Brazil, 2023; contract STE no. 108/2024/SRO.")),
     ("prodist", ("ANEEL, \"PRODIST – Módulo 8: Qualidade do Fornecimento de Energia Elétrica\", revisão vigente [A COMPLETAR PELO AUTOR: número da revisão].",
@@ -416,13 +441,15 @@ def gerar(lang="pt"):
     D.p(T(f"A. Ressonância paralela. Visto do barramento, a indutância da distribuidora ({n(L_rede_bt*1e6,2)} µH referida à "
           f"BT, para {n(scc,0)} MVA de curto-circuito) fica em paralelo com a capacitância da rede de média tensão (cabos e "
           f"eventuais bancos). O circuito LC resultante tem frequência própria f = 1/(2π√LC). Para colocá-la onde foi medida, o "
-          f"modelo precisou de {n(cal['C_mt_nf'],0)} nF na MT (PREMISSA; {n(C_bt*1e3,2)} mF vistos da BT), o que dá "
+          f"modelo precisou de {n(cal['C_mt_nf'],0)} nF na MT (PREMISSA ajustada à medição – a distribuidora não dispõe do dado; "
+          f"{n(C_bt*1e3,2)} mF vistos da BT), o que dá "
           f"{n(f_res/1000,2)} kHz – ordem de grandeza de menos de 1 km de cabo isolado de 25 kV. Um banco de capacitores na MT "
           f"levaria a ressonância para perto de 1 kHz, o que indica que não há banco relevante no alimentador na condição medida.",
           f"A. Parallel resonance. Seen from the bus, the utility inductance ({n(L_rede_bt*1e6,2)} µH referred to LV, for "
           f"{n(scc,0)} MVA short-circuit power) is in parallel with the medium-voltage network capacitance (cables and any "
           f"capacitor banks). The resulting LC circuit has a natural frequency f = 1/(2π√LC). To place it where it was measured "
-          f"the model needed {n(cal['C_mt_nf'],0)} nF at MV (ASSUMPTION; {n(C_bt*1e3,2)} mF seen from LV), which gives "
+          f"the model needed {n(cal['C_mt_nf'],0)} nF at MV (ASSUMPTION fitted to the measurement – the utility does not hold this "
+          f"data; {n(C_bt*1e3,2)} mF seen from LV), which gives "
           f"{n(f_res/1000,2)} kHz – the order of magnitude of less than 1 km of 25 kV cable. A capacitor bank at MV would bring "
           f"the resonance close to 1 kHz, which indicates there was no significant bank on the feeder in the measured condition."))
     D.p(T(f"B. Excitação pelos notches. Cada ponte de 6 pulsos comuta 6 vezes por ciclo; durante a comutação duas fases ficam "
@@ -488,6 +515,39 @@ def gerar(lang="pt"):
           f"(1.5–3 kHz versus up to 3.5 kHz measured) and with lower amplitude ({n(banda(s0,2000),1)} V versus {n(HF['A'][1],1)} V); "
           f"without the MV capacitance it disappears. Therefore, in the 2–3 kHz range the alternatives are compared with each "
           f"other within the same model."))
+
+    # v1.61.0: mesma rede no programa comercial no domínio da frequência (estudo ET-QEE-133, PTW HI_WAVE, barra do CCM)
+    PTW = {"2inv": 9.1, "3inv": 11.7, "3inv_5a": 6.0}          # ET-QEE-133 Fig. 5, 6 e 9 (BUS BT CCM), lidos do PDF
+    m2 = MED["DJ_2inv"]["A"]["THDv"]
+    D.tab(T("Mesma rede: medição, programa comercial no domínio da frequência e ATP (DTT, %)",
+            "Same network: measurement, commercial frequency-domain program and ATP (THDv, %)"),
+          [T("Condição", "Condition"), T("Medido (fase A)", "Measured (phase A)"), "PTW HI_WAVE", T("ATP (fase A)", "ATP (phase A)")],
+          [[T("2 inversores", "2 drives"), n(m2), n(PTW["2inv"], 1), "–"],
+           [T("3 inversores", "3 drives"), n(val["THDv"]["A"][1]), n(PTW["3inv"], 1), n(val["THDv"]["A"][0])],
+           [T("3 inversores + 3 × 75 kvar na 5ª (h 4,8)", "3 drives + 3 × 75 kvar 5th (h 4.8)"), "–", n(PTW["3inv_5a"], 1), n(pas["A"]["THDv"])]])
+    D.p(T(f"O estudo original {c('et133')} usou os mesmos dados de rede (Celesc 2000 A com X/R 8, dois trafos de 1000 kVA, "
+          f"cabos) num programa comercial de rede estática no domínio da frequência, com os inversores como fontes de corrente "
+          f"harmônica e sem a capacitância da MT nem a tensão de fundo. Essa rede foi a referência de dados do modelo no ATP, "
+          f"que a refina para baixa e alta frequência, chaveamento e transitórios: capacitância da MT e do trafo, "
+          f"ponte de diodos com indutor e capacitor CC, chaveamento dos inversores e tensão de "
+          f"fundo medida. Sem filtro o PTW fica 0,4–0,8 ponto abaixo da medição ({n(PTW['3inv'],1)} "
+          f"contra {n(val['THDv']['A'][1],1)} %) – resultado bom para um modelo de fontes de corrente. Com o filtro de 5ª a "
+          f"diferença cresce: {n(PTW['3inv_5a'],1)} % no PTW contra {n(pas['A']['THDv'],1)} % no ATP. A diferença é física, não "
+          f"de dados: o fundo de 5ª da distribuidora ({n(cal['v_fundo'][5][0],2)} %) passa a ser absorvido pelo filtro, as fontes "
+          f"de corrente não mudam com a tensão e os notches excitam a ressonância da MT, que o modelo em frequência não tem. "
+          f"Para o diagnóstico sem filtro os dois métodos concordam; para dimensionar o filtro com meta apertada (5 %), o "
+          f"modelo no tempo calibrado na medição é o que decide.",
+          f"The original study {c('et133')} used the same network data (utility 2000 A with X/R 8, two 1000 kVA transformers, "
+          f"cables) in a commercial static-network frequency-domain program, with the drives as harmonic current sources and "
+          f"without the MV capacitance or the background voltage. That network was the data reference for the ATP model, which "
+          f"refines it for low and high frequency, switching and transients: MV and transformer capacitance, "
+          f"diode bridge with DC choke and capacitor, drive switching and the measured background voltage. Without filter PTW is 0.4–0.8 point below the measurement "
+          f"({n(PTW['3inv'],1)} versus {n(val['THDv']['A'][1],1)} %) – a good result for a current-source model. With the 5th "
+          f"filter the gap widens: {n(PTW['3inv_5a'],1)} % in PTW versus {n(pas['A']['THDv'],1)} % in ATP. The gap is physical, "
+          f"not a data issue: the utility 5th background ({n(cal['v_fundo'][5][0],2)} %) is now absorbed by the filter, current "
+          f"sources do not respond to voltage, and the notches excite the MV resonance, which the frequency model lacks. For "
+          f"the diagnosis without filter both methods agree; to size a filter against a tight target (5 %), the time-domain "
+          f"model calibrated on the measurement is the one that decides."))
 
     # ---------------- VI alternativas ----------------
     D.h(T("VI. Alternativas para atingir 5 % (simulação)", "VI. Alternatives to reach 5 % (simulation)"))
@@ -711,22 +771,43 @@ def gerar(lang="pt"):
           f"esquema, listas e as verificações de projeto da NBR IEC 61439-1 {c('iec61439')}.",
           f"Both solutions were taken to detailed design by the same platform, which generates calculation report, 2D/3D "
           f"drawings, schematics, lists and the IEC 61439-1 design verifications {c('iec61439')}."))
-    _bd, _bp = FI.get("ban_dim"), FI.get("ban_perdas_kw")
-    _dpt = (f"O painel gerado tem {_bd[3]} colunas, {_bd[0]} × {_bd[1]} × {_bd[2]} mm (largura × altura × profundidade), capacitores "
-            f"na frente e reatores atrás" + (f", e {n(_bp)} kW de perdas a dissipar por ventilação forçada." if _bp else ".")) if _bd else \
-        "[A COMPLETAR: dimensões do painel gerado.]"
-    _den = (f"The generated panel has {_bd[3]} columns, {_bd[0]} × {_bd[1]} × {_bd[2]} mm (width × height × depth), capacitors at "
-            f"the front and reactors at the rear" + (f", and {n(_bp)} kW of losses removed by forced ventilation." if _bp else ".")) if _bd else \
-        "[TO COMPLETE: dimensions of the generated panel.]"
-    D.p(T("A. Filtro sintonizado 5ª/7ª/11ª, 375 kvar. Cinco estágios de 75 kvar, cada um com seccionadora-fusível, contator, "
-          "reator, capacitor de 690 V, 3 TCs e um multimedidor de proteção na porta que desliga o estágio por sobrecorrente ou "
-          "harmônicas, mais controlador de fator de potência e intertravamento da sequência de manobra (5ª → 7ª → 11ª), "
-          "seguindo o arranjo do modelo de filtro de 5ª de 225 kvar dos autores (IP42, entrada por baixo, afastamentos 1,0 m "
-          "na frente e 0,5 m atrás). " + _dpt,
-          "A. 5th/7th/11th tuned filter, 375 kvar. Five 75 kvar stages, each with fuse-switch, contactor, reactor, 690 V "
-          "capacitor, 3 CTs and a protection meter on the door that trips the stage on overcurrent or harmonics, plus "
-          "power-factor controller and switching-sequence interlock (5th → 7th → 11th), following the authors' 225 kvar "
-          "5th-filter layout (IP42, bottom entry, 1.0 m front and 0.5 m rear clearances). " + _den))
+    import re as _re
+    def _dims(k, en=False):
+        d, pk = FI.get("dim_" + k), FI.get("perdas_" + k)
+        if not d:
+            return "[TO COMPLETE]" if en else "[A COMPLETAR]"
+        return (f"{d[3]} {'columns' if en else 'colunas'}, {d[0]} × {d[1]} × {d[2]} mm" +
+                (f", {n(pk)} kW" if pk else ""))
+    _mr = _re.search(r"resistor ([\d.]+) Ω por fase.*?perdas no resistor: ([\d.]+) kW em operação.*?([\d.]+) kW no espectro de projeto",
+                     FI.get("res_q", ""))
+    _R, _Pop, _Ppr = (float(_mr.group(1)), float(_mr.group(2)), float(_mr.group(3))) if _mr else (None, None, None)
+    _ar = _re.search(r"Terminais de entrada[^|]*\| proteção a montante do cliente \| ([\d.]+) kA \| (\d+) ms \| ([\d.]+) cal/cm²",
+                     FI.get("res_s", "") or FI.get("res_q", ""))
+    FI["arco"] = (float(_ar.group(1)), int(_ar.group(2)), float(_ar.group(3))) if _ar else None
+    _rtxt = (f" O resistor do ramo de 11ª ({n(_R,3)} Ω por fase, em paralelo com o reator) dissipa {n(_Pop)} kW em operação e "
+             f"{n(_Ppr)} kW no espectro de projeto. Pela prática dos autores ele fica fora do painel, numa caixa aletada sobre o teto com ventilação "
+             f"natural, dimensionada por este valor, e não entra na térmica interna; especifica-se resistor de grade de "
+             f"baixa indutância com o dobro da potência.") if _R else ""
+    _rtxe = (f" The 11th-branch resistor ({n(_R,3)} Ω per phase, in parallel with the reactor) dissipates {n(_Pop)} kW in "
+             f"operation and {n(_Ppr)} kW with the design spectrum. Following the authors' practice it sits outside the panel, in a finned box on the roof "
+             f"with natural ventilation sized for this value, and does not enter the internal thermal balance; a "
+             f"low-inductance grid resistor rated at twice the power is specified.") if _R else ""
+    D.p(T("A. Filtro sintonizado 5ª/7ª/11ª, 375 kvar, em duas variantes. Cinco estágios de 75 kvar, cada um com "
+          "seccionadora-fusível, contator, reator, capacitor de 690 V, 3 TCs e um multimedidor de proteção na porta que "
+          "desliga o estágio por sobrecorrente ou harmônicas, mais controlador de fator de potência e intertravamento da "
+          "sequência de manobra (5ª → 7ª → 11ª), seguindo o arranjo do modelo de filtro de 5ª de 225 kvar dos autores (IP42, "
+          "entrada por baixo, afastamentos 1,0 m na frente e 0,5 m atrás). A variante toda sintonizada (DTT 4,98 % no ATP) "
+          f"resulta em {_dims('s')} de perdas; a variante com a 11ª amortecida q 5 (4,94 %, metade da oscilação de 2–2,5 kHz "
+          f"e sem a antirressonância entre ramos) resulta em {_dims('q')}.{_rtxt} A escolha entre as duas é do projetista: a "
+          "sintonizada é mais simples e tem menos perdas; a amortecida trata também a oscilação medida.",
+          "A. 5th/7th/11th tuned filter, 375 kvar, in two variants. Five 75 kvar stages, each with fuse-switch, contactor, "
+          "reactor, 690 V capacitor, 3 CTs and a protection meter on the door that trips the stage on overcurrent or "
+          "harmonics, plus power-factor controller and switching-sequence interlock (5th → 7th → 11th), following the "
+          "authors' 225 kvar 5th-filter layout (IP42, bottom entry, 1.0 m front and 0.5 m rear clearances). The fully tuned "
+          f"variant (THDv 4.98 % in ATP) results in {_dims('s', True)} of losses; the variant with the 11th damped at q 5 "
+          f"(4.94 %, half the 2–2.5 kHz oscillation and no inter-branch antiresonance) results in {_dims('q', True)}.{_rtxe} "
+          "The choice is the designer's: the tuned one is simpler and has lower losses; the damped one also treats the "
+          "measured oscillation."))
     if FI.get("ban3d"):
         D.fig(FI["ban3d"], T("Filtro sintonizado – vista 3D gerada pela plataforma.", "Tuned filter – 3D view generated by the platform."), 6)
     D.p(T("B. Filtro ativo 6 × 150 A SiC (900 A). Um gabinete 800 × 800 mm com os módulos em rack vertical, IHM fixa na porta, "
@@ -744,13 +825,19 @@ def gerar(lang="pt"):
     D.h(T("IX. Instalação", "IX. Installation"))
     D.p(T(f"O filtro é ligado ao barramento de 380 V por alimentador dimensionado pela NBR 5410 {c('nbr5410')} para a corrente "
           f"de projeto sem sobrecarga, verificado ao curto-circuito pelo critério adiabático com o instantâneo do disjuntor "
-          f"(50 ms) e com energia incidente calculada pela IEEE 1584 {c('ieee1584')}. Para o AHF, os TCs ficam do lado da rede, "
+          f"(50 ms) e com energia incidente calculada pela IEEE 1584 {c('ieee1584')}"
+          + (f"; com a proteção da CASAN a montante eliminando em {FI['arco'][1]} ms, os terminais de entrada ficam com "
+             f"{n(FI['arco'][2],1)} cal/cm² ({n(FI['arco'][0],1)} kA de arco), categoria 3, e o barramento após o disjuntor geral "
+             f"(50 ms) com cerca de metade" if FI.get("arco") else "") + f". Para o AHF, os TCs ficam do lado da rede, "
           f"englobando toda a carga (4000/5 A, classe 0,5). A distância do painel das bombas ao local disponível foi estimada "
           f"pelas fotografias georreferenciadas (≈ 39 m, PREMISSA a confirmar em campo). [A COMPLETAR: planta com a posição dos "
           f"painéis, rotas de cabos e afastamentos.]",
           f"The filter is connected to the 380 V bus by a feeder sized per NBR 5410 {c('nbr5410')} for the design current "
           f"without overload, checked for short circuit by the adiabatic criterion with the breaker instantaneous trip (50 ms) "
-          f"and with incident energy per IEEE 1584 {c('ieee1584')}. For the AHF, the CTs are on the grid side, enclosing the "
+          f"and with incident energy per IEEE 1584 {c('ieee1584')}"
+          + (f"; with the CASAN upstream protection clearing in {FI['arco'][1]} ms, the incoming terminals reach "
+             f"{n(FI['arco'][2],1)} cal/cm² ({n(FI['arco'][0],1)} kA arcing current), category 3, and the bus after the main "
+             f"breaker (50 ms) about half of that" if FI.get("arco") else "") + f". For the AHF, the CTs are on the grid side, enclosing the "
           f"whole load (4000/5 A, class 0.5). The distance from the pump switchboard to the available location was estimated "
           f"from geotagged photographs (≈ 39 m, ASSUMPTION to be confirmed on site). [TO COMPLETE: plan with panel positions, "
           f"cable routes and clearances.]"))
@@ -833,7 +920,7 @@ def pendencias(nao, FI):
         "Gerado por `validacao/casan_erab/artigo_casan.py`. Itens também marcados no texto como [A COMPLETAR].",
         "",
         "## Dados",
-        f"- Capacitância da rede de MT (PREMISSA {cal['C_mt_nf']:.0f} nF): pedir à Celesc (cabos e bancos do alimentador) ou apresentar a sensibilidade 100–250 nF.",
+        f"- Capacitância da rede de MT (PREMISSA {cal['C_mt_nf']:.0f} nF): a Celesc não dispõe do dado (28/12/2026): fica como PREMISSA ajustada à medição.",
         "- Parâmetros do AHF (LCL, atraso, modos seletivo e de detecção de tensão): confirmar com o fabricante se o modo resistor harmônico existe no produto.",
         "- Indutor CC e capacitor CC do CFW-11 0720 T4 (PREMISSA 3 % e 15,8 mF).",
         "- Ressonância simulada mais estreita e com amplitude menor que a medida.",

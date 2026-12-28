@@ -398,7 +398,8 @@ def dimensionar(ped, cat=None):
             avisos.append(f"Estágio {i+1} amortecido (q {ra['q']:g}): resistor {ra['R_ohm']:.3f} Ω por fase em paralelo com o reator, "
                           f"{ra['I_rms_A']:.0f} A, {ra['V_rms_fase_V']:.0f} V, {ra['P_por_fase_W']:.0f} W por fase "
                           f"(especificar ≥ {ra['P_especificar_W']:.0f} W) – perdas no resistor: {ra['P_operacao_W']/1000:.2f} kW em operação (espectro calculado), "
-                          f"{ra['P_total_W']/1000:.2f} kW no espectro de projeto (dimensionar a ventilação por este).")
+                          f"{ra['P_total_W']/1000:.2f} kW no espectro de projeto – resistor fora do painel, em caixa aletada no teto (ventilação natural), "
+                          f"dimensionada por este valor; não entra na térmica interna do painel.")
         for nome, v, lim in e["limites_cap"]:
             if v > lim:
                 avisos.append(f"Estágio {i+1}: capacitor {e['cap'][0]}×{e['cap'][1]:g} kvar/{e['U_cap_nom']} V – {nome.lower()} "

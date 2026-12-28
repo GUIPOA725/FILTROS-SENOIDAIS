@@ -499,7 +499,9 @@ def _tabela_itens(f, gab, ped, res, titulo_eq, esc):
     linhas = [titulo_eq,
               f"Gabinete {D['altura']} (A) × {D['largura']} (L) × {D['profundidade']} (P) mm – {len(gab['colunas'])} coluna(s)",
               "Colunas: " + " | ".join(f"{c['funcao']} {c['largura']}" for c in gab["colunas"]),
-              f"Perdas internas: {p['total']} W (reatores {p['reatores']} W, capacitores {p['capacitores']} W)",
+              f"Perdas internas: {p['total']} W (reatores {p['reatores']} W, capacitores {p['capacitores']} W"
+              + ")" + (f"; resistores de amortecimento fora do painel (caixa aletada no teto): {p['resistores_externos_caixa_teto']} W"
+                       if p.get("resistores_externos_caixa_teto") else ""),
               f"Ventilação: {v['n_exaustores']} × {v['exaustor_m3h']} m³/h (instalado {v['vazao_instalada_m3h']} m³/h c/ filtro)",
               f"Ar interno estimado: {v['t_interna_c']} °C com ambiente {ped.amb_c:.0f} °C (IEC 60890)",
               f"Arranjo: capacitores na frente, reatores atrás, separados por chapa divisória",

@@ -48,9 +48,15 @@ def perdas(res):
     p_cap = sum(float(e.get("Q_cap_nom_kvar") or e["Q_kvar"]) * W_CAP_POR_KVAR for e in est)
     p_ctt = W_CONTATOR * len(est)
     p_fus = sum(W_FUSIVEL_POR_A * float(e["I_cap_rms"]) for e in est) * 3
-    return dict(reatores=round(p_reat), capacitores=round(p_cap), contatoras=round(p_ctt),
-                fusiveis=round(p_fus), comando=W_COMANDO,
-                total=round(p_reat + p_cap + p_ctt + p_fus + W_COMANDO))
+    # v1.61.0: resistor do ramo amortecido FORA do painel (prática da Electric: caixa aletada no teto, ventilação natural)
+    # → não entra na térmica interna; informado à parte (espectro de PROJETO) para a caixa e a sala
+    p_res = sum(float((e.get("resistor_amort") or {}).get("P_total_W") or 0) for e in est)
+    d = dict(reatores=round(p_reat), capacitores=round(p_cap), contatoras=round(p_ctt),
+             fusiveis=round(p_fus), comando=W_COMANDO,
+             total=round(p_reat + p_cap + p_ctt + p_fus + W_COMANDO))
+    if p_res:
+        d["resistores_externos_caixa_teto"] = round(p_res)
+    return d
 
 
 def ventilacao(P_w, amb_c=40.0, dt_max=DT_MAX):
