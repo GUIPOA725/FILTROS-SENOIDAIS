@@ -1,14 +1,16 @@
-"""Rascunho do artigo CBQEE – CASAN ERAB Chapecó: filtro passivo sintonizado × filtro ativo (AHF) em rede ressonante.
+"""Artigo CBQEE – CASAN ERAB Chapecó: do problema do cliente à solução física (passivo sintonizado × filtro ativo × híbrido).
 
-Gera gestao/saida/artigo_casan/Rascunho_artigo_CASAN_CBQEE.docx e PENDENCIAS_artigo.md.
-Cada número vem de um arquivo salvo (medição, Thévenin, ATP) – nada digitado à mão além do texto.
-O que é PREMISSA aparece marcado no texto; o que depende do autor vai como [A COMPLETAR PELO AUTOR: ...].
-Lições dos pareceres do XV CBQEE 2023 aplicadas: objetivo na introdução, toda referência citada no texto,
-medido × simulado sempre identificado, conclusão só com o que foi mostrado.
+v1.61.0 (pedido do Guilherme, 27–28/12/2026): artigo longo, com todo o caminho – Termo de Referência do cliente → medição →
+diagnóstico (ressonância da rede) → modelo ATP validado → alternativas (passivo, AHF em vários modos, híbrido) → escolha da
+construção do sintonizado → arranjo físico (2D/3D da plataforma) → instalação → roteiro prático reaplicável.
+Gera duas versões SEPARADAS (sem misturar idiomas): gestao/saida/artigo_casan/Artigo_CASAN_CBQEE_PT.docx e _EN.docx,
+mais PENDENCIAS_artigo.md. Cada número vem de arquivo salvo (medição, Thévenin, ATP, pipelines da plataforma).
+PREMISSA = sem fonte primária; [A COMPLETAR PELO AUTOR: ...] / [AUTHOR TO COMPLETE: ...] = depende do autor.
 """
+import glob
 import json
+import math
 import os
-import sys
 
 import matplotlib
 matplotlib.use("Agg")
@@ -20,18 +22,17 @@ from docx.shared import Cm, Pt
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.abspath(os.path.join(AQUI, "..", ".."))
-ATP = os.path.join(RAIZ, "gestao", "saida", "artigo_casan", "atp")
+ATP = os.path.join(RAIZ, "gestao", "saida", "artigo_casan", "atp")          # casos de validação e da 1ª comparação
+SOL = os.path.join(RAIZ, "gestao", "saida", "casan_erab", "atp")            # casos de solução (casan_solucao.py)
+FIS = os.path.join(RAIZ, "gestao", "saida", "artigo_casan", "fisico", "CASAN")
 SAIDA = os.path.join(RAIZ, "gestao", "saida", "artigo_casan")
 FIG = os.path.join(AQUI, "figuras")
+PI = math.pi
 
 
 def ler(p):
     with open(p, encoding="utf-8") as f:
         return json.load(f) if p.endswith(".json") else yaml.safe_load(f)
-
-
-def b(x, d=2):
-    return f"{float(x):.{d}f}".replace(".", ",")
 
 
 CASO = ler(os.path.join(RAIZ, "dados", "casos_campo", "casan_erab_chapeco.yaml"))
@@ -40,55 +41,128 @@ TH = ler(os.path.join(AQUI, "thevenin.json"))
 HF = ler(os.path.join(AQUI, "esp_hf_medido.json"))
 SI = ler(os.path.join(AQUI, "ahf_sem_injecao.json"))
 SIM = {k: ler(os.path.join(ATP, k + ".json")) for k in ("S0_C200", "PAS_C200", "AHF_C200", "s_h13", "S0_C0", "PAS_C0", "AHF_C0",
-                                                       "s_eta99", "s_Cmod5_Rd2", "f3_ahf_h25")}
+                                                       "s_eta99", "s_Cmod5_Rd2")}
+_sol = lambda k: ler(os.path.join(SOL, k + ".json"))
+SOLS = {k: _sol(k) for k in ("T_5x2_7", "T_5x1_7_11", "T_5x2_7_11", "T_5x3_7_11", "E1_P5_HP25", "E2_P5_HP30", "E10_E6_AHF2",
+                             "E3_P5_AHF13", "A1_AHF6_h31", "A4_AHF6_h31_g10", "A6_AHF6_h25_g10", "A7_AHF6_h13_g10",
+                             "A9_AHF8_h25_g10", "A11_AHF6_h25_g15", "A12_AHF6_h19_g10")
+        if os.path.exists(os.path.join(SOL, k + ".json"))}
+OPC = ler(os.path.join(SAIDA, "opcoes_sintonizado_casan.json"))
 
-# ---------- grandezas derivadas (todas rastreáveis) ----------
+# ---------- grandezas derivadas (rastreáveis) ----------
 cal = CASO["calibracao_atp"]
 V = CASO["rede"]["V"]
 kV_mt = CASO["rede"]["concessionaria"]["kV"]
 scc = cal["scc_mva"]
-L_rede_bt = (V ** 2 / (scc * 1e6)) / (2 * 3.141592653589793 * 60)      # H, visto da BT
-C_bt = cal["C_mt_nf"] * 1e-9 * (kV_mt * 1e3 / V) ** 2                  # F, refletido à BT
-f_res = 1 / (2 * 3.141592653589793 * (L_rede_bt * C_bt) ** 0.5)
+L_rede_bt = (V ** 2 / (scc * 1e6)) / (2 * PI * 60)
+C_bt = cal["C_mt_nf"] * 1e-9 * (kV_mt * 1e3 / V) ** 2
+f_res = 1 / (2 * PI * (L_rede_bt * C_bt) ** 0.5)
 L_th = {f: [TH[f][str(h)]["L_uH"] for h in (5, 7, 11, 13)] for f in "ABC"}
 Lmin = min(min(v) for v in L_th.values()); Lmax = max(max(v) for v in L_th.values())
 m3 = MED["DJ_3inv"]
 Lf, Lr_, Cf = 55e-6, 17e-6, 390e-6                                     # LCL do AFE medido no XV CBQEE 2023
-f_lcl = (1 / (2 * 3.141592653589793)) * ((Lf + Lr_) / (Lf * Lr_ * Cf)) ** 0.5
+f_lcl = (1 / (2 * PI)) * ((Lf + Lr_) / (Lf * Lr_ * Cf)) ** 0.5
+L_cabo_km = cal["C_mt_nf"] / 300.0                                      # PREMISSA: ~0,3 µF/km p/ cabo XLPE 25 kV (ordem de grandeza)
 
 
 def banda(sim, lo, fase="A"):
     return sim[fase]["bandas"][str(lo)]
 
 
+def thd3(s):
+    return [s[f]["THDv"] for f in "ABC"]
+
+
+# ---------- textos bilíngues ----------
+class Idioma:
+    def __init__(self, lang):
+        self.lang = lang
+
+    def T(self, pt, en):
+        return en if self.lang == "en" else pt
+
+    def n(self, x, d=2):
+        s = f"{float(x):.{d}f}"
+        return s if self.lang == "en" else s.replace(".", ",")
+
+    def faixa(self, xs, d=1):
+        return f"{self.n(min(xs), d)}–{self.n(max(xs), d)}"
+
+
 # ---------- figuras ----------
-def figuras():
+def figuras(L):
     os.makedirs(FIG, exist_ok=True)
+    T = L.T
     lo = HF["bandas_lo_Hz"]
     x = [l / 1000 + 0.25 for l in lo]
     plt.rcParams.update({"font.size": 8, "font.family": "serif"})
-    # Fig. medido × simulado (sem filtro)
+    out = {}
     fig, ax = plt.subplots(figsize=(3.4, 2.2), dpi=300)
-    ax.plot(x, HF["A"], "o-", color="#1f3b73", label="Medido (fase A)")
-    ax.plot(x, [banda(SIM["S0_C200"], l) for l in lo], "s--", color="#b5452b", label="ATP sem filtro (fase A)")
-    ax.plot(x, [banda(SIM["S0_C0"], l) for l in lo], "^:", color="#777777", label="ATP sem C da MT")
-    ax.set_xlabel("Centro da banda de 500 Hz (kHz)"); ax.set_ylabel("Tensão fase-neutro (V)")
+    ax.plot(x, HF["A"], "o-", color="#1f3b73", label=T("Medido (fase A)", "Measured (phase A)"))
+    ax.plot(x, [banda(SIM["S0_C200"], l) for l in lo], "s--", color="#b5452b", label=T("ATP sem filtro", "ATP, no filter"))
+    ax.plot(x, [banda(SIM["S0_C0"], l) for l in lo], "^:", color="#777777", label=T("ATP sem C da MT", "ATP without MV capacitance"))
+    ax.set_xlabel(T("Centro da banda de 500 Hz (kHz)", "500 Hz band centre (kHz)")); ax.set_ylabel(T("Tensão fase-neutro (V)", "Phase-neutral voltage (V)"))
     ax.grid(alpha=.3); ax.legend(frameon=False, fontsize=7); fig.tight_layout()
-    f1 = os.path.join(FIG, "fig_hf_medido_simulado.png"); fig.savefig(f1); plt.close(fig)
-    # Fig. alternativas
-    fig, ax = plt.subplots(figsize=(3.4, 2.3), dpi=300)
-    for k, lab, st in (("S0_C200", "Sem filtro", "o-"), ("PAS_C200", "Passivo 3×75 kvar", "s-"),
-                       ("AHF_C200", "AHF até a 50ª", "^-"), ("s_h13", "AHF até a 13ª", "v--")):
-        ax.plot(x, [banda(SIM[k], l) for l in lo], st, label=lab, ms=3.5)
-    ax.set_xlabel("Centro da banda de 500 Hz (kHz)"); ax.set_ylabel("Tensão fase-neutro (V)")
-    ax.grid(alpha=.3); ax.legend(frameon=False, fontsize=7); fig.tight_layout()
-    f2 = os.path.join(FIG, "fig_hf_alternativas.png"); fig.savefig(f2); plt.close(fig)
-    return f1, f2
+    out["hf"] = os.path.join(FIG, f"fig_hf_medido_simulado_{L.lang}.png"); fig.savefig(out["hf"]); plt.close(fig)
+    # alternativas – DTT das três fases
+    casos = [("S0_C200", T("Sem filtro", "No filter"), SIM), ("PAS_C200", T("Passivo 5ª (3×75)", "Passive 5th (3×75)"), SIM),
+             ("T_5x3_7_11", T("Passivo 5/7/11 (3+1+1)", "Passive 5/7/11 (3+1+1)"), SOLS),
+             ("AHF_C200", T("AHF corrente até h50", "AHF current mode to h50"), SIM),
+             ("A6_AHF6_h25_g10", T("AHF resistor harm. h25", "AHF harmonic resistor h25"), SOLS),
+             ("E10_E6_AHF2", T("Híbrido 5/7/HP11 + AHF 2 mód.", "Hybrid 5/7/HP11 + 2-module AHF"), SOLS)]
+    casos = [c for c in casos if c[0] in c[2]]
+    fig, ax = plt.subplots(figsize=(3.4, 2.6), dpi=300)
+    ys = range(len(casos))
+    for i, (k, lab, src) in enumerate(casos):
+        v = thd3(src[k]); ax.barh(i, max(v), color="#b8c4d9"); ax.plot(v, [i] * 3, "k|", ms=6)
+        ax.text(max(v) + 0.15, i, L.n(max(v), 1), va="center", fontsize=6.5)
+    ax.axvline(5, color="#b5452b", ls="--", lw=1); ax.text(5.05, len(casos) - 0.6, T("meta TR 5 %", "target 5 %"), color="#b5452b", fontsize=6.5)
+    ax.set_yticks(list(ys)); ax.set_yticklabels([c[1] for c in casos], fontsize=6.5); ax.invert_yaxis()
+    ax.set_xlabel(T("DTT simulada no barramento (%) – barra = pior fase", "Simulated bus THDv (%) – bar = worst phase")); ax.grid(axis="x", alpha=.3)
+    fig.tight_layout(); out["alt"] = os.path.join(FIG, f"fig_alternativas_{L.lang}.png"); fig.savefig(out["alt"]); plt.close(fig)
+    # cálculo do banco × ATP
+    tb = OPC["tabela"]
+    fig, ax = plt.subplots(figsize=(3.4, 2.2), dpi=300)
+    xx = range(len(tb))
+    ax.bar([i - 0.2 for i in xx], [t["thd_banco"] for t in tb], 0.4, color="#9aa9c4", label=T("Cálculo em frequência (Thévenin)", "Frequency-domain calc. (Thévenin)"))
+    ax.bar([i + 0.2 for i in xx], [t["thd"] for t in tb], 0.4, color="#1f3b73", label=T("ATP validado (fase A)", "Validated ATP (phase A)"))
+    ax.axhline(5, color="#b5452b", ls="--", lw=1)
+    ax.set_xticks(list(xx)); ax.set_xticklabels([t["nome"].replace("5ª + 7ª + 11ª", "5/7/11").replace("5ª + 7ª", "5/7").replace("5ª", "5").replace(" estágios", "")
+                                                  .replace("(", "\n(") for t in tb], fontsize=6)
+    ax.set_ylabel(T("DTT com filtro (%)", "THDv with filter (%)")); ax.legend(frameon=False, fontsize=6.5); ax.grid(axis="y", alpha=.3)
+    fig.tight_layout(); out["opc"] = os.path.join(FIG, f"fig_banco_x_atp_{L.lang}.png"); fig.savefig(out["opc"]); plt.close(fig)
+    return out
+
+
+def achar(padrao):
+    r = sorted(glob.glob(padrao, recursive=True))
+    return r[-1] if r else None
+
+
+def fisicos(L):
+    pt = L.lang != "en"
+    ahf = achar(os.path.join(FIS, "AHF-900A-380V_*"))
+    ban = achar(os.path.join(FIS, "FHSBT-H5-7-11-375kvar-380V_*"))
+    sub = "PT_Portugues" if pt else "EN_English"
+    o = dict(ahf=ahf, ban=ban)
+    if ahf:
+        o["ahf3d"] = achar(os.path.join(ahf, sub, "05_*", "Pa*3D", "*", ("Painel3D_aberto_f_*" if pt else "Panel3D_open_front_*")))
+        o["ahf2d"] = achar(os.path.join(ahf, sub, "05_*", ("Painel_AHF-*.png" if pt else "Panel_AHF-*.png")))
+        o["ahf_res"] = open(os.path.join(ahf, "RESUMO.md"), encoding="utf-8").read()
+    if ban:
+        pngs = glob.glob(os.path.join(ban, "**", "*.png"), recursive=True)
+        o["ban3d"] = next((p for p in pngs if "3D" in p and ("aberto" in p.lower() or "open" in p.lower())), None) or \
+            next((p for p in pngs if "3D" in p), None)
+        o["ban2d"] = next((p for p in pngs if os.path.basename(p).lower().startswith(("painel_", "panel_", "layout"))), None)
+        rs = glob.glob(os.path.join(ban, "**", "RESUMO*.md"), recursive=True)
+        o["ban_res"] = open(rs[0], encoding="utf-8").read() if rs else ""
+    return o
 
 
 # ---------- documento ----------
 class Doc:
-    def __init__(self):
+    def __init__(self, L):
+        self.L = L
         self.d = Document()
         st = self.d.styles["Normal"]; st.font.name = "Times New Roman"; st.font.size = Pt(10)
         for s in self.d.sections:
@@ -103,11 +177,17 @@ class Doc:
 
     def h(self, txt):
         par = self.d.add_paragraph(); r = par.add_run(txt.upper()); r.bold = True
-        par.alignment = WD_ALIGN_PARAGRAPH.LEFT
+
+    def h2(self, txt):
+        par = self.d.add_paragraph(); r = par.add_run(txt); r.italic = True; r.bold = True
+
+    def lista(self, itens):
+        for it in itens:
+            self.d.add_paragraph(it, style="List Bullet")
 
     def tab(self, titulo, cab, linhas):
         self.ntab += 1
-        self.p(f"TABELA {self.roman(self.ntab)} – {titulo}", center=True, size=9)
+        self.p(f"{self.L.T('TABELA', 'TABLE')} {self.roman(self.ntab)} – {titulo}", center=True, size=9)
         t = self.d.add_table(rows=1, cols=len(cab)); t.style = "Table Grid"
         for i, c in enumerate(cab):
             t.rows[0].cells[i].text = c
@@ -122,9 +202,12 @@ class Doc:
                     for r in pp.runs:
                         r.font.size = Pt(8)
         self.d.add_paragraph()
-        return self.ntab
+        return self.roman(self.ntab)
 
     def fig(self, caminho, legenda, larg=8.0):
+        if not caminho or not os.path.exists(caminho):
+            self.p(f"[{self.L.T('FIGURA AUSENTE', 'MISSING FIGURE')}: {legenda}]", italic=True, center=True)
+            return "?"
         self.nfig += 1
         self.d.add_picture(caminho, width=Cm(larg)); self.d.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
         self.p(f"Fig. {self.nfig}. {legenda}", center=True, size=9)
@@ -132,32 +215,49 @@ class Doc:
 
     @staticmethod
     def roman(n):
-        return ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][n]
+        return ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"][n]
 
 
 REFS = [
-    ("prodist", 'ANEEL, "PRODIST – Módulo 8: Qualidade do Fornecimento de Energia Elétrica", revisão vigente [A COMPLETAR PELO AUTOR: número da revisão e resolução].'),
-    ("ieee519", 'IEEE Std 519-2022, "IEEE Standard for Harmonic Control in Electric Power Systems", IEEE, 2022.'),
-    ("ieee519_92", 'IEEE Std 519-1992, "IEEE Recommended Practices and Requirements for Harmonic Control in Electrical Power Systems", IEEE, 1992.'),
-    ("ieee1531", 'IEEE Std 1531-2020, "IEEE Guide for the Application and Specification of Harmonic Filters", IEEE, 2020.'),
-    ("iec61000_4_7", 'IEC 61000-4-7:2002+AMD1:2008, "Electromagnetic compatibility (EMC) – Part 4-7: General guide on harmonics and interharmonics measurements and instrumentation".'),
-    ("iec61000_4_30", 'IEC 61000-4-30:2015, "Electromagnetic compatibility (EMC) – Part 4-30: Power quality measurement methods".'),
-    ("cigre799", 'CIGRE WG C4.31, "Assessment of conducted disturbances above 2 kHz in MV and LV power systems", Technical Brochure 799, ELECTRA 310, 2020.'),
-    ("hoevenaars", 'A. H. Hoevenaars, M. McGraw, K. Rittammer, "Preventing centrifuge failures due to voltage distortion on a drilling rig", IEEE Trans. Ind. Appl., vol. 52, no. 1, pp. 633–640, 2016.'),
-    ("electrotek", 'Electrotek Concepts, "Voltage notching and distribution systems – large induction motor drive", PQSoft Case Study PQS0320, 2003.'),
-    ("moran", 'L. Morán, J. Espinoza, M. Ortiz, J. Rodríguez, J. Dixon, "Practical problems associated with the operation of ASDs based on active front end converters in power distribution systems", in Conf. Rec. 39th IEEE IAS Annual Meeting, vol. 4, pp. 2568–2572, 2004.'),
-    ("wolff2023", 'J. Wolff, D. S. Tormam, G. Schallenberger, "Medição de harmônicas em inversores de frequência com tecnologia Active Front End (AFE) e inversores com retificação a diodo", in XV CBQEE, São Luís, 2023.'),
-    ("lee", 'K. Lee, W. Yao, D. Carnovale, Y. Huang, "Harmonics performance and system stability evaluation between 18-pulse and LCL filter based active front end converters under weak grid condition", in Proc. IEEE APEC, pp. 2476–2483, 2017.'),
-    ("wang", 'X. Wang, F. Blaabjerg, P. C. Loh, "Grid-current-feedback active damping for LCL resonance in grid-connected voltage-source converters", IEEE Trans. Power Electron., vol. 31, no. 1, 2016.'),
-    ("xie", 'B. Xie, L. Zhou, M. Mao et al., "Analysis of resonance and harmonic amplification for grid-connected inverters", IET Gener. Transm. Distrib., vol. 13, no. 10, 2019.'),
-    ("chen", 'X. Chen, K. Dai, C. Xu et al., "Harmonic compensation and resonance damping for shunt active power filter with selective closed-loop regulation of terminal voltage", IET Power Electron., vol. 10, no. 6, 2017.'),
-    ("hou", 'R. Hou, P. Wang, J. Wu, D. Xu, "Research on oscillation suppression methods in shunt active power filter system", Energies, vol. 15, no. 9, 3125, 2022.'),
-    ("guzman", 'R. Guzman Iturra, P. Thiemann, "Asymmetrical three-level inverter SiC-based topology for high performance shunt active power filter", Energies, vol. 13, no. 1, 141, 2020.'),
-    ("ranade", 'S. J. Ranade, W. Xu, "An overview of harmonics modeling and simulation", in Tutorial on Harmonics Modeling and Simulation, IEEE PES Task Force on Harmonics Modeling and Simulation.'),
-    ("kasemuana", 'S. Kasemuana, A. S. de Beer, J. H. C. Pretorius, "A practical method to identify contributions of harmonics in power systems: method and application", Int. Rev. Electr. Eng., vol. 16, no. 4, p. 304, 2021.'),
-    ("weg", 'WEG, "CFW11 – Inversor de frequência", catálogo 50019076 [A COMPLETAR PELO AUTOR: revisão/ano conferidos].'),
-    ("abb", 'ABB, "ACS880-04F drive modules – Hardware manual", 2019 (dados do barramento CC, usados como referência de inversor similar).'),
-    ("ronnberg", 'S. K. Rönnberg et al., "On waveform distortion in the frequency range of 2 kHz–150 kHz – Review and research challenges", Electr. Power Syst. Res., vol. 150, pp. 1–10, 2017. [conferir o texto antes da versão final]'),
+    ("tr", ("CASAN, \"Termo de Referência – serviço de medição de qualidade de energia, diagnóstico e projeto de filtro para a subestação da ERAB São José\", Chapecó/SC, 2023; contrato STE nº 108/2024/SRO.",
+            "CASAN, \"Terms of Reference – power quality measurement, diagnosis and filter design for the ERAB São José substation\", Chapecó/SC, Brazil, 2023; contract STE no. 108/2024/SRO.")),
+    ("prodist", ("ANEEL, \"PRODIST – Módulo 8: Qualidade do Fornecimento de Energia Elétrica\", revisão vigente [A COMPLETAR PELO AUTOR: número da revisão].",
+                 "ANEEL, \"PRODIST – Module 8: Power Quality\", current revision [AUTHOR TO COMPLETE: revision number].")),
+    ("ieee519", ("IEEE Std 519-2022, \"IEEE Standard for Harmonic Control in Electric Power Systems\", IEEE, 2022.",) * 2),
+    ("ieee519_92", ("IEEE Std 519-1992, \"IEEE Recommended Practices and Requirements for Harmonic Control in Electrical Power Systems\", IEEE, 1992.",) * 2),
+    ("ieee1531", ("IEEE Std 1531-2020, \"IEEE Guide for the Application and Specification of Harmonic Filters\", IEEE, 2020.",) * 2),
+    ("ieee18", ("IEEE Std 18-2012, \"IEEE Standard for Shunt Power Capacitors\", IEEE, 2012.",) * 2),
+    ("iec60831", ("IEC 60831-1:2014, \"Shunt power capacitors of the self-healing type for a.c. systems having a rated voltage up to and including 1 000 V – Part 1\".",) * 2),
+    ("iec60931", ("IEC 60931-1:1996, \"Shunt power capacitors of the non-self-healing type for a.c. systems having a rated voltage up to and including 1 000 V – Part 1\".",) * 2),
+    ("iec60076_6", ("IEC 60076-6:2007, \"Power transformers – Part 6: Reactors\".",) * 2),
+    ("iec61439", ("ABNT NBR IEC 61439-1:2016, \"Conjuntos de manobra e comando de baixa tensão – Parte 1: Regras gerais\".",
+                  "IEC 61439-1:2020, \"Low-voltage switchgear and controlgear assemblies – Part 1: General rules\".")),
+    ("nbr5410", ("ABNT NBR 5410:2004, \"Instalações elétricas de baixa tensão\".", "ABNT NBR 5410:2004, \"Low-voltage electrical installations\" (Brazilian standard).")),
+    ("iec61000_4_7", ("IEC 61000-4-7:2002+AMD1:2008, \"Electromagnetic compatibility (EMC) – Part 4-7: General guide on harmonics and interharmonics measurements and instrumentation\".",) * 2),
+    ("iec61000_4_30", ("IEC 61000-4-30:2015, \"Electromagnetic compatibility (EMC) – Part 4-30: Power quality measurement methods\".",) * 2),
+    ("cigre799", ("CIGRE WG C4.31, \"Assessment of conducted disturbances above 2 kHz in MV and LV power systems\", Technical Brochure 799, 2020.",) * 2),
+    ("hoevenaars", ("A. H. Hoevenaars, M. McGraw, K. Rittammer, \"Preventing centrifuge failures due to voltage distortion on a drilling rig\", IEEE Trans. Ind. Appl., vol. 52, no. 1, pp. 633–640, 2016.",) * 2),
+    ("electrotek", ("Electrotek Concepts, \"Voltage notching and distribution systems – large induction motor drive\", PQSoft Case Study PQS0320, 2003.",) * 2),
+    ("moran", ("L. Morán, J. Espinoza, M. Ortiz, J. Rodríguez, J. Dixon, \"Practical problems associated with the operation of ASDs based on active front end converters in power distribution systems\", in Conf. Rec. 39th IEEE IAS Annual Meeting, vol. 4, pp. 2568–2572, 2004.",) * 2),
+    ("wolff2023", ("J. Wolff, D. S. Tormam, G. Schallenberger, \"Medição de harmônicas em inversores de frequência com tecnologia Active Front End (AFE) e inversores com retificação a diodo\", in XV CBQEE, São Luís, 2023.",) * 2),
+    ("lee", ("K. Lee, W. Yao, D. Carnovale, Y. Huang, \"Harmonics performance and system stability evaluation between 18-pulse and LCL filter based active front end converters under weak grid condition\", in Proc. IEEE APEC, pp. 2476–2483, 2017.",) * 2),
+    ("wang", ("X. Wang, F. Blaabjerg, P. C. Loh, \"Grid-current-feedback active damping for LCL resonance in grid-connected voltage-source converters\", IEEE Trans. Power Electron., vol. 31, no. 1, 2016.",) * 2),
+    ("xie", ("B. Xie, L. Zhou, M. Mao et al., \"Analysis of resonance and harmonic amplification for grid-connected inverters\", IET Gener. Transm. Distrib., vol. 13, no. 10, 2019.",) * 2),
+    ("chen", ("X. Chen, K. Dai, C. Xu et al., \"Harmonic compensation and resonance damping for shunt active power filter with selective closed-loop regulation of terminal voltage\", IET Power Electron., vol. 10, no. 6, 2017.",) * 2),
+    ("hou", ("R. Hou, P. Wang, J. Wu, D. Xu, \"Research on oscillation suppression methods in shunt active power filter system\", Energies, vol. 15, no. 9, 3125, 2022.",) * 2),
+    ("akagi", ("H. Akagi, H. Fujita, K. Wada, \"A shunt active filter based on voltage detection for harmonic termination of a radial power distribution line\", IEEE Trans. Ind. Appl., vol. 35, no. 3, pp. 638–645, 1999.",) * 2),
+    ("guzman", ("R. Guzman Iturra, P. Thiemann, \"Asymmetrical three-level inverter SiC-based topology for high performance shunt active power filter\", Energies, vol. 13, no. 1, 141, 2020.",) * 2),
+    ("ranade", ("S. J. Ranade, W. Xu, \"An overview of harmonics modeling and simulation\", in Tutorial on Harmonics Modeling and Simulation, IEEE PES Task Force on Harmonics Modeling and Simulation.",) * 2),
+    ("kasemuana", ("S. Kasemuana, A. S. de Beer, J. H. C. Pretorius, \"A practical method to identify contributions of harmonics in power systems: method and application\", Int. Rev. Electr. Eng., vol. 16, no. 4, p. 304, 2021.",) * 2),
+    ("weg", ("WEG, \"CFW11 – Inversor de frequência\", catálogo [A COMPLETAR PELO AUTOR: número/revisão].", "WEG, \"CFW11 – Variable speed drive\", catalogue [AUTHOR TO COMPLETE: number/revision].")),
+    ("abb", ("ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (dados do barramento CC, inversor similar).", "ABB, \"ACS880-04F drive modules – Hardware manual\", 2019 (DC-link data of a similar drive).")),
+    ("ronnberg", ("S. K. Rönnberg et al., \"On waveform distortion in the frequency range of 2 kHz–150 kHz – Review and research challenges\", Electr. Power Syst. Res., vol. 150, pp. 1–10, 2017.",) * 2),
+    ("eaton", ("Eaton, \"Adjustable frequency drives and power factor correction capacitors\", Application Note AP040002EN, 2013.",) * 2),
+    ("abs", ("ABS, \"Guidance Notes on Control of Harmonics in Electrical Power Systems\", American Bureau of Shipping, 2006.",) * 2),
+    ("abb_tg6", ("ABB, \"Technical guide No. 6 – Guide to harmonics with AC drives\", 3AFE64292714 Rev F.",) * 2),
+    ("ahf_cat", ("Catálogo de filtro ativo de harmônicas com função de prevenção de ressonância por ordem (desliga a injeção na ordem ressonante) [A COMPLETAR PELO AUTOR: decidir se o fabricante é citado].",
+                 "Active harmonic filter catalogue with per-order resonance-avoidance function (disables injection at the resonant order) [AUTHOR TO COMPLETE: decide whether the manufacturer is named].")),
+    ("ieee1584", ("IEEE Std 1584-2018, \"IEEE Guide for Performing Arc-Flash Hazard Calculations\", IEEE, 2018.",) * 2),
 ]
 
 
@@ -174,242 +274,474 @@ class Cit:
         return "[" + "], [".join(str(n) for n in ns) + "]"
 
 
-def gerar():
-    f1, f2 = figuras()
-    c = Cit(); D = Doc()
+def gerar(lang="pt"):
+    L = Idioma(lang); T = L.T; n = L.n
+    F = figuras(L); FI = fisicos(L)
+    c = Cit(); D = Doc(L)
     ph = "ABC"
     thdv_med = [m3[f]["THDv"] for f in ph]
-    v5_med = [m3[f]["Vh"]["5"] for f in ph]
     val = CASO["validacao"]
-    pas = SIM["PAS_C200"]; ahf = SIM["AHF_C200"]; s0 = SIM["S0_C200"]; h13 = SIM["s_h13"]
-    alt = CASO["alternativas"]
+    s0, pas, ahf, h13 = SIM["S0_C200"], SIM["PAS_C200"], SIM["AHF_C200"], SIM["s_h13"]
+    alt = CASO["alternativas"]; a = alt["ahf_sic_coepower"]
+    S = SOLS
+    p57 = S.get("T_5x3_7_11"); hib = S.get("E10_E6_AHF2"); ar = S.get("A6_AHF6_h25_g10")
 
-    D.p("Filtro passivo sintonizado × filtro ativo em rede com ressonância de 2–3 kHz: medição e simulação "
-        "no ATP de uma estação de bombeamento de água com inversores de 6 pulsos", bold=True, center=True, size=13)
-    D.p("[A COMPLETAR PELO AUTOR: nomes, filiação (Electric Consultoria e Serviços), e-mail de contato, coautores]", center=True, italic=True)
+    # ---------------- título / resumo ----------------
+    D.p(T("Da queima de transformadores à solução instalada: diagnóstico por medição e ATP, filtro sintonizado, "
+          "filtro ativo e híbrido em uma estação de bombeamento com ressonância de 2–3 kHz",
+          "From transformer failures to an installed solution: measurement- and ATP-based diagnosis, tuned, active and "
+          "hybrid filters in a pumping station with a 2–3 kHz resonance"), bold=True, center=True, size=13)
+    D.p(T("[A COMPLETAR PELO AUTOR: nomes, filiação (Electric Consultoria e Serviços), e-mail, coautores]",
+          "[AUTHOR TO COMPLETE: names, affiliation (Electric Consultoria e Serviços), e-mail, co-authors]"), center=True, italic=True)
+    D.p(T("RESUMO", "ABSTRACT"), bold=True)
+    D.p(T(f"Uma companhia de saneamento contratou o diagnóstico de falhas recorrentes em transformadores de uma estação de "
+          f"bombeamento de água bruta com três inversores de 500 cv, exigindo distorção harmônica total de tensão (DTT) "
+          f"≤ 5 %. Este trabalho documenta o caminho completo, do Termo de Referência à solução física instalável. A medição "
+          f"com três analisadores simultâneos mostrou DTT de {L.faixa(thdv_med)} % e uma oscilação de 2–3 kHz, explicada como "
+          f"a ressonância paralela entre a indutância da distribuidora e a capacitância da rede de média tensão, excitada pelos "
+          f"notches de comutação dos retificadores. O equivalente de Thévenin harmônico foi extraído da medição e o modelo no "
+          f"ATP reproduz a DTT medida com erro inferior a 0,5 ponto percentual. No modelo validado, o filtro de 5ª do projeto "
+          f"original atinge {n(pas['A']['THDv'],1)} %; o filtro ativo (AHF) em modo corrente piora a faixa ressonante e, mesmo "
+          f"em modo de resistor harmônico, fica em {L.faixa(thd3(ar)) if ar else '–'} %; o filtro sintonizado 5ª/7ª/11ª "
+          f"atinge {L.faixa(thd3(p57),2) if p57 else '–'} % e o híbrido {L.faixa(thd3(hib),2) if hib else '–'} %. Mostra-se "
+          f"ainda que o cálculo usual no domínio da frequência subestima a DTT em até 3 pontos percentuais quando a ressonância "
+          f"da MT existe. As soluções são levadas a arranjo físico 2D/3D, especificação de componentes e instalação, e o "
+          f"trabalho termina com um roteiro reaplicável a outras estações.",
+          f"A water utility requested the diagnosis of recurring transformer failures in a raw-water pumping station with "
+          f"three 500 hp drives, with a voltage total harmonic distortion (THDv) target of 5 %. This paper documents the whole "
+          f"path, from the Terms of Reference to an installable physical solution. Measurements with three simultaneous "
+          f"analysers showed THDv of {L.faixa(thdv_med)} % and a 2–3 kHz oscillation, explained as the parallel resonance "
+          f"between the utility inductance and the medium-voltage network capacitance, excited by the rectifier commutation "
+          f"notches. The harmonic Thévenin equivalent was extracted from the measurements and the ATP model reproduces the "
+          f"measured THDv within 0.5 percentage point. In the validated model the original 5th-harmonic filter reaches "
+          f"{n(pas['A']['THDv'],1)} %; the active harmonic filter (AHF) in current mode worsens the resonant band and, even in "
+          f"harmonic-resistor mode, stays at {L.faixa(thd3(ar)) if ar else '–'} %; the 5th/7th/11th tuned filter reaches "
+          f"{L.faixa(thd3(p57),2) if p57 else '–'} % and the hybrid {L.faixa(thd3(hib),2) if hib else '–'} %. The usual "
+          f"frequency-domain calculation is shown to underestimate THDv by up to 3 percentage points when the MV resonance "
+          f"exists. The solutions are taken to 2D/3D physical layout, component specification and installation, and the paper "
+          f"closes with a procedure that can be reused in other stations."))
+    D.p(T("Palavras-chave: filtro sintonizado, filtro ativo de harmônicas, ressonância, notch de comutação, ATP, saneamento, "
+          "arranjo físico.", "Keywords: tuned filter, active harmonic filter, resonance, commutation notch, ATP, water utility, physical layout."), italic=True)
 
-    D.p("RESUMO", bold=True)
-    D.p(f"Este trabalho compara, com base em medição de campo e em modelo de transitórios eletromagnéticos validado, o "
-        f"desempenho de um filtro passivo sintonizado e de um filtro ativo de harmônicas (AHF) com semicondutores de "
-        f"carbeto de silício (SiC) em uma estação de bombeamento de água bruta alimentada em 380 V por dois transformadores "
-        f"de 1000 kVA. Três inversores de frequência de 6 pulsos de 500 cv elevam a distorção harmônica total de tensão "
-        f"no barramento para {b(min(thdv_med),1)}–{b(max(thdv_med),1)} % (medido) e a tensão apresenta oscilação na faixa de "
-        f"2–3 kHz. O equivalente de Thévenin harmônico foi extraído da própria medição e o modelo no ATP reproduz a "
-        f"distorção medida com erro inferior a 0,5 ponto percentual por fase. Na simulação, o filtro passivo reduz a "
-        f"distorção para {b(min(alt['passivo_ET133']['THDv_pct'].values()),1)}–{b(max(alt['passivo_ET133']['THDv_pct'].values()),1)} %, "
-        f"enquanto o AHF compensando até a 50ª ordem limpa as ordens baixas, mas amplifica a faixa de 2–2,5 kHz e termina "
-        f"com {b(min(alt['ahf_sic_coepower']['THDv_pct'].values()),1)}–{b(max(alt['ahf_sic_coepower']['THDv_pct'].values()),1)} %. "
-        f"Com o AHF ligado sem injeção de corrente harmônica a amplificação praticamente desaparece, o que indica que ela decorre do "
-        f"controle sobre a ressonância da rede e não do filtro de saída. Os resultados mostram que a escolha entre as "
-        f"tecnologias exige o conhecimento da impedância da rede acima da 25ª ordem.")
-    D.p("Palavras-chave: filtro ativo de harmônicas, filtro passivo sintonizado, ressonância, inversor de frequência, ATP, "
-        "supraharmônicas, saneamento.", italic=True)
+    # ---------------- I ----------------
+    D.h(T("I. Introdução", "I. Introduction"))
+    D.p(T(f"Estações de bombeamento de saneamento concentram grandes inversores de 6 pulsos em barramentos de baixa tensão. "
+          f"A distorção resultante é avaliada pelo PRODIST, Módulo 8 {c('prodist')}, e pela IEEE Std 519 {c('ieee519')}; a "
+          f"mitigação usual é o filtro sintonizado {c('ieee1531')} ou, cada vez mais, o filtro ativo paralelo. A literatura "
+          f"mostra que conversores PWM interagem com a impedância da rede {c('lee', 'xie', 'chen', 'hou')} e que a comutação de "
+          f"retificadores excita ressonâncias de alta frequência {c('hoevenaars', 'electrotek')}. Em trabalho anterior "
+          f"{c('wolff2023')} os autores mediram que inversores com AFE deslocam a distorção para acima de 3 kHz e que o filtro "
+          f"LCL de um AFE comercial ressoa perto de {n(f_lcl/1000,2)} kHz; os pareceres apontaram como lacuna demonstrar a "
+          f"interação e a ressonância com dados – e levar o diagnóstico até a solução.",
+          f"Water and wastewater pumping stations concentrate large 6-pulse drives on low-voltage buses. The resulting "
+          f"distortion is assessed by the Brazilian PRODIST Module 8 {c('prodist')} and by IEEE Std 519 {c('ieee519')}; the "
+          f"usual mitigation is the tuned filter {c('ieee1531')} or, increasingly, the shunt active filter. The literature shows "
+          f"that PWM converters interact with the grid impedance {c('lee', 'xie', 'chen', 'hou')} and that rectifier "
+          f"commutation excites high-frequency resonances {c('hoevenaars', 'electrotek')}. In a previous work {c('wolff2023')} "
+          f"the authors measured that AFE drives shift distortion above 3 kHz and that the LCL filter of a commercial AFE "
+          f"resonates near {n(f_lcl/1000,2)} kHz; the reviewers pointed out as a gap the demonstration of the interaction and "
+          f"of the resonance with data – and taking the diagnosis to a solution."))
+    D.p(T("Este trabalho segue um caso real do início ao fim: (i) o problema do cliente e os requisitos contratados; (ii) a "
+          "medição e a explicação física da oscilação observada; (iii) o modelo ATP construído e validado pela medição; (iv) a "
+          "comparação de filtro sintonizado, filtro ativo em diferentes modos de controle e híbrido; (v) a escolha da "
+          "construção do sintonizado; (vi) o arranjo físico e a instalação; e (vii) um roteiro prático para reaplicação. Em "
+          "todo o texto distingue-se medido de simulado, e os parâmetros sem fonte primária são declarados como premissas.",
+          "This paper follows a real case from start to finish: (i) the customer's problem and the contracted requirements; "
+          "(ii) the measurement and the physical explanation of the observed oscillation; (iii) the ATP model built and "
+          "validated against the measurement; (iv) the comparison of tuned filter, active filter under different control "
+          "modes and hybrid; (v) the choice of the tuned-filter construction; (vi) physical layout and installation; and (vii) "
+          "a practical procedure for reuse. Measured and simulated values are always identified, and parameters without a "
+          "primary source are declared as assumptions."))
 
-    # I
-    D.h("I. Introdução")
-    D.p(f"Estações de bombeamento de saneamento concentram grandes inversores de frequência de 6 pulsos em barramentos de "
-        f"baixa tensão. A distorção harmônica de tensão resultante é avaliada pelos limites do PRODIST, Módulo 8 {c('prodist')}, "
-        f"e da IEEE Std 519 {c('ieee519')}, e a mitigação usual é o filtro passivo sintonizado {c('ieee1531')} ou, cada vez "
-        f"mais, o filtro ativo paralelo. A literatura mostra que conversores com modulação por largura de pulso (PWM) e "
-        f"filtros LCL interagem com a impedância da rede, deslocando ressonâncias e amplificando harmônicas de fundo "
-        f"{c('lee', 'xie', 'chen', 'hou')}, e que a comutação de retificadores excita ressonâncias de alta frequência da "
-        f"rede {c('hoevenaars', 'electrotek')}. Em trabalho anterior dos autores {c('wolff2023')}, medições em campo mostraram "
-        f"que inversores com retificador ativo (AFE) deslocam a distorção para frequências acima de 3 kHz, que o filtro LCL "
-        f"de um AFE comercial ressoa em torno de {b(f_lcl/1000,2)} kHz e que medidores limitados à 50ª ordem escondem essa "
-        f"distorção. Os pareceres daquele trabalho apontaram como lacuna a demonstração da interação entre conversores e da "
-        f"ressonância com dados.")
-    D.p("O objetivo deste trabalho é preencher essa lacuna em um caso real: (i) caracterizar por medição a distorção e a "
-        "ressonância de 2–3 kHz de uma estação de bombeamento; (ii) construir e validar um modelo no ATP a partir da "
-        "medição; e (iii) comparar, no modelo validado, um filtro passivo sintonizado e um filtro ativo SiC, identificando "
-        "por que o filtro ativo pode piorar a distorção em uma rede ressonante. Em todo o texto indica-se o que é medido e o "
-        "que é simulado; os parâmetros sem fonte primária estão declarados como premissas.")
+    # ---------------- II problema ----------------
+    D.h(T("II. O problema do cliente", "II. The customer's problem"))
+    D.p(T(f"A estação ERAB São José (CASAN, Chapecó/SC) registrava falhas recorrentes nos transformadores. O Termo de Referência "
+          f"{c('tr')} descreve dois transformadores secos de 1000 kVA, 23,1 kV/380 V, 5,98 %, em paralelo no barramento do "
+          f"painel das bombas, que alimenta três bombas de 500 cv com inversores WEG CFW-11, uma de 100 cv e uma de 60 cv com "
+          f"inversores e duas com soft starters (30 e 75 cv). O escopo contratado tem três entregas: medições com 3, 2 e 1 "
+          f"motores; diagnóstico e solução; e projeto executivo (memorial, layout com cotas, esquema, lista de materiais, "
+          f"orçamento, barramento de cobre, IHM), segundo NR 10, NBR 5410 {c('nbr5410')}, IEEE 519 e IEC 61000.",
+          f"The ERAB São José station (CASAN, Chapecó, Brazil) had recurring transformer failures. The Terms of Reference "
+          f"{c('tr')} describe two 1000 kVA, 23.1 kV/380 V, 5.98 % dry-type transformers in parallel on the pump switchboard "
+          f"bus, which feeds three 500 hp pumps with WEG CFW-11 drives, a 100 hp and a 60 hp pump with drives and two soft-"
+          f"started motors (30 and 75 hp). The contracted scope has three deliverables: measurements with 3, 2 and 1 motors; "
+          f"diagnosis and solution; and detailed design (calculation report, dimensioned layout, schematics, bill of materials, "
+          f"budget, copper busbar, HMI) according to NR 10, NBR 5410 {c('nbr5410')}, IEEE 519 and IEC 61000."))
+    D.tab(T("Requisitos de desempenho do Termo de Referência", "Performance requirements of the Terms of Reference"),
+          [T("Grandeza", "Quantity"), T("Limite", "Limit")],
+          [[T("DTT de tensão", "Voltage THD"), "≤ 5 %"], [T("Harmônica individual de tensão", "Individual voltage harmonic"), "≤ 3 %"],
+           [T("Ih ímpares h < 11 / 11–17 / 17–23", "Odd Ih h < 11 / 11–17 / 17–23"), "7 / 3,5 / 2,5 %" if lang != "en" else "7 / 3.5 / 2.5 %"],
+           [T("Ih pares (mesmas faixas)", "Even Ih (same ranges)"), "3,5 / 1,8 / 1,3 %" if lang != "en" else "3.5 / 1.8 / 1.3 %"]])
+    D.p(T("A meta de 5 % é mais severa que os 8 % da IEEE 519 e os 10 % do PRODIST para tensões até 1 kV, e é ela que define "
+          "a solução: as alternativas foram julgadas contra 5 % em todas as fases.",
+          "The 5 % target is stricter than the 8 % of IEEE 519 and the 10 % of PRODIST for voltages up to 1 kV, and it is the "
+          "one that defines the solution: the alternatives were judged against 5 % in all phases."))
 
-    # II
-    D.h("II. Fundamentação")
-    D.p(f"A. Ressonância e notches de comutação. A ponte de diodos de 6 pulsos produz as harmônicas características "
-        f"6k±1 e, a cada comutação, um notch de tensão cuja área e profundidade são limitadas em baixa tensão pela "
-        f"IEEE Std 519-1992 {c('ieee519_92')}. Hoevenaars et al. {c('hoevenaars')} mostraram que o notch e o "
-        f"\"ringing\" ocorrem também com diodos e que o ringing é a ressonância entre a capacitância do sistema e a "
-        f"indutância da fonte; o caso PQS0320 {c('electrotek')} descreve o mesmo mecanismo em uma rede de distribuição, "
-        f"reproduzido em EMTP. A varredura de frequência da impedância vista do barramento é o método recomendado para "
-        f"localizar essas ressonâncias {c('ranade')}.")
-    D.p(f"B. Filtro passivo sintonizado. O filtro shunt sintonizado logo abaixo da 5ª harmônica cria uma ressonância "
-        f"paralela com a rede abaixo da frequência de sintonia, motivo pelo qual se sintoniza de 3 a 15 % abaixo da "
-        f"harmônica alvo {c('ieee1531')}. Acima da sintonia o filtro é indutivo e não amortece ressonâncias de alta frequência.")
-    D.p(f"C. Filtro ativo em rede ressonante. O AHF que apenas cancela a corrente da carga não elimina a distorção de "
-        f"tensão causada por uma ressonância paralela da rede {c('chen')}. A amplificação harmônica acompanha a baixa "
-        f"margem de estabilidade na frequência em que ocorre {c('xie')}, e a compensação seletiva, que exclui as ordens "
-        f"próximas da ressonância, é a prática usual para contê-la {c('hou')}. O filtro LCL de saída exige amortecimento "
-        f"passivo ou ativo {c('wang')}; em rede fraca, a ressonância LCL + rede desce para perto de 2 kHz {c('lee')}. "
-        f"Topologias SiC de 3 níveis permitem chaveamento de dezenas de kHz {c('guzman')}, mas a banda de controle continua "
-        f"limitada pelo atraso de amostragem.")
-    D.p(f"D. Interação com o barramento CC dos inversores. Morán et al. {c('moran')} mediram que componentes de alta "
-        f"frequência de um conversor PWM entram no barramento CC de inversores a diodo do mesmo barramento, pela baixa "
-        f"impedância do capacitor CC, elevando a tensão CC e sobrecarregando o retificador.")
-    D.p(f"E. Medição acima de 2 kHz. A IEC 61000-4-7 {c('iec61000_4_7')} agrupa a faixa de 2–9 kHz em bandas de 200 Hz e a "
-        f"IEC 61000-4-30 {c('iec61000_4_30')} trata 9–150 kHz em bandas de 2 kHz; não há ainda método de avaliação "
-        f"acordado para a faixa e a impedância da rede varia muito nela {c('cigre799', 'ronnberg')}.")
+    # ---------------- III medição ----------------
+    D.h(T("III. Medição", "III. Measurement"))
+    D.p(T("Em 05/03/2024, das 09h37 às 11h07, três analisadores Dranetz HDPQ Visa foram instalados simultaneamente no "
+          "disjuntor geral, na entrada de um inversor de 500 cv e em um inversor alimentado por gerador (fora do escopo). "
+          "Registraram-se as grandezas até a 50ª ordem e capturas de forma de onda, das quais se obteve o espectro até 14 kHz "
+          "por bandas de 500 Hz. [A COMPLETAR PELO AUTOR: taxa de amostragem das capturas e classe do analisador.]",
+          "On 5 March 2024, from 09:37 to 11:07, three Dranetz HDPQ Visa analysers were installed simultaneously at the main "
+          "breaker, at the input of a 500 hp drive and at a generator-fed drive (out of scope). Quantities up to the 50th "
+          "order and waveform captures were recorded; the spectrum up to 14 kHz was obtained from the captures in 500 Hz "
+          "bands. [AUTHOR TO COMPLETE: capture sampling rate and analyser class.]"))
+    D.tab(T("Medição no disjuntor geral, três inversores em operação", "Measurement at the main breaker, three drives running"),
+          [T("Fase", "Phase"), T("DTT (%)", "THDv (%)"), "V5 (%)", "I5 (A)", "THDi (%)", "I1 (A)"],
+          [[f, n(m3[f]["THDv"]), n(m3[f]["Vh"]["5"]), n(m3[f]["Ih"]["5"], 0), n(m3[f]["THDi"], 1), n(m3[f]["I1"], 0)] for f in ph])
+    D.p(T(f"A DTT medida ({L.faixa(thdv_med)} %) é mais que o dobro da meta do cliente e supera também os limites normativos. "
+          f"O espectro das capturas mostra, na fase A, {n(HF['A'][1],1)} V eficazes na banda de 2,0–2,5 kHz e picos nas ordens "
+          f"não características {HF['picos_nao_caract_A'].split('(')[1].rstrip(')').replace('ordens ','')}; as fases B e C têm "
+          f"ainda componentes de 12–14 kHz. [A COMPLETAR PELO AUTOR: figura com a forma de onda capturada mostrando a oscilação.]",
+          f"The measured THDv ({L.faixa(thdv_med)} %) is more than twice the customer's target and also exceeds the standard "
+          f"limits. The capture spectrum shows, in phase A, {n(HF['A'][1],1)} V rms in the 2.0–2.5 kHz band and peaks at the "
+          f"non-characteristic orders {HF['picos_nao_caract_A'].split('(')[1].rstrip(')').replace('ordens ','')}; phases B and "
+          f"C also show 12–14 kHz components. [AUTHOR TO COMPLETE: figure of the captured waveform showing the oscillation.]"))
 
-    # III
-    D.h("III. Caso estudado e medição")
-    r = CASO["rede"]; inv = CASO["cargas"]["inversores"]
-    D.p(f"A estação (CASAN, Chapecó/SC) é alimentada pela distribuidora em {b(kV_mt,1)} kV (corrente de curto-circuito "
-        f"{r['concessionaria']['I3_A']} A, X/R {b(r['concessionaria']['xr'],0)}, conforme estudo de proteção) por dois "
-        f"transformadores secos de {r['trafos']['kva']} kVA em paralelo, D/Yg, Z = {b(r['trafos']['z_pct'][0])} + "
-        f"j{b(r['trafos']['z_pct'][1])} %. O barramento de 380 V alimenta três inversores WEG CFW-11 de 720 A "
-        f"(motores de 500 cv), com retificador a diodos de 6 pulsos e indutor CC interno {c('weg')}, totalizando "
-        f"{b(1184,0)} kW na condição medida. Não há banco de correção do fator de potência. Os cabos foram conferidos pelo "
-        f"estudo de curto-circuito e pela posição GPS das fotografias de campo.")
-    D.p("A medição foi feita em 05/03/2024, das 09h37 às 11h07, com três analisadores Dranetz HDPQ Visa instalados "
-        "simultaneamente no disjuntor geral, na entrada de um inversor de 500 cv e em um inversor de 300 cv alimentado "
-        "por gerador (este último fora do escopo deste trabalho). Foram registradas as grandezas agregadas até a 50ª "
-        "ordem e capturas de forma de onda, das quais se obteve o espectro até 14 kHz. "
-        "[A COMPLETAR PELO AUTOR: taxa de amostragem das capturas e classe de desempenho do analisador.]")
-    D.tab("Medição no disjuntor geral, três inversores em operação",
-          ["Fase", "DTT (%)", "V5 (%)", "I5 (A)", "THDi (%)", "I1 (A)"],
-          [[f, b(m3[f]["THDv"]), b(m3[f]["Vh"]["5"]), b(m3[f]["Ih"]["5"], 0), b(m3[f]["THDi"], 1), b(m3[f]["I1"], 0)] for f in ph])
-    D.p(f"A distorção total de tensão medida ({b(min(thdv_med),1)}–{b(max(thdv_med),1)} %) supera o limite de 10 % do "
-        f"PRODIST para tensão nominal até 1 kV {c('prodist')} e o de 8 % da IEEE Std 519 {c('ieee519')}. "
-        f"[A COMPLETAR PELO AUTOR: conferir se a comparação é feita com o DTT95 % da semana, exigido pelo PRODIST, ou com o "
-        f"valor da janela de 1h30 – aqui é o valor médio da janela.] O inversor de 500 cv medido isoladamente tem THDi de "
-        f"32–34 %, coerente com um retificador de 6 pulsos com indutor CC.")
-    D.p(f"O espectro das capturas mostra, na fase A, energia concentrada nas bandas de 1,5–3,5 kHz, com "
-        f"{b(HF['A'][1],1)} V eficazes na banda de 2,0–2,5 kHz, e picos nas ordens não características (múltiplas ímpares de 3) "
-        f"{HF['picos_nao_caract_A'].split('(')[1].rstrip(')').replace('ordens ','')} – o que indica a resposta de uma ressonância, e não apenas a "
-        f"emissão característica dos retificadores. As fases B e C apresentam ainda componentes de 12–14 kHz.")
+    # ---------------- IV explicação ----------------
+    D.h(T("IV. O que é a oscilação de 2–3 kHz", "IV. What the 2–3 kHz oscillation is"))
+    D.p(T(f"A. Ressonância paralela. Visto do barramento, a indutância da distribuidora ({n(L_rede_bt*1e6,2)} µH referida à "
+          f"BT, para {n(scc,0)} MVA de curto-circuito) fica em paralelo com a capacitância da rede de média tensão (cabos e "
+          f"eventuais bancos). O circuito LC resultante tem frequência própria f = 1/(2π√LC). Para colocá-la onde foi medida, o "
+          f"modelo precisou de {n(cal['C_mt_nf'],0)} nF na MT (PREMISSA; {n(C_bt*1e3,2)} mF vistos da BT), o que dá "
+          f"{n(f_res/1000,2)} kHz – ordem de grandeza de menos de 1 km de cabo isolado de 25 kV. Um banco de capacitores na MT "
+          f"levaria a ressonância para perto de 1 kHz, o que indica que não há banco relevante no alimentador na condição medida.",
+          f"A. Parallel resonance. Seen from the bus, the utility inductance ({n(L_rede_bt*1e6,2)} µH referred to LV, for "
+          f"{n(scc,0)} MVA short-circuit power) is in parallel with the medium-voltage network capacitance (cables and any "
+          f"capacitor banks). The resulting LC circuit has a natural frequency f = 1/(2π√LC). To place it where it was measured "
+          f"the model needed {n(cal['C_mt_nf'],0)} nF at MV (ASSUMPTION; {n(C_bt*1e3,2)} mF seen from LV), which gives "
+          f"{n(f_res/1000,2)} kHz – the order of magnitude of less than 1 km of 25 kV cable. A capacitor bank at MV would bring "
+          f"the resonance close to 1 kHz, which indicates there was no significant bank on the feeder in the measured condition."))
+    D.p(T(f"B. Excitação pelos notches. Cada ponte de 6 pulsos comuta 6 vezes por ciclo; durante a comutação duas fases ficam "
+          f"em curto pelo retificador e a tensão cai bruscamente (notch) {c('ieee519_92')}. Cada degrau excita o circuito LC, "
+          f"que responde com uma oscilação amortecida na sua frequência própria (\"ringing\") – 6 vezes por ciclo em cada um dos "
+          f"três inversores. É o mecanismo descrito com retificadores a diodo em {c('hoevenaars', 'electrotek')}. Guias de aplicação "
+          f"tratam o notch como mais típico de pontes a tiristor, mas registram que pontes a diodo também o produzem, em menor "
+          f"grau, e associam o ringing a sobretensões e desligamentos do barramento CC em carga leve {c('abs')}; fabricantes "
+          f"de inversores recomendam reatância de linha e alertam para ressonâncias com capacitores na mesma rede {c('eaton', 'abb_tg6')}.",
+          f"B. Excitation by notches. Each 6-pulse bridge commutates 6 times per cycle; during commutation two phases are "
+          f"short-circuited through the rectifier and the voltage drops abruptly (notch) {c('ieee519_92')}. Each step excites "
+          f"the LC circuit, which answers with a damped oscillation at its natural frequency (ringing) – 6 times per cycle in "
+          f"each of the three drives. This is the mechanism described with diode rectifiers in {c('hoevenaars', 'electrotek')}. Application "
+          f"guides treat notching as more typical of thyristor bridges, but record that diode bridges also produce it, to a "
+          f"lesser extent, and associate ringing with DC-bus overvoltage trips at light load {c('abs')}; drive manufacturers "
+          f"recommend line reactance and warn about resonances with capacitors on the same network {c('eaton', 'abb_tg6')}."))
+    D.p(T("C. Por que aparecem ordens não características. A ponte de 6 pulsos só emite as ordens 6k±1, mas o ringing é um "
+          "surto amortecido que se repete, e o seu espectro preenche todas as ordens próximas da ressonância, com a forma da "
+          "curva de ressonância; o desequilíbrio entre fases e a medição fase-neutro reforçam as ímpares múltiplas de 3. Os "
+          "picos nas ordens 33–57 são, portanto, a assinatura da ressonância, e não emissão direta dos inversores.",
+          "C. Why non-characteristic orders appear. The 6-pulse bridge only emits the 6k±1 orders, but the ringing is a "
+          "repeated damped burst whose spectrum fills all orders near the resonance, shaped by the resonance curve; phase "
+          "unbalance and the phase-neutral measurement reinforce the odd triplen orders. The peaks at orders 33–57 are therefore "
+          "the signature of the resonance, not direct emission from the drives."))
+    D.p(T(f"D. Consequências. A tensão de alta frequência sobre os transformadores e os capacitores dos inversores aumenta "
+          f"perdas e solicitação de isolação, e componentes de alta frequência entram no barramento CC de inversores a diodo "
+          f"{c('moran')}. A relação causal com as falhas dos transformadores não foi provada neste trabalho. [A COMPLETAR PELO "
+          f"AUTOR: histórico de falhas fornecido pela CASAN, se houver.] As componentes de 12–14 kHz das fases B e C não foram "
+          f"explicadas (hipóteses: chaveamento dos inversores pelos capacitores de EMC ou uma segunda ressonância de cabos de BT).",
+          f"D. Consequences. High-frequency voltage on the transformers and on the drive capacitors increases losses and "
+          f"insulation stress, and high-frequency components enter the DC link of diode drives {c('moran')}. A causal link to "
+          f"the transformer failures was not proven in this work. [AUTHOR TO COMPLETE: failure history provided by CASAN, if "
+          f"any.] The 12–14 kHz components of phases B and C were not explained (hypotheses: drive switching through EMC "
+          f"capacitors or a second LV-cable resonance)."))
 
-    # IV
-    D.h("IV. Equivalente da rede e modelo no ATP")
-    D.p(f"A impedância harmônica da rede vista do barramento foi extraída da própria medição, comparando as etapas com "
-        f"dois e com três inversores em operação: Z_h = −ΔV_h/ΔI_h, o que pressupõe tensão de fundo constante entre as "
-        f"etapas {c('kasemuana')}. Para as ordens 5 a 13, a indutância equivalente resultou entre {b(Lmin,1)} e "
-        f"{b(Lmax,1)} µH conforme a fase, contra 21,9 µH calculados pelos dados de placa e do estudo de curto-circuito, e "
-        f"a tensão de fundo da distribuidora resultou em V5 ≈ {b(cal['v_fundo'][5][0],2)} % e V7 ≈ {b(cal['v_fundo'][7][0],2)} %. "
-        f"A assimetria entre fases foi mantida no modelo.")
-    D.p(f"O modelo no ATP representa a rede de média tensão, os dois transformadores, os cabos, a assimetria por fase e "
-        f"cada inversor com ponte de diodos, indutor CC e capacitor do barramento CC. O indutor CC não é publicado pelo "
-        f"fabricante; uma varredura de 1,5 a 8 % mostrou que só 1,5–3 % reproduz a I5 e o THDi medidos no inversor "
-        f"(erro de 0,8–1,1 ponto percentual), e foi adotado 3 % (PREMISSA). O capacitor CC (15,8 mF por inversor, PREMISSA) "
-        f"está na faixa de um inversor similar com dados públicos {c('abb')} e quase não altera o espectro a plena carga. "
-        f"Para formar a ressonância medida foi necessária uma capacitância na rede de média tensão de "
-        f"{b(cal['C_mt_nf'],0)} nF (PREMISSA, equivalente a {b(C_bt*1e3,2)} mF vista da baixa tensão), que, com a "
-        f"indutância da distribuidora ({b(L_rede_bt*1e6,2)} µH vista da BT), resulta em uma ressonância paralela em "
-        f"{b(f_res/1000,2)} kHz. [A COMPLETAR PELO AUTOR: solicitar à distribuidora a capacitância do alimentador "
-        f"(cabos e bancos) ou apresentar a sensibilidade.]")
-    D.tab("Validação do modelo – simulado / medido (disjuntor geral, três inversores)",
-          ["Fase", "DTT (%)", "V5 (%)", "I5 (A)", "THDi (%)"],
-          [[f, f"{b(val['THDv'][f][0])} / {b(val['THDv'][f][1])}", f"{b(val['V5'][f][0])} / {b(val['V5'][f][1])}",
-            f"{val['I5'][f][0]} / {val['I5'][f][1]}", f"{b(val['THDi'][f][0],1)} / {b(val['THDi'][f][1],1)}"] for f in ph])
-    nf1 = D.fig(f1, "Tensão por banda de 500 Hz na faixa de 1,5–5,5 kHz: medido (capturas) e simulado, com e sem a "
-                    "capacitância da rede de MT.")
-    D.p(f"A Tabela II mostra erro de DTT inferior a 0,5 ponto percentual por fase. Na Fig. {nf1}, o modelo coloca a "
-        f"ressonância na faixa de 1,5–3 kHz, enquanto a medida se estende até 3,5 kHz, e com amplitude menor (fase A, banda de 2,0–2,5 kHz: "
-        f"{b(banda(s0,2000),1)} V simulados contra {b(HF['A'][1],1)} V medidos); sem a capacitância da MT a ressonância "
-        f"desaparece. Por isso as comparações da faixa de 2–3 kHz a seguir são feitas entre casos do mesmo modelo "
-        f"(valores relativos), e não contra a medição.")
+    # ---------------- V modelo ----------------
+    D.h(T("V. Equivalente da rede e modelo no ATP", "V. Network equivalent and ATP model"))
+    D.p(T(f"A impedância harmônica vista do barramento foi extraída da medição comparando as etapas com dois e três inversores: "
+          f"Z_h = −ΔV_h/ΔI_h, supondo tensão de fundo constante {c('kasemuana')}. Para as ordens 5–13 a indutância resultou em "
+          f"{n(Lmin,1)}–{n(Lmax,1)} µH (21,9 µH pelos dados de placa) e a tensão de fundo da distribuidora em "
+          f"V5 ≈ {n(cal['v_fundo'][5][0],2)} % e V7 ≈ {n(cal['v_fundo'][7][0],2)} %.".replace("21,9", "21,9" if lang != "en" else "21.9"),
+          f"The harmonic impedance seen from the bus was extracted from the measurement by comparing the two- and three-drive "
+          f"steps: Z_h = −ΔV_h/ΔI_h, assuming constant background voltage {c('kasemuana')}. For orders 5–13 the inductance was "
+          f"{n(Lmin,1)}–{n(Lmax,1)} µH (21.9 µH from nameplate data) and the utility background voltage V5 ≈ "
+          f"{n(cal['v_fundo'][5][0],2)} % and V7 ≈ {n(cal['v_fundo'][7][0],2)} %."))
+    D.p(T(f"O modelo representa a MT com a capacitância do item IV, os dois transformadores, os cabos, a assimetria por fase e "
+          f"cada inversor com ponte de diodos, indutor CC (3 %, PREMISSA, único valor da varredura 1,5–8 % que reproduz I5 e THDi "
+          f"medidos) e capacitor CC (15,8 mF, PREMISSA, na faixa de um inversor similar com dados públicos {c('abb')}).",
+          f"The model represents the MV network with the capacitance of section IV, both transformers, cables, per-phase "
+          f"asymmetry and each drive with diode bridge, DC inductor (3 %, ASSUMPTION, the only value of a 1.5–8 % sweep that "
+          f"reproduces the measured I5 and THDi) and DC capacitor (15.8 mF, ASSUMPTION, within the range of a similar drive "
+          f"with public data {c('abb')})."))
+    D.tab(T("Validação – simulado / medido (disjuntor geral, três inversores)", "Validation – simulated / measured (main breaker, three drives)"),
+          [T("Fase", "Phase"), T("DTT (%)", "THDv (%)"), "V5 (%)", "I5 (A)", "THDi (%)"],
+          [[f, f"{n(val['THDv'][f][0])} / {n(val['THDv'][f][1])}", f"{n(val['V5'][f][0])} / {n(val['V5'][f][1])}",
+            f"{val['I5'][f][0]} / {val['I5'][f][1]}", f"{n(val['THDi'][f][0],1)} / {n(val['THDi'][f][1],1)}"] for f in ph])
+    nf = D.fig(F["hf"], T("Tensão por banda de 500 Hz (1,5–5,5 kHz): medido e simulado, com e sem a capacitância da MT.",
+                          "Voltage per 500 Hz band (1.5–5.5 kHz): measured and simulated, with and without the MV capacitance."))
+    D.p(T(f"O erro de DTT é inferior a 0,5 ponto percentual por fase. Na Fig. {nf} o modelo reproduz a ressonância, mais estreita "
+          f"(1,5–3 kHz contra até 3,5 kHz medido) e com amplitude menor ({n(banda(s0,2000),1)} V contra {n(HF['A'][1],1)} V); sem a "
+          f"capacitância da MT ela desaparece. Por isso, na faixa de 2–3 kHz as alternativas são comparadas entre si no mesmo modelo.",
+          f"The THDv error is below 0.5 percentage point per phase. In Fig. {nf} the model reproduces the resonance, narrower "
+          f"(1.5–3 kHz versus up to 3.5 kHz measured) and with lower amplitude ({n(banda(s0,2000),1)} V versus {n(HF['A'][1],1)} V); "
+          f"without the MV capacitance it disappears. Therefore, in the 2–3 kHz range the alternatives are compared with each "
+          f"other within the same model."))
 
-    # V
-    D.h("V. Comparação das alternativas (simulação)")
-    a = alt["ahf_sic_coepower"]
-    D.p(f"Foram simulados: (a) o filtro passivo do estudo original, 3 × 75 kvar em 380 V sintonizados na ordem 4,8; "
-        f"(b) um AHF paralelo SiC de 3 níveis, {a['n_mod']} módulos de {b(a['I_mod'],0)} A, chaveamento de "
-        f"{b(a['fs']/1000,0)} kHz, compensando até a 50ª ordem; (c) o mesmo AHF compensando até a 13ª; e (d) o AHF "
-        f"ligado sem injeção de corrente harmônica (apenas filtro LCL e chaveamento). Os parâmetros internos do AHF "
-        f"(LCL, atraso e amortecimento ativo) são PREMISSA, e a referência de corrente no modelo é obtida de forma "
-        f"iterativa, não em malha fechada contínua.")
-    D.tab("Resultados simulados no barramento (fase A; DTT das três fases entre parênteses)",
-          ["Caso", "DTT (%)", "V5 (%)", "THDi rede (%)", "2,0–2,5 kHz (V)", "2,5–3,0 kHz (V)"],
-          [["Sem filtro", f"{b(s0['A']['THDv'])} ({b(val['THDv']['B'][0])}; {b(val['THDv']['C'][0])})", b(s0["A"]["Vh"]["5"]), b(s0["A"]["THDi"], 1), b(banda(s0, 2000), 1), b(banda(s0, 2500), 1)],
-           ["(a) Passivo", f"{b(pas['A']['THDv'])} ({b(alt['passivo_ET133']['THDv_pct']['B'])}; {b(alt['passivo_ET133']['THDv_pct']['C'])})", b(pas["A"]["Vh"]["5"]), b(pas["A"]["THDi"], 1), b(banda(pas, 2000), 1), b(banda(pas, 2500), 1)],
-           ["(b) AHF até a 50ª", f"{b(ahf['A']['THDv'])} ({b(a['THDv_pct']['B'])}; {b(a['THDv_pct']['C'])})", b(ahf["A"]["Vh"]["5"]), b(ahf["A"]["THDi"], 1), b(banda(ahf, 2000), 1), b(banda(ahf, 2500), 1)],
-           ["(c) AHF até a 13ª", b(h13["A"]["THDv"]), b(h13["A"]["Vh"]["5"]), b(h13["A"]["THDi"], 1), b(banda(h13, 2000), 1), b(banda(h13, 2500), 1)],
-           ["(d) AHF sem injeção", f"{b(SI['ahf_sem_injecao']['fases']['A']['THDv'])}", b(SI['ahf_sem_injecao']['fases']['A']['V5']), b(SI['ahf_sem_injecao']['THDi_rede'], 1),
-            f"{b(SI['ahf_sem_injecao']['fases']['A']['V_2k_2k5_rms'],1)}*", "–"]])
-    D.p(f"* No caso (d) a banda foi medida no mesmo modelo contra {b(SI['sem_filtro']['fases']['A']['V_2k_2k5_rms'],1)} V "
-        f"do caso sem filtro processado da mesma forma.", size=8)
-    nf2 = D.fig(f2, "Tensão simulada por banda de 500 Hz (fase A) para as alternativas.")
-    D.p(f"O passivo reduz a DTT para {b(pas['A']['THDv'])} % na fase A, com {alt['passivo_ET133']['I_estagio_rms_A']} A "
-        f"eficazes por estágio, dos quais {alt['passivo_ET133']['I5_estagio_A']} A de 5ª – parte dessa corrente vem da "
-        f"tensão de fundo da distribuidora. Ele não amortece a faixa de 2–3 kHz. O AHF até a 50ª é o melhor nas ordens "
-        f"baixas (V5 de {b(ahf['A']['Vh']['5'])} % contra {b(pas['A']['Vh']['5'])} % do passivo; THDi da rede de "
-        f"{b(ahf['A']['THDi'],1)} %), com {a['I_ahf_rms_A']} A eficazes no filtro, mas a banda de 2,0–2,5 kHz sobe de "
-        f"{b(banda(s0,2000),1)} para {b(banda(ahf,2000),1)} V (Fig. {nf2}) e a DTT final ({b(ahf['A']['THDv'])} %) fica "
-        f"acima da do passivo.")
-    D.p(f"Três verificações isolam a causa. Primeiro, com o AHF ligado sem injeção (caso d) a DTT fica igual à do caso "
-        f"sem filtro ({b(SI['ahf_sem_injecao']['fases']['A']['THDv'])} %) e a banda de 2,0–2,5 kHz fica em "
-        f"{b(SI['ahf_sem_injecao']['fases']['A']['V_2k_2k5_rms'],1)} V, longe dos {b(banda(ahf,2000),1)} V do caso (b): o hardware "
-        f"(LCL e chaveamento a {b(a['fs']/1000,0)} kHz) não cria a amplificação. Segundo, limitando a compensação à 13ª "
-        f"ordem (caso c) a banda cai para {b(banda(h13,2000),1)} V. Terceiro, um LCL mais amortecido e uma eficiência de "
-        f"compensação de 99 % praticamente não mudam o resultado (DTT de {b(SIM['s_Cmod5_Rd2']['A']['THDv'])} e "
-        f"{b(SIM['s_eta99']['A']['THDv'])} %). A amplificação vem, portanto, da injeção de ordens próximas da ressonância "
-        f"da rede pelo controle, coerente com {c('chen', 'hou', 'xie')}. Sem a capacitância da MT no modelo, o AHF "
-        f"(DTT {b(SIM['AHF_C0']['A']['THDv'])} %) ficaria melhor que o passivo ({b(SIM['PAS_C0']['A']['THDv'])} %): a "
-        f"conclusão depende da ressonância da rede.")
+    # ---------------- VI alternativas ----------------
+    D.h(T("VI. Alternativas para atingir 5 % (simulação)", "VI. Alternatives to reach 5 % (simulation)"))
+    D.h2(T("A. Filtro passivo sintonizado", "A. Passive tuned filter"))
+    D.p(T(f"Todos os ramos têm 75 kvar em 380 V, sintonia a 96 % da ordem (4,8; 6,72; 10,56) e capacitores de 690 V, prática "
+          f"da Electric para sintonizados em 380–440 V {c('ieee1531', 'ieee18')}. A plataforma de projeto dos autores varre as "
+          f"topologias automaticamente; a Fig. {D.nfig + 1} compara o cálculo usual no domínio da frequência (Thévenin indutivo "
+          f"com tensão de fundo) com o ATP validado.",
+          f"All branches are 75 kvar at 380 V, tuned at 96 % of the order (4.8; 6.72; 10.56), with 690 V capacitors, the "
+          f"authors' practice for tuned filters at 380–440 V {c('ieee1531', 'ieee18')}. The authors' design platform sweeps the "
+          f"topologies automatically; Fig. {D.nfig + 1} compares the usual frequency-domain calculation (inductive Thévenin "
+          f"with background voltage) with the validated ATP model."))
+    D.fig(F["opc"], T("DTT com filtro sintonizado: cálculo no domínio da frequência × ATP validado (mesma rede, mesma carga).",
+                      "THDv with tuned filter: frequency-domain calculation × validated ATP (same network, same load)."))
+    D.tab(T("Topologias do filtro sintonizado (75 kvar por ramo)", "Tuned-filter topologies (75 kvar per branch)"),
+          [T("Topologia", "Topology"), T("Q (kvar)", "Q (kvar)"), T("DTT cálculo (%)", "THDv calc. (%)"), T("DTT ATP fase A (%)", "THDv ATP phase A (%)"),
+           T("I cap./nominal", "Cap. I/rated"), T("Atende 5 %", "Meets 5 %")],
+          [[t["nome"] if lang != "en" else t["nome"].replace("ª", "th").replace("estágios", "steps"), n(t["Q"], 0), n(t["thd_banco"]), n(t["thd"]),
+            n(t["pior_I_cap"]), T("sim", "yes") if t["atende"] else T("não", "no")] for t in OPC["tabela"]])
+    D.p(T(f"Duas lições. Primeira: o cálculo em frequência prevê que até a 5ª pura atende (4,1 %), mas o ATP mostra "
+          f"{n(pas['A']['THDv'],1)} % – a ressonância da MT e os notches não estão no modelo indutivo. Segunda: só a topologia "
+          f"5ª/7ª/11ª com três ramos de 5ª atende em todas as fases ({L.faixa(thd3(p57),2) if p57 else '–'} %, 375 kvar), com a "
+          f"fase A no limite. Um ramo passa-alta amortecido sintonizado alto (25ª–30ª) piorou a DTT "
+          f"({n(S['E2_P5_HP30']['A']['THDv'],1) if 'E2_P5_HP30' in S else '–'} %), pois cria com a 5ª uma ressonância paralela "
+          f"nas ordens 11–13. Os 375 kvar superam o reativo da carga (≈ 297 kvar): os estágios devem acompanhar as bombas ligadas.",
+          f"Two lessons. First: the frequency-domain calculation predicts that even the plain 5th filter meets the target "
+          f"(4.1 %), but ATP shows {n(pas['A']['THDv'],1)} % – the MV resonance and the notches are not in the inductive model. "
+          f"Second: only the 5th/7th/11th topology with three 5th branches meets the target in all phases "
+          f"({L.faixa(thd3(p57),2) if p57 else '–'} %, 375 kvar), with phase A at the limit. A damped high-pass branch tuned "
+          f"high (25th–30th) worsened THDv ({n(S['E2_P5_HP30']['A']['THDv'],1) if 'E2_P5_HP30' in S else '–'} %), since it "
+          f"creates with the 5th branch a parallel resonance at orders 11–13. The 375 kvar exceed the load reactive power "
+          f"(≈ 297 kvar): stages must follow the pumps in operation."))
 
-    # VI
-    D.h("VI. Discussão e limitações")
-    D.p("Os resultados indicam que, em barramentos com ressonância paralela na faixa de 2–3 kHz, a especificação de um "
-        "filtro ativo deve incluir a seleção das ordens compensadas (ou o amortecimento ativo da ressonância da rede) e "
-        "que a avaliação do filtro deve olhar o espectro completo, e não só as ordens baixas: a faixa amplificada "
-        "(33ª a 42ª ordem) é justamente a que o AHF compensa quando configurado até a 50ª. Para o filtro passivo, a sintonia abaixo da 5ª é robusta nas ordens baixas, mas não resolve a "
-        "ressonância de alta frequência.")
-    D.p(f"Limitações: (i) a capacitância da MT, o indutor e o capacitor CC dos inversores e os parâmetros internos do AHF "
-        f"são premissas; (ii) a amplitude simulada na faixa de 2–3 kHz é menor que a medida; (iii) a referência do AHF no "
-        f"modelo é iterativa; (iv) não há medição com os filtros instalados. [A COMPLETAR PELO AUTOR: indicar se haverá "
-        f"medição após a instalação ou dados do fabricante do AHF (LCL, atraso, ordens compensadas) para a versão final.]")
+    D.h2(T("B. Filtro ativo (AHF) em diferentes modos", "B. Active harmonic filter (AHF) under different modes"))
+    D.p(T(f"O AHF simulado é paralelo, SiC de 3 níveis, {a['n_mod']} módulos de {n(a['I_mod'],0)} A, chaveamento de "
+          f"{n(a['fs']/1000,0)} kHz {c('guzman')}. Foram testados três modos de controle: (1) corrente – cancela a corrente "
+          f"harmônica da carga até a ordem hmax; (2) seletivo – o mesmo, excluindo ordens; (3) resistor harmônico – detecção "
+          f"de tensão, o AHF absorve g·Vh em cada ordem, amortecendo a rede {c('akagi', 'chen')}. Os parâmetros internos (LCL, "
+          f"atraso) são PREMISSA e a referência é obtida de forma iterativa.",
+          f"The simulated AHF is a shunt, 3-level SiC unit, {a['n_mod']} × {n(a['I_mod'],0)} A modules, "
+          f"{n(a['fs']/1000,0)} kHz switching {c('guzman')}. Three control modes were tested: (1) current – cancels the load "
+          f"harmonic current up to order hmax; (2) selective – the same, excluding orders; (3) harmonic resistor – voltage "
+          f"detection, the AHF absorbs g·Vh at each order, damping the network {c('akagi', 'chen')}. Internal parameters (LCL, "
+          f"delay) are ASSUMPTIONS and the reference is obtained iteratively."))
+    linhas = [[T("Sem filtro", "No filter"), "–", L.faixa(thd3(s0), 2), n(s0["A"]["Vh"]["5"]), n(banda(s0, 2000), 1)],
+              [T("Corrente até h50", "Current to h50"), "6", L.faixa([ahf["A"]["THDv"]] + list(a["THDv_pct"].values())[1:], 2), n(ahf["A"]["Vh"]["5"]), n(banda(ahf, 2000), 1)],
+              [T("Corrente até h13", "Current to h13"), "6", n(h13["A"]["THDv"]), n(h13["A"]["Vh"]["5"]), n(banda(h13, 2000), 1)]]
+    for k, lab, nm in (("A1_AHF6_h31", T("Corrente até h31", "Current to h31"), "6"),
+                       ("A10_AHF6_h25_g5", "", ""),
+                       ("A7_AHF6_h13_g10", T("Resistor g = 10 S, h13", "Resistor g = 10 S, h13"), "6"),
+                       ("A12_AHF6_h19_g10", T("Resistor g = 10 S, h19", "Resistor g = 10 S, h19"), "6"),
+                       ("A6_AHF6_h25_g10", T("Resistor g = 10 S, h25", "Resistor g = 10 S, h25"), "6"),
+                       ("A9_AHF8_h25_g10", T("Resistor g = 10 S, h25", "Resistor g = 10 S, h25"), "8"),
+                       ("A4_AHF6_h31_g10", T("Resistor g = 10 S, h31", "Resistor g = 10 S, h31"), "6"),
+                       ("A11_AHF6_h25_g15", T("Resistor g = 15 S, h25", "Resistor g = 15 S, h25"), "6")):
+        if k in S and lab:
+            linhas.append([lab, nm, L.faixa(thd3(S[k]), 2), n(S[k]["A"]["Vh"]["5"]), n(banda(S[k], 2000), 1)])
+    D.tab(T("Filtro ativo – modos de controle (DTT das três fases)", "Active filter – control modes (THDv of the three phases)"),
+          [T("Modo", "Mode"), T("Módulos", "Modules"), T("DTT (%)", "THDv (%)"), T("V5 fase A (%)", "V5 phase A (%)"), T("2,0–2,5 kHz (V)", "2.0–2.5 kHz (V)")], linhas)
+    D.p(T(f"Em modo corrente o AHF é o melhor nas ordens baixas, mas ao compensar até a 50ª injeta exatamente na faixa "
+          f"ressonante (33ª–42ª) e a amplifica: a banda de 2,0–2,5 kHz sobe de {n(banda(s0,2000),1)} para {n(banda(ahf,2000),1)} V. "
+          f"Ligado sem injeção, o AHF não altera a DTT ({n(SI['ahf_sem_injecao']['fases']['A']['THDv'])} %): o hardware não "
+          f"cria a amplificação – o controle sim {c('xie', 'hou')}. O modo resistor harmônico, que ataca também a tensão de "
+          f"fundo e amortece a ressonância, é o melhor modo puro ({L.faixa(thd3(ar),2) if ar else '–'} %), mas não chega a 5 %: "
+          f"a ressonância está acima da banda de controle útil e ganho maior (15 S) desestabiliza "
+          f"({L.faixa(thd3(S['A11_AHF6_h25_g15']),2) if 'A11_AHF6_h25_g15' in S else '–'} %); oito módulos em vez de seis não "
+          f"mudam o resultado. Portanto, nesta rede o AHF puro não atinge a meta do cliente, mas atinge os 8 % da IEEE 519. "
+          f"Isso é coerente com a prática comercial: há filtros ativos com função de prevenção de ressonância que desligam a "
+          f"injeção na ordem ressonante {c('ahf_cat')} – ou seja, evitam piorar, mas não amortecem a ressonância.",
+          f"In current mode the AHF is the best at low orders, but compensating up to the 50th it injects exactly in the "
+          f"resonant band (33rd–42nd) and amplifies it: the 2.0–2.5 kHz band rises from {n(banda(s0,2000),1)} to "
+          f"{n(banda(ahf,2000),1)} V. Switched on without injection, the AHF does not change THDv "
+          f"({n(SI['ahf_sem_injecao']['fases']['A']['THDv'])} %): the hardware does not create the amplification – the control "
+          f"does {c('xie', 'hou')}. The harmonic-resistor mode, which also acts on the background voltage and damps the "
+          f"resonance, is the best pure mode ({L.faixa(thd3(ar),2) if ar else '–'} %), but does not reach 5 %: the resonance is "
+          f"above the useful control bandwidth and a higher gain (15 S) destabilises "
+          f"({L.faixa(thd3(S['A11_AHF6_h25_g15']),2) if 'A11_AHF6_h25_g15' in S else '–'} %); eight modules instead of six do "
+          f"not change the result. Hence, in this network the pure AHF does not reach the customer target, but it does reach "
+          f"the 8 % of IEEE 519. This agrees with commercial practice: some active filters have a resonance-avoidance function "
+          f"that disables injection at the resonant order {c('ahf_cat')} – that is, they avoid making it worse, but do not damp it."))
 
-    # VII
-    D.h("VII. Conclusões")
-    D.p(f"1) A medição mostrou DTT de {b(min(thdv_med),1)}–{b(max(thdv_med),1)} % e uma ressonância na faixa de 2–3 kHz "
-        f"no barramento de 380 V da estação. 2) O equivalente de Thévenin extraído da medição e o modelo no ATP "
-        f"reproduziram a distorção medida com erro inferior a 0,5 ponto percentual. 3) No modelo validado, o filtro passivo "
-        f"reduziu a DTT para {b(min(alt['passivo_ET133']['THDv_pct'].values()),1)}–{b(max(alt['passivo_ET133']['THDv_pct'].values()),1)} %; "
-        f"o AHF compensando até a 50ª limpou as ordens baixas, mas amplificou a faixa de 2–2,5 kHz e terminou com DTT "
-        f"maior. 4) A amplificação é causada pela injeção de ordens próximas da ressonância, e não pelo filtro de saída "
-        f"do AHF, e diminui quando a compensação é limitada à 13ª ordem. 5) A escolha entre as tecnologias exige o "
-        f"conhecimento da impedância da rede acima da 25ª ordem.")
+    D.h2(T("C. Híbrido", "C. Hybrid"))
+    D.p(T(f"O passivo absorve a 5ª e a 7ª, e um AHF pequeno (2 módulos, até a 13ª) completa o restante: "
+          f"{L.faixa(thd3(hib),2) if hib else '–'} %, a única alternativa com folga real sobre os 5 %. Com 3 ramos de 5ª e um AHF "
+          f"de 3 módulos sem 7ª/11ª, o resultado é {L.faixa(thd3(S['E3_P5_AHF13']),2) if 'E3_P5_AHF13' in S else '–'} %.",
+          f"The passive filter absorbs the 5th and 7th and a small AHF (2 modules, up to the 13th) completes the rest: "
+          f"{L.faixa(thd3(hib),2) if hib else '–'} %, the only alternative with real margin below 5 %. With three 5th branches "
+          f"and a 3-module AHF without 7th/11th, the result is {L.faixa(thd3(S['E3_P5_AHF13']),2) if 'E3_P5_AHF13' in S else '–'} %."))
+    D.fig(F["alt"], T("DTT simulada das alternativas (barra = pior fase; traços = três fases).", "Simulated THDv of the alternatives (bar = worst phase; ticks = three phases)."))
 
-    D.h("Referências")
-    mapa = dict(REFS)
+    # ---------------- VII construção ----------------
+    D.h(T("VII. Construção do filtro sintonizado", "VII. Tuned-filter construction"))
+    D.p(T(f"Com a topologia definida, a construção é escolha de engenharia com base na solicitação dos componentes. A plataforma "
+          f"compara quatro construções usadas pelos autores: reator trifásico ou três monofásicos por ramo {c('iec60076_6')}, "
+          f"combinados com capacitor trifásico seco autorregenerativo de polipropileno metalizado (ex. série F de 690 V) "
+          f"{c('iec60831')} ou trifásico impregnado em óleo, não autorregenerativo {c('iec60931')}. A referência de construção "
+          f"robusta é um filtro de 5ª de 300 kvar, 440 V, fornecido pelos autores em 2019 a uma indústria de pneus: 9 reatores "
+          f"monofásicos de 0,2331 mH/214 A e 3 capacitores trifásicos impregnados de 210 kvar/652 V com sobrecaixa, em painel "
+          f"1000 × 1000 × 2300 mm de ≈ 900 kg.",
+          f"With the topology defined, the construction is an engineering choice based on component stress. The platform "
+          f"compares four constructions used by the authors: three-phase reactor or three single-phase reactors per branch "
+          f"{c('iec60076_6')}, combined with a dry self-healing metallised-polypropylene three-phase capacitor (e.g. 690 V F "
+          f"series) {c('iec60831')} or an oil-impregnated non-self-healing three-phase capacitor {c('iec60931')}. The robust "
+          f"reference is a 300 kvar, 440 V 5th-harmonic filter supplied by the authors in 2019 to a tyre plant: 9 single-phase "
+          f"0.2331 mH/214 A reactors and 3 oil-impregnated 210 kvar/652 V three-phase capacitors with protective housing, in a "
+          f"1000 × 1000 × 2300 mm, ≈ 900 kg panel."))
+    D.tab(T("Construções comparadas", "Constructions compared"),
+          [T("Construção", "Construction"), T("Vantagem", "Advantage"), T("Limitação", "Limitation")],
+          [[T("Reator tri + capacitor seco", "3-ph reactor + dry capacitor"), T("compacto, leve, menor custo", "compact, light, lowest cost"), T("menor margem térmica do capacitor", "lower capacitor thermal margin")],
+           [T("3 reatores mono + capacitor seco", "3 × 1-ph reactors + dry capacitor"), T("sem acoplamento entre fases, troca por fase", "no phase coupling, per-phase replacement"), T("mais espaço e conexões", "more space and connections")],
+           [T("Reator tri + capacitor em óleo", "3-ph reactor + oil capacitor"), T("capacitor com maior capacidade térmica", "capacitor with higher thermal capability"), T("maior peso; proteção por sobrepressão", "heavier; overpressure protection")],
+           [T("3 reatores mono + capacitor em óleo", "3 × 1-ph reactors + oil capacitor"), T("a mais robusta (serviço pesado)", "most robust (heavy duty)"), T("maior volume, peso e custo", "largest volume, weight and cost")]])
+    pior = max(t["pior_I_cap"] for t in OPC["tabela"] if t["nome"].startswith("5ª + 7ª + 11ª (3"))
+    D.p(T(f"Na topologia escolhida, a corrente eficaz do capacitor chega a {n(pior)} × a nominal, dentro dos 1,35 da IEEE Std 18 "
+          f"{c('ieee18')}, e a regra fixa da plataforma indica a construção padrão; a robusta é recomendada quando a corrente "
+          f"passa de 1,2 × ou a tensão de pico de 1,1 ×. A escolha final fica com o engenheiro – em saneamento, com operação "
+          f"contínua e tensão de fundo da distribuidora, a construção robusta é uma opção defensável.",
+          f"In the chosen topology the capacitor rms current reaches {n(pior)} × rated, within the 1.35 of IEEE Std 18 "
+          f"{c('ieee18')}, and the platform's fixed rule points to the standard construction; the robust one is recommended "
+          f"when the current exceeds 1.2 × or the peak voltage 1.1 ×. The final choice is the engineer's – in water utilities, "
+          f"with continuous operation and utility background voltage, the robust construction is a defensible option."))
+
+    # ---------------- VIII arranjo físico ----------------
+    D.h(T("VIII. Arranjo físico", "VIII. Physical layout"))
+    D.p(T(f"As duas soluções foram levadas a projeto executivo pela mesma plataforma, que gera memorial, desenhos 2D/3D, "
+          f"esquema, listas e as verificações de projeto da NBR IEC 61439-1 {c('iec61439')}.",
+          f"Both solutions were taken to detailed design by the same platform, which generates calculation report, 2D/3D "
+          f"drawings, schematics, lists and the IEC 61439-1 design verifications {c('iec61439')}."))
+    D.p(T("A. Filtro sintonizado 5ª/7ª/11ª, 375 kvar. Cinco estágios de 75 kvar, cada um com reator, capacitor de 690 V, "
+          "contator e fusíveis, controlador de fator de potência e multimedidores com desligamento por DTT, seguindo o "
+          "arranjo do modelo de filtro de 5ª de 225 kvar dos autores (1200 × 1000 × 2300 mm, IP42, entrada por baixo, "
+          "afastamentos 1,0 m na frente e 0,5 m atrás). [A COMPLETAR: dimensões e peso finais do painel gerado.]",
+          "A. 5th/7th/11th tuned filter, 375 kvar. Five 75 kvar stages, each with reactor, 690 V capacitor, contactor and "
+          "fuses, power-factor controller and meters with THD trip, following the authors' 225 kvar 5th-filter layout "
+          "(1200 × 1000 × 2300 mm, IP42, bottom entry, 1.0 m front and 0.5 m rear clearances). [TO COMPLETE: final dimensions "
+          "and weight of the generated panel.]"))
+    if FI.get("ban3d"):
+        D.fig(FI["ban3d"], T("Filtro sintonizado – vista 3D gerada pela plataforma.", "Tuned filter – 3D view generated by the platform."), 6)
+    D.p(T("B. Filtro ativo 6 × 150 A SiC (900 A). Um gabinete 800 × 800 mm com os módulos em rack vertical, IHM fixa na porta, "
+          "um disjuntor geral e barramento vertical traseiro, sem comando externo; ventilação frente-trás pelos ventiladores "
+          "dos módulos (≥ 312 m³/h por módulo, por balanço térmico). A plataforma acusa como pontos de atenção a capacidade "
+          "de pico por módulo, a poeira (grau de poluição 2) e a sala sem climatização (≤ 40 °C sem redução).",
+          "B. 6 × 150 A SiC active filter (900 A). One 800 × 800 mm cabinet with the modules in a vertical rack, HMI fixed on "
+          "the door, one main breaker and rear vertical busbar, no external control; front-to-rear ventilation by the module "
+          "fans (≥ 312 m³/h per module, by heat balance). The platform flags as attention points the per-module peak capability, "
+          "dust (pollution degree 2) and the non-air-conditioned room (≤ 40 °C without derating)."))
+    D.fig(FI.get("ahf3d"), T("Filtro ativo 6 × 150 A – vista 3D com a porta aberta, gerada pela plataforma.",
+                             "6 × 150 A active filter – 3D view with door open, generated by the platform."), 5)
+
+    # ---------------- IX instalação ----------------
+    D.h(T("IX. Instalação", "IX. Installation"))
+    D.p(T(f"O filtro é ligado ao barramento de 380 V por alimentador dimensionado pela NBR 5410 {c('nbr5410')} para a corrente "
+          f"de projeto sem sobrecarga, verificado ao curto-circuito pelo critério adiabático com o instantâneo do disjuntor "
+          f"(50 ms) e com energia incidente calculada pela IEEE 1584 {c('ieee1584')}. Para o AHF, os TCs ficam do lado da rede, "
+          f"englobando toda a carga (4000/5 A, classe 0,5). A distância do painel das bombas ao local disponível foi estimada "
+          f"pelas fotografias georreferenciadas (≈ 39 m, PREMISSA a confirmar em campo). [A COMPLETAR: planta com a posição dos "
+          f"painéis, rotas de cabos e afastamentos.]",
+          f"The filter is connected to the 380 V bus by a feeder sized per NBR 5410 {c('nbr5410')} for the design current "
+          f"without overload, checked for short circuit by the adiabatic criterion with the breaker instantaneous trip (50 ms) "
+          f"and with incident energy per IEEE 1584 {c('ieee1584')}. For the AHF, the CTs are on the grid side, enclosing the "
+          f"whole load (4000/5 A, class 0.5). The distance from the pump switchboard to the available location was estimated "
+          f"from geotagged photographs (≈ 39 m, ASSUMPTION to be confirmed on site). [TO COMPLETE: plan with panel positions, "
+          f"cable routes and clearances.]"))
+
+    # ---------------- X roteiro ----------------
+    D.h(T("X. Roteiro prático para outras estações", "X. Practical procedure for other stations"))
+    D.lista([T("Ler o Termo de Referência e fixar a meta (DTT, Vh, Ih) e o ponto de avaliação antes de medir.",
+               "Read the Terms of Reference and fix the target (THDv, Vh, Ih) and the assessment point before measuring."),
+             T("Medir em etapas (3, 2 e 1 inversores) com analisadores simultâneos e capturas de forma de onda, não só até a 50ª.",
+               "Measure in steps (3, 2 and 1 drives) with simultaneous analysers and waveform captures, not only up to the 50th."),
+             T("Extrair o Thévenin harmônico das etapas (Z_h = −ΔV_h/ΔI_h) e a tensão de fundo da distribuidora.",
+               "Extract the harmonic Thévenin from the steps (Z_h = −ΔV_h/ΔI_h) and the utility background voltage."),
+             T("Procurar picos em ordens não características entre 2 e 4 kHz: indicam ressonância excitada por notches.",
+               "Look for peaks at non-characteristic orders between 2 and 4 kHz: they indicate a notch-excited resonance."),
+             T("Pedir à distribuidora a capacitância do alimentador (cabos e bancos) ou estimá-la pela frequência medida.",
+               "Ask the utility for the feeder capacitance (cables and banks) or estimate it from the measured frequency."),
+             T("Validar um modelo no domínio do tempo (DTT por fase dentro de 0,5 p.p.) antes de comparar soluções.",
+               "Validate a time-domain model (per-phase THDv within 0.5 p.p.) before comparing solutions."),
+             T("Não confiar só no cálculo em frequência quando há ressonância de MT: aqui ele errou em até 3 p.p.",
+               "Do not rely only on frequency-domain calculation when there is an MV resonance: here it erred by up to 3 p.p."),
+             T("No passivo, preferir 5ª/7ª/11ª a passa-alta sintonizado alto; conferir capacitor pela IEEE 18 e o reativo nas cargas parciais.",
+               "For passive filters, prefer 5th/7th/11th over a high-tuned high-pass; check capacitors per IEEE 18 and the reactive power at partial load."),
+             T("No AHF, exigir do fabricante a seleção de ordens e o modo de detecção de tensão; nunca compensar a faixa ressonante.",
+               "For AHFs, require from the manufacturer order selection and voltage-detection mode; never compensate the resonant band."),
+             T("Quando a meta é apertada, avaliar o híbrido (passivo nas ordens baixas + AHF pequeno).",
+               "When the target is tight, assess the hybrid (passive at low orders + small AHF)."),
+             T("Levar a solução a projeto executivo: construção, painel 2D/3D, verificações da IEC 61439, alimentador e instalação.",
+               "Take the solution to detailed design: construction, 2D/3D panel, IEC 61439 verifications, feeder and installation."),
+             T("Medir de novo com o filtro instalado e comparar com o modelo.", "Measure again with the filter installed and compare with the model.")])
+
+    # ---------------- XI limitações ----------------
+    D.h(T("XI. Limitações", "XI. Limitations"))
+    D.p(T("A capacitância da MT, o indutor e o capacitor CC dos inversores e os parâmetros internos do AHF são premissas; a "
+          "amplitude simulada na faixa de 2–3 kHz é menor que a medida; a referência do AHF é iterativa e o modo resistor "
+          "harmônico foi modelado de forma ideal; a margem do passivo 5ª/7ª/11ª na fase A é pequena; não há medição com os "
+          "filtros instalados. [A COMPLETAR PELO AUTOR: medição pós-instalação ou dados do fabricante do AHF.]",
+          "The MV capacitance, the drive DC inductor and capacitor and the AHF internal parameters are assumptions; the "
+          "simulated amplitude in the 2–3 kHz range is lower than measured; the AHF reference is iterative and the harmonic-"
+          "resistor mode was modelled ideally; the margin of the 5th/7th/11th passive filter in phase A is small; there is no "
+          "measurement with the filters installed. [AUTHOR TO COMPLETE: post-installation measurement or AHF manufacturer data.]"))
+
+    # ---------------- XII conclusões ----------------
+    D.h(T("XII. Conclusões", "XII. Conclusions"))
+    D.p(T(f"1) A oscilação de 2–3 kHz medida é a ressonância paralela entre a indutância da distribuidora e a capacitância da MT, "
+          f"excitada pelos notches dos retificadores; sem essa capacitância o modelo não a reproduz. 2) O modelo ATP construído a "
+          f"partir da medição reproduz a DTT com erro inferior a 0,5 p.p. 3) O filtro de 5ª do projeto original ({n(pas['A']['THDv'],1)} %) "
+          f"e o AHF puro (melhor modo: {L.faixa(thd3(ar),2) if ar else '–'} %) não atingem a meta de 5 %; o AHF em modo corrente "
+          f"até a 50ª amplifica a ressonância. 4) O filtro sintonizado 5ª/7ª/11ª de 375 kvar atinge a meta "
+          f"({L.faixa(thd3(p57),2) if p57 else '–'} %) e o híbrido a atinge com folga ({L.faixa(thd3(hib),2) if hib else '–'} %). "
+          f"5) O cálculo em frequência subestima a DTT em redes com ressonância de MT. 6) As soluções foram levadas a construção, "
+          f"arranjo físico e instalação, e o roteiro da seção X permite reaplicar o método.",
+          f"1) The measured 2–3 kHz oscillation is the parallel resonance between the utility inductance and the MV "
+          f"capacitance, excited by the rectifier notches; without that capacitance the model does not reproduce it. 2) The "
+          f"ATP model built from the measurement reproduces THDv within 0.5 p.p. 3) The original 5th filter "
+          f"({n(pas['A']['THDv'],1)} %) and the pure AHF (best mode: {L.faixa(thd3(ar),2) if ar else '–'} %) do not reach the "
+          f"5 % target; the AHF in current mode up to the 50th amplifies the resonance. 4) The 375 kvar 5th/7th/11th tuned "
+          f"filter reaches the target ({L.faixa(thd3(p57),2) if p57 else '–'} %) and the hybrid reaches it with margin "
+          f"({L.faixa(thd3(hib),2) if hib else '–'} %). 5) The frequency-domain calculation underestimates THDv in networks with "
+          f"an MV resonance. 6) The solutions were taken to construction, physical layout and installation, and the procedure "
+          f"of section X allows the method to be reused."))
+
+    D.h(T("Referências", "References"))
+    mapa = {k: v for k, v in REFS}
     for i, k in enumerate(c.ordem, 1):
-        D.p(f"[{i}] {mapa[k]}", size=9)
+        D.p(f"[{i}] {mapa[k][1 if lang == 'en' else 0]}", size=9)
     nao = [k for k, _ in REFS if k not in c.ordem]
 
     os.makedirs(SAIDA, exist_ok=True)
-    arq = os.path.join(SAIDA, "Rascunho_artigo_CASAN_CBQEE.docx")
+    arq = os.path.join(SAIDA, f"Artigo_CASAN_CBQEE_{lang.upper()}.docx")
     D.d.save(arq)
+    return arq, nao, FI
 
+
+def pendencias(nao, FI):
     pend = [
-        "# Pendências do rascunho – artigo CASAN (CBQEE)",
+        "# Pendências do artigo CASAN (CBQEE) – versões PT e EN",
         "",
-        "Gerado por `validacao/casan_erab/artigo_casan.py`. Cada item também aparece no texto como [A COMPLETAR PELO AUTOR].",
+        "Gerado por `validacao/casan_erab/artigo_casan.py`. Itens também marcados no texto como [A COMPLETAR].",
         "",
         "## Dados",
-        f"- Capacitância da rede de MT (PREMISSA {cal['C_mt_nf']:.0f} nF): pedir à Celesc ou incluir a sensibilidade 100–250 nF (casos m3_c100, p3c250 já rodados).",
-        "- Parâmetros do AHF SiC (LCL, atraso, amortecimento, ordens compensadas): fabricante. Decidir se o fabricante é citado no artigo (hoje está genérico).",
+        f"- Capacitância da rede de MT (PREMISSA {cal['C_mt_nf']:.0f} nF): pedir à Celesc (cabos e bancos do alimentador) ou apresentar a sensibilidade 100–250 nF.",
+        "- Parâmetros do AHF (LCL, atraso, modos seletivo e de detecção de tensão): confirmar com o fabricante se o modo resistor harmônico existe no produto.",
         "- Indutor CC e capacitor CC do CFW-11 0720 T4 (PREMISSA 3 % e 15,8 mF).",
-        "- Ressonância simulada mais estreita (1,5–3 kHz × medida até 3,5 kHz) e amplitude abaixo da medida (fase A 2,0–2,5 kHz: simulado "
-        f"{banda(s0, 2000):.1f} V × medido {HF['A'][1]:.1f} V): investigar (amortecimento da rede de MT, notches, janela das capturas).",
-        "- Taxa de amostragem das capturas Dranetz e classe do analisador.",
-        "- DTT95 % semanal × janela de 1h30 (o PRODIST usa DTT95 %).",
+        "- Ressonância simulada mais estreita e com amplitude menor que a medida.",
+        "- Taxa de amostragem das capturas Dranetz e classe do analisador; figura da forma de onda com a oscilação.",
+        "- Histórico de falhas dos transformadores (CASAN) – a relação causal não está provada.",
+        "- Componentes de 12–14 kHz das fases B e C: sem explicação confirmada.",
+        "- Margem do passivo 5/7/11 na fase A (4,98 %): avaliar 4 ramos de 5ª ou o híbrido.",
+        "- Instalação: planta com posição dos painéis e rotas; distância de 39 m por GPS (PREMISSA).",
+        f"- Projeto físico do sintonizado: {'gerado – ' + FI['ban'] if FI.get('ban') else 'pendente'}; do AHF: {FI.get('ahf') or 'pendente'}.",
         "## Texto",
-        "- Autores, filiação, e-mail; conferir chamada e modelo do CBQEE 2027 (limite de páginas, formato).",
-        "- Revisão PRODIST Módulo 8 e revisão do catálogo WEG.",
-        "- Abrir o texto de Rönnberg 2017 antes da versão final.",
-        "- Citação de Morán 2004: é anais do IEEE IAS (vol. 4, pp. 2568–2572), não IEEE TIA – o CBQEE 2023 e a Mirus citam errado; manter a forma correta.",
-        "- Conferir no texto original: páginas de Wang 2016 e de Xie 2019; ano do Chen (online dez/2016, vol. 10 n. 6 de 2017).",
-        "- Figura do diagrama unifilar e do modelo ATP (existe `figuras/diagrama_link_cc.png` para o inversor).",
-        f"- Referências da lista não citadas no texto: {', '.join(nao) if nao else 'nenhuma'}.",
+        "- Autores, filiação, e-mail; modelo e limite de páginas do CBQEE 2027 (o texto está longo de propósito: decidir o corte).",
+        "- Revisão PRODIST Módulo 8 e catálogo WEG; conferir páginas de Wang 2016, Xie 2019 e Akagi 1999.",
+        "- Fabricante do AHF e cliente da referência robusta (indústria de pneus) estão genéricos no texto: manter assim.",
+        f"- Referências da lista não citadas: {', '.join(nao) if nao else 'nenhuma'}.",
         "## Checklist dos pareceres do CBQEE 2023",
-        "- [x] objetivo na introdução  - [x] toda referência citada no texto  - [x] medido × simulado identificado",
-        "- [x] interação/ressonância demonstrada com dados (casos a–d)  - [x] referências recentes e supraharmônicas",
-        "- [ ] revisão de português e numeração final de figuras/tabelas após a diagramação no modelo oficial",
+        "- [x] objetivo na introdução  - [x] toda referência citada  - [x] medido × simulado identificado",
+        "- [x] ressonância explicada e demonstrada com dados  - [x] solução até o arranjo físico",
+        "- [ ] revisão de linguagem (PT e EN) e diagramação no modelo oficial",
     ]
     with open(os.path.join(SAIDA, "PENDENCIAS_artigo.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(pend) + "\n")
-    print(arq)
-    print(f"f_res = {f_res:.0f} Hz | L_th {Lmin:.1f}–{Lmax:.1f} µH | f_LCL 2023 = {f_lcl:.0f} Hz | refs citadas {len(c.ordem)} | não citadas {nao}")
 
 
 if __name__ == "__main__":
-    gerar()
+    for lg in ("pt", "en"):
+        arq, nao, FI = gerar(lg)
+        print(arq, "| não citadas:", nao)
+    pendencias(nao, FI)
