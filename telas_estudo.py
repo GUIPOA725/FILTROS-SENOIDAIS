@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from fsen import casos_campo as CC
+from fsen import estudo_calibracao as EC
 
 FASES = "ABC"
 
@@ -65,8 +66,8 @@ def tela_estudo(pasta_saida):
 
     c = st.session_state["est_caso"]
     ver = st.session_state.get("est_v", 0)
-    t_dados, t_med, t_alt, t_sim, t_salvar = st.tabs(["1 Rede, cargas e modelo", "2 Medição e meta", "3 Alternativas de filtro",
-                                                     "4 Simular e comparar", "5 Salvar"])
+    t_dados, t_med, t_cal, t_alt, t_sim, t_salvar = st.tabs(["1 Rede, cargas e modelo", "2 Medição e meta", "3 Calibrar pela medição",
+                                                            "4 Alternativas de filtro", "5 Simular e comparar", "6 Salvar"])
 
     with t_dados:
         st.caption("Uma linha por valor. `rede` e `cargas` descrevem a instalação; `calibracao_atp` são os parâmetros que o modelo ATP "
@@ -102,6 +103,8 @@ def tela_estudo(pasta_saida):
         for l in dm.dropna(subset=["medido"]).to_dict("records"):
             if l.get("grandeza") and l.get("fase"):
                 med.setdefault(l["grandeza"], {})[l["fase"]] = float(l["medido"])
+        if isinstance((c.get("medicao") or {}).get("bandas_V"), dict):     # tensão por banda de 500 Hz (não editada nesta tabela)
+            med["bandas_V"] = c["medicao"]["bandas_V"]
         c_ed["medicao"] = med
         c_ed.pop("validacao", None)                     # a comparação passa a usar a medição editada + a simulação desta sessão
 
@@ -164,6 +167,91 @@ def tela_estudo(pasta_saida):
                          x_label="Banda de 500 Hz (kHz, início)", y_label="Tensão fase A (V)", stack=False)
             c_ed["resultados"] = {rot: dict(n_drv=r["n_drv"], THDv_pct={k: round(r["fases"][k]["THDv"], 2) for k in FASES})
                                   for rot, r in res.items()}
+
+    with t_cal:                                             # executado depois das outras abas: c_ed já tem todas as edições
+        st.caption("Dois passos, os dois opcionais. O que sair daqui é ajuste à medição (PREMISSA ajustada), não dado de placa; "
+                   "a fonte de cada parâmetro aplicado fica registrada no caso.")
+        st.markdown("**A. Impedância da rede e tensão de fundo (Thévenin medido)**")
+        st.caption("Precisa de formas de onda com a carga em duas etapas (ex.: 2 e 3 inversores). Z_h = −ΔV_h/ΔI_h entre as etapas; "
+                   "a leitura do arquivo usa a PlataformaQEE.")
+        arq = st.text_input("Arquivo do analisador com formas de onda (.ddbx e os demais que a PlataformaQEE lê)", key="est_arq_ondas")
+        if st.button("Ler formas de onda", disabled=not arq):
+            try:
+                with st.spinner("Lendo as capturas…"):
+                    st.session_state["est_W"] = EC.ler_capturas(arq.strip().strip('"'))
+            except Exception as e:                          # noqa: BLE001 – arquivo ilegível: mostra o motivo
+                st.error(f"Não foi possível ler: {e}")
+        W = st.session_state.get("est_W")
+        if W:
+            et = EC.etapas_por_corrente(W)
+            st.dataframe(pd.DataFrame([dict(etapa=i + 1, I1_A=round(e["I1_A"]), capturas=len(e["indices"])) for i, e in enumerate(et)]),
+                         hide_index=True)
+            if len(et) < 2:
+                st.warning("A medição tem uma só etapa de carga: não dá para separar a rede da carga por este método.")
+            else:
+                k1, k2 = st.columns(2)
+                ea = k1.selectbox("Etapa de menor carga", range(1, len(et) + 1), index=len(et) - 2)
+                eb = k2.selectbox("Etapa de maior carga", range(1, len(et) + 1), index=len(et) - 1)
+                if ea != eb:
+                    th = EC.thevenin(W, et[ea - 1]["indices"], et[eb - 1]["indices"], f1=float(c_ed["rede"].get("f1", 60.0)))
+                    st.dataframe(pd.DataFrame([dict(fase=p_, h=h, R_mohm=round(d["R_ohm"] * 1e3, 2), X_mohm=round(d["X_ohm"] * 1e3, 2),
+                                                    L_uH=round(d["L_uH"], 1), V_fundo_pct=round(d["Vfundo_pct"], 2),
+                                                    V_fundo_graus=round(d["Vfundo_graus"]))
+                                               for p_ in FASES for h, d in th.get(p_, {}).items() if h != "n_capturas"]),
+                                 hide_index=True, use_container_width=True, height=260)
+                    mod = EC.thevenin_para_modelo(th, c_ed)
+                    st.write("Proposta para o modelo:", {"fase_tr": mod["fase_tr"], "v_fundo": mod["v_fundo"]},
+                             f"(indutância nominal do modelo {mod['L_modelo_nominal_uH']} µH; medida por fase "
+                             f"{ {k: round(v, 1) for k, v in mod['L_medida_uH'].items()} } µH)")
+                    if st.button("Aplicar o Thévenin medido ao caso"):
+                        st.session_state["est_caso"] = EC.aplicar(
+                            c_ed, dict(fase_tr=mod["fase_tr"], v_fundo=mod["v_fundo"]),
+                            dict(tipo="thevenin", arquivo=os.path.basename(arq), etapas_A=[round(et[ea - 1]["I1_A"]), round(et[eb - 1]["I1_A"])]),
+                            origem=f"Thévenin medido entre duas etapas de carga ({os.path.basename(arq)})")
+                        st.session_state["est_v"] = ver + 1
+                        st.rerun()
+        st.markdown("**B. Parâmetros sem dado de placa (varredura no ATP)**")
+        st.caption("Cada combinação é uma rodada do ATP sem filtro, comparada com a medição da aba 2 (THDv, V5, I5, THDi). "
+                   "Valores separados por ponto e vírgula. Exemplos: C_mt_nf (capacitância da MT, nF), ldc_pct (indutor CC, %), "
+                   "C_dc_uf_kw (capacitor CC, µF/kW).")
+        dg = st.data_editor(pd.DataFrame([dict(parametro="C_mt_nf", valores="0; 100; 200; 400"), dict(parametro="ldc_pct", valores="1,5; 3; 5")]),
+                            num_rows="dynamic", hide_index=True, use_container_width=True, key=f"est_grade_{ver}")
+        grade = {}
+        for l in dg.fillna("").to_dict("records"):
+            try:
+                vals = [float(x.replace(",", ".")) for x in str(l["valores"]).split(";") if x.strip()]
+            except ValueError:
+                st.error(f"{l['parametro']}: valores ilegíveis")
+                vals = []
+            if str(l["parametro"]).strip() and vals:
+                grade[str(l["parametro"]).strip()] = vals
+        n_pts = 1
+        for v_ in grade.values():
+            n_pts *= len(v_)
+        alvo = EC.alvo_do_caso(c_ed)
+        tem_alvo = any(alvo.get(g) for g in EC.GRANDEZAS)
+        if not tem_alvo:
+            st.warning("Preencha a medição na aba 2 para poder calibrar.")
+        if st.button(f"▶ Varrer {n_pts} combinações no ATP (≈ {max(1, round(n_pts * 20 / 60))} min)", disabled=not (grade and tem_alvo)):
+            pasta_c = os.path.join(pasta_saida, "_estudos_rede", CC.slug(c_ed.get("nome", st.session_state["est_nome"])), "calibracao")
+            try:
+                with st.spinner("Rodando o ATP…"):
+                    st.session_state["est_var"] = EC.varrer(c_ed, grade, pasta_c, alvo=alvo, log=lambda *a: None)
+            except Exception as e:                          # noqa: BLE001
+                st.error(f"Falha na varredura: {e}")
+        var = st.session_state.get("est_var")
+        if var:
+            st.dataframe(pd.DataFrame([dict(**x["parametros"], erro_pct=x["erro_pct"], **{f"DTT {k} (%)": x["THDv"][k] for k in FASES})
+                                       for x in var]), hide_index=True, use_container_width=True)
+            st.caption("erro_pct = erro relativo eficaz contra a medição. Diferenças pequenas entre linhas significam que a medição "
+                       "não distingue aqueles valores: escolha pelo critério físico e registre como PREMISSA.")
+            esc_l = st.selectbox("Linha a aplicar", range(len(var)), format_func=lambda i: f"{var[i]['parametros']} – erro {var[i]['erro_pct']} %")
+            if st.button("Aplicar a linha escolhida ao caso"):
+                st.session_state["est_caso"] = EC.aplicar(c_ed, var[esc_l]["parametros"],
+                                                          dict(tipo="varredura", grade=grade, resultado=var[:10]))
+                st.session_state["est_v"] = ver + 1
+                st.session_state.pop("est_var", None)
+                st.rerun()
 
     with t_salvar:
         prot = CC.protegido(st.session_state["est_nome"])
