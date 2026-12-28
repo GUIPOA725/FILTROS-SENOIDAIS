@@ -18,7 +18,7 @@ except Exception:
     _v_disco = "?"
 if os.environ.get("FSEN_VER_CARREGADA") != _v_disco:
     for _m in list(sys.modules):
-        if _m in ("telas_ajuste", "telas_conferencia", "telas_ia", "telas_banco", "fsen") or _m.startswith("fsen."):
+        if _m in ("telas_ajuste", "telas_conferencia", "telas_ia", "telas_banco", "telas_estudo", "fsen") or _m.startswith("fsen."):
             del sys.modules[_m]
     os.environ["FSEN_VER_CARREGADA"] = _v_disco
 
@@ -47,7 +47,7 @@ tipo_filtro = st.sidebar.selectbox("Tipo de filtro", list(TIPOS_FILTRO), format_
                                    help="v1.13.0: o mesmo motor de projeto do reator (elementos finitos, 3D, térmico, desenhos, CAD) "
                                         "serve aos três tipos. O filtro senoidal continua exatamente como antes.")
 pagina = st.sidebar.radio("Menu", ["Nova solicitação", "🤖 Assistente IA (perguntar ou mandar fazer)", "Ajuste manual e ressimulação",
-                                   "Conferir proposta de fornecedor", "Critérios de projeto", "Histórico e clientes",
+                                   "🔬 Estudo de rede (casos de campo)", "Conferir proposta de fornecedor", "Critérios de projeto", "Histórico e clientes",
                                    "Catálogo e preços", "📚 Biblioteca de componentes (equipe)", "Melhorias / atualizações"],
                           help="🤖 Assistente IA: escreva a dúvida ou mande fazer o projeto a partir de uma pasta. 📚 Biblioteca: componentes "
                                "cadastrados pela equipe no Drive (pesquise antes de criar).")
@@ -135,6 +135,10 @@ if pagina.startswith("🤖"):                             # v1.26.0: assistente 
     tela_assistente(tipo_filtro, pasta_saida, provedor=_prov,
                     contexto=dict(tela=pagina, tipo_filtro=tipo_filtro, leitura_banco=st.session_state.get("bc_info"),
                                   pedido_banco=st.session_state.get("bc_ped")))
+    st.stop()
+if pagina.startswith("🔬"):                             # v1.62.0: estudo de rede com banco de casos editável
+    from telas_estudo import tela_estudo
+    tela_estudo(pasta_saida)
     st.stop()
 if pagina.startswith("📚"):                             # v1.26.0: biblioteca compartilhada de componentes (REQ-CMP-006)
     from telas_ia import tela_biblioteca
