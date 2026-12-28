@@ -1,0 +1,8 @@
+{"fonte": "esp_hf.py sobre os .ddbx do RT-QEE-131 (DJ geral, capturas de forma de onda após 10:40 = 3 inversores, 56 capturas; mediana do espectro, janela Hanning 4 ciclos); V fase-neutro eficaz por banda de 500 Hz",
+ "bandas_lo_Hz": [1500,2000,2500,3000,3500,4000,4500,5000],
+ "A": [6.1,7.4,6.8,5.8,3.3,1.0,0.7,0.5],
+ "B": [4.8,3.6,4.1,3.9,4.4,2.8,3.0,2.2],
+ "C": [4.9,3.3,3.1,4.1,3.7,3.3,2.9,2.3],
+ "picos_nao_caract_A": "3060 Hz 1,70 V; 2700 Hz 1,69 V; 2340 Hz 1,36 V; 3420 Hz 1,13 V; 1980 Hz 1,05 V (ordens 51, 45, 39, 57, 33)",
+ "Vrms_1k5_14k_pct": {"A": 6.44, "B": 7.44, "C": 7.87},
+ "obs": "fases B e C têm componentes de 12–14 kHz (bandas laterais de chaveamento) que não aparecem na fase A; 2 inversores (antes de 10:40): fase A 4,7/6,5/5,7/4,8 V em 1,5/2,0/2,5/3,0 kHz"}
