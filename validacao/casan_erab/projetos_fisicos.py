@@ -48,5 +48,6 @@ def ahf():
 
 if __name__ == "__main__":
     for q in (sys.argv[1:] or ["banco", "ahf"]):
-        r = banco(q.split(":")[1]) if q.startswith("banco:") else {"banco": banco, "ahf": ahf}[q]()
+        r = (banco(q.split(":")[1], verificar=not q.endswith(":rapido")) if q.startswith("banco:") and q.count(":") == 1 else
+             banco(q.split(":")[1], verificar=False) if q.startswith("banco:") else {"banco": banco, "ahf": ahf}[q]())
         print(q, "→", (r or {}).get("pasta") if isinstance(r, dict) else r)

@@ -39,6 +39,20 @@ casos = {
     "A10_AHF6_h25_g5": dict(K, g_tensao_s=5.0, **AHF(6, 25)),
     "A11_AHF6_h25_g15": dict(K, g_tensao_s=15.0, **AHF(6, 25)),
     "A12_AHF6_h19_g10": dict(K, g_tensao_s=10.0, **AHF(6, 19)),
+    # v1.61.0 – interação entre ramos (observação do Guilherme 28/12: "a 11 amplifica a 7 e a 7 amplifica a 5")
+    "D1_5x3_7_11q5": dict(K, passivo=P5 + [dict(kvar=75, h=6.72, q=50), HP(75, 10.56, 5.0)]),
+    "D2_5x3_7q5_11q5": dict(K, passivo=P5 + [HP(75, 6.72, 5.0), HP(75, 10.56, 5.0)]),
+    "D3_5x3_7q10_11q5": dict(K, passivo=P5 + [HP(75, 6.72, 10.0), HP(75, 10.56, 5.0)]),
+    "F1_so_11": dict(K, passivo=[dict(kvar=75, h=10.56, q=50)]),
+    "F2_7_11_sem5": dict(K, passivo=[dict(kvar=75, h=6.72, q=50), dict(kvar=75, h=10.56, q=50)]),
+    "F3_5x3_11_sem7": dict(K, passivo=P5 + [dict(kvar=75, h=10.56, q=50)]),
+    "F4_so_11q5": dict(K, passivo=[HP(75, 10.56, 5.0)]),
+    "F5_7q5_11q5_sem5": dict(K, passivo=[HP(75, 6.72, 5.0), HP(75, 10.56, 5.0)]),
+    # filtro de amortecimento tipo "passa-alta amortecido pequeno em paralelo" (conceito RεSI, catálogo C. Dominit: 25–35 kvar, H11)
+    "R1_HP11_35_q1": dict(K, passivo=[HP(35, 11.0, 1.0)]),
+    "R2_HP11_35_q05": dict(K, passivo=[HP(35, 11.0, 0.5)]),
+    "R3_HP11_35_q2": dict(K, passivo=[HP(35, 11.0, 2.0)]),
+    "R4_5x3_7_HP11_35_q1": dict(K, passivo=P5 + [dict(kvar=75, h=6.72, q=50), HP(35, 11.0, 1.0)]),
     "E5_P5x4_HP30": dict(K, passivo=[dict(kvar=75, h=4.8, q=50)] * 4 + [HP(100, 30, 1.0)]),
 }
 sel = sys.argv[1:] or list(casos)

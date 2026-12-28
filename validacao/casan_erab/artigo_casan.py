@@ -257,6 +257,7 @@ REFS = [
     ("abb_tg6", ("ABB, \"Technical guide No. 6 – Guide to harmonics with AC drives\", 3AFE64292714 Rev F.",) * 2),
     ("ahf_cat", ("Catálogo de filtro ativo de harmônicas com função de prevenção de ressonância por ordem (desliga a injeção na ordem ressonante) [A COMPLETAR PELO AUTOR: decidir se o fabricante é citado].",
                  "Active harmonic filter catalogue with per-order resonance-avoidance function (disables injection at the resonant order) [AUTHOR TO COMPLETE: decide whether the manufacturer is named].")),
+    ("resi", ("Condensator Dominit, \"RεSI – Resonance Elimination Systems\", catálogo, Brilon, 2023.", "Condensator Dominit, \"RεSI – Resonance Elimination Systems\", brochure, Brilon, Germany, 2023.")),
     ("ieee1584", ("IEEE Std 1584-2018, \"IEEE Guide for Performing Arc-Flash Hazard Calculations\", IEEE, 2018.",) * 2),
 ]
 
@@ -509,6 +510,33 @@ def gerar(lang="pt"):
           f"creates with the 5th branch a parallel resonance at orders 11–13. The 375 kvar exceed the load reactive power "
           f"(≈ 297 kvar): stages must follow the pumps in operation."))
 
+    F_ = {k: _sol(k) for k in ("F1_so_11", "F2_7_11_sem5", "D1_5x3_7_11q5", "R1_HP11_35_q1") if os.path.exists(os.path.join(SOL, k + ".json"))}
+    if len(F_) == 4:
+        D.p(T(f"Interação entre ramos. Cada ramo sintonizado forma com a rede e com os ramos de ordem inferior uma antirressonância "
+              f"logo abaixo da sua sintonia; com todos ligados elas caem entre as ordens características (≈ 6,3ª e 9,4ª), mas um "
+              f"ramo superior ligado sem os inferiores amplifica as ordens de baixo: no modelo, só o ramo de 11ª eleva V7 de "
+              f"{n(s0['A']['Vh']['7'],1)} para {n(F_['F1_so_11']['A']['Vh']['7'],1)} % e V5 de {n(s0['A']['Vh']['5'],1)} para "
+              f"{n(F_['F1_so_11']['A']['Vh']['5'],1)} %; 7ª + 11ª sem a 5ª elevam V5 para {n(F_['F2_7_11_sem5']['A']['Vh']['5'],1)} %. "
+              f"O intertravamento é, portanto, parte do projeto: ligar da menor para a maior ordem, desligar na ordem inversa e "
+              f"abrir os ramos superiores quando um inferior sai {c('ieee1531')}. Amortecer o ramo de 11ª com resistor em paralelo "
+              f"com o reator (q ≈ 5) elimina a antirressonância entre ramos com DTT de {L.faixa(thd3(F_['D1_5x3_7_11q5']),2)} %. "
+              f"Um filtro de amortecimento pequeno e isolado (passa-alta amortecido de 35 kvar na 11ª, conceito oferecido "
+              f"comercialmente para ressonâncias de alta frequência e notches de conversores {c('resi')}) reduz a banda de "
+              f"2,0–2,5 kHz de {n(banda(s0,2000),1)} para {n(banda(F_['R1_HP11_35_q1'],2000),1)} V, mas não toca as ordens baixas "
+              f"(DTT {n(F_['R1_HP11_35_q1']['A']['THDv'],1)} %): trata a oscilação, não a meta de 5 %.",
+              f"Branch interaction. Each tuned branch forms with the network and the lower-order branches an antiresonance just "
+              f"below its tuning; with all branches on they fall between characteristic orders (≈ 6.3 and 9.4), but a higher "
+              f"branch energised without the lower ones amplifies the lower orders: in the model, the 11th branch alone raises V7 "
+              f"from {n(s0['A']['Vh']['7'],1)} to {n(F_['F1_so_11']['A']['Vh']['7'],1)} % and V5 from {n(s0['A']['Vh']['5'],1)} to "
+              f"{n(F_['F1_so_11']['A']['Vh']['5'],1)} %; 7th + 11th without the 5th raise V5 to {n(F_['F2_7_11_sem5']['A']['Vh']['5'],1)} %. "
+              f"Interlocking is therefore part of the design: switch on from the lowest to the highest order, off in reverse, and "
+              f"trip the higher branches when a lower one drops out {c('ieee1531')}. Damping the 11th branch with a resistor in "
+              f"parallel with the reactor (q ≈ 5) removes the inter-branch antiresonance, with THDv of "
+              f"{L.faixa(thd3(F_['D1_5x3_7_11q5']),2)} %. A small stand-alone damping filter (35 kvar damped high-pass at the 11th, "
+              f"a concept offered commercially for high-frequency resonances and converter notches {c('resi')}) reduces the "
+              f"2.0–2.5 kHz band from {n(banda(s0,2000),1)} to {n(banda(F_['R1_HP11_35_q1'],2000),1)} V, but does not touch the low "
+              f"orders (THDv {n(F_['R1_HP11_35_q1']['A']['THDv'],1)} %): it treats the oscillation, not the 5 % target."))
+
     D.h2(T("B. Filtro ativo (AHF) em diferentes modos", "B. Active harmonic filter (AHF) under different modes"))
     D.p(T(f"O AHF simulado é paralelo, SiC de 3 níveis, {a['n_mod']} módulos de {n(a['I_mod'],0)} A, chaveamento de "
           f"{n(a['fs']/1000,0)} kHz {c('guzman')}. Foram testados três modos de controle: (1) corrente – cancela a corrente "
@@ -658,6 +686,8 @@ def gerar(lang="pt"):
                "Do not rely only on frequency-domain calculation when there is an MV resonance: here it erred by up to 3 p.p."),
              T("No passivo, preferir 5ª/7ª/11ª a passa-alta sintonizado alto; conferir capacitor pela IEEE 18 e o reativo nas cargas parciais.",
                "For passive filters, prefer 5th/7th/11th over a high-tuned high-pass; check capacitors per IEEE 18 and the reactive power at partial load."),
+             T("Em filtros de várias ordens, intertravar a sequência (5ª→7ª→11ª; desligar na ordem inversa) e considerar o ramo mais alto amortecido.",
+               "In multi-order filters, interlock the sequence (5th→7th→11th; off in reverse) and consider damping the highest branch."),
              T("No AHF, exigir do fabricante a seleção de ordens e o modo de detecção de tensão; nunca compensar a faixa ressonante.",
                "For AHFs, require from the manufacturer order selection and voltage-detection mode; never compensate the resonant band."),
              T("Quando a meta é apertada, avaliar o híbrido (passivo nas ordens baixas + AHF pequeno).",
