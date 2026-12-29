@@ -1,0 +1,27 @@
+Consulta (não é dado nosso): publicação de Rocco Di Gregorio (VOLTA S.p.A., Itália) no LinkedIn, dez/2026.
+https://www.linkedin.com/feed/update/urn:li:activity:7541409759908933632/
+Ensaio de filtro ativo GRIDCON ACF XW (Maschinenfabrik Reinhausen), 4 x 120 A, IGBT 3 níveis, 20 kHz, em chiller para data center.
+Carga 820-910 A, 570-595 kW. THDu 15 % -> < 5 %; THDi 27 % -> 2-3 %. Analisador A. Eberle PQ-Box 300.
+Controle por ordem ímpar (3ª a 51ª): compensação por corrente ou por tensão, simultâneas em ordens diferentes (segundo o autor).
+Imagens = capturas de tela das figuras da publicação (10/12/2026). Uso interno; para publicar, pedir autorização ao autor.
+
+Documentos do fabricante (públicos, baixados em 29/12/2026):
+- GRIDCON_ACF_folheto_2025_XW_3W.pdf  (reinhausen.com, F0327502, 01/25): XW 19", 3/4 fios, até 600 A e 480 V, 5 IPU por gabinete; 3W até 690 V, 500 A.
+- GRIDCON_ACF_folheto_2015_dados_tecnicos.pdf (cópia no site da VOLTA, F0327500): geração anterior. 1ª-51ª (50 Hz) / 1ª-41ª (60 Hz), todas simultâneas;
+  pico 2 x nominal; resposta << 1 ms; perdas < 2,5 %; 10 kHz (industrial) / 20 kHz (building); LCL + filtro EMC; 3 níveis, 12 IGBT.
+- GRIDCON_data_centers_2025.pdf (F0436100, 10/25).
+- Entrevista ONLOAD 04/2017 (onload.reinhausen.com, T. Knispel): "fast resonance detection" e função "Limit U"; adapta os parâmetros se a impedância da rede muda.
+Sem ficha técnica nem manual do XW: nº de ordens, modos por ordem e 20 kHz do XW vêm só da publicação do LinkedIn.
+
+Literatura sobre a oscilação de comutação (baixada em 29/12/2026):
+- IEEE_TIA_2013_Hoevenaars_...pdf: "commutation notches and voltage ringing"; o entalhe excita a ressonância da rede, muitas vezes criada
+  pelos filtros de EMC dos inversores; solução do artigo = filtro passivo de espectro largo.
+- IEEE_2007_Evans_Johnson_...pdf (autor do fabricante AccuSine): filtro ativo de banda larga (resposta 100 us) "quase eliminou" os entalhes;
+  filtro seletivo por FFT (~40 ms, 15-20 ordens) dificilmente chega a 5 % de THDi.
+- Akagi 1996 (detecção de tensão = resistor harmônico) – só a referência, sem PDF.
+Conclusão da pesquisa: fenômeno conhecido; amortecimento da oscilação NÃO aparece como função padrão em norma nem em manual consultado.
+
+Pergunta preparada para o autor no LinkedIn (o engenheiro publica, se quiser):
+"Thank you for sharing these results and waveforms. One question: in addition to compensating the classic harmonic orders, the filter also
+seems to eliminate the oscillations after each commutation in the current waveform. How does it manage to do that? Is there any special
+configuration for this case?"
