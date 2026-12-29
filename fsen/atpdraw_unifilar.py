@@ -400,7 +400,7 @@ def gerar_unifilar(deck, arquivo: str, titulo: str = "", rot: Dict[str, str] | N
         if ch[0] == "rede":
             pinos = [(ext[0], 0, hp)]
         s.extend(_grupo(x, y, _asc(f"{ch[0]}{ch[1] or ''}").upper()[:10], tipo, linhas, pinos, _interior(bl[ch], bases, ext),
-                        obs or re.sub(r"[\n|]+", " ", str(rot.get(f"{ch[0]}{ch[1] or ''}", rot.get(ch[0], "")))), _ordem(bl[ch])))
+                        obs or re.sub(r"[\n|]+", " ", str(rot.get(f"{ch[0]}{ch[1] or ''}", rot.get({"ahf": "modulo"}.get(ch[0], ch[0]), "")))), _ordem(bl[ch])))
         for _n, px, py in pinos:
             D.pontos.add((x + px, y + py))
         feito.add(ch)
@@ -520,7 +520,7 @@ def gerar_unifilar(deck, arquivo: str, titulo: str = "", rot: Dict[str, str] | N
         notas += _nota(x + 14, yy + 222, rot.get("cabo_m", "Cabo do motor"), 8)
         D.fio(x, yy + 260, x, yy + 280)
         grupo(("motor", k), x, yy + 320, "motor", [], [n_mot(k)])
-        notas += _nota(x - 36, yy + 346, rot.get("motor", "Motor"), 8)
+        notas += _nota(x - 36, yy + 354, rot.get("motor", "Motor"), 8)
     if ("controle", 0) in bl:
         s[:0] = _grupo(x_e - 60, y4 + 140, "PWMCOMUM", "controle", ["CONTROLE", "PWM comum"], [], _interior(bl[("controle", 0)], bases, []), "", 1)
         feito.add(("controle", 0))
