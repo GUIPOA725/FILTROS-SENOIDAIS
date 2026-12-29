@@ -31,12 +31,19 @@ FASES = "ABC"
 
 
 def ordens_controle(r) -> List[int]:
-    """Ordens que o controle seletivo compensa: lista explícita, ou as ímpares até a ordem efetiva (faixa em Hz incluída);
-    com limite de N ordens simultâneas ficam as N primeiras características de 6 pulsos (5, 7, 11, 13, …)."""
+    """Ordens que o controle seletivo compensa: lista explícita (ordens_ahf), ou as características de 6 pulsos (6k ± 1)
+    até a ordem efetiva (faixa em Hz incluída); com limite de N ordens simultâneas ficam as N primeiras.
+
+    Por que a 3ª e as demais triplas NÃO entram por padrão (verificado em simulação, 29/12/2026, sem validação de campo):
+    com carga de retificadores de 6 pulsos, a oscilação do barramento CC dos inversores (ressonância indutor–capacitor,
+    ≈ 126 Hz no caso de teste) aparece no lado CA em ≈ 66 e ≈ 186 Hz. A janela de um ciclo da ordem 3 (180 Hz) enxerga os
+    186 Hz com fase errada e o filtro passa a realimentar essa oscilação: a corrente da carga ficou oscilando entre as
+    fases (1100 a 2700 A) e não houve regime. Só com as ordens características o caso é estável. Quem precisar da 3ª
+    informa a lista em ordens_ahf e confere a estabilidade no resultado."""
     if getattr(r, "ordens_ahf", None):
         hs = sorted(int(h) for h in r.ordens_ahf if 2 <= int(h) <= r.h_ef)
     else:
-        hs = [h for h in range(3, r.h_ef + 1, 2)]
+        hs = [h for h in range(5, r.h_ef + 1) if h % 6 in (1, 5)]
     nmax = int(getattr(r, "ordens_max", 0) or 0)
     if nmax and len(hs) > nmax:
         car = [h for h in hs if h % 6 in (1, 5)]
@@ -364,8 +371,10 @@ def ramos_conversor(r, ramo) -> List[str]:
             if r.niveis == 3:
                 out.append(ramo(f"SO{k}{sg}", f"YO{sg}", R=Ron))
             out.append(ramo(f"SN{k}{sg}", f"YN{sg}", R=Ron))
-            out.append(ramo(f"VAF{k}{sg}", f"XU{k}{sg}", R=1e-3))                         # série com o diodo superior
-            out.append(ramo(f"YDN{sg}", f"XL{k}{sg}", R=1e-3))                             # série com o diodo inferior
+            # cada diodo tem a sua chave de tempo em série (chaves_conversor); 1 MΩ em paralelo com ela só para o nó
+            # do diodo não ficar solto depois que a chave abre
+            out.append(ramo(f"VAF{k}{sg}", f"XU{k}{sg}", R=1e6))
+            out.append(ramo(f"YN{sg}", f"XL{k}{sg}", R=1e6))
             out.append(ramo(f"VAF{k}{sg}", f"YP{sg}", R=500.0, C=0.01e-6))                # amortecimento das chaves
             out.append(ramo(f"YN{sg}", f"VAF{k}{sg}", R=500.0, C=0.01e-6))
     return out
@@ -383,12 +392,14 @@ def chaves_conversor(r, no, f, t_pre, t_dio) -> List[str]:
             if r.niveis == 3:
                 out.append(("13" + no(f"VAF{k}{sg}") + no(f"SO{k}{sg}")).ljust(70) + f"GO{k}{sg}".ljust(6) + "   0")
             out.append(("13" + no(f"VAF{k}{sg}") + no(f"SN{k}{sg}")).ljust(70) + f"GN{k}{sg}".ljust(6) + "   0")
-            out.append(("11" + no(f"XU{k}{sg}") + no(f"YDP{sg}")).ljust(79) + "0")
+            out.append(("11" + no(f"XU{k}{sg}") + no(f"YP{sg}")).ljust(79) + "0")
             out.append(("11" + no(f"XL{k}{sg}") + no(f"VAF{k}{sg}")).ljust(79) + "0")
+            # Diodos em antiparalelo: ligados só até o controle habilitar. Uma chave de tempo POR DIODO: com um nó comum
+            # aos três diodos (versão anterior) o diodo que estava fechado levava um passo para abrir quando outra fase
+            # comutava, e duas fases ficavam ligadas por 2 mΩ nesse passo (85 kA por 0,2 µs, ~100 kW de perda falsa).
+            out.append("  " + no(f"VAF{k}{sg}") + no(f"XU{k}{sg}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
+            out.append("  " + no(f"YN{sg}") + no(f"XL{k}{sg}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
         out.append("  " + no(f"YP{sg}") + no(f"YQ{sg}") + f(t_pre, 10) + f(100.0, 10) + f(0.0, 10))
-        # diodos em antiparalelo: ligados só até o controle habilitar (abrem 20 µs antes, com margem de corrente alta)
-        out.append("  " + no(f"YDP{sg}") + no(f"YP{sg}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
-        out.append("  " + no(f"YN{sg}") + no(f"YDN{sg}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
     return out
 
 

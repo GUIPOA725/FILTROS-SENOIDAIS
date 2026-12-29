@@ -121,6 +121,7 @@ class RedeHF:
     ki_malha: float = 0.3            # ganho do integrador por ordem em malha fechada (por ciclo) – PREMISSA
     f_malha_vcc: float = 15.0        # Hz – banda da malha de tensão CC – PREMISSA
     R_pre_ahf: float = 0.5           # Ω – pré-carga do barramento (acelerada: só encurta a simulação)
+    Ron_ahf: float = 1e-3               # Ω por chave da ponte (condução; PREMISSA) – também exigido pelo ATP entre chaves
     Cy_ahf_uf: float = 0.0           # µF por módulo do ponto médio CC à terra (EMC do filtro) – sem dado: 0
     f_max_hz: float = 0.0            # v1.63.0 – limite de compensação em FREQUÊNCIA (Hz); 0 = vale só hmax. Fabricantes limitam em Hz,
     #                                  não em ordem: GRIDCON ACF "1st .. 51st harmonic (50 Hz) // 1st .. 41st harmonic (60 Hz)" (folheto
