@@ -108,6 +108,8 @@ class RedeHF:
     #                                  portadora), ang_graus (ângulo da tensão de saída). Vazio = n_drv inversores iguais
     motor_modelo: str = "fcem"       # "fcem": dispersão + força contraeletromotriz (modelo do senoidal); "rl": R-L fixo (antigo)
     comp_vcc: bool = True            # o inversor corrige a modulação pela tensão CC medida (tensão de saída constante)
+    tau_vcc_ms: float = 10.0         # v1.64.0 – filtro da tensão CC medida (PREMISSA); 0 = correção instantânea, que faz o barramento
+    #                                  oscilar a ~155 Hz: a medição da CASAN não mostra isso (validacao/motores/casan_oscilacao_medida.py)
     cabo_mot_secao_mm2: float = 0.0  # > 0: R, L, Cpg e Cpp do cabo do motor vêm da tabela do senoidal para esta seção
     cabo_mot_par: int = 0            # condutores em paralelo por fase no cabo do motor (0 = o mesmo do alimentador)
     cabo_mot_Cpp_nf_m: float = 0.125 # nF/m fase–fase (tabela do senoidal: Cpp = Cpg/2)
@@ -506,7 +508,13 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                 a(f"90DCN{s_}")
                 a(_tacs98("VDC" + s_, f"DCQ{s_}-DCN{s_}"))
                 v0 = 0.7 * 1.35 * r.V
-                a(_tacs98("VDX" + s_, f"(VDC{s_}+{v0:.1f}+ABS(VDC{s_}-{v0:.1f}))/2"))
+                vm = "VDC" + s_
+                if r.tau_vcc_ms > 0:                           # 1ª ordem: bloco 1/(1 + tau·s) do TACS (LO_PASS no ATPDraw)
+                    a(f" 1VDF{s_:<5s}+VDC{s_:<3s}".ljust(50) + "    1.")
+                    a("        1.        0.")
+                    a("        1." + f"{r.tau_vcc_ms / 1e3:10.6f}")
+                    vm = "VDF" + s_
+                a(_tacs98("VDX" + s_, f"({vm}+{v0:.1f}+ABS({vm}-{v0:.1f}))/2"))
                 amp = f"MVR*{2 * Vp_m:.3f}/VDX{s_}"
             else:
                 amp = f"MVR*{r.m_inv:.5f}"

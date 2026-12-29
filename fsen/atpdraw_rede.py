@@ -41,6 +41,13 @@ def _num(s):
     return float(s) if s else 0.0
 
 
+def passa_baixa(D, x, y, nome, expr, ordem) -> None:
+    """Componente original LO_PASS (K, tau) do ATPDraw; expr = "LO_PASS <entrada> <tau>"."""
+    _t, ent, tau = expr.split()
+    D.comp("LO_PASS", x, y, _nos("LO_PASS", {"IN": ent, "OUT": nome}), _dados("LO_PASS", K=1, tau=float(tau)), caption=nome, ordem=ordem,
+           comentario=f"Filtro passa-baixa do TACS: {nome} = {ent} / (1 + {tau} s)")
+
+
 def ler_deck(texto: str) -> Dict[str, Any]:
     """Cartões do deck gerado pela plataforma ($VINTAGE,1 nos ramos) → listas de elementos."""
     L = texto.splitlines()
@@ -60,6 +67,9 @@ def ler_deck(texto: str) -> Dict[str, Any]:
             c = L[i]
             if c.startswith("98"):
                 d["tacs98"].append((c[2:8].strip(), c.split("=", 1)[1]))
+            elif c.startswith(" 1"):                         # bloco 1/(1 + tau·s): fica na mesma sequência das expressões 98
+                d["tacs98"].append((c[2:8].strip(), f"LO_PASS {c[11:17].strip()} {_num(L[i + 2][10:20]):g}"))
+                i += 2
             elif c.startswith(("90", "91")):
                 d["tacs_in"].append((int(c[:2]), c[2:8].strip()))
             elif c.startswith("27"):                         # saídas do MODELS que comandam chaves (modelo completo do AHF)
@@ -453,6 +463,9 @@ def gerar_xml_rede(deck: Dict[str, Any], arquivo: str, titulo: str = "FSEN", res
                comentario=f"TACS {tp} {no} ({'tensao do no' if tp == 90 else 'corrente da chave'})")
     for j, (nome, expr) in enumerate(d["tacs98"]):
         ordem += 1
+        if expr.startswith("LO_PASS "):
+            passa_baixa(D, X0 + 110 * (j % 16), Y0 - 700 + 90 * (j // 16) + 90 * ((len(d["tacs_in"]) - 1) // 16), nome, expr, ordem)
+            continue
         D.comp("FORTRAN1", X0 + 110 * (j % 16), Y0 - 700 + 90 * (j // 16) + 90 * ((len(d["tacs_in"]) - 1) // 16 - 0),
                [dict(nome="OUT", valor=nome, px=0, py=20, kind=None)], [("Type", "Use 98", "98")], caption=nome, ordem=ordem,
                datastring=expr, comentario=f"TACS 98 {nome} = {expr}")
@@ -543,11 +556,11 @@ def conferir(deck: Dict[str, Any], arquivo: str) -> Dict[str, Any]:
     return dict(ramos=(len(d["ramos"]), ramos_xml), medidores=(len(d["med"]), med_xml), diodos=(len(d["diodos"]), n("DIODE")),
                 chaves_tacs=(len(d["sw13"]), n("SW_TACS")), chave_tempo=(len(d["swt"]), n("SWITCHTC")),
                 fontes14=(len(d["f14"]), n("AC1PH")), fontes60=(len(d["f60"]), n("TACSSOUR")),
-                tacs98=(len(d["tacs98"]), n("FORTRAN1")), tacs_entradas=(len(d["tacs_in"]), n("EMTP_OUT")),
+                tacs98=(len(d["tacs98"]), n("FORTRAN1") + n("LO_PASS")), tacs_entradas=(len(d["tacs_in"]), n("EMTP_OUT")),
                 tacs27=(len(d["tacs27"]), 9 * n("MODEL") or sum(l.startswith("27") or "<datastring>27" in l for l in x.splitlines())),   # MODEL do ATPDraw: 3 saídas trifásicas, os cartões 27 são dele
                 models=(bool(d["models"]), "ENDMODEL" in x),
                 nos_encostados=curtos(arquivo),
                 ok=not curtos(arquivo) and all(a == b for a, b in ((bool(d["models"]), "ENDMODEL" in x),(len(d["ramos"]), ramos_xml), (len(d["med"]), med_xml), (len(d["diodos"]), n("DIODE")),
                                            (len(d["sw13"]), n("SW_TACS")), (len(d["swt"]), n("SWITCHTC")), (len(d["f14"]), n("AC1PH")),
-                                           (len(d["f60"]), n("TACSSOUR")), (len(d["tacs98"]), n("FORTRAN1")),
+                                           (len(d["f60"]), n("TACSSOUR")), (len(d["tacs98"]), n("FORTRAN1") + n("LO_PASS")),
                                            (len(d["tacs_in"]), n("EMTP_OUT")))))

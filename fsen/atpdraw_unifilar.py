@@ -318,6 +318,9 @@ def _interior(b, bases, externos) -> List[str]:
         D.comp("EMTP_OUT", X0 + 110 * j, y, R._nos("EMTP_OUT", {"Probe": n}), R._dados("EMTP_OUT", Type=tp, T_sta=-1, T_sto=1000), caption=n, ordem=o)
     y += 90 if b["tin"] else 0
     for j, (o, n, e) in enumerate(b["tacs"]):
+        if e.startswith("LO_PASS "):
+            R.passa_baixa(D, X0 + 110 * (j % 8), y + 90 * (j // 8), n, e, o)
+            continue
         D.comp("FORTRAN1", X0 + 110 * (j % 8), y + 90 * (j // 8), [dict(nome="OUT", valor=n, px=0, py=20, kind=None)], [("Type", "Use 98", "98")],
                caption=n, ordem=o, datastring=e, comentario=f"TACS 98 {n} = {e}")
     y += 90 * ((len(b["tacs"]) + 7) // 8) + 100
