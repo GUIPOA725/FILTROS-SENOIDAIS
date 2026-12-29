@@ -264,6 +264,17 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     elif _mm["med"]:
         st.info(f"ATP com a carga MEDIDA: {_mm['P'] / 1e3:.0f} kW, FP {_mm['fp']:.2f}, THDi {_mm['thdi']:.1f} % "
                 f"(h{min(_mm['fontes'])}–h{max(_mm['fontes'])}); ângulos {'medidos' if _mm['ang_med'] else 'PREMISSA 6 pulsos'}.")
+    # v1.63.0: nível do modelo do FILTRO (o da carga é o de cima)
+    _ma = ["referencia", "completo"]
+    p.atp_modelo_ahf = st.selectbox("Modelo do filtro ativo no estudo ATP", _ma,
+        index=_ma.index(getattr(p, "atp_modelo_ahf", "referencia")) if getattr(p, "atp_modelo_ahf", "referencia") in _ma else 0,
+        key=f"at_modahf_{tipo}",
+        format_func=lambda v: {"referencia": "referência calculada (padrão) – filtro ideal, limite superior de desempenho",
+                               "completo": "completo – conversor de 3 níveis, barramento CC e controle digital (3 fases 3 fios)"}[v],
+        help="Completo: ponte com chaves, capacitor CC, filtro de saída e controle amostrado em MODELS (detecção por ordem, atraso, limites, "
+             "tempo morto). Leva 1 a 3 min por caso. Filtro de saída, ganhos, capacitor CC e tempo morto são PREMISSA; sem validação de campo.")
+    if p.atp_modelo_ahf == "completo" and tipo == "svg":
+        st.warning("Modelo completo do SVG (só reativo) ainda não foi conferido – use o resultado só como teste.")
     # v1.49.7 (REQ-ATV-007): inversor REAL de campo – é o caso padrão do estudo ATP; os demais casos são opcionais
     with st.expander("Inversores de campo – dados reais para o estudo ATP", expanded=False):
         st.caption("O estudo ATP roda por padrão UM caso: o inversor real (entrada e chaveamento pelo manual/plaqueta), o AHF "

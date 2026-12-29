@@ -146,7 +146,7 @@ class RedeHF:
     eta_comp: float = 0.95           # eficiência de compensação na maior ordem (hmax) – define o erro de fase residual depois da
     #                                  compensação do atraso digital: |1 − e^(−jε)| = 1 − η (PREMISSA: fabricantes de AHF SiC declaram
     #                                  > 95 % até a 51ª; o atraso bruto de 1,5 amostra sem compensação deixaria 35–69 % na 50ª)
-    niveis: int = 2                  # 2 = ponte 2 níveis (lado da segurança); 3 = NPC/T-type com PWM de portadoras empilhadas
+    niveis: int = 3                  # 3 = NPC/T-type, PWM de portadoras empilhadas (padrão, SiC e IGBT – decisão 29/12/2026); 2 = ponte 2 níveis
     grupos: int = 1                  # 1 = portadoras em fase (lado da segurança); 2 = dois grupos de módulos com portadoras a 180°
     comp_harm: bool = True           # compensa as harmônicas da carga (AHF)
     comp_reativo: bool = False       # compensa a corrente reativa fundamental da carga (SVG, ou AHF com correção de FP)
@@ -1278,8 +1278,11 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
         hh = A[4:2 * r.hmax + 1:2]
         from . import atp_ahf_models as _AM
         out["arquivos"].append(a1)
-        out.update(com=p1, ref={k: [] for k in FASES}, I_harm_necessaria=math.sqrt(float(np.sum(hh ** 2)) / 2),
-                   fator_limite=1.0, convergencia=[metricas(p1, r)["THDi_rede_%"]], modelo=_AM.descricao(r, kw.get("dt", 2e-7)))
+        _nec = math.sqrt(float(np.sum(hh ** 2)) / 2)
+        # parcela da corrente pedida que cabe no limite total do controle (0,98·Inom, o mesmo do MODEL)
+        _lim = min(1.0, 0.98 * r.n_mod * r.I_mod / _nec) if _nec > 0 and r.comp_harm else 1.0
+        out.update(com=p1, ref={k: [] for k in FASES}, I_harm_necessaria=_nec,
+                   fator_limite=_lim, convergencia=[metricas(p1, r)["THDi_rede_%"]], modelo=_AM.descricao(r, kw.get("dt", 2e-7)))
         return out
     # estimativa inicial: com o AHF a tensão da barra fica senoidal → a carga é a que um barramento senoidal alimentaria
     t, D = p0["t"], p0["dados"]
@@ -1504,12 +1507,12 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     # v1.53.0: topologia do conversor por tecnologia (catálogo do fabricante: IGBT CoePower 3 níveis NPC confirmado; SiC premissa)
     _tec = str(md.get("tecnologia") or (cat_fab or {}).get("tecnologia_padrao") or "IGBT")
     _top = ((cat_fab or {}).get("topologia") or {}).get(_tec) or {}
-    if _top.get("niveis"):
-        r = dataclasses.replace(r, niveis=int(_top["niveis"]))
+    r = dataclasses.replace(r, niveis=int(_top.get("niveis") or 3))           # v1.63.0: 3 níveis é o padrão (SiC e IGBT)
+    r = dataclasses.replace(r, modelo_ahf="completo" if getattr(ped, "atp_modelo_ahf", "referencia") == "completo" else "referencia")
     r = dataclasses.replace(r, t_morto_us=0.5 if _tec == "SiC" else 2.0)      # nível completo (PREMISSA por tecnologia)
     # v1.53.0: módulo SiC → roda também a linha IGBT do mesmo fabricante (topologia e fs do catálogo), mesmo filtro de saída
     _ti = ((cat_fab or {}).get("topologia") or {}).get("IGBT") or {}
-    _alt_igbt = (dict(fs=float(fs_cat or 20) * 1e3, niveis=int(_ti.get("niveis") or 2), tipo=_ti.get("tipo") or "")
+    _alt_igbt = (dict(fs=float(fs_cat or 20) * 1e3, niveis=int(_ti.get("niveis") or 3), tipo=_ti.get("tipo") or "")
                  if _tec == "SiC" and _ti else None)
     dr = drive_real(ped)                           # v1.49.7: o caso base É o inversor real de campo
     r = dataclasses.replace(r, lac_pct=dr["lac"], ldc_pct=dr["ldc"], fsw_inv=dr["fsw_khz"] * 1e3)
@@ -1553,7 +1556,12 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Conversor do AHF", f"{_tec}, {r.niveis} níveis" + (f" {_top.get('tipo')}" if _top.get("tipo") else "") + ", "
          + ("portadoras em fase" if r.grupos == 1 else f"{r.grupos} grupos com portadoras intercaladas"),
          (("fabricante: " + _top["fonte"]) if _top.get("confirmado") else (_top.get("fonte") or
-          "PREMISSA – topologia não publicada; 2 níveis = lado da segurança (mais ondulação)")) + "; portadoras em fase = lado da segurança"),
+          "PREMISSA – topologia não publicada por este fabricante; 3 níveis é a usual nos filtros ativos de BT (CoePower IGBT, TDK, Schaffner, Merus)")) + "; portadoras em fase = lado da segurança"),
+        ("Modelo do filtro ativo no ATP", *(
+            ("completo: conversor com chaves, barramento CC e controle digital em MODELS, 3 fases 3 fios",
+             f"tempo morto {r.t_morto_us:g} µs, {r.comp_morto * 100:.0f} % compensado, queda {r.v_cond:g} V, capacitor CC {r.Cdc_ahf_uf_mod:g} µF por módulo: ".replace(".", ",")
+             + "PREMISSA; sem validação de campo") if r.modelo_ahf == "completo" else
+            ("referência calculada e refinada por rodadas (fonte PWM ideal atrás do filtro de saída)", "limite superior de desempenho"))),
         ("Controle digital do AHF", f"amostragem {r.fsa / 1e3:g}".replace(".", ",") + f" kHz com retenção (ZOH); atraso compensado com erro residual de "
                                     f"{r.td_res() * 1e6:.1f}".replace(".", ",") + f" µs (eficiência {r.eta_comp * 100:.0f} % na {r.hmax}ª)",
          "PREMISSA – valor típico declarado por fabricantes de AHF SiC (> 95 % até a 51ª); sem compensação, o atraso de 1,5 amostra deixaria "
@@ -1953,7 +1961,7 @@ def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
         _te = f"{ai['fs'] / 1e3:g} kHz, {ai['niveis']}-level" + (f" {ai['tipo']}" if ai.get("tipo") else "")
         out.append(dict(id="RI", nome=f"Real – linha IGBT do fabricante ({_t}), mesmo filtro de saída",
                         nome_en=f"Real – manufacturer's IGBT line ({_te}), same output filter",
-                        r=dataclasses.replace(r, fs=ai["fs"], niveis=ai["niveis"]), extra=True))
+                        r=dataclasses.replace(r, fs=ai["fs"], niveis=ai["niveis"], t_morto_us=2.0), extra=True))
     for k in ext:
         if k == "Rh" and base.get("harm_v_med"):
             continue                               # fundo medido: o caso de fundo alto não se aplica
@@ -2315,14 +2323,19 @@ def caso_projeto_txt(est, lang="pt") -> List[str]:
     _rd = T(lang, " (rede a montante infinita – PREMISSA otimista)" if b.get("rede_infinita") else "",
             " (infinite upstream grid – optimistic ASSUMPTION)" if b.get("rede_infinita") else "")
     sim = "✔" if cp["ok"] and rs.get("tipo") == "garantido" else ("⚠" if cp["tdd_proj"] is not None and (cp["ok"] or rs.get("tipo") != "garantido") else "✖")
+    _comp = any(c["id"] == cp["caso"] and c["r"].modelo_ahf == "completo" for c in est["casos"])
+    _m_pt = ("AHF SIMULADO", "um AHF com conversor e controle digital completos, com ganhos, filtro de saída e tempo morto de PREMISSA e sem "
+             "validação de campo") if _comp else ("AHF IDEAL", "um AHF ideal (referência por FFT da carga em regime, realimentações sem atraso, "
+             "eficiência de 95 % na 50ª PREMISSA)")
+    _m_en = ("SIMULATED AHF", "an AHF with full converter and digital control, with ASSUMED gains, output filter and dead time and no field "
+             "validation") if _comp else ("IDEAL AHF", "an ideal AHF (reference from an FFT of the steady-state load, feedbacks without delay, "
+             "95 % efficiency at the 50th ASSUMED)")
     out.append(T(lang,
-        f"{sim} Desempenho – AHF IDEAL × caso de PROJETO (caso {cp['caso']}): o ATP representa um AHF ideal (referência por FFT da carga em "
-        f"regime, realimentações sem atraso, eficiência de 95 % na 50ª PREMISSA) – TDD {cp['tdd_ideal']:.1f} % é o LIMITE SUPERIOR de "
+        f"{sim} Desempenho – {_m_pt[0]} × caso de PROJETO (caso {cp['caso']}): o ATP representa {_m_pt[1]} – TDD {cp['tdd_ideal']:.1f} % é o LIMITE SUPERIOR de "
         f"desempenho, não a previsão. Caso de projeto com o THDi residual de {rs.get('pct', 0):g} % ({_tp[0]}): TDD ≈ "
         + (f"{cp['tdd_proj']:.1f} %" if cp["tdd_proj"] is not None else "–") + f" × limite {cl['tdd']:g} % (Isc/IL = {cp['isc'] / cp['IL']:.1f}"
         + _rd + f"; IL = {cp['IL']:.0f} A){_cl_pt}. Exigir do fabricante o THDi residual GARANTIDO à carga nominal ≤ {cl['tdd']:g} %.",
-        f"{sim} Performance – IDEAL AHF × DESIGN case (case {cp['caso']}): the ATP represents an ideal AHF (reference from an FFT of the "
-        f"steady-state load, feedbacks without delay, 95 % efficiency at the 50th ASSUMED) – TDD {cp['tdd_ideal']:.1f} % is the UPPER BOUND "
+        f"{sim} Performance – {_m_en[0]} × DESIGN case (case {cp['caso']}): the ATP represents {_m_en[1]} – TDD {cp['tdd_ideal']:.1f} % is the UPPER BOUND "
         f"of performance, not the prediction. Design case with a residual THDi of {rs.get('pct', 0):g} % ({_tp[1]}): TDD ≈ "
         + (f"{cp['tdd_proj']:.1f} %" if cp["tdd_proj"] is not None else "–") + f" × limit {cl['tdd']:g} % (Isc/IL = {cp['isc'] / cp['IL']:.1f}"
         + _rd + f"; IL = {cp['IL']:.0f} A){_cl_en}. The manufacturer must GUARANTEE the residual THDi at rated load ≤ {cl['tdd']:g} %."))
@@ -2475,9 +2488,9 @@ def conclusoes(est, lang="pt") -> List[str]:
                          "converter can follow."))
         else:
             out.append(T(lang, f"✔ {nm}: AHF precisa de {c['I_nec']:.0f} A de {c['cap']:.0f} A (folga {sobra:.0f} A, sem margem); THDi da rede "
-                               f"{c['sem']['THDi_rede_%']:.1f} % → {c['com']['THDi_rede_%']:.1f} % (AHF ideal); THDv {c['sem']['THDv_%']:.1f} % → {c['com']['THDv_%']:.1f} %.",
+                               f"{c['sem']['THDi_rede_%']:.1f} % → {c['com']['THDi_rede_%']:.1f} % ({'modelo completo' if c['r'].modelo_ahf == 'completo' else 'AHF ideal'}); THDv {c['sem']['THDv_%']:.1f} % → {c['com']['THDv_%']:.1f} %.",
                          f"✔ {nm}: AHF needs {c['I_nec']:.0f} A out of {c['cap']:.0f} A (headroom {sobra:.0f} A, no margin); grid THDi "
-                         f"{c['sem']['THDi_rede_%']:.1f} % → {c['com']['THDi_rede_%']:.1f} % (ideal AHF); THDv {c['sem']['THDv_%']:.1f} % → {c['com']['THDv_%']:.1f} %."))
+                         f"{c['sem']['THDi_rede_%']:.1f} % → {c['com']['THDi_rede_%']:.1f} % ({'full model' if c['r'].modelo_ahf == 'completo' else 'ideal AHF'}); THDv {c['sem']['THDv_%']:.1f} % → {c['com']['THDv_%']:.1f} %."))
     if "P0" in cs and "P3" in cs:
         a, b = cs["P0"], cs["P3"]
         ka = "I_inv_pico"

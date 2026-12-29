@@ -1,5 +1,14 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.63.0 – 29/12/2026 – Modelo completo do filtro ativo no ATP (3 fases 3 fios), com escolha na tela
+- **Modelo do filtro ativo no estudo ATP (escolha na tela):** "referência calculada" (o de antes, continua sendo o padrão) ou "completo" – conversor de 3 níveis com chaves, barramento CC, filtro de saída e controle digital em MODELS (`fsen/atp_ahf_models.py`). Também disponível por alternativa nos estudos de rede.
+- **3 fases 3 fios:** sem caminho de neutro e referência de corrente sem sequência zero. O modelo de 4 fios não existe.
+- **3 níveis é o padrão para SiC e IGBT** (decisão do Guilherme). Fabricante sem topologia cadastrada caía em 2 níveis; agora usa 3 (PREMISSA). No SiC da CoePower continua PREMISSA até a confirmação do fabricante.
+- **Correções do modelo completo durante a validação:** diodos de pré-carga com nó comum (perda falsa de ~100 kW); 3ª harmônica fora das ordens padrão (realimentava a oscilação do barramento CC dos inversores); malha de corrente comparando instantes diferentes (amplificava a faixa de 2 kHz).
+- **Resultado (simulação, sem validação de campo):** CASAN, 6 × 150 A IGBT: THDv 3,5–3,6 %; Fraport, 8 × 150 A SiC: THDv 0,9–1,0 %, THDi 1,2 %. Fraport sem reator nos inversores: o filtro satura (1189 de 1200 A, precisaria de 1715 A) e a THDi fica em 20,6 %.
+- **Limites:** filtro de saída, ganhos, capacitor CC e tempo morto são PREMISSA; perda das chaves não representada por inteiro (usar o catálogo); SVG, malha fechada e grupos intercalados não conferidos.
+- **Inversores das cargas em circuitos separados** (retificador, barramento CC, ponte, cabo e motor de cada um), sem equivalente.
+
 ## v1.62.0 – 29/12/2026 – Trafos em ramos separados no ATP e filtro ativo com referência convergida (CASAN)
 - **Transformadores sem equivalente:** os estudos de rede no ATP representam cada transformador em paralelo no seu próprio ramo (dispersão, capacitâncias e cabos). Os scripts de `validacao/casan_erab/` leem a rede do caso de campo (`dados/casos_campo/casan_erab_chapeco.yaml`), fonte única.
 - **Filtro ativo com referência convergida:** a referência de corrente do AHF é refeita em 5 iterações carga ↔ filtro e a convergência do THDi fica gravada em cada resultado (`convergencia_THDi`). Com 1 iteração o caso CASAN dava 8,6 % de DTT; convergido dá 4,31–4,54 %.

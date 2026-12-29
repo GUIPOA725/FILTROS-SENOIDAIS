@@ -218,6 +218,7 @@ class PedidoAtivo:
     drv_fsw_khz: float = 0.0              # chaveamento do inversor (kHz); 0 = premissa 2 kHz
     drv_fonte: str = ""                   # fonte dos dados do inversor (manual, tabela, página, foto)
     atp_modelo_carga: str = "auto"          # v1.49.7 (REQ-ATV-010): "auto" | "inversores" | "medicao" (cargas mistas: corrente medida)
+    atp_modelo_ahf: str = "referencia"      # v1.63.0: modelo do filtro no ATP: "referencia" (refinada por rodadas) | "completo" (conversor + MODELS)
     harm_ang_graus: Dict[int, float] = field(default_factory=dict)   # ângulo de cada harmônica medida (° seno, fase A), se o analisador der
     atp_casos_extra: List[str] = field(default_factory=list)   # casos opcionais do ATP (o padrão é só o caso real)
     disj_reserva_a: float = 0.0           # corrente nominal dos disjuntores reserva existentes onde o filtro será ligado (0 = não informado)

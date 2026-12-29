@@ -140,10 +140,11 @@ def tela_estudo(pasta_saida):
                                            "q": st.column_config.NumberColumn("q", format="%.1f")})
         st.markdown("**Filtros ativos (AHF / SVG)** – uma alternativa por linha. O mesmo nome de um passivo acima forma um híbrido.")
         st.caption("fs, níveis e Vdc do módulo são do fabricante; o que não estiver no manual é PREMISSA. hmax = maior ordem compensada; "
-                   "g_tensao_s = modo resistor harmônico (S por fase).")
+                   "g_tensao_s = modo resistor harmônico (S por fase). Modelo do filtro: referencia = ideal (padrão); completo = conversor e controle digital.")
         da = st.data_editor(pd.DataFrame(atv or [dict(alternativa="", n_mod=None, I_mod=None, fs=None, niveis=None, Vdc_ahf=None, hmax=None,
-                                                      g_tensao_s=None, comp_harm=None, comp_reativo=None)]), num_rows="dynamic",
-                            use_container_width=True, hide_index=True, key=f"est_atv_{ver}")
+                                                      g_tensao_s=None, comp_harm=None, comp_reativo=None, modelo_ahf=None)]), num_rows="dynamic",
+                            use_container_width=True, hide_index=True, key=f"est_atv_{ver}",
+                            column_config={"modelo_ahf": st.column_config.SelectboxColumn("Modelo do filtro", options=["referencia", "completo"])})
         c_ed["alternativas"] = CC.alternativas_de_linhas(c, dp.to_dict("records"), da.to_dict("records"))
         st.caption(f"{len(c_ed['alternativas'])} alternativa(s): " + ", ".join(c_ed["alternativas"]) if c_ed["alternativas"] else "Nenhuma alternativa.")
 

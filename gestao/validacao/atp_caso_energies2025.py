@@ -9,7 +9,7 @@ V = 380.0; R = 11.75; Vdc = 1.35 * V; P = Vdc ** 2 / R
 base = HF.RedeHF(V=V, f1=50.0, S_tr=200e3, z_pct=4.0, xr_tr=3.0, C_tr=0.0, C_tr_serie=0.0, Rp_tr_fator=0.0,
                  P_drv=P, n_drv=1, lac_pct=0.0, ldc_pct=0.0, C_dc_uf_kw=0.05, Cx_uf=0.0, Cy_uf=0.0, saida_igbt=False,
                  cabo_m=1.0, cabo_par=1, cabo_C_nf_m=0.0, k_pel=0.0,
-                 n_mod=1, I_mod=25.0, Vdc_ahf=690.0, fs=15e3, L1_mod=3.56e-3, C_mod=0.05e-6, Rd_mod=50.0, L2_mod=5e-6,
+                 n_mod=1, I_mod=25.0, niveis=2, Vdc_ahf=690.0, fs=15e3, L1_mod=3.56e-3, C_mod=0.05e-6, Rd_mod=50.0, L2_mod=5e-6,
                  Kp=0.5 * 3.56e-3 / (250e-6 / 8), digital=True, fsa_fator=52.0 / 15.0, eta_comp=0.95, hmax=50)
 # calibração da fonte: THDv sem APF = 0,9 %
 res = {}

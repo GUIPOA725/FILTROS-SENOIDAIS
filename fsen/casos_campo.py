@@ -72,7 +72,7 @@ def rede(nome, n_drv=None, alternativa=None, **sobrepor):
 # ---------------------------------------------------------------- v1.62.0: banco de casos editável (telas_estudo.py)
 SECOES_EDITAVEIS = ("rede", "cargas", "calibracao_atp")   # viram tabela campo | valor | fonte na tela
 CAMPOS_ALT_PASSIVO = ("kvar", "h", "q", "tipo")            # um ramo por linha; tipo: sintonizado | passa_alta (amortecido, q = R/Xn)
-CAMPOS_ALT_ATIVO = ("n_mod", "I_mod", "fs", "niveis", "Vdc_ahf", "hmax", "g_tensao_s", "comp_harm", "comp_reativo")
+CAMPOS_ALT_ATIVO = ("n_mod", "I_mod", "fs", "niveis", "Vdc_ahf", "hmax", "g_tensao_s", "comp_harm", "comp_reativo", "modelo_ahf")
 
 
 def slug(texto):
@@ -231,7 +231,7 @@ def alternativas_de_linhas(caso, pas, atv):
         for k in CAMPOS_ALT_ATIVO:
             if not _n(l.get(k)):
                 v = l[k]
-                a[k] = bool(v) if k.startswith("comp_") else (int(v) if k in ("n_mod", "niveis", "hmax") else float(v))
+                a[k] = str(v) if k == "modelo_ahf" else bool(v) if k.startswith("comp_") else (int(v) if k in ("n_mod", "niveis", "hmax") else float(v))
     for nome, a in out.items():
         for k, v in (ant.get(nome) or {}).items():
             if k == "obs":

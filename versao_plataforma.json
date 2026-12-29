@@ -1,5 +1,5 @@
 {
- "versao": "1.62.0",
+ "versao": "1.63.0",
  "data": "2026-12-29",
- "resumo": "Trafos em ramos separados no ATP e filtro ativo com referência convergida (CASAN)"
+ "resumo": "Modelo completo do filtro ativo no ATP (3 fios), com escolha na tela"
 }
