@@ -725,7 +725,7 @@ def _atp_dupla_checagem(proj, cat, pasta_eng, cod, log):
         A.salvar_relatorio(res, os.path.join(pasta_atp, f"{cod}_Comparacao_Python_x_ATP.xlsx"))
         pngs = [A.grafico_comparacao(c, trab, os.path.join(pasta_atp, f"comparacao_{c['nome']}.png")) for c in casos]
         for f in os.listdir(trab):
-            if f.endswith((".atp", ".lis", ".bat", ".pl4", ".xml")):
+            if f.endswith((".atp", ".lis", ".bat", ".pl4", ".xml", ".png")):
                 shutil.copy(os.path.join(trab, f), pasta_atp)
         conv = all(l["convergiu"] for x in res for l in x["tabela"])
         div = [f"{x['ponto'].replace('Operação ', '')}: {l['grandeza']} (Py {l['python']:g} × ATP {l['atp']:g} {l['unidade']}, {l['dif_pct']:+.0f} %)"

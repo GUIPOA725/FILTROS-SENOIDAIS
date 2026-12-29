@@ -61,6 +61,30 @@ def amostragem(r, dt):
     return N, Ts, razao, n_port * r.f1
 
 
+def dizimacao(r, N):
+    """(Di, Dv): amostras somadas em cada posição da memória de um ciclo da DFT (corrente e tensão). (1, 1) = uma posição por amostra.
+
+    Só entra quando os módulos simulados um a um não cabem na memória do MODELS (6 × 666 ou 3 × 1334 posições cabem; 6 × 1334 não),
+    ou com dft_reduzida = True. Cada bloco guarda a média das amostras; o ganho e o atraso da média são corrigidos ordem a ordem, então
+    em regime o valor é o mesmo. A tensão só precisa da fundamental e aceita blocos maiores."""
+    G = max(1, int(r.grupos))
+    quer = getattr(r, "dft_reduzida", None)
+    if quer is False or (quer is None and G * N <= 4002):
+        return 1, 1
+    div = [d for d in range(1, N + 1) if N % d == 0]
+    Di = max(d for d in div if N / d >= 10 * max(r.h_ef, 25))      # 10 posições por período da maior ordem
+    Dv = Di if r.g_tensao_s else max(d for d in div if N / d >= 46)
+    return Di, Dv
+
+
+def _bloco(D, N, h):
+    """(ganho a corrigir, atraso em amostras) da média de D amostras na ordem h."""
+    if D == 1:
+        return 1.0, 0.0
+    x = math.pi * h / N
+    return D * math.sin(x) / math.sin(D * x), (D - 1) / 2.0
+
+
 def ganhos_vcc(r, Cdc_tot):
     """PI da tensão CC para banda de ≈ 15 Hz, amortecimento 0,7: planta C·dV/dt = 1,5·Vp·Ip/Vcc (Ip = pico da corrente ativa)."""
     Vp = r.V * math.sqrt(2 / 3)
@@ -106,8 +130,15 @@ def corrente_carga_modulo(r, g, k) -> str:
     return " + ".join(f"MA{k}{'' if x == 0 else x}" for x in range(G))
 
 
-def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
-    """Texto do MODEL do controle do grupo g (linhas ≤ 80 colunas)."""
+def relogio(r, g, G, fs_ef):
+    """(tn0, fr0) do módulo g. Sem sincronismo, o relógio do módulo (amostragem e portadora) é deslocado por inteiro."""
+    desl = fase_modulo(r, g) if getattr(r, "paralelo", "ideal") != "ideal" and G > 1 else 0.0
+    return desl / fs_ef, (1.0 - desl) if desl else fase_modulo(r, g)
+
+
+def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
+    """Texto do MODEL do controle de um módulo (linhas ≤ 80 colunas). Um texto só, usado por todos: repetido por módulo, 8 não cabiam
+    na memória do MODELS (KILL 642)."""
     N, Ts, razao, fs_ef = amostragem(r, dt)
     hs = ordens_controle(r) if r.comp_harm else []
     sel = getattr(r, "deteccao", "seletiva") == "seletiva"
@@ -116,6 +147,10 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     if hv:
         hs = [h for h in hs if h not in hv]
     nh, nv = len(hs), len(hv)
+    Di, Dv = dizimacao(r, N)
+    Mi, Mv = N // Di, N // Dv
+    gi1, di = _bloco(Di, N, 1)
+    gv1, dv_ = _bloco(Dv, N, 1)
     L1, Cf, Rd, L2 = r.lcl()
     Lc = (L1 + L2) * G                                  # indutância série do grupo (n/G módulos)
     Kp = r.k_corrente * Lc / Ts                         # escala com a indutância do grupo (nº de módulos)
@@ -133,6 +168,7 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     o = []
     a = o.append
     a(f"MODEL {nome}")
+    a("DATA tn0, fr0")                                   # início do relógio (s) e defasagem da portadora: só isto muda entre módulos
     a("INPUT vb[1..3], ig[1..3], ia[1..3], ic[1..3], vp, vn, vo")
     n6 = max(1, int(round(N / 6)))                      # média de 1/6 de ciclo: tira a ondulação de 360 Hz da tensão CC
     a("OUTPUT gp[1..3], go[1..3], gn[1..3]")
@@ -141,9 +177,11 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("  irq[1..3]" + (", vh[1..3], vz[1..3]" if ga > 0 else ""))
     a("  un[1..3], uo[1..3], hm[1..3], es[1..3], va1[1..3], vb1[1..3]")
     a("  ia1[1..3], ib1[1..3], s2[1..3]")
-    a(f"  bi[1..{3 * N}], bv[1..{3 * N}]")
+    a(f"  bi[1..{3 * Mi}], bv[1..{3 * Mv}]")
+    if Di > 1 or Dv > 1:
+        a("  xs[1..3], vs[1..3], qi, qv, pi1, pv1")
     if nh:
-        a(f"  ca[1..{3 * nh}], cb[1..{3 * nh}], hh[1..{nh}], gl[1..{nh}]")
+        a(f"  ca[1..{3 * nh}], cb[1..{3 * nh}], hh[1..{nh}], gl[1..{nh}]" + (f", gq[1..{nh}]" if Di > 1 else ""))
         if fechada:
             a(f"  ra[1..{3 * nh}], rb[1..{3 * nh}]")
     if nv:
@@ -154,9 +192,7 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a(f"  bd[1..{n6}]")
     a("INIT")
     a("  ns := 0")
-    # sem sincronismo, o relógio do módulo (amostragem e portadora) é deslocado por inteiro
-    desl = fase_modulo(r, g) if getattr(r, "paralelo", "ideal") != "ideal" and G > 1 else 0.0
-    a(f"  tnx := {desl / fs_ef:.10E}")
+    a("  tnx := tn0")
     a("  p := 0")
     a("  vf := 0")
     a("  xi := 0")
@@ -169,8 +205,11 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("  mz := 0")
     a("  tri := 0")
     a("  fr := 0")
-    a(f"  bi[1..{3 * N}] := 0")
-    a(f"  bv[1..{3 * N}] := 0")
+    a(f"  bi[1..{3 * Mi}] := 0")
+    a(f"  bv[1..{3 * Mv}] := 0")
+    if Di > 1 or Dv > 1:
+        for v in ("xs[1..3]", "vs[1..3]", "qi", "qv", "pi1", "pv1"):
+            a(f"  {v} := 0")
     for v in ("gp", "go", "gn", "m", "ir", "irp", "irq", "un", "uo", "hm", "es", "va1", "vb1", "ia1", "ib1"):
         a(f"  {v}[1..3] := 0")
     a("  s2[1..3] := 0")
@@ -196,7 +235,7 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
         for i, h in enumerate(hs, 1):
             lh = r.lim_ordem(h)
             lh = (lh * math.sqrt(2)) if lh is not None else 1e9
-            a(f"  hh[{i}] := {h}  gl[{i}] := {lh:.6G}")
+            a(f"  hh[{i}] := {h}  gl[{i}] := {lh:.6G}" + (f"  gq[{i}] := {_bloco(Di, N, h)[0]:.8f}" if Di > 1 else ""))
     if nv:
         a(f"  wa[1..{3 * nv}] := 0")
         a(f"  wb[1..{3 * nv}] := 0")
@@ -232,33 +271,63 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a(f"    ipk := {kpv:.6E} * ev + xi")
     a(f"    ipk := min({lim_pico / 2:.3f}, max(-{lim_pico / 2:.3f}, ipk))")
     a("  ENDIF")
+    if Di > 1 or Dv > 1:
+        for q_, p_, D_, M_ in (("qi", "pi1", Di, Mi), ("qv", "pv1", Dv, Mv)):
+            a(f"  {q_} := {q_} + 1")
+            a(f"  IF {q_} > {D_} THEN {q_} := 1 ENDIF")
+            a(f"  IF {q_} = {D_} THEN")
+            a(f"    {p_} := {p_} + 1")
+            a(f"    IF {p_} > {M_} THEN {p_} := 1 ENDIF")
+            a("  ENDIF")
     a("  FOR k := 1 TO 3 DO")
     a("    uo[k] := un[k]")                                   # a tensão calculada na amostra anterior entra agora (atraso de cálculo)
     if fechada:
         a(f"    x := {1.0 + r.erro_tc:.5f} * ig[k]")
     else:
         a(f"    x := {1.0 + r.erro_tc:.5f} * (ig[k] + ia[k])")
-    a(f"    j := (k - 1) * {N} + p")
-    a("    dx := x - bi[j]")
-    a("    bi[j] := x")
-    a("    dv := vb[k] - bv[j]")
-    a("    bv[j] := vb[k]")
+    if Di > 1 or Dv > 1:
+        for x_, s_, q_, p_, b_, d_, D_, M_ in (("x", "xs", "qi", "pi1", "bi", "dx", Di, Mi), ("vb[k]", "vs", "qv", "pv1", "bv", "dv", Dv, Mv)):
+            a(f"    {s_}[k] := {s_}[k] + {x_}")
+            a(f"    {d_} := 0")
+            a(f"    IF {q_} = {D_} THEN")
+            a(f"      j := (k - 1) * {M_} + {p_}")
+            a(f"      {d_} := {s_}[k] - {b_}[j]")               # soma do bloco (o 1/D já está em 2/N)
+            a(f"      {b_}[j] := {s_}[k]")
+            a(f"      {s_}[k] := 0")
+            a("    ENDIF")
+    else:
+        a(f"    j := (k - 1) * {N} + p")
+        a("    dx := x - bi[j]")
+        a("    bi[j] := x")
+        a("    dv := vb[k] - bv[j]")
+        a("    bv[j] := vb[k]")
     K2, A1 = 2.0 / N, 2 * math.pi / N
+    if Di > 1 or Dv > 1:
+        a(f"    w := {A1:.12E} * (ns - {dv_:.1f})")
+        a("    c := cos(w)")
+        a("    s := sin(w)")
+        a(f"    va1[k] := va1[k] + {K2 * gv1:.10E} * dv * c")
+        a(f"    vb1[k] := vb1[k] + {K2 * gv1:.10E} * dv * s")
+        a(f"    w := {A1:.12E} * (ns - {di:.1f})")
+        a(f"    ia1[k] := ia1[k] + {K2 * gi1:.10E} * dx * cos(w)")
+        a(f"    ib1[k] := ib1[k] + {K2 * gi1:.10E} * dx * sin(w)")
     a(f"    w := {A1:.12E} * ns")
     a("    c := cos(w)")
     a("    s := sin(w)")
-    a(f"    va1[k] := va1[k] + {K2:.10E} * dv * c")
-    a(f"    vb1[k] := vb1[k] + {K2:.10E} * dv * s")
-    a(f"    ia1[k] := ia1[k] + {K2:.10E} * dx * c")
-    a(f"    ib1[k] := ib1[k] + {K2:.10E} * dx * s")
+    if Di == 1 and Dv == 1:
+        a(f"    va1[k] := va1[k] + {K2:.10E} * dv * c")
+        a(f"    vb1[k] := vb1[k] + {K2:.10E} * dv * s")
+        a(f"    ia1[k] := ia1[k] + {K2:.10E} * dx * c")
+        a(f"    ib1[k] := ib1[k] + {K2:.10E} * dx * s")
     a("    y := 0")
     a("    tot := 0")
     if nh and sel:
         a(f"    FOR q := 1 TO {nh} DO")
         a(f"      jj := (k - 1) * {nh} + q")
-        a(f"      w := {A1:.12E} * hh[q] * ns")
-        a(f"      ca[jj] := ca[jj] + {K2:.10E} * dx * cos(w)")
-        a(f"      cb[jj] := cb[jj] + {K2:.10E} * dx * sin(w)")
+        a(f"      w := {A1:.12E} * hh[q] * " + (f"(ns - {di:.1f})" if Di > 1 else "ns"))
+        gq = " * gq[q]" if Di > 1 else ""
+        a(f"      ca[jj] := ca[jj] + {K2:.10E} * dx * cos(w){gq}")
+        a(f"      cb[jj] := cb[jj] + {K2:.10E} * dx * sin(w){gq}")
         if fechada:
             kc = float(getattr(r, "ki_malha", 0.3)) / N
             a(f"      ra[jj] := ra[jj] + {kc:.6E} * ca[jj] * rmp")
@@ -281,6 +350,8 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
         gS = r.g_tensao_s / G
         a(f"    FOR q := 1 TO {nv} DO")
         a(f"      jj := (k - 1) * {nv} + q")
+        if Dv > 1:
+            raise ValueError("modo por tensão com memória reduzida da DFT ainda não implementado")
         a(f"      w := {A1:.12E} * hw[q] * ns")
         a(f"      wa[jj] := wa[jj] + {K2:.10E} * dv * cos(w)")
         a(f"      wb[jj] := wb[jj] + {K2:.10E} * dv * sin(w)")
@@ -348,7 +419,7 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("mx := max(uo[1], max(uo[2], uo[3]))")
     a("mi := min(uo[1], min(uo[2], uo[3]))")
     a("mz := (mx + mi) / 2")
-    a(f"fr := t * {fs_ef:.6f} + {(1.0 - desl) if desl else fase_modulo(r, g):.4f}")
+    a(f"fr := t * {fs_ef:.6f} + fr0")
     a("fr := fr - trunc(fr)")
     a("tri := abs(2 * fr - 1)")
     a("FOR k := 1 TO 3 DO")
@@ -417,11 +488,13 @@ def secao_models(r, dt, t_ahf, rampa) -> List[str]:
         sg = "" if g == 0 else str(g)
         for k in FASES:
             L += [f"  GP{k}{sg}", f"  GO{k}{sg}", f"  GN{k}{sg}"]
-    for g in range(G):
-        L += modelo(r, g, G, dt, t_ahf, rampa, f"AHFC{g}")
+    L += modelo(r, G, dt, t_ahf, rampa, "AHFC")
+    fs_ef = amostragem(r, dt)[3]
     for g in range(G):
         sg = "" if g == 0 else str(g)
-        L.append(f"USE AHFC{g} AS AHFC{g}")
+        tn0, fr0 = relogio(r, g, G, fs_ef)
+        L.append(f"USE AHFC AS AHFC{g}")
+        L += ["DATA", f"  tn0 := {tn0:.10E}", f"  fr0 := {fr0:.4f}"]
         L.append("INPUT")
         for i, k in enumerate(FASES, 1):
             L.append(f"  vb[{i}] := MVB{k}")
@@ -509,7 +582,7 @@ def descricao(r, dt=2e-7) -> Dict[str, Any]:
     G = max(1, int(r.grupos))
     C = r.Cdc_ahf_uf_mod * 1e-6 * r.n_mod
     kpv, kiv = ganhos_vcc(r, C / G)
-    return dict(nivel="completo", ordens=ordens_controle(r), amostras_por_ciclo=N, f_amostragem=1 / Ts, f_portadora=fs_ef,
+    return dict(nivel="completo", ordens=ordens_controle(r), amostras_por_ciclo=N, amostras_por_bloco_dft=dizimacao(r, N), f_amostragem=1 / Ts, f_portadora=fs_ef,
                 avanco_amostras=2.0 - r.td_res() / Ts, Cdc_total_mF=C * 1e3, Kp_vcc=kpv, Ki_vcc=kiv, grupos=G, paralelo=getattr(r, "paralelo", "ideal") if G > 1 else "um conversor equivalente",
                 deteccao=getattr(r, "deteccao", "seletiva"), malha=getattr(r, "malha", "aberta"),
                 premissas=["LCL por módulo (L1_mod, C_mod, Rd_mod, L2_mod)", "capacitor do barramento CC por módulo (Cdc_ahf_uf_mod)",

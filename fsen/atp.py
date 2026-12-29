@@ -415,6 +415,11 @@ def desenhar_ao_lado(arquivo_atp: str) -> Optional[str]:
             texto = h.read()
         _DR.ao_lado(texto, xml + ".novo", os.path.basename(base))
         os.replace(xml + ".novo", xml)
+        try:                                             # figura do unifilar para os relatórios; sem ela a rede continua valendo
+            from .atpdraw_figura import figura
+            figura(xml)
+        except Exception:                                # noqa: BLE001
+            pass
         if os.path.exists(aviso):
             os.remove(aviso)
         return xml

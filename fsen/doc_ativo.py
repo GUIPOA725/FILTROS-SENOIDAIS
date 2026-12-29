@@ -1609,9 +1609,12 @@ def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
     for c in est["casos"]:
         for a_ in c["decks"]:
             shutil.copy(a_, pasta_atp)
-        for a_ in c.get("atpdraw") or []:               # v1.64.0: a mesma rede para abrir no ATPDraw
-            os.makedirs(os.path.join(pasta_hf, "ATPDraw"), exist_ok=True)
-            shutil.copy(a_, os.path.join(pasta_hf, "ATPDraw"))
+    from .atpdraw_pacote import montar as _mp            # v1.64.0: rede do ATPDraw pronta para abrir, rodar e comparar, com a referência
+    for c in est["casos"]:
+        for d_ in dict.fromkeys((c["decks"][0], next((x for x in c["decks"] if c.get("atpdraw") and x[:-4] + "_ATPDraw.xml" == c["atpdraw"][-1]), c["decks"][-1]))):
+            _r = _mp(d_, os.path.join(pasta_eng, "ATPDraw"), log=lambda *_: None)[0]
+            if not _r["ok"]:
+                log(f"   (rede do ATPDraw {os.path.basename(d_)} não gerada: {_r['erro']})")
     res["estudo_hf"] = dict(
         conclusoes_pt=HF.conclusoes(est, "pt"), conclusoes_en=HF.conclusoes(est, "en"),
         premissas=est["base"]["premissas"], pasta_atp=trab,

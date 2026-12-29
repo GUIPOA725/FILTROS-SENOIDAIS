@@ -168,9 +168,20 @@ class RedeHF:
     cabo_ahf_R: float = 0.0          # Ω por fase (60 Hz) do(s) alimentador(es) QGBT → painel do filtro em paralelo (cálculo elétrico)
     cabo_ahf_L: float = 0.0          # H por fase
     cabo_ahf_C: float = 0.0          # F por fase (equivalente estrela, total do alimentador)
+    paineis_ahf: List[int] = dataclasses.field(default_factory=list)   # v1.64.0 – módulos por painel, cada painel com o seu alimentador
+    #                                  (ex.: [4, 4] com grupos = 8). Vazio = um alimentador para todos. R, L e C acima são do conjunto
+    dft_reduzida: Optional[bool] = None   # memória da DFT por blocos (atp_ahf_models.dizimacao): None = só quando não couber no MODELS
     cabo_C_nf_m: float = 0.3         # nF/m por condutor (cabos unipolares 0,6/1 kV XLPE em trifólio, equivalente estrela) – PREMISSA
     k_pel: float = 0.0               # R(fs)/R(60 Hz) dos cabos (efeito pelicular e de proximidade); 0 = R constante (lado da segurança)
     f_pel: float = 0.0               # Hz – canto da célula de Foster ajustada para R(3 kHz) e R(fs) da IEC 60287-1-1
+    # v1.64.0 – transformador pronto do ATP (TRANSFORMER saturável, 3 unidades) preenchido com a placa; só com a lista `trafos`
+    trafo_modelo: str = "rl"         # "rl" (dispersão R-L por fase referida à BT) | "nativo" (componente do ATP/ATPDraw, MT na tensão real)
+    trafo_lig: str = "Dyn"           # Dyn | YNd | YNyn | Dd (fsen/trafo_atp.LIGACOES)
+    trafo_io_pct: float = 1.3        # % corrente a vazio (PREMISSA; por trafo: "io_pct")
+    trafo_po_w_kva: float = 1.55     # W/kVA de perdas a vazio (PREMISSA; por trafo: "po_w")
+    # capacitâncias que faltavam (PREMISSA de ordem de grandeza: o ensaio do trafo e os catálogos do painel substituem)
+    C_tr_ab: float = 1e-9            # F – entre alta e baixa, por trafo (só no modelo nativo, onde existe a MT real)
+    C_barra_nf: float = 0.0          # nF por fase à terra do barramento e dos disjuntores do QGBT, no nó da barra
     C_tr_serie: float = 1e-9         # F – capacitância série equivalente do enrolamento do trafo (ressonância própria ~ MHz) – PREMISSA
     # rodada auxiliar "barra senoidal" (estimativa inicial da referência): trafo em curto e fonte = tensão da barra
     trafo_curto: bool = False
@@ -226,7 +237,7 @@ class RedeHF:
         for t in self.trafos or []:
             Zb = self.V ** 2 / (float(t["kva"]) * 1e3)
             out.append((float(t["r_pct"]) / 100 * Zb, float(t["x_pct"]) / 100 * Zb / self.w1, float(t.get("cabo_R", 0.0)),
-                        float(t.get("cabo_L", 0.0)), float(t.get("C_tr", self.C_tr))))
+                        float(t.get("cabo_L", 0.0)), float(t.get("C_tr", self.C_tr)) + float(t.get("cabo_C", 0.0)) / 2))
         return out
 
     def _trafo_RX(self):
@@ -386,7 +397,21 @@ def _foster(R, L, k_pel, fs, f_pel):
     return R1, min(R1 / (2 * math.pi * f_pel), 0.5 * L)
 
 
-def _cabo_hf(n1, n2, R, L, C, k_pel, fs, w1, ramo, f_pel=0.0):
+def paineis_ahf(r) -> List[int]:
+    """Painel (0, 1, …) de cada grupo simulado do filtro ativo."""
+    G, p = max(1, int(r.grupos)), [int(x) for x in (getattr(r, "paineis_ahf", None) or []) if int(x) > 0]
+    if not p or r.cabo_ahf_L <= 0:
+        return [0] * G
+    if sum(p) != G:
+        raise ValueError(f"paineis_ahf {p} não soma os {G} módulos simulados")
+    return [i for i, n in enumerate(p) for _ in range(n)]
+
+
+def no_painel(p) -> str:
+    return "XB" + (str(p) if p else "")
+
+
+def _cabo_hf(n1, n2, R, L, C, k_pel, fs, w1, ramo, f_pel=0.0, meio=""):
     """v1.53.0 – cabo em π: C/2 – (R0 + L0 + (R1 ∥ L1)) – C/2. Com k_pel > 0 a resistência sobe de R0 (60 Hz) para ≈ k_pel·R0 em
     fs (efeito pelicular/proximidade): a indutância interna (≈ 20 % de L) fica em paralelo com R1 = (k_pel − 1)·R0. Devolve linhas."""
     out = []
@@ -394,7 +419,7 @@ def _cabo_hf(n1, n2, R, L, C, k_pel, fs, w1, ramo, f_pel=0.0):
         out.append(ramo(n1, "", R=0.01, C=C / 2))
     if k_pel and k_pel > 1 and R > 0:
         R1, L1 = _foster(R, L, k_pel, fs, f_pel)
-        mid = n2[:-1] + "S" + n2[-1]                        # nó do meio com a fase no fim (trifásico no ATPDraw)
+        mid = (meio or n2[:-1]) + "S" + n2[-1]                        # nó do meio com a fase no fim (trifásico no ATPDraw)
         out.append(ramo(n1, mid, R=max(R, 1e-6), L=L - L1))
         out.append(ramo(mid, n2, L=L1))
         out.append(ramo(mid, n2, R=R1))
@@ -602,14 +627,19 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                 if Cj:
                     a(_ramo(n_s, "", C=Cj))
                 a(_ramo(n_s, n_jun, R=max(cR * ft, 1e-6), L=cL * ft))
+            Cjun = sum(float(t.get("cabo_C", 0.0)) for t in r.trafos) / 2 + (0.0 if n_jun != f"TR{k}" else r.C_barra_nf * 1e-9)
+            if Cjun:                                          # outra ponta dos cabos do secundário
+                a(_ramo(n_jun, "", C=Cjun))
+            if n_jun != f"TR{k}" and r.C_barra_nf:
+                a(_ramo(f"TR{k}", "", C=r.C_barra_nf * 1e-9))
             if n_jun != f"TR{k}":
                 a(_ramo(n_jun, f"TR{k}", R=max(r.serie_R * ft, 1e-6), L=r.serie_L * ft))
             continue
         a(_ramo(n_tr, f"TR{k}", R=(Rt + r.serie_R) * ft, L=(Lt + r.serie_L) * ft))
         if r.Rp_tr_fator > 0 and not r.trafo_curto:
             a(_ramo(n_tr, f"TR{k}", R=r.Rp_tr_fator * Lt * ft * r.w1))
-        if r.C_tr:
-            a(_ramo(f"TR{k}", "", C=r.C_tr))
+        if r.C_tr or r.C_barra_nf:
+            a(_ramo(f"TR{k}", "", C=r.C_tr + r.C_barra_nf * 1e-9))
         if r.C_tr_serie and not r.trafo_curto:
             a(_ramo(n_tr, f"TR{k}", R=0.1, C=r.C_tr_serie))       # v1.53.0: capacitância série do enrolamento
     for j, rp in enumerate(r.passivo or []):                 # v1.60.0: filtro passivo sintonizado (estrela isolada por ramo)
@@ -731,9 +761,12 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                 a(_ramo(f"AC{k}{sg}", f"AO{k}{sg}", R=L2 * r.w1 / 30, L=L2))
             a(_ramo(f"NCF{sg}", "", R=1e6))
         if r.cabo_ahf_L > 0:                       # v1.53.0: alimentador(es) QGBT → painel do filtro
-            for k in FASES:
-                for ln in _cabo_hf(f"XB{k}", f"BUS{k}", r.cabo_ahf_R, r.cabo_ahf_L, r.cabo_ahf_C, r.k_pel, r.fs, r.w1, _ramo, r.f_pel):
-                    a(ln)
+            np_ = max(paineis_ahf(r)) + 1                  # um alimentador por painel; R, L, C do conjunto repartidos por igual
+            for p in range(np_):
+                for k in FASES:
+                    for ln in _cabo_hf(no_painel(p) + k, f"BUS{k}", r.cabo_ahf_R * np_, r.cabo_ahf_L * np_, r.cabo_ahf_C / np_, r.k_pel, r.fs,
+                                       r.w1, _ramo, r.f_pel, no_painel(p) if p else ""):
+                        a(ln)
     if ahf_c:
         for ln in _AM.ramos_conversor(r, _ramo):
             a(ln)
@@ -757,7 +790,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             for g in range(max(1, int(r.grupos))):
                 sg = "" if g == 0 else str(g)
                 a(_medidor(f"IM{k}{sg}", f"A1{k}{sg}"))       # corrente do conversor (grupo)
-                a(_medidor(f"AO{k}{sg}", f"XB{k}" if r.cabo_ahf_L > 0 else f"BUS{k}"))   # corrente injetada pelo AHF (grupo)
+                a(_medidor(f"AO{k}{sg}", no_painel(paineis_ahf(r)[g]) + k if r.cabo_ahf_L > 0 else f"BUS{k}"))   # corrente injetada pelo AHF (grupo)
                 a(_medidor(f"AC{k}{sg}", f"CF{k}{sg}"))       # corrente do capacitor do filtro de saída (grupo)
     for d in ([] if (med or vz) else drvs):
         s_ = d["s"]
@@ -817,7 +850,13 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     a("BLANK PLOT")
     a("BEGIN NEW DATA CASE")
     a("BLANK")
-    return dict(texto="\n".join(L) + "\n", tmax=tmax, dt=dt)
+    texto = "\n".join(L) + "\n"
+    if r.trafo_modelo == "nativo" and r.trafos and (r.scc_mva or sp) and not (vz or r.trafo_curto):
+        from . import trafo_atp as _TA
+        vazio = {i: _TA.placa(float(t["kva"]), r.V_mt, r.V, float(t.get("io_pct", r.trafo_io_pct)),
+                              float(t.get("po_w", r.trafo_po_w_kva * float(t["kva"]))), r.f1, r.trafo_lig) for i, t in enumerate(r.trafos, 1)}
+        texto = _TA.nativo(texto, r.V_mt, r.V, vazio, r.trafo_lig, r.C_tr_ab)
+    return dict(texto=texto, tmax=tmax, dt=dt)
 
 
 # ----------------------------------------------------------------------------------------------- análise
@@ -938,10 +977,12 @@ def _ser(D, chave):
 def _ser_ahf(D, g=0):
     """Corrente injetada pelo grupo g do AHF (o medidor vai à barra ou ao alimentador do filtro – v1.53.0)."""
     sg = "" if not g else str(g)
-    try:
-        return _ser(D, f"I:AOA{sg}-BUSA")
-    except KeyError:
-        return _ser(D, f"I:AOA{sg}-XBA")
+    for n in ["BUS"] + [no_painel(p) for p in range(9)]:
+        try:
+            return _ser(D, f"I:AOA{sg}-{n}A")
+        except KeyError:
+            pass
+    raise KeyError(f"I:AOA{sg}")
 
 
 def harm_referencia(pl4, r: RedeHF, lim_pct=0.3):
@@ -1314,8 +1355,31 @@ def ressonancias(f, Z, fmin=100):
 
 
 # ----------------------------------------------------------------------------------------------- execução
+def rotulos(r: RedeHF) -> Dict[str, str]:
+    """Textos do unifilar do ATPDraw com os dados do caso. O engenheiro pode trocar qualquer um no <caso>_rotulos.json."""
+    g = lambda x: f"{x:g}".replace(".", ",")
+    kw = r.P_drv / 1e3 / (r.n_drv if r.drv_separados else 1)    # P_drv é o total dos inversores
+    d = {"barra": f"QGBT - barra {g(r.V)} V", "inversor": f"{g(round(kw))} kW|6 pulsos", "motor": f"Motor {g(round(kw))} kW",
+         "cabo_e": f"Cabo de entrada\n{g(r.cabo_m)} m", "modulo": f"{g(r.I_mod * r.n_mod / max(1, int(r.grupos)))} A {g(round(r.fs / 1e3, 1))} kHz|ponte {r.niveis} niveis"}
+    if r.trafos:
+        for i, t in enumerate(r.trafos, 1):
+            d[f"trafo{i}"] = f"Trafo {i} - {g(float(t['kva']))} kVA\nZ {g(round(math.hypot(float(t['r_pct']), float(t['x_pct'])), 2))} %"
+    else:
+        d["trafo"] = f"Trafo {g(r.S_tr / 1e3)} kVA\nZ {g(r.z_pct)} %"
+    if r.cabo_ahf_L > 0:
+        d["cabo_ahf"] = "Cabo do filtro"
+    for i, p in enumerate(r.passivo or []):
+        d[f"passivo{i}"] = f"Filtro {i + 1}\n{g(float(p['kvar']))} kvar h {g(float(p['h']))}"
+    return d
+
+
 def rodar_caso(r: RedeHF, nome, pasta, ref=None, log=print, **kw):
     os.makedirs(pasta, exist_ok=True)
+    rj = os.path.join(pasta, nome + "_rotulos.json")
+    if not os.path.exists(rj):                           # não passa por cima do que o engenheiro editou
+        import json
+        with open(rj, "w", encoding="utf-8") as fh:
+            json.dump(rotulos(r), fh, ensure_ascii=False, indent=1)
     deck = gerar_deck(r, ref, titulo=f"FSEN {nome}", **kw)
     arq = os.path.join(pasta, nome + ".atp")
     with open(arq, "w", encoding="ascii", newline="\r\n") as fh:
@@ -1657,6 +1721,29 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     if _alt_igbt and _mc and "C_mod_uf" in _mc:                               # v1.64.0: a linha IGBT usa o filtro de saída medido nela
         _e = float(md.get("corrente_a") or 100) / float(_mc["I_mod"])
         _alt_igbt["lcl"] = dict(C_mod=float(_mc["C_mod_uf"]) * 1e-6 * _e, L2_mod=float(_mc["L2_mod_uh"]) * 1e-6 / _e, Rd_mod=float(_mc["Rd_mod_ohm"]) / _e)
+    if r.modelo_ahf == "completo":                 # v1.64.0: módulos em paralelo como o fabricante faz (IGBT: cada um lê o TC; SiC: mestre + CAN)
+        _par = str(getattr(ped, "atp_paralelo", "auto") or "auto")
+        r = dataclasses.replace(r, g_amort_s=float(getattr(ped, "atp_g_amort_s", 0.25) or 0.0))
+        if _par != "equivalente" and 1 < r.n_mod <= 10:
+            _tx = float(getattr(ped, "atp_taxa_comp", 0.0) or 0.0) or (1.0 if _tec == "SiC" else 0.95)
+            r = dataclasses.replace(r, grupos=r.n_mod, paralelo="mestre_can" if _tec == "SiC" else "independente", taxa_comp=_tx)
+            if len(_gab) > 1:                      # um alimentador por painel
+                _np = [int(g.get("n") or 0) for g in _gab]
+                if sum(_np) != r.n_mod or min(_np) < 1:       # há reserva desligada: módulos ligados repartidos entre os painéis
+                    _np = [r.n_mod // len(_gab) + (i < r.n_mod % len(_gab)) for i in range(len(_gab))]
+                r = dataclasses.replace(r, paineis_ahf=[n for n in _np if n > 0])
+        elif float(getattr(ped, "atp_taxa_comp", 0.0) or 0.0):
+            r = dataclasses.replace(r, taxa_comp=float(ped.atp_taxa_comp))
+    r = dataclasses.replace(r, C_barra_nf=float(getattr(ped, "atp_c_barra_nf", 0.0) or 0.0))
+    if getattr(ped, "atp_trafo_modelo", "rl") == "nativo":    # transformador do cliente = componente pronto do ATP, um por trafo
+        if not r.trafos:
+            _rx = 1 / r.xr_tr
+            _x = r.z_pct / math.sqrt(1 + _rx ** 2)
+            r = dataclasses.replace(r, trafos=[dict(nome="TR1", kva=r.S_tr / 1e3, r_pct=_rx * _x, x_pct=_x)])
+        _io, _po = float(getattr(ped, "atp_trafo_io_pct", 0) or 0), float(getattr(ped, "atp_trafo_po_w", 0) or 0)
+        r = dataclasses.replace(r, trafo_modelo="nativo", trafo_lig=str(ped.atp_trafo_lig), V_mt=float(ped.atp_v_mt), C_tr_ab=float(ped.atp_c_ab_nf) * 1e-9,
+                                trafos=[dict(t, **({"io_pct": _io} if _io else {}), **({"po_w": _po} if _po else {})) for t in r.trafos],
+                                scc_mva=r.scc_mva or 1e5)      # sem Scc informada a rede já era ideal: 100 GVA mantém isso e cria o nó da MT
     dr = drive_real(ped)                           # v1.49.7: o caso base É o inversor real de campo
     r = dataclasses.replace(r, lac_pct=dr["lac"], ldc_pct=dr["ldc"], fsw_inv=dr["fsw_khz"] * 1e3)
     if dr["cdc_uf_kw"]:
@@ -1672,6 +1759,11 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
          + "; X/R PREMISSA típica – o mesmo do cálculo de curto"),
         ("Rede a montante", (f"Scc {r.scc_mva:g} MVA no primário (R = 0,1·X)" if r.scc_mva else "barramento infinito (Scc não informada)"),
          "dado do projeto" if r.scc_mva else "PREMISSA – lado otimista para a IEEE 519 (Isc/IL maior) e para a distorção de tensão; pedir a Scc à concessionária"),
+        ("Transformador no ATP", (f"componente saturável pronto do ATP, ligação {r.trafo_lig}, MT {r.V_mt / 1e3:g} kV".replace(".", ",") if r.trafo_modelo == "nativo"
+                                  else "dispersão R-L por fase, referida à BT"),
+         "placa do cliente (potência, Z); corrente a vazio, perdas a vazio e curva B-H são PREMISSA quando não informadas"),
+        ("Capacitâncias da rede", f"alta-baixa do trafo {r.C_tr_ab * 1e9 if r.trafo_modelo == 'nativo' else 0:g} nF; barramento e disjuntores {r.C_barra_nf:g} nF por fase".replace(".", ","),
+         "PREMISSA de ordem de grandeza; trocar pelo ensaio do trafo e pelo catálogo do painel"),
         ("Capacitância do trafo (BT)", f"{r.C_tr * 1e9:.0f} nF por fase à terra; {r.C_tr_serie * 1e9:g} nF série do enrolamento",
          "PREMISSA – faixa típica de trafo de distribuição (CIGRE TB 577); pedir ao fabricante do trafo ou medir (FRA, IEEE C57.149)"),
         ("Cabos (alta frequência)", (f"modelo π: {r.cabo_C_nf_m:g} nF/m por condutor; resistência em {r.fs / 1e3:g} kHz = {r.k_pel:g} × a de 60 Hz").replace(".", ","),
@@ -2922,6 +3014,30 @@ PERGUNTAS = [
 ]
 
 
+def _pagina_rede(est, lang, W, pasta_saida, suf, sH1, sN, PageBreak, Paragraph, Image):
+    """Unifilar da rede simulada, tirado do mesmo .xml que abre no ATPDraw (REQ-REL-050)."""
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+
+    from . import atpdraw_figura as _F, atpdraw_unifilar as _U
+    c = next((c for c in est["casos"] if c["id"] == "R"), est["casos"][0])
+    xmls = [x for x in (c.get("atpdraw") or []) if os.path.exists(x)]
+    if not xmls:
+        return []
+    x = xmls[-1]
+    if lang != "pt":
+        x = _U.ingles(x, os.path.join(pasta_saida, f"ATPDraw_{c['id']}_{suf}.xml"))
+    png = _F.figura(x, os.path.join(pasta_saida, f"ATPDraw_{c['id']}_{suf}.png"))
+    if x != xmls[-1]:
+        os.remove(x)
+    if not png:
+        return []
+    lw, lh = ImageReader(png).getSize()
+    return [PageBreak(), Paragraph(T(lang, "4.2 Rede simulada no ATP/ATPDraw", "4.2 Network simulated in ATP/ATPDraw"), sH1), Image(png, W * mm, W * mm * lh / lw),
+            Paragraph(T(lang, f"Unifilar da rede do caso {c['id']}, lido do arquivo {os.path.basename(xmls[-1])}, que abre e roda no ATPDraw. Cada bloco contém o circuito completo do equipamento.",
+                        f"Single-line diagram of case {c['id']}, read from {os.path.basename(xmls[-1])}, which opens and runs in ATPDraw. Each block holds the full circuit of the equipment."), sN)]
+
+
 def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Dict[str, Any]:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
@@ -3127,6 +3243,7 @@ def relatorio(est, ped, cod, pasta_saida, versao="", lang="pt", log=print) -> Di
         st += [PageBreak(), Paragraph(f"4.1.{c['id']} – " + (c["nome"] if lang == "pt" else c["nome_en"]), sH2),
                tab(ind_h, [52, 30, 30, 68]), Spacer(1, 2 * mm), Paragraph(res_h, sN), Spacer(1, 2 * mm),
                Image(ph, W * mm, W * mm * 8 / 14), tab(lin_h, [12, 40, 26, 34, 40, 28])]
+    st += _pagina_rede(est, lang, W, pasta_saida, suf, sH1, sN, PageBreak, Paragraph, Image)
     st += [PageBreak(), Paragraph(T(lang, "5. Varredura de impedância", "5. Impedance scan"), sH1), Image(pz, W * mm, W * mm * 8.5 / 14)]
     for c in est["casos"]:
         st += [PageBreak(), Paragraph(f"6.{c['id']} – " + (c["nome"] if lang == "pt" else c["nome_en"]), sH1)]

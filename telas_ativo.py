@@ -281,6 +281,27 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
              "tempo morto). Leva 3 a 6 min por caso. CoePower IGBT: filtro de saída (lado da rede), tensão CC e 5ª conferidos com a unidade real de 150 A; o resto é PREMISSA. Não usar para a emissão acima de 2 kHz.")
     if p.atp_modelo_ahf == "completo" and tipo == "svg":
         st.caption("SVG no modelo completo: conferido em simulação no caso CASAN (reativo fixo, automático e junto com harmônicas); sem validação de campo.")
+    with st.expander("Rede e módulos no ATP/ATPDraw", expanded=False):
+        c1, c2, c3 = st.columns(3)
+        _tm, _tl, _pl = ["nativo", "rl"], ["Dyn", "YNd", "YNyn", "Dd"], ["auto", "separados", "equivalente"]
+        _ix = lambda l, v: l.index(v) if v in l else 0
+        p.atp_trafo_modelo = c1.selectbox("Transformador", _tm, index=_ix(_tm, p.atp_trafo_modelo), key=f"at_trm_{tipo}",
+                                          format_func=lambda v: {"nativo": "componente pronto do ATP (saturável)", "rl": "só a dispersão (R-L)"}[v])
+        p.atp_trafo_lig = c2.selectbox("Ligação do transformador", _tl, index=_ix(_tl, p.atp_trafo_lig), key=f"at_trl_{tipo}", disabled=p.atp_trafo_modelo == "rl",
+                                       format_func=lambda v: {"Dyn": "Δ-Y aterrado (padrão)", "YNd": "Y-Δ", "YNyn": "Y-Y", "Dd": "Δ-Δ"}[v])
+        p.atp_v_mt = c3.number_input("Tensão da média tensão (V)", 1000.0, 145000.0, float(p.atp_v_mt), 100.0, key=f"at_vmt_{tipo}")
+        p.atp_trafo_io_pct = c1.number_input("Corrente a vazio (%) – 0 = premissa", 0.0, 10.0, float(p.atp_trafo_io_pct), 0.1, key=f"at_io_{tipo}")
+        p.atp_trafo_po_w = c2.number_input("Perdas a vazio por trafo (W) – 0 = premissa", 0.0, 50000.0, float(p.atp_trafo_po_w), 50.0, key=f"at_trpo_{tipo}")
+        p.atp_c_ab_nf = c3.number_input("Capacitância alta-baixa do trafo (nF)", 0.0, 50.0, float(p.atp_c_ab_nf), 0.1, key=f"at_cab_{tipo}")
+        p.atp_c_barra_nf = c1.number_input("Capacitância do barramento e disjuntores (nF por fase)", 0.0, 100.0, float(p.atp_c_barra_nf), 0.1, key=f"at_cba_{tipo}")
+        if p.atp_modelo_ahf == "completo":
+            p.atp_paralelo = c2.selectbox("Módulos em paralelo", _pl, index=_ix(_pl, p.atp_paralelo), key=f"at_par_{tipo}",
+                                          format_func=lambda v: {"auto": "automático (um a um até 10 módulos)", "separados": "um a um, cada qual com seu controle",
+                                                                 "equivalente": "um conversor equivalente"}[v],
+                                          help="IGBT: cada módulo lê o TC e decide sozinho. SiC: TC no mestre e comunicação entre módulos.")
+            p.atp_g_amort_s = c3.number_input("Amortecimento ativo por módulo de 150 A (S)", 0.0, 1.0, float(p.atp_g_amort_s), 0.05, key=f"at_gam_{tipo}",
+                                              help="PREMISSA: o fabricante não publica o método. 0 = sem amortecimento.")
+            p.atp_taxa_comp = c1.number_input("Taxa de compensação – 0 = automático", 0.0, 1.0, float(p.atp_taxa_comp), 0.01, key=f"at_tx_{tipo}")
     # v1.49.7 (REQ-ATV-007): inversor REAL de campo – é o caso padrão do estudo ATP; os demais casos são opcionais
     with st.expander("Inversores de campo – dados reais para o estudo ATP", expanded=False):
         st.caption("O estudo ATP roda por padrão UM caso: o inversor real (entrada e chaveamento pelo manual/plaqueta), o AHF "

@@ -223,6 +223,17 @@ class PedidoAtivo(TrafosParalelo):
     drv_fonte: str = ""                   # fonte dos dados do inversor (manual, tabela, página, foto)
     atp_modelo_carga: str = "auto"          # v1.49.7 (REQ-ATV-010): "auto" | "inversores" | "medicao" (cargas mistas: corrente medida)
     atp_modelo_ahf: str = "referencia"      # v1.63.0: modelo do filtro no ATP: "referencia" (refinada por rodadas) | "completo" (conversor + MODELS)
+    # v1.64.0 – modelo completo: módulos em paralelo, amortecimento e taxa; trafo do cliente e capacitâncias da rede (REQ-SIM-016/018)
+    atp_paralelo: str = "auto"              # "auto" | "separados" (um circuito e um controle por módulo) | "equivalente" (um conversor só)
+    atp_g_amort_s: float = 0.25             # amortecimento ativo por módulo de 150 A (S); 0 = sem – PREMISSA
+    atp_taxa_comp: float = 0.0              # taxa de compensação; 0 = automático (0,95 com módulos IGBT independentes, 1 nos demais) – PREMISSA
+    atp_trafo_modelo: str = "nativo"        # "nativo" (transformador saturável pronto do ATP/ATPDraw) | "rl" (dispersão R-L por fase)
+    atp_trafo_lig: str = "Dyn"              # Dyn | YNd | YNyn | Dd
+    atp_v_mt: float = 13800.0               # tensão de linha da MT (V); 23,1 kV ou outra pela placa
+    atp_trafo_io_pct: float = 0.0           # corrente a vazio de placa (%); 0 = PREMISSA
+    atp_trafo_po_w: float = 0.0             # perdas a vazio de placa (W, por trafo); 0 = PREMISSA
+    atp_c_ab_nf: float = 1.0                # capacitância entre alta e baixa por trafo (nF) – PREMISSA até o ensaio
+    atp_c_barra_nf: float = 1.0             # barramento + disjuntores do QGBT, por fase à terra (nF) – PREMISSA
     harm_ang_graus: Dict[int, float] = field(default_factory=dict)   # ângulo de cada harmônica medida (° seno, fase A), se o analisador der
     atp_casos_extra: List[str] = field(default_factory=list)   # casos opcionais do ATP (o padrão é só o caso real)
     disj_reserva_a: float = 0.0           # corrente nominal dos disjuntores reserva existentes onde o filtro será ligado (0 = não informado)

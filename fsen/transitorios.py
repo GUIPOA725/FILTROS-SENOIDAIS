@@ -777,7 +777,7 @@ def gerar(ped, res, pasta, cod, log=print, pasta_atp_trabalho=None):
         dst = os.path.join(pasta, "ATP")
         os.makedirs(dst, exist_ok=True)
         for f_ in os.listdir(trab):
-            if f_.endswith((".atp", ".pl4", ".lis", ".xml")):
+            if f_.endswith((".atp", ".pl4", ".lis", ".xml", ".png")):
                 shutil.copy(os.path.join(trab, f_), dst)
     xl = planilha(est, chk, os.path.join(pasta, f"Transitorios_{cod}.xlsx"))
     md = resumo_md(est, chk)

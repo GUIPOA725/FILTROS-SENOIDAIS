@@ -36,7 +36,7 @@ def _simbolo(tipo, linhas, pinos):
         s = [_forma(2, [(-16, -16), (16, 16)]), _texto("~", 0, 16)]
     elif tipo == "trafo":
         w, h = 16, 26
-        s = [_forma(2, [(-15, -26), (15, 4)]), _forma(2, [(-15, -4), (15, 26)]), _texto("D", -13, 7), _texto("Yn", 12, 7)]
+        s = [_forma(2, [(-15, -26), (15, 4)]), _forma(2, [(-15, -4), (15, 26)]), _texto((linhas or ["D"])[0], -13, 7), _texto((linhas or ["D", "Yn"])[-1], 12, 7)]
     elif tipo == "cabo":
         w, h = 5, 16
         s = [_forma(1, [(-4, -16), (4, 16)], CINZA)]
@@ -88,9 +88,12 @@ def _vazio():
 def dividir(d, el, bases) -> Dict[tuple, Dict[str, Any]]:
     """{(tipo, índice): elementos} pelos nomes dos nós que a própria plataforma dá no deck. Nó desconhecido = erro (nunca some do desenho)."""
     sk = re.compile(r"[ABC]SK$")                             # nó do meio da escada de efeito pelicular do cabo que chega em <nó>
-    nb = lambda n: sk.sub("", n) if sk.search(n) else (R._base(n, bases) or n)
+    meio = re.compile(r"(DV\d?|BUS|XB\d)S$")                  # o mesmo nó do meio no nome novo (fase no fim: BUSSA, DV1SA)
+    e_pele = lambda n: bool(sk.search(n) or meio.match(R._base(n, bases) or ""))
+    nb = lambda n: sk.sub("", n) if sk.search(n) else re.sub(meio, r"\1", R._base(n, bases) or n)
     todos = {nb(n) for g in el for n in (g["n1"], g.get("n2", "")) if n}
     com_xb, unico = "XB" in todos, "DV" in todos
+    ncb = 0
     out: Dict[tuple, Dict[str, Any]] = {}
     num = lambda x: int(x or 1)
     nfd = 0
@@ -98,11 +101,15 @@ def dividir(d, el, bases) -> Dict[tuple, Dict[str, Any]]:
         a, b = nb(g["n1"]), nb(g.get("n2", ""))
         ns = [x for x in (a, b) if x]
         ks = lambda padrao: next((num(re.fullmatch(padrao, x).group(1)) for x in ns if re.fullmatch(padrao, x)), None)
-        pele = any(sk.search(n) for n in (g["n1"], g.get("n2", "")))
+        pele = any(e_pele(n + "A" if g["tipo"] in ("rlc3", "rlcy3", "med3") and n in bases else n) for n in (g["n1"], g.get("n2", "")) if n)
         if _modulo(ns) is not None:
             ch = ("ahf", _modulo(ns))
-        elif "XB" in ns or (com_xb and "BUS" in ns and (pele or len(ns) == 1)):
+        elif any(re.fullmatch(r"XB\d?", x) for x in ns):       # alimentador do painel p do filtro
+            ch = ("cabo_ahf", int(next(x for x in ns if re.fullmatch(r"XB\d?", x))[2:] or 0))
+        elif com_xb and "BUS" in ns and pele:
             ch = ("cabo_ahf", 0)
+        elif com_xb and ns == ["BUS"]:                       # capacitância da ponta da barra: uma por alimentador, na ordem do deck
+            ch, ncb = ("cabo_ahf", ncb), ncb + 1
         elif any(_PASSIVO.match(x) for x in ns):
             ch = ("passivo", int(next(_PASSIVO.match(x) for x in ns if _PASSIVO.match(x)).group(2)))
         elif g["tipo"] == "med3" and set(ns) <= {"TR", "BUS", "FD"}:
@@ -111,7 +118,7 @@ def dividir(d, el, bases) -> Dict[tuple, Dict[str, Any]]:
             ch = ("rede", 0)
         elif any(re.fullmatch(r"T\d", x) for x in ns):
             ch = ("cabo_t" if "TJ" in ns else "trafo", ks(r"T(\d)"))
-        elif set(ns) <= {"TJ", "TR"} and "TJ" in ns:
+        elif (set(ns) <= {"TJ", "TR"} and "TJ" in ns) or (ns == ["TR"] and "TJ" in todos):
             ch = ("cabo_g", 0)
         elif set(ns) <= {"SRC", "MT", "TR"}:                 # um trafo só, sem cabo próprio: da fonte à barra
             ch = ("trafo", 1)
@@ -238,7 +245,8 @@ def _tensoes(d, bl, bases, fora) -> None:
         if nome in feito:
             continue
         feito.add(nome)
-        dono = next((b for b in bl.values() for g in b["el"] if n in (g["n1"], g.get("n2")) or (nb and nb in (g["n1"], g.get("n2")))), None)
+        dono = next((b for b in bl.values() for g in b["el"] + [dict(n1=f["no"]) for f in b["f60"]]
+                     if n in (g["n1"], g.get("n2")) or (nb and nb in (g["n1"], g.get("n2")))), None)
         if dono is not None:
             dono.setdefault("tensoes", []).append((nome, f3))
 
@@ -292,7 +300,9 @@ def gerar_unifilar(deck, arquivo: str, titulo: str = "", rot: Dict[str, str] | N
     D.fio(min(xt), y1, max(xt), y1)
     for x, k in zip(xt, tra):
         D.fio(x, y1, x, y1 + 20)
-        grupo(("trafo", k), x, y1 + 60, "trafo", [], [n_mt, n_sec(k)])
+        tr_ = bl[("trafo", k)].get("trafos") or []
+        lig_ = [("D" if tr_[0]["enr"][w][1] else ("Yn" if w else "YN")) for w in (0, 1)] if tr_ else []
+        grupo(("trafo", k), x, y1 + 60, "trafo", lig_, [n_mt, n_sec(k)])
         notas += _nota(x + 24, y1 + 48, rot.get(f"trafo{k}", rot.get("trafo", f"Trafo {k}")))
         D.fio(x, y1 + 100, x, y1 + 120)
         if cabo_t:
@@ -332,17 +342,26 @@ def gerar_unifilar(deck, arquivo: str, titulo: str = "", rot: Dict[str, str] | N
     medidor(("tc", "FD"), cx, y3 + 40)
     D.fio(cx, y3, cx, y3 + 20)
     notas += _nota(cx + 24, y3 + 32, "TC da carga", 8, 0, 0x0000C0)
-    if n_ab == "XB" and len(paineis) > 1:
-        raise ValueError("unifilar: um cabo so para mais de um painel do AHF")
+    ncab = sum(t == "cabo_ahf" for t, _k in bl)
+    if ncab > 1 and not rot.get("paineis"):                   # módulos de cada painel: lidos dos medidores AO…-XBp do próprio deck
+        cont = [0] * ncab
+        for g in el:
+            m_ = re.fullmatch(r"XB(\d?)A?", g.get("n2", ""))
+            if g["tipo"] in ("med", "med3") and m_ and _modulo([g["n1"]]) is not None and (g["tipo"] == "med3" or g["n2"].endswith("A")):
+                cont[int(m_.group(1) or 0)] += 1
+        paineis = [(f"PAINEL {i + 1}", n) for i, n in enumerate(cont)]
+    if n_ab == "XB" and (len(paineis) != ncab or sum(n for _p, n in paineis) != len(mod)):
+        raise ValueError("unifilar: paineis do AHF nao batem com os alimentadores do deck")
     ini = 0
     for ip, (nome, nm) in enumerate(paineis):                 # cada painel: descida da barra, barra do painel e os módulos em paralelo
         xs = [XM + PM * i + 80 * ip for i in range(ini, ini + nm)]
         xp = xs[0] + (xs[-1] - xs[0]) // 40 * 20
         yp = y3 + 80
-        if n_ab == "XB":                                     # cabo entre a barra e o painel do filtro
+        if n_ab.startswith("XB"):                            # cabo entre a barra e o painel do filtro
             yp = y3 + 120
             D.fio(xp, y3, xp, y3 + 20)
-            grupo(("cabo_ahf", 0), xp, y3 + 50, "cabo", [], ["BUS", "XB"], 30)
+            n_ab = "XB" + (str(ip) if ip else "")
+            grupo(("cabo_ahf", ip), xp, y3 + 50, "cabo", [], ["BUS", n_ab], 30)
             notas += _nota(xp + 14, y3 + 42, rot.get("cabo_ahf", "Cabo do filtro"), 8)
             D.fio(xp, y3 + 80, xp, yp)
         else:
@@ -523,6 +542,34 @@ def _banco(d, el, bases, arquivo, titulo, rot) -> str:
     if bl:
         raise ValueError(f"unifilar do banco: equipamentos sem lugar no desenho: {sorted(bl)}")
     return _gravar(d, s, D, notas, arquivo, X - 120, y - 80)
+
+
+EN = [("Rede da concessionaria (MT)", "Utility supply (MV)"), ("Rede + transformador (secundario)", "Supply + transformer (secondary)"),
+      ("Cabos do secundario", "Secondary cables"), ("Barramento ate o QGBT", "Busway to the main switchboard"), ("TC geral (carga + filtro)", "Main CT (load + filter)"),
+      ("TC da carga", "Load CT"), ("TC na saida do inversor", "CT at drive output"), ("TC no motor", "CT at motor"), ("QGBT - barra", "Main switchboard - busbar"),
+      ("Barra do banco", "Capacitor bank busbar"), ("Cabo do filtro", "Filter feeder"), ("Cabo de entrada", "Drive feeder"), ("Cabo do motor", "Motor cable"),
+      ("Controle dos modulos (MODELS)", "Module control (MODELS)"), ("Le o TC geral, a tensao da barra e a corrente de cada modulo", "Reads main CT, busbar voltage and each module current"),
+      ("Reator do filtro senoidal", "Sine filter reactor"), ("Capacitores do filtro senoidal", "Sine filter capacitors"), ("Reator", "Reactor"), ("Capacitor", "Capacitor"),
+      ("ponte 3 niveis", "3-level bridge"), ("ponte 2 niveis", "2-level bridge"), ("6 pulsos", "6-pulse"), ("PWM comum", "common PWM"), ("INVERSOR", "DRIVE"), ("CONTROLE", "CONTROL"),
+      ("MODULO", "MODULE"), ("PAINEL", "PANEL"), ("Trafo", "Transformer"), ("Filtro", "Filter"), ("CARGA", "LOAD"), ("harmonicas", "harmonics"),
+      (" - com filtro", " - with filter"), (" - sem filtro", " - without filter"), ("Para rodar: marcar 'Skip Same node name test' (aba Simulation) e apertar F2",
+                                                                              "To run: tick 'Skip Same node name test' (Simulation tab) and press F2")]
+
+
+def ingles(xml: str, saida: str = "") -> str:
+    """A mesma rede com os textos do desenho em inglês (só notas e legendas dos blocos; nada da simulação muda)."""
+    with open(xml, encoding="utf-8") as h:
+        x = h.read()
+
+    def tr(m):
+        t = m.group(2)
+        for a, b in sorted(EN, key=lambda p: -len(p[0])):
+            t = t.replace(escape(a), escape(b))
+        return m.group(1) + t + m.group(3)
+    x = re.sub(r"(<(?:text_content|icon_text)\b[^>]*>)([^<]*)(</)", tr, x)
+    with open(saida or xml, "w", encoding="utf-8", newline="\n") as h:
+        h.write(x)
+    return saida or xml
 
 
 def ao_lado(texto: str, xml: str, titulo: str = "", resumo=None) -> str:

@@ -311,6 +311,15 @@ DICAS = {
     "Fileiras de latas na profundidade": "AGCO: 2 fileiras de latas na frente da placa. Só é usado se couber até a porta.",
     "Código da lata padrão (opcional)": "Ex.: Epcos B32344E4152A080 (18 kvar 480 V, Ø85 × 273 mm, AGCO). Precisa estar no catálogo "
         "de dimensões; vazio = automático pela marca.",
+    "Ligação do transformador": "Ligação da placa do transformador. Δ-Y aterrado é a usual em distribuição industrial. Só vale com o componente pronto do ATP.",
+    "Tensão da média tensão (V)": "Tensão de linha do lado de alta, pela placa (ex.: 13.800 ou 23.100 V).",
+    "Corrente a vazio (%) – 0 = premissa": "Corrente a vazio do ensaio ou da placa. Zero usa 1,3 % (PREMISSA).",
+    "Perdas a vazio por trafo (W) – 0 = premissa": "Perdas no ferro de cada transformador, do ensaio de rotina. Zero usa 1,55 W/kVA (PREMISSA).",
+    "Capacitância alta-baixa do trafo (nF)": "Capacitância total entre os enrolamentos de alta e baixa, do ensaio de fator de potência do isolamento. 1 nF é PREMISSA.",
+    "Capacitância do barramento e disjuntores (nF por fase)": "Soma do barramento e dos disjuntores do QGBT, por fase à terra. 1 nF é PREMISSA de ordem de grandeza.",
+    "Módulos em paralelo": "Um a um: cada módulo com ponte, filtro de saída e controle próprios, como no campo. Equivalente: um conversor só; no IGBT esse dá resultado melhor que o real.",
+    "Amortecimento ativo por módulo de 150 A (S)": "Resistor virtual que o controle cria para não ressonar com a rede. O fabricante não publica o método: 0,25 S é PREMISSA.",
+    "Taxa de compensação – 0 = automático": "Parte da corrente harmônica que o filtro tenta compensar. Automático: 0,95 com módulos IGBT independentes, 1 nos demais (PREMISSA).",
 }
 
 # ------------------------------------------------------------------------------------------------ 2. passo a passo
