@@ -108,6 +108,20 @@ class RedeHF:
     cabo_mot_par: int = 0            # condutores em paralelo por fase no cabo do motor (0 = o mesmo do alimentador)
     cabo_mot_Cpp_nf_m: float = 0.125 # nF/m fase–fase (tabela do senoidal: Cpp = Cpg/2)
     cabo_mot_secoes: int = 0         # células do cabo do motor (0 = regra do senoidal: 1 a cada 25 m, mínimo 2)
+    # v1.63.0 – NÍVEL DO MODELO do filtro ativo / SVG (a escolha é do engenheiro; os níveis anteriores continuam):
+    #   "referencia": conversor = fonte de tensão PWM com referência calculada fora do ATP e iterada (o modelo até a v1.62)
+    #   "completo":   conversor real (chaves, diodos, barramento CC com malha de tensão, LCL) e controle digital em MODELS
+    #                 (fsen/atp_ahf_models.py) – sem iteração externa: a malha fecha dentro da simulação
+    modelo_ahf: str = "referencia"
+    deteccao: str = "seletiva"       # "seletiva" (DFT por ordem, com avanço de fase) | "banda_larga" (tudo menos a fundamental)
+    ordens_ahf: List[int] = dataclasses.field(default_factory=list)   # ordens do seletivo (vazio = ímpares até a ordem efetiva)
+    Cdc_ahf_uf_mod: float = 4700.0   # µF de barramento CC por módulo – PREMISSA (nenhum fabricante publica)
+    pico_fator: float = 2.0          # corrente de pico admitida / (√2 · nominal) – PREMISSA (GRIDCON declara 2×)
+    q_var_ref: float = 0.0           # var fixos injetados (SVG; + = capacitivo), além da compensação do reativo da carga
+    ki_malha: float = 0.3            # ganho do integrador por ordem em malha fechada (por ciclo) – PREMISSA
+    f_malha_vcc: float = 15.0        # Hz – banda da malha de tensão CC – PREMISSA
+    R_pre_ahf: float = 0.5           # Ω – pré-carga do barramento (acelerada: só encurta a simulação)
+    Cy_ahf_uf: float = 0.0           # µF por módulo do ponto médio CC à terra (EMC do filtro) – sem dado: 0
     f_max_hz: float = 0.0            # v1.63.0 – limite de compensação em FREQUÊNCIA (Hz); 0 = vale só hmax. Fabricantes limitam em Hz,
     #                                  não em ordem: GRIDCON ACF "1st .. 51st harmonic (50 Hz) // 1st .. 41st harmonic (60 Hz)" (folheto
     #                                  F0327500, dados técnicos) = ~2,5 kHz. A ordem efetiva é h_ef = mín(hmax, f_max_hz / f1)
@@ -406,12 +420,21 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     a(f"{999999:8d}{iplot:8d}{0:8d}{0:8d}{1:8d}{0:8d}{0:8d}{1:8d}{0:8d}")
     vz = bool(varredura)                         # v1.53.0: varredura de impedância (rede linear, fonte em curto, injeção na barra)
     usa_ahf = bool(r.ahf and ref) and not vz
+    ahf_c = bool(r.ahf) and r.modelo_ahf == "completo" and not vz     # conversor real + controle em MODELS
+    if ahf_c:
+        usa_ahf = False
+        from . import atp_ahf_models as _AM
     igbt = bool(r.saida_igbt) and not vz
     drvs = r.lista_drives()
     fcem = igbt and r.motor_modelo == "fcem"
-    if usa_ahf or igbt:
+    if usa_ahf or igbt or ahf_c:
         a("TACS HYBRID")
         a(_tacs98("TH", "TIMEX+" + f"{dt / 2:.4E}"))
+    if ahf_c:                                      # saídas do MODELS que comandam as chaves da ponte: fontes TACS tipo 27
+        for g_ in range(max(1, int(r.grupos))):
+            for k in FASES:
+                for p_ in (("GP", "GO", "GN") if r.niveis == 3 else ("GP", "GN")):
+                    a(f"27{p_}{k}{'' if g_ == 0 else g_}")
     if igbt:
         # inversores dos motores: SVPWM regular simétrica (mesma lei de fsen/atp.py), partida em rampa após a pré-carga.
         # v1.63.0: um modulador por inversor (portadora, ângulo e frequência próprios)
@@ -521,8 +544,11 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             for k in FASES:
                 a(_tacs98(f"VAF{k}{sg}", f"P{k}{sg}-PZ{sg}"))       # tensão do conversor 3 fios (sem sequência zero)
         a("33IRA   IRB   IRC   MA    TRI   ")
-    if usa_ahf or igbt:
+    if usa_ahf or igbt or ahf_c:
         a("BLANK TACS")
+    if ahf_c:
+        for ln in _AM.secao_models(r, dt, t_ahf, rampa):
+            a(ln)
     # ---------------- ramos
     a("$VINTAGE,1")
     Rt, Lt = r.trafo_RL()
@@ -669,7 +695,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             a(_ramo("DCQ" + s_, "DCN" + s_, R=Vdc ** 2 / d["P"]))
         a(_ramo("DCN" + s_, "", R=1e6))
     # filtro ativo
-    if usa_ahf or (vz and r.ahf):
+    if usa_ahf or ahf_c or (vz and r.ahf):
         L1, Cf, Rd, L2 = r.lcl()
         G = max(1, int(r.grupos))
         L1, Cf, Rd, L2 = L1 * G, Cf / G, Rd * G, L2 * G              # filtro de saída de cada grupo (n/G módulos)
@@ -680,7 +706,8 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         for g in range(G):
             sg = "" if g == 0 else str(g)
             for k in FASES:
-                a(_ramo(f"VAF{k}{sg}", f"IM{k}{sg}", R=1e-6))
+                # no conversor real o nó VAF só tem chaves e diodos: 1 µΩ ali faz o ATP tratar o nó como flutuante e aterrá-lo
+                a(_ramo(f"VAF{k}{sg}", f"IM{k}{sg}", R=1e-3 if ahf_c else 1e-6))
                 a(_ramo(f"A1{k}{sg}", f"AC{k}{sg}", R=L1 * r.w1 / 30, L=L1))
                 a(_ramo(f"CF{k}{sg}", f"NCF{sg}", R=Rd, C=Cf))
                 a(_ramo(f"AC{k}{sg}", f"AO{k}{sg}", R=L2 * r.w1 / 30, L=L2))
@@ -689,6 +716,9 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             for k in FASES:
                 for ln in _cabo_hf(f"XB{k}", f"BUS{k}", r.cabo_ahf_R, r.cabo_ahf_L, r.cabo_ahf_C, r.k_pel, r.fs, r.w1, _ramo, r.f_pel):
                     a(ln)
+    if ahf_c:
+        for ln in _AM.ramos_conversor(r, _ramo):
+            a(ln)
     a("$VINTAGE,0")
     a("BLANK BRANCH")
     # ---------------- chaves
@@ -705,7 +735,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                 a(_medidor(f"JI{s_}{k}", f"OI{s_}{k}"))        # corrente de saída do inversor (Σ fases = modo comum)
                 if r.Cy_uf > 0:
                     a(_medidor(f"RC{s_}{k}", f"CY{s_}{k}"))    # corrente nos capacitores Y (para o PE)
-        if usa_ahf or (vz and r.ahf):
+        if usa_ahf or ahf_c or (vz and r.ahf):
             for g in range(max(1, int(r.grupos))):
                 sg = "" if g == 0 else str(g)
                 a(_medidor(f"IM{k}{sg}", f"A1{k}{sg}"))       # corrente do conversor (grupo)
@@ -723,6 +753,9 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         for k in FASES:
             a(("13" + _no("DCQ" + s_) + _no(f"JI{s_}{k}")).ljust(70) + f"H{k}{s_}".ljust(6) + "   0")
             a(("13" + _no(f"JI{s_}{k}") + _no("DCN" + s_)).ljust(70) + f"HN{k}{s_}".ljust(6) + "   0")
+    if ahf_c:
+        for ln in _AM.chaves_conversor(r, _no, _f, max(t_ahf - 0.01, 0.0), t_ahf - 20e-6):
+            a(ln)
     a("BLANK SWITCH")
     # ---------------- fontes
     Vp = r.V * math.sqrt(2 / 3)
@@ -1232,6 +1265,17 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
             p0, a0 = rodar_caso(r0, nome + "_0", pasta, None, log, **kw)
     out = dict(sem=p0, arquivos=[a0], r=r)
     if not r.ahf:
+        return out
+    if r.modelo_ahf == "completo":                  # v1.63.0: a malha fecha dentro do ATP – uma rodada só, mais longa
+        kw2 = dict(kw)
+        kw2["tmax"] = max(float(kw.get("tmax", 0.15)), 0.25 if r.malha == "fechada" else 0.20)
+        p1, a1 = rodar_caso(r, nome + "_1", pasta, None, log, **kw2)
+        f, A, _ = espectro(p1["t"], _ser(p1["dados"], "I:BUSA-FDA"), r.f1)
+        hh = A[4:2 * r.hmax + 1:2]
+        from . import atp_ahf_models as _AM
+        out["arquivos"].append(a1)
+        out.update(com=p1, ref={k: [] for k in FASES}, I_harm_necessaria=math.sqrt(float(np.sum(hh ** 2)) / 2),
+                   fator_limite=1.0, convergencia=[metricas(p1, r)["THDi_rede_%"]], modelo=_AM.descricao(r, kw.get("dt", 2e-7)))
         return out
     # estimativa inicial: com o AHF a tensão da barra fica senoidal → a carga é a que um barramento senoidal alimentaria
     t, D = p0["t"], p0["dados"]

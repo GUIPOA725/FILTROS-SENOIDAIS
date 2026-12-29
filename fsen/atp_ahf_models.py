@@ -1,0 +1,407 @@
+"""Filtro ativo / SVG como CONVERSOR REAL no ATP, com o controle em MODELS (v1.63.0) – nível "completo".
+
+Circuito de potência (por grupo de módulos): ponte de 3 níveis (três chaves por fase: +, ponto médio, −) ou 2 níveis, com
+diodos em antiparalelo, barramento CC com dois capacitores e pré-carga, filtro LCL de saída (o mesmo do nível "referência").
+
+Controle (um MODEL por grupo, executado a cada passo; a parte de cálculo roda só nos instantes de amostragem – controle
+digital com um período de atraso de cálculo, como num DSP):
+  1. sincronismo e fundamental pela DFT deslizante de um ciclo da tensão da barra;
+  2. detecção das harmônicas:  "seletiva"    – DFT deslizante por ordem da corrente do TC (lado da carga = malha aberta; lado
+                                               da rede = malha fechada, com integrador por ordem), avanço de fase por ordem
+                                               para compensar o atraso digital, limite de corrente por ordem;
+                               "banda_larga" – corrente do TC menos a fundamental, sem previsão;
+  3. modo TENSÃO por ordem (absorve g·Vh), opcional;
+  4. malha de tensão do barramento CC (PI) → corrente ativa fundamental;
+  5. reativo: compensa o reativo fundamental da carga e/ou injeta um valor fixo (SVG);
+  6. limite da corrente total (escala a parte harmônica) e limite de pico;
+  7. malha de corrente: tensão da barra (feed-forward) + L·di*/dt + Kp·erro, com correção pela tensão CC medida;
+  8. PWM por portadoras (empilhadas em 3 níveis), intercaladas entre grupos.
+
+FONTES do que é declarado pelo fabricante × PREMISSA: gestao/analises/2026-12-29_pesquisa_AHF_fabricantes_e_literatura.md.
+Ganhos das malhas, LCL e capacitor CC não são publicados por nenhum fabricante → PREMISSA (campos de RedeHF).
+Este nível NÃO tem validação de campo: é coerente com o que o fabricante declara; "igual ao de campo" só depois de comparar
+com medição do filtro em operação.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List
+
+FASES = "ABC"
+
+
+def ordens_controle(r) -> List[int]:
+    """Ordens que o controle seletivo compensa: lista explícita, ou as ímpares até a ordem efetiva (faixa em Hz incluída);
+    com limite de N ordens simultâneas ficam as N primeiras características de 6 pulsos (5, 7, 11, 13, …)."""
+    if getattr(r, "ordens_ahf", None):
+        hs = sorted(int(h) for h in r.ordens_ahf if 2 <= int(h) <= r.h_ef)
+    else:
+        hs = [h for h in range(3, r.h_ef + 1, 2)]
+    nmax = int(getattr(r, "ordens_max", 0) or 0)
+    if nmax and len(hs) > nmax:
+        car = [h for h in hs if h % 6 in (1, 5)]
+        hs = sorted((car + [h for h in hs if h not in car])[:nmax])
+    return hs
+
+
+def amostragem(r, dt):
+    """(N amostras por ciclo, Ts, razão amostragem/portadora, fs efetiva). A amostragem é coerente com a fundamental
+    (N inteiro) e a portadora é submúltipla da amostragem; tudo arredondado ao passo de cálculo."""
+    razao = max(1, int(round(r.fsa / r.fs)))
+    n_port = max(1, int(round(r.fs / r.f1)))            # portadoras por ciclo
+    N = n_port * razao
+    Ts = 1.0 / (N * r.f1)
+    return N, Ts, razao, n_port * r.f1
+
+
+def ganhos_vcc(r, Cdc_tot):
+    """PI da tensão CC para banda de ≈ 15 Hz, amortecimento 0,7: planta C·dV/dt = 1,5·Vp·Ip/Vcc (Ip = pico da corrente ativa)."""
+    Vp = r.V * math.sqrt(2 / 3)
+    w = 2 * math.pi * float(getattr(r, "f_malha_vcc", 15.0))
+    k = Cdc_tot * r.Vdc_ahf / (1.5 * Vp)
+    return 2 * 0.7 * w * k, w * w * k
+
+
+def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
+    """Texto do MODEL do controle do grupo g (linhas ≤ 80 colunas)."""
+    N, Ts, razao, fs_ef = amostragem(r, dt)
+    hs = ordens_controle(r) if r.comp_harm else []
+    sel = getattr(r, "deteccao", "seletiva") == "seletiva"
+    fechada = getattr(r, "malha", "aberta") == "fechada"
+    hv = sorted(int(h) for h in (getattr(r, "ordens_tensao", None) or [])) if r.g_tensao_s else []
+    if hv:
+        hs = [h for h in hs if h not in hv]
+    nh, nv = len(hs), len(hv)
+    L1, Cf, Rd, L2 = r.lcl()
+    Lc = (L1 + L2) * G                                  # indutância série do grupo (n/G módulos)
+    Kp = r.Kp * G
+    Inom = r.n_mod * r.I_mod / G                        # A rms do grupo
+    Cdc_tot = r.Cdc_ahf_uf_mod * 1e-6 * r.n_mod / G
+    kpv, kiv = ganhos_vcc(r, Cdc_tot)
+    # avanço de fase por ordem (amostras): atraso digital = 1,5 período (cálculo + retenção do PWM); o fabricante compensa
+    # e sobra o resíduo td_res (o mesmo parâmetro eta_comp do nível "referência")
+    adv = 1.5 - r.td_res() / Ts
+    lim_pico = float(getattr(r, "pico_fator", 2.0)) * math.sqrt(2) * Inom
+    Iq_fix = float(getattr(r, "q_var_ref", 0.0)) / (math.sqrt(3) * r.V) * math.sqrt(2) / G    # A pico (+ = capacitivo)
+    o = []
+    a = o.append
+    a(f"MODEL {nome}")
+    a("INPUT vb[1..3], ig[1..3], ia[1..3], ic[1..3], vp, vn")
+    a("OUTPUT gp[1..3], go[1..3], gn[1..3]")
+    a("VAR gp[1..3], go[1..3], gn[1..3], m[1..3], ir[1..3], irp[1..3]")
+    a("  un[1..3], uo[1..3], hm[1..3], es[1..3], va1[1..3], vb1[1..3]")
+    a("  ia1[1..3], ib1[1..3], s2[1..3]")
+    a(f"  bi[1..{3 * N}], bv[1..{3 * N}]")
+    if nh:
+        a(f"  ca[1..{3 * nh}], cb[1..{3 * nh}], hh[1..{nh}], gl[1..{nh}]")
+        if fechada:
+            a(f"  ra[1..{3 * nh}], rb[1..{3 * nh}]")
+    if nv:
+        a(f"  wa[1..{3 * nv}], wb[1..{3 * nv}], hw[1..{nv}]")
+    a("  ns, tnx, p, k, q, j, jj, x, dx, dv, w, c, s, y, f, am, aa, bb")
+    a("  vdc, vf, vrf, ev, xi, ipk, v1, pk, fr, tri, mx, mi, mz, en, rmp")
+    a("  vd2, d1, lim, tot, ds")
+    a("INIT")
+    a("  ns := 0")
+    a("  tnx := 0")
+    a("  p := 0")
+    a("  vf := 0")
+    a("  xi := 0")
+    a("  ipk := 0")
+    a("  en := 0")
+    a("  rmp := 0")
+    a("  vrf := 0")
+    a("  vdc := 0")
+    a("  ev := 0")
+    a("  mz := 0")
+    a("  tri := 0")
+    a("  fr := 0")
+    a(f"  bi[1..{3 * N}] := 0")
+    a(f"  bv[1..{3 * N}] := 0")
+    for v in ("gp", "go", "gn", "m", "ir", "irp", "un", "uo", "hm", "es", "va1", "vb1", "ia1", "ib1"):
+        a(f"  {v}[1..3] := 0")
+    a("  s2[1..3] := 0")
+    a("  ds := 0")
+    if nh:
+        a(f"  ca[1..{3 * nh}] := 0")
+        a(f"  cb[1..{3 * nh}] := 0")
+        if fechada:
+            a(f"  ra[1..{3 * nh}] := 0")
+            a(f"  rb[1..{3 * nh}] := 0")
+        for i, h in enumerate(hs, 1):
+            lh = r.lim_ordem(h)
+            lh = (lh * math.sqrt(2)) if lh is not None else 1e9
+            a(f"  hh[{i}] := {h}  gl[{i}] := {lh:.6G}")
+    if nv:
+        a(f"  wa[1..{3 * nv}] := 0")
+        a(f"  wb[1..{3 * nv}] := 0")
+        for i, h in enumerate(hv, 1):
+            a(f"  hw[{i}] := {h}")
+    a("ENDINIT")
+    a("EXEC")
+    # ------------------------------------------------ instante de amostragem: todo o cálculo do controle digital
+    a("IF t >= tnx THEN")
+    a(f"  tnx := tnx + {Ts:.10E}")
+    a("  ns := ns + 1")
+    a("  p := p + 1")
+    a(f"  IF p > {N} THEN p := 1 ENDIF")
+    a("  vdc := vp - vn")
+    a(f"  vf := vf + {min(1.0, Ts * 2 * math.pi * 200.0):.6E} * (vdc - vf)")
+    a(f"  IF t >= {t_ahf:.5f} THEN")
+    a("    IF en = 0 THEN")
+    a("      en := 1")
+    a("      vrf := vf")
+    a("    ENDIF")
+    a(f"    vrf := min({r.Vdc_ahf:.2f}, vrf + {(r.Vdc_ahf * Ts / max(rampa, Ts)):.6E})")
+    a(f"    rmp := min(1, max(0, (t - {t_ahf + rampa:.5f}) / {rampa:.5f}))")
+    a("    ev := vrf - vf")
+    a(f"    xi := xi + {kiv * Ts:.6E} * ev")
+    a(f"    xi := min({lim_pico / 2:.3f}, max(-{lim_pico / 2:.3f}, xi))")
+    a(f"    ipk := {kpv:.6E} * ev + xi")
+    a(f"    ipk := min({lim_pico / 2:.3f}, max(-{lim_pico / 2:.3f}, ipk))")
+    a("  ENDIF")
+    a("  FOR k := 1 TO 3 DO")
+    a("    uo[k] := un[k]")                                   # a tensão calculada na amostra anterior entra agora (atraso de cálculo)
+    if fechada:
+        a("    x := ig[k]")
+    else:
+        a(f"    x := ig[k] + ia[k]")
+    a(f"    j := (k - 1) * {N} + p")
+    a("    dx := x - bi[j]")
+    a("    bi[j] := x")
+    a("    dv := vb[k] - bv[j]")
+    a("    bv[j] := vb[k]")
+    K2, A1 = 2.0 / N, 2 * math.pi / N
+    a(f"    w := {A1:.12E} * ns")
+    a("    c := cos(w)")
+    a("    s := sin(w)")
+    a(f"    va1[k] := va1[k] + {K2:.10E} * dv * c")
+    a(f"    vb1[k] := vb1[k] + {K2:.10E} * dv * s")
+    a(f"    ia1[k] := ia1[k] + {K2:.10E} * dx * c")
+    a(f"    ib1[k] := ib1[k] + {K2:.10E} * dx * s")
+    a("    y := 0")
+    a("    tot := 0")
+    if nh and sel:
+        a(f"    FOR q := 1 TO {nh} DO")
+        a(f"      jj := (k - 1) * {nh} + q")
+        a(f"      w := {A1:.12E} * hh[q] * ns")
+        a(f"      ca[jj] := ca[jj] + {K2:.10E} * dx * cos(w)")
+        a(f"      cb[jj] := cb[jj] + {K2:.10E} * dx * sin(w)")
+        if fechada:
+            kc = float(getattr(r, "ki_malha", 0.3)) / N
+            a(f"      ra[jj] := ra[jj] + {kc:.6E} * ca[jj] * rmp")
+            a(f"      rb[jj] := rb[jj] + {kc:.6E} * cb[jj] * rmp")
+            a("      aa := ra[jj]")
+            a("      bb := rb[jj]")
+        else:
+            a("      aa := ca[jj]")
+            a("      bb := cb[jj]")
+        a("      am := sqrt(aa * aa + bb * bb)")
+        a("      f := 1")
+        a("      IF am > gl[q] THEN f := gl[q] / am ENDIF")
+        a(f"      w := {A1:.12E} * hh[q] * (ns + {adv:.6f})")
+        a("      y := y + f * (aa * cos(w) + bb * sin(w))")
+        a("      tot := tot + f * f * am * am / 2")
+        a("    ENDFOR")
+    elif r.comp_harm:                                           # banda larga: tudo menos a fundamental, sem previsão
+        a("    y := x - (ia1[k] * c + ib1[k] * s)")
+    if nv:                                                      # modo tensão: absorve g·Vh nessas ordens
+        gS = r.g_tensao_s / G
+        a(f"    FOR q := 1 TO {nv} DO")
+        a(f"      jj := (k - 1) * {nv} + q")
+        a(f"      w := {A1:.12E} * hw[q] * ns")
+        a(f"      wa[jj] := wa[jj] + {K2:.10E} * dv * cos(w)")
+        a(f"      wb[jj] := wb[jj] + {K2:.10E} * dv * sin(w)")
+        a(f"      w := {A1:.12E} * hw[q] * (ns + {adv:.6f})")
+        a(f"      y := y - {gS * G:.6f} * (wa[jj] * cos(w) + wb[jj] * sin(w))")
+        a("    ENDFOR")
+    # limite da corrente total: escala a parte harmônica para caber na nominal (com 2 % de folga)
+    a(f"    f := 1")
+    a(f"    IF tot > {(0.98 * Inom * G) ** 2:.4f} THEN")
+    a(f"      f := {0.98 * Inom * G:.4f} / sqrt(tot)")
+    a("    ENDIF")
+    a(f"    hm[k] := f * y / {G}")
+    a("    s2[k] := tot")
+    # fundamental: ativa (tensão CC) e reativa
+    a("    v1 := sqrt(va1[k] * va1[k] + vb1[k] * vb1[k])")
+    a("    d1 := 0")
+    a("    IF v1 > 1 THEN")
+    a(f"      w := {A1:.12E} * (ns + {adv:.6f})")
+    a("      c := cos(w)")
+    a("      s := sin(w)")
+    a("      d1 := -ipk * (va1[k] * c + vb1[k] * s) / v1")
+    if r.comp_reativo:
+        a("      pk := (ia1[k] * va1[k] + ib1[k] * vb1[k]) / v1")
+        a("      d1 := d1 + rmp * (ia1[k] * c + ib1[k] * s")
+        a(f"        - pk * (va1[k] * c + vb1[k] * s) / v1) / {G}")
+    if Iq_fix:
+        a(f"      d1 := d1 + rmp * {Iq_fix:.4f} * (va1[k] * s - vb1[k] * c) / v1")
+    a("    ENDIF")
+    a("    irp[k] := ir[k]")
+    a("    ir[k] := rmp * hm[k] + d1")
+    a(f"    ir[k] := min({lim_pico:.3f}, max(-{lim_pico:.3f}, ir[k]))")
+    a("    es[k] := ir[k] - ic[k]")
+    a(f"    un[k] := vb[k] + {Lc / Ts:.6E} * (ir[k] - irp[k]) + {Kp:.5f} * es[k]")
+    a("  ENDFOR")
+    a("ENDIF")
+    # ------------------------------------------------ a cada passo: modulação e PWM
+    a(f"vd2 := max(vp - vn, {0.5 * 1.35 * r.V:.1f}) / 2")
+    a("mx := max(uo[1], max(uo[2], uo[3]))")
+    a("mi := min(uo[1], min(uo[2], uo[3]))")
+    a("mz := (mx + mi) / 2")
+    a(f"fr := t * {fs_ef:.6f} + {g / G:.4f}")
+    a("fr := fr - trunc(fr)")
+    a("tri := abs(2 * fr - 1)")
+    a("FOR k := 1 TO 3 DO")
+    a("  m[k] := min(1, max(-1, (uo[k] - mz) / vd2))")
+    a("  gp[k] := 0")
+    a("  go[k] := 0")
+    a("  gn[k] := 0")
+    a("  IF en > 0 THEN")
+    if r.niveis == 3:
+        a("    IF m[k] > tri THEN")
+        a("      ds := 1")
+        a("    ELSIF m[k] < tri - 1 THEN")
+        a("      ds := -1")
+        a("    ELSE")
+        a("      ds := 0")
+        a("    ENDIF")
+    else:
+        a("    IF m[k] > 2 * tri - 1 THEN")
+        a("      ds := 1")
+        a("    ELSE")
+        a("      ds := -1")
+        a("    ENDIF")
+    # Exatamente uma chave fechada por fase, trocadas no mesmo passo. Verificado passo a passo: com o resistor próprio de
+    # cada chave não há passo com capacitor em curto nem com a fase aberta. Sem tempo morto: o diodo ideal do ATP leva um
+    # passo para conduzir, e a corrente do indutor ficaria esse passo sem caminho. Os diodos em antiparalelo só atuam na
+    # pré-carga e são desligados quando o controle habilita (chaves_conversor).
+    a("    IF ds > 0.5 THEN")
+    a("      gp[k] := 1")
+    a("    ELSIF ds < -0.5 THEN")
+    a("      gn[k] := 1")
+    a("    ELSE")
+    a("      go[k] := 1")
+    a("    ENDIF")
+    a("  ENDIF")
+    a("ENDFOR")
+    a("ENDEXEC")
+    a("ENDMODEL")
+    for ln in o:
+        if len(ln) > 80:
+            raise ValueError("Linha de MODELS com mais de 80 colunas: " + ln)
+    return o
+
+
+def secao_models(r, dt, t_ahf, rampa) -> List[str]:
+    """Seção MODELS … ENDMODELS do deck (vai depois de BLANK TACS)."""
+    G = max(1, int(r.grupos))
+    L = ["MODELS", "INPUT"]
+    for k in FASES:
+        L.append(f"  MVB{k} {{v(BUS{k})}}")
+        L.append(f"  MIG{k} {{i(TR{k})}}")
+    for g in range(G):
+        sg = "" if g == 0 else str(g)
+        for k in FASES:
+            L.append(f"  MA{k}{sg} {{i(AO{k}{sg})}}")
+            L.append(f"  MC{k}{sg} {{i(IM{k}{sg})}}")
+        L.append(f"  MVP{sg} {{v(YQ{sg})}}")
+        L.append(f"  MVN{sg} {{v(YN{sg})}}")
+    L.append("OUTPUT")
+    for g in range(G):
+        sg = "" if g == 0 else str(g)
+        for k in FASES:
+            L += [f"  GP{k}{sg}", f"  GO{k}{sg}", f"  GN{k}{sg}"]
+    for g in range(G):
+        L += modelo(r, g, G, dt, t_ahf, rampa, f"AHFC{g}")
+    for g in range(G):
+        sg = "" if g == 0 else str(g)
+        L.append(f"USE AHFC{g} AS AHFC{g}")
+        L.append("INPUT")
+        for i, k in enumerate(FASES, 1):
+            L.append(f"  vb[{i}] := MVB{k}")
+            L.append(f"  ig[{i}] := MIG{k}")
+            L.append(f"  ia[{i}] := " + " + ".join(f"MA{k}{'' if x == 0 else x}" for x in range(G)))
+            L.append(f"  ic[{i}] := MC{k}{sg}")
+        L.append(f"  vp := MVP{sg}")
+        L.append(f"  vn := MVN{sg}")
+        L.append("OUTPUT")
+        for i, k in enumerate(FASES, 1):
+            L += [f"  GP{k}{sg} := gp[{i}]", f"  GO{k}{sg} := go[{i}]", f"  GN{k}{sg} := gn[{i}]"]
+        L.append("ENDUSE")
+    L.append("RECORD")
+    L += ["  AHFC0.ir[1] AS IRA", "  AHFC0.ir[2] AS IRB", "  AHFC0.ir[3] AS IRC", "  AHFC0.m[1] AS MA", "  AHFC0.vf AS VDCF",
+          "  AHFC0.ipk AS IPK", "  AHFC0.gp[1] AS GPA0", "  AHFC0.go[1] AS GOA0", "  AHFC0.gn[1] AS GNA0", "  AHFC0.en AS ENA"]
+    L.append("ENDMODELS")
+    return L
+
+
+def ramos_conversor(r, ramo) -> List[str]:
+    """Barramento CC e ramos auxiliares da ponte de cada grupo (os ramos do LCL são os do deck)."""
+    G = max(1, int(r.grupos))
+    C = r.Cdc_ahf_uf_mod * 1e-6 * r.n_mod / G           # capacitância total do barramento do grupo
+    out = []
+    # resistência de condução por chave: 1 mΩ por grupo (ordem de grandeza de módulos em paralelo; PREMISSA). Também é o
+    # "resistor mínimo" que o ATP exige para chaves controladas não ficarem ligadas ao mesmo nó (Aredes et al., IPST 2003).
+    Ron = float(getattr(r, "Ron_ahf", 1e-3))
+    for g in range(G):
+        sg = "" if g == 0 else str(g)
+        out.append(ramo(f"YP{sg}", f"YQ{sg}", R=float(getattr(r, "R_pre_ahf", 1.0))))     # pré-carga (curto-circuitada depois)
+        if r.niveis == 3:
+            out.append(ramo(f"YQ{sg}", f"YO{sg}", R=1e-3, C=2 * C))
+            out.append(ramo(f"YO{sg}", f"YN{sg}", R=1e-3, C=2 * C))
+            out.append(ramo(f"YQ{sg}", f"YO{sg}", R=20e3))                                # resistores de equalização/descarga
+            out.append(ramo(f"YO{sg}", f"YN{sg}", R=20e3))
+            out.append(ramo(f"YO{sg}", "", R=1e6))
+        else:
+            out.append(ramo(f"YQ{sg}", f"YN{sg}", R=1e-3, C=C))
+            out.append(ramo(f"YQ{sg}", f"YN{sg}", R=40e3))
+            out.append(ramo(f"YN{sg}", "", R=1e6))
+        if getattr(r, "Cy_ahf_uf", 0.0) > 0:                                              # capacitor Y do filtro EMC do AHF (PREMISSA)
+            out.append(ramo(f"YO{sg}" if r.niveis == 3 else f"YN{sg}", "", R=0.01, C=r.Cy_ahf_uf * 1e-6 * r.n_mod / G))
+        for k in FASES:
+            out.append(ramo(f"YP{sg}", f"SP{k}{sg}", R=Ron))                               # resistência de condução da chave
+            if r.niveis == 3:
+                out.append(ramo(f"SO{k}{sg}", f"YO{sg}", R=Ron))
+            out.append(ramo(f"SN{k}{sg}", f"YN{sg}", R=Ron))
+            out.append(ramo(f"VAF{k}{sg}", f"XU{k}{sg}", R=1e-3))                         # série com o diodo superior
+            out.append(ramo(f"YDN{sg}", f"XL{k}{sg}", R=1e-3))                             # série com o diodo inferior
+            out.append(ramo(f"VAF{k}{sg}", f"YP{sg}", R=500.0, C=0.01e-6))                # amortecimento das chaves
+            out.append(ramo(f"YN{sg}", f"VAF{k}{sg}", R=500.0, C=0.01e-6))
+    return out
+
+
+def chaves_conversor(r, no, f, t_pre, t_dio) -> List[str]:
+    """Chaves da ponte (tipo 13 comandadas pelo MODELS), diodos em antiparalelo (tipo 11) e chave da pré-carga."""
+    G = max(1, int(r.grupos))
+    out = []
+    for g in range(G):
+        sg = "" if g == 0 else str(g)
+        for k in FASES:
+            # cada chave tem o seu resistor em série (ramos_conversor): chaves controladas não dividem nó entre si
+            out.append(("13" + no(f"SP{k}{sg}") + no(f"VAF{k}{sg}")).ljust(70) + f"GP{k}{sg}".ljust(6) + "   0")
+            if r.niveis == 3:
+                out.append(("13" + no(f"VAF{k}{sg}") + no(f"SO{k}{sg}")).ljust(70) + f"GO{k}{sg}".ljust(6) + "   0")
+            out.append(("13" + no(f"VAF{k}{sg}") + no(f"SN{k}{sg}")).ljust(70) + f"GN{k}{sg}".ljust(6) + "   0")
+            out.append(("11" + no(f"XU{k}{sg}") + no(f"YDP{sg}")).ljust(79) + "0")
+            out.append(("11" + no(f"XL{k}{sg}") + no(f"VAF{k}{sg}")).ljust(79) + "0")
+        out.append("  " + no(f"YP{sg}") + no(f"YQ{sg}") + f(t_pre, 10) + f(100.0, 10) + f(0.0, 10))
+        # diodos em antiparalelo: ligados só até o controle habilitar (abrem 20 µs antes, com margem de corrente alta)
+        out.append("  " + no(f"YDP{sg}") + no(f"YP{sg}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
+        out.append("  " + no(f"YN{sg}") + no(f"YDN{sg}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
+    return out
+
+
+def descricao(r, dt=2e-7) -> Dict[str, Any]:
+    """Resumo auditável do que o nível completo está usando (para o relatório e o documento de base do modelo)."""
+    N, Ts, razao, fs_ef = amostragem(r, dt)
+    G = max(1, int(r.grupos))
+    C = r.Cdc_ahf_uf_mod * 1e-6 * r.n_mod
+    kpv, kiv = ganhos_vcc(r, C / G)
+    return dict(nivel="completo", ordens=ordens_controle(r), amostras_por_ciclo=N, f_amostragem=1 / Ts, f_portadora=fs_ef,
+                avanco_amostras=1.5 - r.td_res() / Ts, Cdc_total_mF=C * 1e3, Kp_vcc=kpv, Ki_vcc=kiv, grupos=G,
+                deteccao=getattr(r, "deteccao", "seletiva"), malha=getattr(r, "malha", "aberta"),
+                premissas=["LCL por módulo (L1_mod, C_mod, Rd_mod, L2_mod)", "capacitor do barramento CC por módulo (Cdc_ahf_uf_mod)",
+                           "ganhos das malhas (Kp, banda da malha de Vcc)", "tensão CC de trabalho (Vdc_ahf)",
+                           "fator de pico de corrente (pico_fator)", "pré-carga acelerada (R_pre_ahf) – só para encurtar a simulação",
+                           "chaves ideais bidirecionais, sem tempo morto nem queda de condução (limite do modelo)"])

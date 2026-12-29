@@ -198,3 +198,21 @@ https://assets.danfoss.com/documents/271628/AQ361180646341en-000501.pdf
    malha aberta (Bing 2019; Hou 2022) – verificar em cada estudo.
 6. Reator ≥ 3 % no inversor é exigência de Schneider/EPRI/Merus – coerente com a condição já posta no caso Fraport.
 7. Portadoras de inversores independentes não são sincronizadas (CIGRE TB 799) – um circuito por inversor, cada um com a sua.
+
+## MODELS × TACS no ATP para AHF/STATCOM (pesquisa de 29/12/2026)
+
+Amostra pequena (só 2 fontes são de filtro ativo; o resto é STATCOM/DSTATCOM/DVR/inversor).
+
+- TACS puro: Aredes, Watanabe et al., IPST 2003 (AHF, histerese, ~10 kHz) [lido]; Rojas-Cubides, DYNA 2015 (DSTATCOM 12 pulsos) [resumo]; Martinez, CCPQ 2003 (DVR) [trecho].
+- Misto MODELS + TACS: Sierra Rodríguez, UIS 2006 (STATCOM, SVPWM em MODELS, PI em TACS, chaves tipo 13, passo 5 µs) [trecho]; Luchini et al., IPST 2023 (inversor equivalente) [lido].
+- MODELS puro: exemplo oficial do ATPDraw Exa_25 (inversor PV, script único VSICTRLUQ, Høidalen 2018, passo 1 µs) [resumo].
+- Dubé, Users Guide to MODELS (1996) [resumo]: o TACS abre malhas com bloco não linear e insere atrasos de um passo; o MODELS usado como controle também atua no passo seguinte.
+- Aredes 2003: um passo de atraso entre medição e comando da chave; resistor mínimo para chaves controladas não ficarem no mesmo nó.
+- Não foi achada fonte em ATP com compensação seletiva por ordem, atraso de cálculo de 1 a 1,5 período ou ponte de 3 níveis: essa parte do nosso nível "completo" é trabalho próprio e precisa de validação própria.
+
+Decisão: controle do nível "completo" em MODELS (um script por grupo de módulos), chaves tipo 13 comandadas pelas saídas do MODELS (declaradas como fontes TACS tipo 27); o TACS fica para os inversores das cargas, como já estava.
+
+Verificado no nosso ATP (tpbig), passo a passo de 0,2 µs:
+- 1 µΩ entre a ponte e o medidor faz o ATP tratar o nó como flutuante e aterrá-lo (usar 1 mΩ);
+- diodo ideal em paralelo com chave fechada leva um passo para abrir: põe o capacitor em curto a cada troca (diodos só na pré-carga);
+- chaves controladas ligadas ao mesmo nó não fecham no mesmo passo: cada chave com o seu resistor de 1 mΩ.
