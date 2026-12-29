@@ -92,6 +92,9 @@ class RedeHF:
     # v1.61.0 (estudo CASAN – AHF em rede ressonante): modos de controle que os fabricantes oferecem (confirmar no manual):
     ordens_excluir: List[int] = dataclasses.field(default_factory=list)   # compensação seletiva: ordens que o AHF NÃO injeta
     #                                  (ex.: as próximas da ressonância da rede – Hou 2022, Chen 2017)
+    ordens_max: int = 0              # v1.63.0 – nº máximo de ordens compensadas ao mesmo tempo (0 = sem limite). Perfil real do
+    #                                  fabricante: CoePower IGBT = 10 linhas de ordem por módulo (AHF User Manual 2504 V1.2,
+    #                                  pág. 123 e 137). Ficam as N ordens de maior corrente da carga (pior fase)
     g_tensao_s: float = 0.0          # modo "resistor harmônico" (detecção da tensão, Akagi): além da carga, absorve g·Vh da barra
     #                                  (S por fase) em cada ordem compensada – amortece a ressonância e a distorção de fundo
     # v1.53.0 – modelo do conversor SiC mais próximo do real (gestao/analises/2026-12-24_ATP_SiC_AHF_literatura.md):
@@ -688,6 +691,16 @@ def harm_referencia(pl4, r: RedeHF, lim_pct=0.3):
             if abs(Ic) > lim_pct / 100 * i1:
                 lst.append((h, float(abs(Ic)), float(np.angle(Ic))))
         ref[k] = lst
+    nmax = int(getattr(r, "ordens_max", 0) or 0)
+    if nmax > 0:                                     # v1.63.0: o equipamento só aceita nmax ordens – ficam as de maior corrente
+        amp = {}
+        for k in FASES:
+            for h, a_, _p in ref[k]:
+                if h > 1:
+                    amp[h] = max(amp.get(h, 0.0), a_)
+        fica = set(sorted(amp, key=amp.get, reverse=True)[:nmax])
+        for k in FASES:
+            ref[k] = [x for x in ref[k] if x[0] == 1 or x[0] in fica]
     return ref
 
 
