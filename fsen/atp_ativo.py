@@ -122,6 +122,9 @@ class RedeHF:
     f_malha_vcc: float = 15.0        # Hz – banda da malha de tensão CC – PREMISSA
     R_pre_ahf: float = 0.5           # Ω – pré-carga do barramento (acelerada: só encurta a simulação)
     Ron_ahf: float = 1e-3               # Ω por chave da ponte (condução; PREMISSA) – também exigido pelo ATP entre chaves
+    t_morto_us: float = 2.0          # µs – tempo morto da ponte (PREMISSA: 2 µs IGBT; usar 0,5 µs em SiC)
+    comp_morto: float = 0.8          # parcela do tempo morto que o controle compensa (PREMISSA)
+    v_cond: float = 1.5              # V – queda de condução por fase da ponte (PREMISSA)
     Cy_ahf_uf: float = 0.0           # µF por módulo do ponto médio CC à terra (EMC do filtro) – sem dado: 0
     f_max_hz: float = 0.0            # v1.63.0 – limite de compensação em FREQUÊNCIA (Hz); 0 = vale só hmax. Fabricantes limitam em Hz,
     #                                  não em ordem: GRIDCON ACF "1st .. 51st harmonic (50 Hz) // 1st .. 41st harmonic (60 Hz)" (folheto
@@ -1503,6 +1506,7 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     _top = ((cat_fab or {}).get("topologia") or {}).get(_tec) or {}
     if _top.get("niveis"):
         r = dataclasses.replace(r, niveis=int(_top["niveis"]))
+    r = dataclasses.replace(r, t_morto_us=0.5 if _tec == "SiC" else 2.0)      # nível completo (PREMISSA por tecnologia)
     # v1.53.0: módulo SiC → roda também a linha IGBT do mesmo fabricante (topologia e fs do catálogo), mesmo filtro de saída
     _ti = ((cat_fab or {}).get("topologia") or {}).get("IGBT") or {}
     _alt_igbt = (dict(fs=float(fs_cat or 20) * 1e3, niveis=int(_ti.get("niveis") or 2), tipo=_ti.get("tipo") or "")

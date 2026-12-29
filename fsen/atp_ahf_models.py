@@ -69,6 +69,14 @@ def ganhos_vcc(r, Cdc_tot):
     return 2 * 0.7 * w * k, w * w * k
 
 
+def queda_ponte(r, fs_ef) -> float:
+    """Erro médio de tensão por fase (V) que o tempo morto residual e a condução das chaves causam, com o sinal da corrente:
+    ΔV = degrau·t_morto·(1 − compensação)·fs + v_cond (degrau = Vcc/2 em 3 níveis, Vcc em 2 níveis). Entra como valor médio
+    porque o tempo morto não é representável com o diodo ideal do ATP."""
+    deg = r.Vdc_ahf / (2.0 if r.niveis == 3 else 1.0)
+    return deg * r.t_morto_us * 1e-6 * (1.0 - r.comp_morto) * fs_ef + r.v_cond
+
+
 def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     """Texto do MODEL do controle do grupo g (linhas ≤ 80 colunas)."""
     N, Ts, razao, fs_ef = amostragem(r, dt)
@@ -85,10 +93,12 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     Inom = r.n_mod * r.I_mod / G                        # A rms do grupo
     Cdc_tot = r.Cdc_ahf_uf_mod * 1e-6 * r.n_mod / G
     kpv, kiv = ganhos_vcc(r, Cdc_tot)
-    # avanço de fase por ordem (amostras): atraso digital = 1,5 período (cálculo + retenção do PWM); o fabricante compensa
-    # e sobra o resíduo td_res (o mesmo parâmetro eta_comp do nível "referência")
-    adv = 1.5 - r.td_res() / Ts
+    # avanço de fase por ordem: a tensão calculada na amostra n é aplicada de n+1 a n+2 e leva a corrente de i*(n+1) a
+    # i*(n+2) (atraso total de 1,5 período até o centro do pulso). Por isso a referência é calculada para n+2 e a diferença
+    # ir − irp vale exatamente i*(n+2) − i*(n+1). Sobra o resíduo td_res (eta_comp, o mesmo do nível "referência")
+    adv = 2.0 - r.td_res() / Ts
     lim_pico = float(getattr(r, "pico_fator", 2.0)) * math.sqrt(2) * Inom
+    dv_p = queda_ponte(r, fs_ef)
     Iq_fix = float(getattr(r, "q_var_ref", 0.0)) / (math.sqrt(3) * r.V) * math.sqrt(2) / G    # A pico (+ = capacitivo)
     o = []
     a = o.append
@@ -96,6 +106,7 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("INPUT vb[1..3], ig[1..3], ia[1..3], ic[1..3], vp, vn")
     a("OUTPUT gp[1..3], go[1..3], gn[1..3]")
     a("VAR gp[1..3], go[1..3], gn[1..3], m[1..3], ir[1..3], irp[1..3]")
+    a("  irq[1..3]")
     a("  un[1..3], uo[1..3], hm[1..3], es[1..3], va1[1..3], vb1[1..3]")
     a("  ia1[1..3], ib1[1..3], s2[1..3]")
     a(f"  bi[1..{3 * N}], bv[1..{3 * N}]")
@@ -107,7 +118,7 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
         a(f"  wa[1..{3 * nv}], wb[1..{3 * nv}], hw[1..{nv}]")
     a("  ns, tnx, p, k, q, j, jj, x, dx, dv, w, c, s, y, f, am, aa, bb")
     a("  vdc, vf, vrf, ev, xi, ipk, v1, pk, fr, tri, mx, mi, mz, en, rmp")
-    a("  vd2, d1, lim, tot, ds")
+    a("  vd2, d1, lim, tot, ds, zs, dq")
     a("INIT")
     a("  ns := 0")
     a("  tnx := 0")
@@ -125,10 +136,12 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("  fr := 0")
     a(f"  bi[1..{3 * N}] := 0")
     a(f"  bv[1..{3 * N}] := 0")
-    for v in ("gp", "go", "gn", "m", "ir", "irp", "un", "uo", "hm", "es", "va1", "vb1", "ia1", "ib1"):
+    for v in ("gp", "go", "gn", "m", "ir", "irp", "irq", "un", "uo", "hm", "es", "va1", "vb1", "ia1", "ib1"):
         a(f"  {v}[1..3] := 0")
     a("  s2[1..3] := 0")
     a("  ds := 0")
+    a("  zs := 0")
+    a("  dq := 0")
     if nh:
         a(f"  ca[1..{3 * nh}] := 0")
         a(f"  cb[1..{3 * nh}] := 0")
@@ -244,10 +257,19 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     if Iq_fix:
         a(f"      d1 := d1 + rmp * {Iq_fix:.4f} * (va1[k] * s - vb1[k] * c) / v1")
     a("    ENDIF")
+    a("    irq[k] := irp[k]")                                  # referência que valia para o instante atual (n)
     a("    irp[k] := ir[k]")
     a("    ir[k] := rmp * hm[k] + d1")
     a(f"    ir[k] := min({lim_pico:.3f}, max(-{lim_pico:.3f}, ir[k]))")
-    a("    es[k] := ir[k] - ic[k]")
+    a("  ENDFOR")
+    # 3 fases 3 fios: a ponte não tem caminho de neutro, então a referência não pode ter sequência zero (num filtro real
+    # o controle trabalha em duas coordenadas e ela nem existe). Retirada aqui, depois dos limites.
+    a("  zs := (ir[1] + ir[2] + ir[3]) / 3")
+    a("  FOR k := 1 TO 3 DO")
+    a("    ir[k] := ir[k] - zs")
+    # erro no mesmo instante: corrente medida agora × referência calculada duas amostras atrás para agora. Comparar com a
+    # referência adiantada somava um erro falso que crescia com a ordem (15 a 45 % de corrente a mais da 23a à 49a).
+    a("    es[k] := irq[k] - ic[k]")
     a(f"    un[k] := vb[k] + {Lc / Ts:.6E} * (ir[k] - irp[k]) + {Kp:.5f} * es[k]")
     a("  ENDFOR")
     a("ENDIF")
@@ -260,7 +282,11 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("fr := fr - trunc(fr)")
     a("tri := abs(2 * fr - 1)")
     a("FOR k := 1 TO 3 DO")
-    a("  m[k] := min(1, max(-1, (uo[k] - mz) / vd2))")
+    if dv_p > 0:                                                # tempo morto residual + condução: tira tensão no sentido da corrente
+        a(f"  dq := {dv_p:.4f} * min(1, max(-1, ic[k] / {0.02 * math.sqrt(2) * Inom:.3f}))")
+        a("  m[k] := min(1, max(-1, (uo[k] - mz - dq) / vd2))")
+    else:
+        a("  m[k] := min(1, max(-1, (uo[k] - mz) / vd2))")
     a("  gp[k] := 0")
     a("  go[k] := 0")
     a("  gn[k] := 0")
@@ -410,9 +436,10 @@ def descricao(r, dt=2e-7) -> Dict[str, Any]:
     C = r.Cdc_ahf_uf_mod * 1e-6 * r.n_mod
     kpv, kiv = ganhos_vcc(r, C / G)
     return dict(nivel="completo", ordens=ordens_controle(r), amostras_por_ciclo=N, f_amostragem=1 / Ts, f_portadora=fs_ef,
-                avanco_amostras=1.5 - r.td_res() / Ts, Cdc_total_mF=C * 1e3, Kp_vcc=kpv, Ki_vcc=kiv, grupos=G,
+                avanco_amostras=2.0 - r.td_res() / Ts, Cdc_total_mF=C * 1e3, Kp_vcc=kpv, Ki_vcc=kiv, grupos=G,
                 deteccao=getattr(r, "deteccao", "seletiva"), malha=getattr(r, "malha", "aberta"),
                 premissas=["LCL por módulo (L1_mod, C_mod, Rd_mod, L2_mod)", "capacitor do barramento CC por módulo (Cdc_ahf_uf_mod)",
                            "ganhos das malhas (Kp, banda da malha de Vcc)", "tensão CC de trabalho (Vdc_ahf)",
                            "fator de pico de corrente (pico_fator)", "pré-carga acelerada (R_pre_ahf) – só para encurtar a simulação",
-                           "chaves ideais bidirecionais, sem tempo morto nem queda de condução (limite do modelo)"])
+                           "tempo morto, sua compensação e queda de condução (t_morto_us, comp_morto, v_cond), aplicados como erro médio de tensão",
+                           "3 fases 3 fios: sem caminho de neutro; referência sem sequência zero"])
