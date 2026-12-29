@@ -53,27 +53,32 @@ def grava(nome, caso, tipo, res, **k):
 
 
 c = roda("casan_ptw_hiwave.py", pasta)["CASOS"]
+fc, f = roda("casan_emt.py", "2", "0.4"), roda("fraport_emt.py", "2", "0.4")
 alvo = json.load(open(RAIZ + "/validacao/casan_erab/alvo_medido.json", encoding="utf-8"))
 med = next(alvo[k] for k in alvo if k.endswith("3inv"))
-sem = dict(c["sem filtro"], atp=do_pl4(pl_c), medicao=dict(V={}, dht=float(np.mean([med[f]["THDv"] for f in "ABC"]))))
+t_ = {n: media({k: v[0] for k, v in f["r"].items()}) for n, f in (("casan", fc), ("fraport", f))}
+sem = dict(c["sem filtro"], atp=do_pl4(pl_c), python_t=t_["casan"], medicao=dict(V={}, dht=float(np.mean([med[f]["THDv"] for f in "ABC"]))))
 grava("casan_sem_filtro", "CASAN – sem filtro", "sem_filtro", sem, mesma_corrente=False)
 grava("casan_passivo_ptw", "CASAN – passivo do estudo de 2024", "sintonizado", c["3 filtros passivos"])
-f = roda("fraport_emt.py", "2", "0.4")
-fr = dict(atp=do_pl4(pl_f), python_t=media({k: v[0] for k, v in f["r"].items()}))
-# grupo da frequência: as correntes dos inversores calculadas no tempo entram na rede do trafo (placa: 2000 kVA, 6 %, X/R 8)
+ef = lambda x: [float(x.real) / 2 ** .5, float(x.imag) / 2 ** .5]
+json.dump(dict(V=t_["fraport"]["V"], I={d: {h: [ef(emt.ordens(f["T"], f["D"][f"I{d}{k}"])[h]) for k in "ABC"] for h in range(1, 50, 2)} for d in "1234"}),
+          open(sai + "/fraport_correntes.dat", "w"))
+fr = dict(atp=do_pl4(pl_f), python_t=t_["fraport"])
+# grupo da frequência: as correntes dos inversores calculadas no tempo entram na rede do trafo (2000 kVA, 6 %)
 q = atp.ler_pl4(pl_f)
 t = np.asarray(q["t"], float)
 m = t > t[-1] - 0.2 - 1e-9
 zb = 380 ** 2 / 2e6
-Rt = 0.06 * zb / 65 ** .5
-Lt = 8 * Rt / (2 * np.pi * 60)
+Rt = 0.00888 * zb                                                # R e X do caso do ATP
+Xt = 0.05932 * zb
+Lt = Xt / (2 * np.pi * 60)
 vf = {x: {} for x in ("python_f", "opendss")}
 for fase in "ABC":
     i = emt.ordens(t[m][1:], np.asarray(aa._ser(q["dados"], f"I:BUS{fase}-FD{fase}"), float)[m][1:])
     r = M.Rede()
     r.ramo("P", "", 1e-7, 380 ** 2 / 1e11 / (2 * np.pi * 60))
     r.ramo("P", "BUS", Rt, Lt)
-    r.ramo("P", "BUS", 40 * 8 * Rt)                              # resistor de alta frequência do trafo, o mesmo do ATP (PREMISSA)
+    r.ramo("P", "BUS", 40 * Xt)                              # resistor de alta frequência do trafo, o mesmo do ATP (PREMISSA)
     r.ramo("BUS", "", C=11e-9)
     r.corrente("BUS", {h: -x / 2 ** .5 for h, x in i.items() if h > 1})
     for x, v in (("python_f", r.python()), ("opendss", r.opendss())):

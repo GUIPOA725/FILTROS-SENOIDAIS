@@ -108,6 +108,46 @@ def script(ent: Dict[str, Any], sai: Dict[str, Any], no: str, I_inv: float, ang_
     return L
 
 
+def script_rede(nome: str, rede: Dict[str, Any], trafos, cabos, cargas, capacitores=(), coord: str = "") -> List[str]:
+    """Rede trifásica radial com componentes nativos, a partir dos dados do projeto (sem PTW).
+
+    rede = {barra, kv, scc_mva, xr, ang}; trafos = [{nome, de, para, kv1, kv2, kva, r_pct, x_pct, rp_fator}]; rp_fator: resistor em paralelo com o
+    trafo = fator × X, posto como um segundo trafo só resistivo (o Transformer do OpenDSS não tem esse campo).
+    cabos = [{nome, de, para, km, r1, x1, r0, x0, x2, rp2}]: x2 (ohm a 60 Hz) em paralelo com rp2 = efeito pelicular.
+    cargas = [{nome, barra, fases = {h: 3 fasores eficazes de corrente consumida}}]; capacitores = [{nome, barra, uF, kv}]."""
+    g = rede
+    z = g["kv"] ** 2 / g["scc_mva"]
+    r = z / math.sqrt(1 + g["xr"] ** 2)
+    L = [f"! {nome} - rede com componentes nativos do OpenDSS, gerada pela Plataforma FSEN", "Clear", "Set DefaultBaseFrequency=60",
+         f"New Circuit.{_n(g.get('nome', 'REDE'))} bus1={_n(g['barra'])} basekv={g['kv']:g} pu=1.0 angle={g.get('ang', 0):g} phases=3 R1={r:.6g} X1={r * g['xr']:.6g} R0={r:.6g} X0={r * g['xr']:.6g}",
+         "", "! ---- Transformadores"]
+    for t in trafos:
+        base = f"phases=3 windings=2 buses=({_n(t['de'])}, {_n(t['para'])}.1.2.3.0) conns=(delta, wye) kvs=({t['kv1']:g}, {t['kv2']:g}) kvas=({t['kva']:g}, {t['kva']:g}) %NoLoadLoss=0 %imag=0 LeadLag=Lag"
+        L.append(f"New Transformer.{_n(t['nome'])} {base} XHL={t['x_pct']:g} %LoadLoss={t['r_pct']:g}")
+        if t.get("rp_fator"):
+            L.append(f"New Transformer.{_n(t['nome'])}_AF {base} XHL=0.01 %LoadLoss={t['rp_fator'] * t['x_pct']:g}   ! resistor de alta frequencia, {t['rp_fator']:g} x X (PREMISSA)")
+    L += ["", "! ---- Cabos"]
+    for c in cabos:
+        k, meio = _n(c["nome"]), _n(c["para"]) + "_P"
+        L.append(f"New Line.{k} bus1={_n(c['de'])} bus2={meio if c.get('x2') else _n(c['para'])} phases=3 length={c['km']:g} units=km r1={c['r1']:.6g} x1={c['x1']:.6g} r0={c['r0']:.6g} x0={c['x0']:.6g} c1=0 c0=0 rg=0 xg=0")
+        if c.get("x2"):
+            L.append(f"New Reactor.{k}_PEL phases=3 bus1={meio} bus2={_n(c['para'])} R=0 X={c['x2']:.6g} Rp={c['rp2']:.6g}   ! efeito pelicular")
+    for c in capacitores:
+        L.append(f"New Capacitor.{_n(c['nome'])} phases=3 bus1={_n(c['barra'])} kv={c['kv']:g} kvar={W * c['uF'] * 1e-6 * (c['kv'] * 1e3) ** 2 / 1e3:.6g}")
+    L += ["", "! ---- Cargas: corrente de cada fase, com modulo e angulo por ordem"]
+    for q in cargas:
+        for j, f in enumerate("ABC"):
+            for tipo, e in (("FUND", {1: q["fases"][1][j]}), ("HARM", {h: v[j] for h, v in q["fases"].items() if h > 1})):
+                k = f"{_n(q['nome'])}_{tipo}_{f}"
+                p = {h: (abs(v), math.degrees(math.atan2(-v.imag, -v.real))) for h, v in e.items()}
+                am, an = p[1] if tipo == "FUND" else (1, 0)
+                L.append(f"New Spectrum.{k} numharm={len(p)} harmonic=({' '.join(map(str, p))}) %mag=({' '.join('%.6g' % (100 * a / am) for a, _ in p.values())}) "
+                         f"angle=({' '.join('%.5f' % (0 if tipo == 'FUND' else g_) for _, g_ in p.values())})")
+                L.append(f"New Isource.{k} bus1={_n(q['barra'])}.{j + 1} phases=1 amps={am:.6g} angle={an:.5f} spectrum={k}")
+    L += ["", f"New Monitor.TENSAO element=Transformer.{_n(trafos[0]['nome'])} terminal=2 mode=0", f"Set VoltageBases=[{g['kv']:g}, {trafos[0]['kv2']:g}]", "CalcVoltageBases"]
+    return L + ([f"BusCoords {coord}"] if coord else []) + ["Solve", "Solve mode=harmonics"]
+
+
 def _fluxo(d) -> Dict[str, Any]:
     """Fluxo de potência em ABC lido do circuito: V fase-neutro por barra, kW e kvar por fase no primeiro terminal de cabos e trafos, perdas."""
     b, el = {}, {}
@@ -170,9 +210,9 @@ def equipamentos(d) -> List[Dict[str, Any]]:
             eq.append(dict(a=no(q(e, "bus1")), b=no(q(e, "bus2")), tipo="chave" if lig else "cabo", nome=nome if not lig else "Line (switch=yes)", calcula=True, calc="", dados=(
                 ["ligação direta"] if lig else [f"length={f(q(e, 'length'))} km", f"r1={f(q(e, 'r1'))} x1={f(q(e, 'x1'))} Ω/km", f"r0={f(q(e, 'r0'))} x0={f(q(e, 'x0'))} Ω/km"])))
         elif c == "reactor" and not n.endswith("_n"):
-            eq.append(dict(a=no(q(e, "bus1")), b=no(q(e, "bus2")), tipo="indutor", nome=nome, calcula=True, calc="", dados=[f"R={f(q(e, 'r'))} Ω  X={f(q(e, 'x'))} Ω"]))
+            eq.append(dict(a=no(q(e, "bus1")), b=no(q(e, "bus2")), tipo="indutor", nome=nome, calcula=True, calc="", dados=[f"R={f(q(e, 'r'))} Ω  X={f(q(e, 'x'))} Ω"] + ([f"Rp={f(q(e, 'rp'))} Ω"] if float(q(e, "rp") or 0) else [])))
         elif c == "capacitor":
-            eq.append(dict(a=no(q(e, "bus1")), b="", tipo="capacitor", nome=nome, calcula=True, calc="", dados=[f"kvar={f(lista(q(e, 'kvar'))[0])} kv={f(q(e, 'kv'))}", "estrela, neutro isolado (1 MΩ)"]))
+            eq.append(dict(a=no(q(e, "bus1")), b="", tipo="capacitor", nome=nome, calcula=True, calc="", dados=[f"kvar={f(lista(q(e, 'kvar'))[0])} kv={f(q(e, 'kv'))}"] + (["estrela, neutro isolado (1 MΩ)"] if f"reactor.{n}_n" in todos else ["estrela aterrada"])))
         elif c == "isource":
             eq.append(dict(a=no(q(e, "bus1")), b="", tipo="fonte_i", nome=nome, calcula=True, calc="", dados=[
                 f"phases={q(e, 'phases')} bus1={q(e, 'bus1').upper()}", f"amps={f(q(e, 'amps'))} angle={f(q(e, 'angle'))}°", f"spectrum={q(e, 'spectrum').upper()}"]))

@@ -24,7 +24,8 @@ MOTORES = {
     "python_t": dict(nome="Python – transitórios", grupo="tempo"),
     "medicao": dict(nome="Medição de campo", grupo="medicao"),
 }
-LIMITES = dict(atp_atpdraw=1.0, ordem=5.0, dht_medicao=10.0)     # %
+LIMITES = dict(atp_atpdraw=1.0, ordem=5.0, ordem_abs=0.05, dht_medicao=10.0)     # %; ordem_abs em % da fundamental, para ordem abaixo de 1 %:
+# 5 % do valor ou 0,05 % da nominal é a exatidão exigida do instrumento classe I (IEC 61000-4-7, tabela 1), usada aqui por analogia
 # o que cada tipo de filtro exige; o que faltar sai declarado como não conferido
 EXIGE = {
     "sintonizado": ("frequencia", "tempo"), "dessintonizado": ("frequencia", "tempo"), "amortecido": ("frequencia", "tempo"),
@@ -367,9 +368,10 @@ def comparar(res: Dict[str, Dict[str, Any]], tipo: str = "sem_filtro", minimo: f
         dd = 100 * (db / da - 1) if da and db else None
         med = total or "medicao" in (a, b)
         lim = LIMITES["dht_medicao"] if med else LIMITES["atp_atpdraw"] if {a, b} == {"atp", "atpdraw"} else LIMITES["ordem"]
-        ok = (dd is not None and abs(dd) <= lim) if med else (pior is not None and abs(dif[pior]) <= lim)
+        pq = [] if lim != LIMITES["ordem"] else [h for h in dif if abs(dif[h]) > lim and abs(A["V"][h]) < V1 / 100 and 100 * abs(abs(B["V"][h]) - abs(A["V"][h])) / V1 <= LIMITES["ordem_abs"]]
+        ok = (dd is not None and abs(dd) <= lim) if med else (pior is not None and all(abs(x) <= lim or h in pq for h, x in dif.items()))
         linhas.append(dict(a=a, b=b, pior_ordem=pior, pior_pct=None if pior is None else dif[pior], dht_a=da, dht_b=db, dht_pct=dd,
-                           limite=lim, criterio="distorção total" if med else "por ordem", ok=ok, ordens=len(hs)))
+                           limite=lim, criterio="distorção total" if med else "por ordem", ok=ok, pelo_absoluto=pq, ordens=len(hs)))
 
     for g in ("frequencia", "tempo"):
         for b in por[g][1:]:
@@ -386,4 +388,6 @@ def comparar(res: Dict[str, Dict[str, Any]], tipo: str = "sem_filtro", minimo: f
         faltas.append("sem medição de campo")
     reprova = [x for x in linhas if not x["ok"]]
     faltas = [f"{MOTORES[x['a']]['nome']} × {MOTORES[x['b']]['nome']} fora do limite, causa a explicar" for x in reprova] + faltas
+    pq = [(x, x["pelo_absoluto"]) for x in linhas if x["ok"] and x["pelo_absoluto"]]
+    faltas += [f"{MOTORES[x['a']]['nome']} × {MOTORES[x['b']]['nome']}: ordem {', '.join(map(str, h))} aceita pelo limite absoluto ({str(LIMITES['ordem_abs']).replace('.', ',')} % da fundamental)" for x, h in pq]
     return dict(linhas=linhas, faltas=faltas, situacao="BLOQUEADO" if reprova else "CONFERIDO COM RESSALVA" if faltas else "CONFERIDO")

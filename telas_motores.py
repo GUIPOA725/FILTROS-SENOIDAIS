@@ -36,7 +36,7 @@ def _redes(caso):
 def tela_motores():
     st.title("Conferência entre motores")
     st.caption("Cada motor é comparado só na faixa em que vale: Python, OpenDSS e PTW na frequência; ATP, ATPDraw e Python no tempo. "
-               f"Limites (critério próprio): {_v(M.LIMITES['ordem'], 0)} % por ordem entre motores, {_v(M.LIMITES['atp_atpdraw'], 0)} % entre ATP e ATPDraw, "
+               f"Limites (critério próprio): {_v(M.LIMITES['ordem'], 0)} % por ordem entre motores (ordem abaixo de 1 %: {_v(M.LIMITES['ordem_abs'], 2)} % da fundamental, como na classe I da IEC 61000-4-7), {_v(M.LIMITES['atp_atpdraw'], 0)} % entre ATP e ATPDraw, "
                f"{_v(M.LIMITES['dht_medicao'], 0)} % na distorção total contra a medição.")
     arqs = sorted(glob.glob(os.path.join(PASTA, "*.json")))
     if not arqs:

@@ -79,7 +79,7 @@ def _simbolo(ax, x, y, tipo, cor, ls):
             for i in range(4):
                 ax.add_patch(Arc((x, y + .27 - .09 * i), .1, .09, theta1=-90, theta2=90, color=cor, lw=1.3, zorder=4))
             ax.plot([x, x], [y + .32, y + .34], color=cor, lw=1.3)
-        ax.plot([x, x], [y - .22, y + (-.045 if tipo == "filtro" else .1)], color=cor, lw=1.3, zorder=2)
+        ax.plot([x, x], [y - .22, y + (-.045 if tipo == "filtro" else .3)], color=cor, lw=1.3, zorder=2)
         ax.add_patch(Rectangle((x - .055, y - .19), .11, .13 if tipo == "filtro" else .22, **k))
         for d in (-.23, -.3):
             ax.plot([x - .14, x + .14], [y + d, y + d], color=cor, lw=1.8, zorder=4)

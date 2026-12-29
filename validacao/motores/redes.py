@@ -118,17 +118,67 @@ def _fluxo_com_seq(d):
 N._fluxo = _fluxo_com_seq
 casan("Scenario2", "casan_sem_filtro", "sem filtro", True)
 casan("Scenario5", "casan_passivo", "3 filtros passivos", False)
-# ---- Fraport: Python de transitórios
-os.environ["SO_REDE"] = "1"
-g = {}
-try:
-    sys.argv = ["fraport_emt.py"]
-    exec(compile(open(RAIZ + "/validacao/motores/fraport_emt.py", encoding="utf-8").read(), "fraport_emt.py", "exec"), g)
-except SystemExit:
-    pass
-eq = g["c"].eq
-assert not any(e["nome"] == "sem equipamento" for e in eq)
-arqs = D.gravar([D.desenhar(eq, "Python de transitórios – Fraport, sem filtro", "Trifásico, no tempo; cada bloco reúne os elementos R, L, C e diodos da tabela", raiz="MT"),
-                 D.tabela_elementos(eq, "Python de transitórios – todos os elementos do circuito")], SAI + "fraport_python_t")
-json.dump(dict(caso="Fraport – sem filtro", arquivos=dict(python_t=[os.path.basename(x) for x in arqs])), open(SAI + "fraport_sem_filtro.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print("fraport", len(eq), "equipamentos")
+
+
+def no_tempo(script, arq, caso, raiz, extra=None):
+    """Desenho do circuito que o Python de transitórios resolve; não simula."""
+    os.environ["SO_REDE"] = "1"
+    g = {}
+    try:
+        sys.argv = [script]
+        exec(compile(open(f"{RAIZ}/validacao/motores/{script}", encoding="utf-8").read(), script, "exec"), g)
+    except SystemExit:
+        pass
+    os.environ.pop("SO_REDE")
+    eq = g["c"].eq
+    assert not any(e["nome"] == "sem equipamento" for e in eq)
+    arqs = D.gravar([D.desenhar(eq, f"Python de transitórios – {caso}", "Trifásico, no tempo; cada bloco reúne os elementos R, L, C e diodos da tabela", raiz=raiz),
+                     D.tabela_elementos(eq, "Python de transitórios – todos os elementos do circuito")], SAI + arq + "_python_t")
+    f = SAI + arq + ".json"
+    j = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else dict(caso=caso.replace(", ", " – "), arquivos={})
+    j["arquivos"]["python_t"] = [os.path.basename(x) for x in arqs]
+    j["arquivos"].update(extra or {})
+    json.dump(j, open(f, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(arq, len(eq), "equipamentos no tempo")
+
+
+def fraport_opendss():
+    """Fraport nativa: 4 inversores separados, cada um com a sua corrente calculada no tempo (gravada por quadro.py)."""
+    f = RAIZ + "/gestao/saida/motores/fraport_correntes.dat"
+    if not os.path.exists(f):
+        return print("Fraport no OpenDSS: rode quadro.py antes (faltam as correntes dos inversores)")
+    j = json.load(open(f, encoding="utf-8"))
+    cx = lambda q: {int(h): [complex(*x) for x in v] for h, v in q.items()}
+    L = N.script_rede("Fraport sem filtro, 4 x 400 kW", dict(nome="REDE_MT", barra="MT", kv=13.8, scc_mva=1e5, xr=10, ang=-60),
+                      [dict(nome="TRAFO", de="MT", para="BARRA_380", kv1=13.8, kv2=.38, kva=2000, r_pct=.888, x_pct=5.932, rp_fator=40)],
+                      [dict(nome=f"CABO_{d}", de="BARRA_380", para=f"INV_{d}", km=.03, r1=1.131e-3 / .03, x1=N.W * 3.402866747e-6 / .03, r0=1.131e-3 / .03, x0=N.W * 3.402866747e-6 / .03,
+                            x2=N.W * .34713325e-6, rp2=.0123319538) for d in "1234"],
+                      [dict(nome=f"INV_{d}", barra=f"INV_{d}", fases=cx(j["I"][d])) for d in "1234"], [dict(nome="C_BARRA", barra="BARRA_380", uF=.011, kv=.38)], coord="fraport_barras.csv")
+    o = N.rodar([x for x in L if not x.startswith("BusCoords")], TMP)
+    if o["avisos"]:
+        raise SystemExit(f"OpenDSS avisou: {o['avisos']}")
+    eq = N.equipamentos(o["dss"])
+    eq = [e for e in eq if e["tipo"] != "fonte_i" or e["nome"].endswith("HARM_A") or e["nome"].endswith("FUND_A")]   # as fases B e C estão na tabela
+    open(SAI + "fraport_barras.csv", "w").write("".join(f"{N._n(b)},{x},{y}\n" for b, (x, y) in N.coordenadas(eq).items()))
+    open(SAI + "fraport_sem_filtro_opendss.dss", "w").write("\n".join(L) + "\n")
+    V = {h: [abs(x) for x in v] for h, v in o["fases"].items()}
+    md = lambda h: float(np.mean(V[h]))
+    vt = {int(h): x for h, x in j["V"].items()}
+    dif = {h: 100 * (md(h) / vt[h] - 1) for h in vt if h in V}
+    hs = [h for h in (1, 5, 7, 11, 13, 17, 19, 23, 25, 29, 31, 35, 37, 41, 43, 47, 49)]
+    pior = max((h for h in hs), key=lambda h: abs(dif[h]))
+    dh = float(np.mean([100 * np.sqrt(sum(V[h][k] ** 2 for h in V if h > 1)) / V[1][k] for k in range(3)]))
+    n1 = lambda x: f"{x:.1f}".replace(".", ",")
+    fo = [D.desenhar(eq, "OpenDSS – Fraport, sem filtro", "Componentes lidos do circuito carregado no OpenDSS. Das fontes de corrente (uma por fase), aparece a fase A"),
+          D.tabela("OpenDSS – fluxo de potência em ABC", ["Barra", "VA (V)", "VB (V)", "VC (V)"], [[b] + [n1(x) for x in v] for b, v in o["fluxo"]["barras"].items() if len(v) == 3], [2, 1, 1, 1], [f"Perdas em cabos e trafo: {n1(o['fluxo']['perdas_kw'])} kW."]),
+          D.tabela("OpenDSS – potência e corrente por fase", ["Elemento", "kW A", "kW B", "kW C", "kvar A", "kvar B", "kvar C", "A (A)", "A (B)", "A (C)"], [[k] + [n1(x) for x in v["kw"] + v["kvar"] + v["A"]] for k, v in o["fluxo"]["elementos"].items()], [2.7] + [.75] * 9),
+          D.tabela("Corrente de cada inversor, fase A (A eficazes), e tensão na barra", ["Ordem", "INV 1", "INV 2", "INV 3", "INV 4", "V OpenDSS", "V Python no tempo", "dif. %"],
+                   [[f"{h}ª"] + [n2(abs(complex(*j["I"][d][str(h)][0]))) for d in "1234"] + [n2(md(h)), n2(vt[h]), n2(dif[h])] for h in hs], [.6, .9, .9, .9, .9, 1, 1.2, .7],
+                   ["Correntes calculadas pelo Python de transitórios na saída da barra; tensão fase-neutro, média das três fases."])]
+    arqs = [os.path.basename(x) for x in D.gravar(fo, SAI + "fraport_sem_filtro_opendss")]
+    print("fraport OpenDSS nativo: DHT %.2f %%, pior ordem %s: %.2f %%" % (dh, pior, dif[pior]))
+    return dict(opendss=arqs + ["fraport_sem_filtro_opendss.dss", "fraport_barras.csv"])
+
+
+no_tempo("casan_emt.py", "casan_sem_filtro", "CASAN, sem filtro", "CELESC")
+no_tempo("fraport_emt.py", "fraport_sem_filtro", "Fraport, sem filtro", "MT", fraport_opendss())
