@@ -110,13 +110,13 @@ def gerar(ped, alvo_thdv=None, thdv_externo=None):
         rec += (" Ramos de ordens diferentes: cada ramo cria com a rede uma antirressonância abaixo da sua sintonia – um ramo "
                 "superior ligado sem os inferiores amplifica as ordens de baixo. Intertravamento obrigatório: ligar da menor para a "
                 "maior ordem, desligar na ordem inversa, e a abertura de um ramo inferior desliga os superiores (IEEE 1531). No "
-                "CASAN ERAB (ATP validado): só a 11ª ligada → V7 5,1→6,9 % e V5 8,9→11,1 %; 7ª + 11ª sem a 5ª → V5 8,9→10,0 %. "
+                "CASAN ERAB (ATP validado): só a 11ª ligada → V7 5,1→7,3 % e V5 9,0→11,4 %; 7ª + 11ª sem a 5ª → V5 9,0→10,3 %. "
                 "Opção: ramo mais alto amortecido (resistor em paralelo com o reator, q ≈ 5) – remove a antirressonância entre "
-                "ramos com pouca perda de filtragem (CASAN: DTT 4,98 → 4,94 %).")
+                "ramos com pouca perda de filtragem (CASAN: DTT 4,94 → 4,99 %).")
     if not thdv_externo:   # v1.61.0 (lição CASAN ERAB): o cálculo do banco não tem a capacitância da rede de MT nem a ressonância de alta
         rec += (" ATENÇÃO: THDv pelo cálculo do banco (Thévenin indutivo). Com cabos de MT longos, inversores com AFE/notches ou meta apertada, "
                 "confirmar no estudo ATP e passar o resultado em thdv_externo – no CASAN ERAB o cálculo deu 4,1 % para a 5ª pura e o ATP "
-                "validado na medição 7,4 %.")
+                "validado na medição 7,5 %.")
     return dict(alvo=alvo, topologias=tops, construcoes=cons, escolha_topologia=esc_t["nome"], escolha_construcao=esc_c,
                 recomendacao=rec)
 

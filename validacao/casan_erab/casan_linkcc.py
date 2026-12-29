@@ -19,8 +19,7 @@ import casan_atp as ca                  # noqa: E402
 from fsen import atp_ativo as aa        # noqa: E402
 
 OUT = os.path.join(os.path.abspath(os.path.join(AQUI, "..", "..")), "gestao", "saida", "casan_erab")
-K = dict(xr_tr=5.72, xr_rede=8.0, serie_R=0.82e-3, serie_L=5.9e-6, fase_tr={"A": 1.25, "B": 1.127, "C": 1.04},
-         v_fundo={5: [1.85, 172], 7: [1.55, -148]}, C_mt_nf=200.0)          # = casan_solucao.K (calibração validada)
+K = dict(ca.K_REDE, C_mt_nf=200.0)   # = casan_solucao.K: dois trafos em ramos separados, sem equivalente
 P5 = [dict(kvar=75, h=4.8, q=50)] * 3
 HP = lambda kvar, h, q: dict(kvar=kvar, h=h, q=q, tipo="passa_alta")
 P7 = dict(kvar=75, h=6.72, q=50)

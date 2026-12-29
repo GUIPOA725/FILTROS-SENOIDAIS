@@ -1,5 +1,5 @@
 {
- "versao": "1.60.1",
- "data": "2026-12-27",
- "resumo": "AHF ligado sem injeção no ATP (correção do deck) e barramento CC do CFW-11 da CASAN identificado"
+ "versao": "1.62.0",
+ "data": "2026-12-29",
+ "resumo": "Trafos em ramos separados no ATP e filtro ativo com referência convergida (CASAN)"
 }

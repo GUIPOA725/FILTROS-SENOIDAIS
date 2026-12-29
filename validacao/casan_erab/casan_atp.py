@@ -4,13 +4,22 @@ RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, RAIZ)
 import numpy as np
 from fsen import atp_ativo as aa
-OUT = os.path.join(RAIZ, "gestao", "saida", "casan_erab", "atp")
+from fsen import casos_campo as _cc
+OUT = os.environ.get("CASAN_ATP_OUT") or os.path.join(RAIZ, "gestao", "saida", "casan_erab", "atp")
+# v1.62.0 – a rede vem do caso de campo (fonte única): um ramo por transformador (2 × 1000 kVA, cabos próprios), SEM equivalente
+_CAL = _cc.carregar("casan_erab_chapeco")["calibracao_atp"]
+K_REDE = dict(trafos=[dict(t) for t in _CAL["trafos"]], xr_tr=_CAL["xr_tr"], serie_R=_CAL["serie_R"], serie_L=_CAL["serie_L"], xr_rede=_CAL["xr_rede"],
+              fase_tr=dict(_CAL["fase_tr"]), v_fundo={int(h): list(v) for h, v in _CAL["v_fundo"].items()})
 os.makedirs(OUT, exist_ok=True)
 ALVO = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "alvo_medido.json")))
+
+IT_AHF = 5     # iterações da referência do AHF (ponto fixo carga ↔ filtro); a convergência fica gravada em cada JSON
+
 
 def base(n=3, **kw):
     p = dict(V=388.0, S_tr=2000e3, z_pct=5.98, scc_mva=80.0, P_drv=395e3 * n, n_drv=n, lac_pct=0.0, ldc_pct=3.0,
              cabo_m=30.0, cabo_par=4, ahf=False, saida_igbt=True, fsw_inv=2000.0)
+    p.update(K_REDE if "trafos" not in kw else {})   # S_tr/z_pct ficam só como base; o deck usa os ramos de 'trafos'
     p.update(kw)
     return aa.RedeHF(**p)
 

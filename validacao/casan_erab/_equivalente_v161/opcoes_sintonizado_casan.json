@@ -1,0 +1,154 @@
+{
+ "alvo": 5.0,
+ "escolha_topologia": "5ª + 7ª + 11ª (3 + 1 + 1)",
+ "escolha_construcao": "padrao",
+ "recomendacao": "Recomendação (regra fixa): topologia 5ª + 7ª + 11ª (3 + 1 + 1) – menor potência que atende THDv ≤ 5 % sem violar a IEEE 18; construção Padrão: reator trifásico + capacitor trifásico seco (PPM metalizado, ex. TDK/Epcos série F) – solicitação do capacitor moderada. A escolha final é do engenheiro. Ramos de ordens diferentes: cada ramo cria com a rede uma antirressonância abaixo da sua sintonia – um ramo superior ligado sem os inferiores amplifica as ordens de baixo. Intertravamento obrigatório: ligar da menor para a maior ordem, desligar na ordem inversa, e a abertura de um ramo inferior desliga os superiores (IEEE 1531). No CASAN ERAB (ATP validado): só a 11ª ligada → V7 5,1→6,9 % e V5 8,9→11,1 %; 7ª + 11ª sem a 5ª → V5 8,9→10,0 %. Opção: ramo mais alto amortecido (resistor em paralelo com o reator, q ≈ 5) – remove a antirressonância entre ramos com pouca perda de filtragem (CASAN: DTT 4,98 → 4,94 %).",
+ "tabela": [
+  {
+   "nome": "5ª (3 estágios)",
+   "thd": 7.36,
+   "Q": 228.28238054885603,
+   "pior_I_cap": 1.0187626637829108,
+   "perdas_kw": 0.2406819282958514,
+   "atende": false,
+   "antirressonancias": [
+    4.36
+   ],
+   "amort_q": [],
+   "thd_banco": 4.082313991215627
+  },
+  {
+   "nome": "5ª + 7ª (2 + 1)",
+   "thd": 6.999838972582925,
+   "Q": 226.62810046226696,
+   "pior_I_cap": 1.2396849420433265,
+   "perdas_kw": 0.2286339202823289,
+   "atende": false,
+   "antirressonancias": [
+    4.46,
+    6.39
+   ],
+   "amort_q": [],
+   "thd_banco": 4.006313164016539
+  },
+  {
+   "nome": "5ª + 7ª + 11ª (1 + 1 + 1)",
+   "thd": 6.7496455781598925,
+   "Q": 223.98406889418362,
+   "pior_I_cap": 1.776363462975256,
+   "perdas_kw": 0.2020786651547759,
+   "atende": false,
+   "antirressonancias": [
+    4.6,
+    6.29,
+    9.44
+   ],
+   "amort_q": [],
+   "thd_banco": 4.348184141641628
+  },
+  {
+   "nome": "5ª + 7ª + 11ª (2 + 1 + 1)",
+   "thd": 5.566033768749247,
+   "Q": 300.07819574380227,
+   "pior_I_cap": 1.2715286288707865,
+   "perdas_kw": 0.24291115382252723,
+   "atende": false,
+   "antirressonancias": [
+    4.43,
+    6.34,
+    9.5
+   ],
+   "amort_q": [],
+   "thd_banco": 3.1196849304569594
+  },
+  {
+   "nome": "5ª + 7ª + 11ª (3 + 1 + 1)",
+   "thd": 4.984193162812855,
+   "Q": 376.1723225934209,
+   "pior_I_cap": 1.058610662056215,
+   "perdas_kw": 0.2859816499463389,
+   "atende": true,
+   "antirressonancias": [
+    4.28,
+    6.38,
+    9.55
+   ],
+   "amort_q": [],
+   "thd_banco": 2.5709893737300398
+  },
+  {
+   "nome": "5ª + 7ª (2 + 1) – última amortecida q 5",
+   "thd": 6.941127282467435,
+   "Q": 226.62810046226696,
+   "pior_I_cap": 1.2362143717311078,
+   "perdas_kw": 1.8523977866769994,
+   "atende": false,
+   "antirressonancias": [
+    4.46
+   ],
+   "amort_q": [
+    0.0,
+    0.0,
+    5.0
+   ],
+   "thd_banco": 4.183690932438474
+  },
+  {
+   "nome": "5ª + 7ª + 11ª (1 + 1 + 1) – última amortecida q 5",
+   "thd": 6.638629886943258,
+   "Q": 223.98406889418362,
+   "pior_I_cap": 1.775968085043225,
+   "perdas_kw": 1.1076356127291207,
+   "atende": false,
+   "antirressonancias": [
+    4.6,
+    6.29
+   ],
+   "amort_q": [
+    0.0,
+    0.0,
+    5.0
+   ],
+   "thd_banco": 4.504194205593949
+  },
+  {
+   "nome": "5ª + 7ª + 11ª (2 + 1 + 1) – última amortecida q 5",
+   "thd": 5.4889997553648,
+   "Q": 300.07819574380227,
+   "pior_I_cap": 1.2713813401519345,
+   "perdas_kw": 1.0796485051049614,
+   "atende": false,
+   "antirressonancias": [
+    4.43,
+    6.34
+   ],
+   "amort_q": [
+    0.0,
+    0.0,
+    0.0,
+    5.0
+   ],
+   "thd_banco": 3.3218313638147823
+  },
+  {
+   "nome": "5ª + 7ª + 11ª (3 + 1 + 1) – última amortecida q 5",
+   "thd": 4.938112404317069,
+   "Q": 376.1723225934209,
+   "pior_I_cap": 1.0585445147567123,
+   "perdas_kw": 1.070129358332035,
+   "atende": true,
+   "antirressonancias": [
+    4.28,
+    6.38
+   ],
+   "amort_q": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    5.0
+   ],
+   "thd_banco": 2.798955855156873
+  }
+ ]
+}

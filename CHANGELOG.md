@@ -1,5 +1,14 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.62.0 – 29/12/2026 – Trafos em ramos separados no ATP e filtro ativo com referência convergida (CASAN)
+- **Transformadores sem equivalente:** os estudos de rede no ATP representam cada transformador em paralelo no seu próprio ramo (dispersão, capacitâncias e cabos). Os scripts de `validacao/casan_erab/` leem a rede do caso de campo (`dados/casos_campo/casan_erab_chapeco.yaml`), fonte única.
+- **Filtro ativo com referência convergida:** a referência de corrente do AHF é refeita em 5 iterações carga ↔ filtro e a convergência do THDi fica gravada em cada resultado (`convergencia_THDi`). Com 1 iteração o caso CASAN dava 8,6 % de DTT; convergido dá 4,31–4,54 %.
+- **Sensibilidade ao erro de fase do AHF (CASAN, compensação até a 50ª):** 2,9° na 50ª → 4,31–4,54 %; 11,5° → 5,00–5,26 %; 29° → 6,50–6,66 %; 60° não converge. Limitado à 13ª, 25ª ou 31ª fica em 7,2–8,1 %. O resultado até a 50ª é o limite superior de desempenho: o controle do modelo ainda é idealizado.
+- **Todos os casos da CASAN refeitos** (passivos, amortecidos, híbridos, AHF, barramento CC e varredura do indutor/capacitor CC). Resultados anteriores guardados em pastas `_equivalente_v161`.
+- **Novo `validacao/casan_erab/opcoes_casan.py`:** regenera as opções de filtro sintonizado com a DTT do ATP.
+- **Artigo CASAN (PT e EN) regerado** com os números novos; seção do filtro ativo, resumo, limitações e conclusões reescritos.
+- **Recomendação do sintonizado (`fsen/opcoes_sintonizado.py`):** exemplos da CASAN atualizados (só a 11ª ligada: V5 9,0 → 11,4 %; 5ª pura no ATP: 7,5 %).
+
 - Nova conferência da medição (AHF e SVG): confere se P, V, I, FP e THDi do relatório fecham entre si (FP ≤ FPdesl/√(1+THDi²); P/(√3·V·I) dá o THDi máximo possível), compara com o multimedidor fixo do painel, aponta desequilíbrio com carga trifásica (TC/alicate errado), tensão fora, cargas medidas em dias diferentes e parte das cargas ligadas (multiplica para o pior caso).
 - Compara medição × placa (lista de cargas com o tipo de conversor) e recomenda o caminho: medição, medição com o THDi corrigido ou placa. A tela mostra o resultado dos três caminhos; o engenheiro escolhe e a escolha vai para o memorial.
 - A leitura por IA traz das fotos as placas/inversores (tipo de conversor e kW), a tela do medidor do painel e quantas cargas estavam ligadas; até 24 fotos vão para a IA, espalhadas pela sequência.

@@ -4,8 +4,7 @@ import sys, json, os, time, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
 import casan_atp as ca
 from fsen import atp_ativo as aa
-K = dict(xr_tr=5.72, xr_rede=8.0, serie_R=0.82e-3, serie_L=5.9e-6, fase_tr={"A": 1.25, "B": 1.127, "C": 1.04},
-         v_fundo={5: [1.85, 172], 7: [1.55, -148]}, C_mt_nf=200.0)
+K = dict(ca.K_REDE, C_mt_nf=200.0)   # dois trafos em ramos separados (caso de campo), sem equivalente
 P5 = [dict(kvar=75, h=4.8, q=50)] * 3
 HP = lambda kvar, h, q: dict(kvar=kvar, h=h, q=q, tipo="passa_alta")
 AHF = lambda n, hm: dict(ahf=True, n_mod=n, I_mod=150.0, fs=40e3, niveis=3, Vdc_ahf=750.0, hmax=hm)
@@ -62,7 +61,7 @@ sel = sys.argv[1:] or list(casos)
 for nome in sel:
     t0 = time.time()
     r = ca.base(3, **casos[nome])
-    out = aa.caso_completo(r, nome, ca.OUT, iteracoes=3 if casos[nome].get('g_tensao_s') else 1, tmax=0.15)
+    out = aa.caso_completo(r, nome, ca.OUT, iteracoes=ca.IT_AHF, tmax=0.15)
     pl = out.get("com") or out["sem"]
     sim = ca.medir(pl, out["r"])
     t, D = pl["t"], pl["dados"]; extra = {}
@@ -72,7 +71,7 @@ for nome in sel:
     if casos[nome].get("ahf"):
         y = aa._ser(D, "I:AOA-BUSA"); f, A, _ = aa.espectro(t, y, 60)
         extra["ahf_Irms"] = math.sqrt(float((A[2:] ** 2).sum()) / 2)
-    sim["extra"] = extra; sim["caso"] = {k: v for k, v in casos[nome].items() if k not in K}
+    sim["extra"] = extra; sim["convergencia_THDi"] = [float(x) for x in out.get("convergencia", [])]; sim["caso"] = {k: v for k, v in casos[nome].items() if k not in K}
     json.dump(sim, open(os.path.join(ca.OUT, nome + ".json"), "w"), indent=1, default=float)
-    print(f"== {nome} ({time.time()-t0:.0f} s) THDv " + " ".join(f"{sim[k]['THDv']:.2f}" for k in "ABC") +
+    print(f"== {nome} ({time.time()-t0:.0f} s) conv {[round(x, 2) for x in sim['convergencia_THDi']]} THDv " + " ".join(f"{sim[k]['THDv']:.2f}" for k in "ABC") +
           f" | V5 {sim['A']['Vh'][5]:.2f} | 2–2,5k {sim['A']['bandas'][2000]:.1f} V | {extra}", flush=True)
