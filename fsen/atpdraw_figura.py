@@ -68,8 +68,11 @@ def figura(xml: str, png: Optional[str] = None, dpi: int = 200, largura_pol: flo
                 continue
             p = [(X + float(q.get("X")), Y + float(q.get("Y"))) for q in s.findall("point")]
             lw = max(1.0, float(s.get("PenWidth"))) * 0.9 * esc
-            pen, fundo = _cor(s.get("PenColor")), _cor(s.get("BrushColor"))
-            if s.get("Kind") == "0":
+            pen, fundo = _cor(s.get("PenColor")), "none" if s.get("BrushStyle") == "1" else _cor(s.get("BrushColor"))
+            if s.get("Kind") == "6" and len(p) == 4:          # curva de Bézier (bobinas e senoide dos símbolos do ATPDraw)
+                k_ = [i / 12 for i in range(13)]
+                p = [tuple((1 - u) ** 3 * p[0][j] + 3 * u * (1 - u) ** 2 * p[1][j] + 3 * u * u * (1 - u) * p[2][j] + u ** 3 * p[3][j] for j in (0, 1)) for u in k_]
+            if s.get("Kind") in ("0", "3", "6"):
                 ax.plot([q[0] for q in p], [q[1] for q in p], color=pen, lw=lw * (1 if lw > esc else 1.4), zorder=5 + z * 0.1)
             else:
                 (a, b), (c_, d) = p[0], p[1]

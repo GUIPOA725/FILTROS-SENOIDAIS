@@ -136,6 +136,46 @@ def relogio(r, g, G, fs_ef):
     return desl / fs_ef, (1.0 - desl) if desl else fase_modulo(r, g)
 
 
+def _parametros(r, G, hs, lg, ga, tx, t_ahf, rampa, Kp, kpv, kivs, lim_pico, Itot, fs_ef, Ts, N) -> List[str]:
+    """Parâmetros principais do controle, juntos no começo do MODEL e comentados (REQ-SIM-020). Quem abre no ATPDraw edita aqui."""
+    c = lambda n, v, d: f"  {n} {{VAL: {v}}}".ljust(28) + " -- " + d
+    o = ["-- ===== PARAMETROS DO CONTROLE: EDITAR AQUI =====", "CONST",
+         c("Vcc", f"{r.Vdc_ahf:.2f}", "tensao CC de referencia (V)"),
+         c("Taxa", f"{tx:.4f}", "taxa de compensacao (1 = 100 %)")]
+    if ga > 0:
+        o.append(c("Gam", f"{ga:.5f}", "amortecimento da ressonancia (S por fase)"))
+    o += [c("Itot", f"{Itot:.4f}", "limite rms, soma dos modulos (A)"),
+          c("Ipico", f"{lim_pico:.3f}", "limite de pico de cada modulo (A)"),
+          c("Tlig", f"{t_ahf:.5f}", "instante em que o filtro liga (s)"),
+          c("Tramp", f"{max(rampa, Ts):.5f}", "duracao da rampa de entrada (s)"),
+          "-- ganhos (calculados pela plataforma)",
+          c("Kcor", f"{Kp:.5f}", "malha de corrente (V/A)"),
+          c("KpVcc", f"{kpv:.6E}", "tensao CC, proporcional (A/V)"),
+          c("KiVcc", f"{kivs:.6E}", "tensao CC, integral por amostra (A/V)")]
+    if hs and lg:
+        nh = len(hs)
+        o.append("-- ordens harmonicas compensadas")
+        o += _lista("hh", [str(h) for h in hs])
+        o.append("-- limite de cada ordem, soma dos modulos (A pico; 0 desliga a ordem)")
+        o += _lista("gl", [f"{x:.6G}" if x < 1e8 else "1.0E9" for x in lg])
+    o += ["-- fixos: dependem do passo do ATP; mudar so pela plataforma",
+          c("Fpwm", f"{fs_ef:.6f}", "frequencia de chaveamento (Hz)"),
+          c("Tam", f"{Ts:.10E}", f"amostragem (s), {N} por ciclo"),
+          "-- ===== FIM DOS PARAMETROS ====="]
+    return o
+
+
+def _lista(nome, v) -> List[str]:
+    o, lin = [], f"  {nome}[1..{len(v)}] {{VAL: ["
+    for i, x in enumerate(v):
+        p = x + ("," if i < len(v) - 1 else "]}")
+        if len(lin) + len(p) > 76:
+            o.append(lin)
+            lin = "    "
+        lin += p
+    return o + [lin]
+
+
 def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     """Texto do MODEL do controle de um módulo (linhas ≤ 80 colunas). Um texto só, usado por todos: repetido por módulo, 8 não cabiam
     na memória do MODELS (KILL 642)."""
@@ -169,11 +209,14 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     a = o.append
     a(f"MODEL {nome}")
     a("DATA tn0, fr0")                                   # início do relógio (s) e defasagem da portadora: só isto muda entre módulos
+    tx = float(getattr(r, "taxa_comp", 1.0))
+    ga = float(getattr(r, "g_amort_s", 0.0)) * r.n_mod * r.I_mod / 150.0 / G      # S por fase do grupo
+    lg = [(lambda x: x * math.sqrt(2) if x is not None else 1e9)(r.lim_ordem(h)) for h in hs]
+    o += _parametros(r, G, hs, lg, ga, tx, t_ahf, rampa, Kp, kpv, kiv * Ts, lim_pico, 0.98 * Inom * G, fs_ef, Ts, N)
     a("INPUT vb[1..3], ig[1..3], ia[1..3], ic[1..3], vp, vn, vo")
     n6 = max(1, int(round(N / 6)))                      # média de 1/6 de ciclo: tira a ondulação de 360 Hz da tensão CC
     a("OUTPUT gp[1..3], go[1..3], gn[1..3]")
     a("VAR gp[1..3], go[1..3], gn[1..3], m[1..3], ir[1..3], irp[1..3]")
-    ga = float(getattr(r, "g_amort_s", 0.0)) * r.n_mod * r.I_mod / 150.0 / G      # S por fase do grupo
     a("  irq[1..3]" + (", vh[1..3], vz[1..3]" if ga > 0 else ""))
     a("  un[1..3], uo[1..3], hm[1..3], es[1..3], va1[1..3], vb1[1..3]")
     a("  ia1[1..3], ib1[1..3], s2[1..3]")
@@ -181,7 +224,7 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     if Di > 1 or Dv > 1:
         a("  xs[1..3], vs[1..3], qi, qv, pi1, pv1")
     if nh:
-        a(f"  ca[1..{3 * nh}], cb[1..{3 * nh}], hh[1..{nh}], gl[1..{nh}]" + (f", gq[1..{nh}]" if Di > 1 else ""))
+        a(f"  ca[1..{3 * nh}], cb[1..{3 * nh}]" + (f", gq[1..{nh}]" if Di > 1 else ""))
         if fechada:
             a(f"  ra[1..{3 * nh}], rb[1..{3 * nh}]")
     if nv:
@@ -233,9 +276,8 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
             a(f"  ra[1..{3 * nh}] := 0")
             a(f"  rb[1..{3 * nh}] := 0")
         for i, h in enumerate(hs, 1):
-            lh = r.lim_ordem(h)
-            lh = (lh * math.sqrt(2)) if lh is not None else 1e9
-            a(f"  hh[{i}] := {h}  gl[{i}] := {lh:.6G}" + (f"  gq[{i}] := {_bloco(Di, N, h)[0]:.8f}" if Di > 1 else ""))
+            if Di > 1:
+                a(f"  gq[{i}] := {_bloco(Di, N, h)[0]:.8f}")
     if nv:
         a(f"  wa[1..{3 * nv}] := 0")
         a(f"  wb[1..{3 * nv}] := 0")
@@ -245,7 +287,7 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("EXEC")
     # ------------------------------------------------ instante de amostragem: todo o cálculo do controle digital
     a("IF t >= tnx THEN")
-    a(f"  tnx := tnx + {Ts:.10E}")
+    a("  tnx := tnx + Tam")
     a("  ns := ns + 1")
     a("  p := p + 1")
     a(f"  IF p > {N} THEN p := 1 ENDIF")
@@ -258,18 +300,18 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("  bd[pd] := vdc")
     a(f"  vm := sd / {n6}")
     a(f"  vf := vf + {min(1.0, Ts * 2 * math.pi * 200.0):.6E} * (vm - vf)")
-    a(f"  IF t >= {t_ahf:.5f} THEN")
+    a("  IF t >= Tlig THEN")
     a("    IF en = 0 THEN")
     a("      en := 1")
     a("      vrf := vf")
     a("    ENDIF")
-    a(f"    vrf := min({r.Vdc_ahf:.2f}, vrf + {(r.Vdc_ahf * Ts / max(rampa, Ts)):.6E})")
-    a(f"    rmp := min(1, max(0, (t - {t_ahf + rampa:.5f}) / {rampa:.5f}))")
+    a(f"    vrf := min(Vcc, vrf + Vcc * Tam / Tramp)")
+    a(f"    rmp := min(1, max(0, (t - Tlig - Tramp) / Tramp))")
     a("    ev := vrf - vf")
-    a(f"    xi := xi + {kiv * Ts:.6E} * ev")
-    a(f"    xi := min({lim_pico / 2:.3f}, max(-{lim_pico / 2:.3f}, xi))")
-    a(f"    ipk := {kpv:.6E} * ev + xi")
-    a(f"    ipk := min({lim_pico / 2:.3f}, max(-{lim_pico / 2:.3f}, ipk))")
+    a("    xi := xi + KiVcc * ev")
+    a("    xi := min(Ipico / 2, max(-Ipico / 2, xi))")
+    a("    ipk := KpVcc * ev + xi")
+    a("    ipk := min(Ipico / 2, max(-Ipico / 2, ipk))")
     a("  ENDIF")
     if Di > 1 or Dv > 1:
         for q_, p_, D_, M_ in (("qi", "pi1", Di, Mi), ("qv", "pv1", Dv, Mv)):
@@ -360,28 +402,25 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
         a("    ENDFOR")
     # reativo da fundamental (pico, soma dos grupos, + = capacitivo): o da carga e/ou o valor fixo, limitado à nominal
     a("    v1 := sqrt(va1[k] * va1[k] + vb1[k] * vb1[k])")
-    Ilim = 0.98 * Inom * G
     reat = bool(r.comp_reativo or Iq_fix)
     if reat:
         a("    qs := 0")
         if r.comp_reativo:
             a("    IF v1 > 1 THEN")
             a("      qs := (ib1[k] * va1[k] - ia1[k] * vb1[k]) / v1")
-            if float(getattr(r, "taxa_comp", 1.0)) != 1.0:
-                a(f"      qs := qs * {float(r.taxa_comp):.4f}")
+            a("      qs := qs * Taxa")
             a("    ENDIF")
         if Iq_fix:
             a(f"    qs := qs + {Iq_fix * G:.4f}")
-        a(f"    qs := min({Ilim * math.sqrt(2):.4f}, max(-{Ilim * math.sqrt(2):.4f}, qs))")
-        a(f"    lim := sqrt(max(0, {Ilim ** 2:.4f} - qs * qs / 2))")
+        a("    qs := min(Itot * sqrt(2), max(-Itot * sqrt(2), qs))")
+        a("    lim := sqrt(max(0, Itot * Itot - qs * qs / 2))")
     # limite da corrente total: o reativo tem prioridade (PREMISSA) e a parte harmônica é escalada para caber no que sobra
     # da nominal, com 2 % de folga
     a("    f := 1")
-    a(f"    IF tot > {'lim * lim' if reat else f'{Ilim ** 2:.4f}'} THEN")
-    a(f"      f := {'lim' if reat else f'{Ilim:.4f}'} / sqrt(tot)")
+    a(f"    IF tot > {'lim * lim' if reat else 'Itot * Itot'} THEN")
+    a(f"      f := {'lim' if reat else 'Itot'} / sqrt(tot)")
     a("    ENDIF")
-    tx = float(getattr(r, "taxa_comp", 1.0))
-    a(f"    hm[k] := f * y / {G}" + (f" * {tx:.4f}" if tx != 1.0 else ""))
+    a(f"    hm[k] := f * y / {G} * Taxa")
     a("    s2[k] := tot")
     # fundamental: ativa (tensão CC) e reativa
     a("    d1 := 0")
@@ -400,8 +439,8 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
         tau = 1.0 / (2 * math.pi * float(getattr(r, "f_amort_hz", 1000.0)))
         a(f"    vh[k] := {tau / (tau + Ts):.6f} * (vh[k] + vb[k] - vz[k])")
         a("    vz[k] := vb[k]")
-        a(f"    ir[k] := ir[k] - rmp * {ga:.5f} * vh[k]")
-    a(f"    ir[k] := min({lim_pico:.3f}, max(-{lim_pico:.3f}, ir[k]))")
+        a(f"    ir[k] := ir[k] - rmp * Gam * vh[k]")
+    a("    ir[k] := min(Ipico, max(-Ipico, ir[k]))")
     a("  ENDFOR")
     # 3 fases 3 fios: a ponte não tem caminho de neutro, então a referência não pode ter sequência zero (num filtro real
     # o controle trabalha em duas coordenadas e ela nem existe). Retirada aqui, depois dos limites.
@@ -411,7 +450,7 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     # erro no mesmo instante: corrente medida agora × referência calculada duas amostras atrás para agora. Comparar com a
     # referência adiantada somava um erro falso que crescia com a ordem (15 a 45 % de corrente a mais da 23a à 49a).
     a("    es[k] := irq[k] - ic[k]")
-    a(f"    un[k] := vb[k] + {Lm / Ts:.6E} * (ir[k] - irp[k]) + {Kp:.5f} * es[k]")
+    a(f"    un[k] := vb[k] + {Lm / Ts:.6E} * (ir[k] - irp[k]) + Kcor * es[k]")
     a("  ENDFOR")
     a("ENDIF")
     # ------------------------------------------------ a cada passo: modulação e PWM
@@ -419,7 +458,7 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("mx := max(uo[1], max(uo[2], uo[3]))")
     a("mi := min(uo[1], min(uo[2], uo[3]))")
     a("mz := (mx + mi) / 2")
-    a(f"fr := t * {fs_ef:.6f} + fr0")
+    a("fr := t * Fpwm + fr0")
     a("fr := fr - trunc(fr)")
     a("tri := abs(2 * fr - 1)")
     a("FOR k := 1 TO 3 DO")

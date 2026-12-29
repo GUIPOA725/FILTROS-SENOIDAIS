@@ -7,6 +7,8 @@ controle daquele equipamento, com os mesmos nós e valores. Formato do grupo: ex
 from __future__ import annotations
 
 import html
+import json
+import os
 import re
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List
@@ -15,7 +17,7 @@ from xml.sax.saxutils import escape, quoteattr
 from . import atpdraw_rede as R
 from .atpdraw import _Desenho, _asc, _g, _rot
 
-AZUL, VERDE, CINZA, BRANCO, AMARELO = 0xF7E3CF, 0xD3EAD9, 0xD9D9D9, 0xFFFFFF, 0xCCF2FF      # cores em BGR
+BRANCO = 0xFFFFFF
 
 
 # ------------------------------------------------------------------------------------------------ símbolos
@@ -29,40 +31,120 @@ def _texto(t, y, tam=7, cor=0, x=0):
             f'Rotate="false">{escape(_asc(t))}</icon_text>')
 
 
+def _linha(*pts, pena=1, cor=0):
+    """Traço (2 pontos) ou linha quebrada, como nos símbolos da biblioteca do ATPDraw."""
+    return _forma(0 if len(pts) == 2 else 3, pts, cor, pena).replace('BrushStyle="0"', 'BrushStyle="1"')
+
+
+def _bobina(y0, x0=0, passo=10, n=4, lado=1):
+    """Indutor da biblioteca (RLC, ícone 6), em pé: n meias voltas de y0 para baixo."""
+    v = [(x0, y0 + i * passo) for i in range(n + 1)]
+    return [_forma(6, [p, (x0 + lado * passo, p[1]), (x0 + lado * passo, q[1]), q], 0).replace('BrushStyle="0"', 'BrushStyle="1"') for p, q in zip(v, v[1:])]
+
+
+def _enrolamento(y, lado):
+    """Enrolamento deitado (IEEE 315 e SATTRAFO do ATPDraw): 4 meias voltas de x = -16 a 16; lado = +1 abre para baixo."""
+    v = [-16, -8, 0, 8, 16]
+    return [_forma(6, [(p, y), (p, y + 7 * lado), (q, y + 7 * lado), (q, y)], 0).replace('BrushStyle="0"', 'BrushStyle="1"') for p, q in zip(v, v[1:])]
+
+
+_PREF = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dados", "atpdraw_preferencias.json")
+
+
+def simbologia(nova: str = "") -> str:
+    """Norma dos símbolos do unifilar: "iec" (IEC 60617, padrão) ou "ieee" (IEEE 315). Com argumento, grava a escolha para toda a plataforma."""
+    if nova:
+        with open(_PREF, "w", encoding="utf-8") as h:
+            json.dump({"simbolos": nova}, h)
+        return nova
+    try:
+        with open(_PREF, encoding="utf-8") as h:
+            return "ieee" if json.load(h).get("simbolos") == "ieee" else "iec"
+    except (OSError, ValueError):
+        return "iec"
+
+
+def _senoide(x, y, e=1.0):
+    p = lambda *v: _forma(6, [(round(x + a * e), round(y + b * e)) for a, b in v], 0).replace('BrushStyle="0"', 'BrushStyle="1"')
+    return [p((-10, 0), (-7, -11), (-3, -11), (0, 0)), p((0, 0), (3, 11), (7, 11), (10, 0))]
+
+
+def _conversor(y, ca_em_cima):
+    """Conversor (IEC 60617): quadrado de 32 com a diagonal; ~ no lado CA e = no lado CC."""
+    ca, cc = (-8, y - 8) if ca_em_cima else (8, y + 8), (8, y + 8) if ca_em_cima else (-8, y - 8)
+    return [_forma(1, [(-16, y - 16), (16, y + 16)]), _linha((-16, y + 16), (16, y - 16))] + _senoide(*ca, 0.6) + [
+        _linha((cc[0] - 5, cc[1] - 2), (cc[0] + 5, cc[1] - 2)), _linha((cc[0] - 5, cc[1] + 2), (cc[0] + 5, cc[1] + 2))]
+
+
 def _simbolo(tipo, linhas, pinos):
-    """(formas, meia largura, meia altura). pinos = [(x, y)] dos nós externos; o traço do pino vem primeiro."""
-    s, w, h = [], 10, 20
-    if tipo == "rede":
+    """(formas, meia largura, meia altura) em simbologia de norma: IEC 60617 (padrão) ou IEEE 315, escolha em `simbologia`; muda o trafo, a
+    impedância do cabo, a contatora e o motor. pinos = [(x, y)] dos nós externos; o traço do pino vem primeiro."""
+    s, w, h, iec = [], 10, 20, simbologia() == "iec"
+    if tipo == "rede":                                       # fonte CA
         w, h = 20, 20
-        s = [_forma(2, [(-16, -16), (16, 16)]), _texto("~", 0, 16)]
+        s = [_forma(2, [(-16, -16), (16, 16)])] + _senoide(0, 0)
     elif tipo == "trafo":
-        w, h = 16, 26
-        s = [_forma(2, [(-15, -26), (15, 4)]), _forma(2, [(-15, -4), (15, 26)]), _texto((linhas or ["D"])[0], -13, 7), _texto((linhas or ["D", "Yn"])[-1], 12, 7)]
-    elif tipo == "cabo":
-        w, h = 5, 16
-        s = [_forma(1, [(-4, -16), (4, 16)], CINZA)]
-    elif tipo == "passivo":                                  # reator em série com o capacitor
+        lig = linhas or ["", ""]
+        if iec:                                              # dois círculos entrelaçados
+            w, h = 18, 28
+            aro = lambda y0, y1: _forma(2, [(-17, y0), (17, y1)], 0).replace('BrushStyle="0"', 'BrushStyle="1"')
+            s = [aro(-28, 6), aro(-6, 28), _texto(lig[0], -15, 8), _texto(lig[-1], 15, 8)]
+        else:
+            w, h = 40, 26
+            s = _enrolamento(-10, 1) + _enrolamento(10, -1)
+            s += [_linha((-20, -1), (20, -1)), _linha((-20, 1), (20, 1)), _forma(2, [(-23, -11), (-19, -7)], 0), _forma(2, [(-23, 7), (-19, 11)], 0)]
+            s += [_linha((0, -26), (0, -18), (-16, -18), (-16, -10)), _linha((0, 26), (0, 18), (-16, 18), (-16, 10))]
+            s += [_linha((16, -10), (16, -14)), _linha((16, 10), (16, 14)), _texto(lig[0], -12, 8, 0, -32), _texto(lig[-1], 12, 8, 0, -32)]
+    elif tipo == "cabo":                                     # impedância do cabo ou barramento, com os três riscos de condutor
+        w, h = 12, 20
+        if iec:
+            s = [_linha((0, -20), (0, -8)), _forma(1, [(-5, -8), (5, 14)]), _linha((0, 14), (0, 20))]
+        else:
+            s = [_linha((0, -20), (0, -8), (0, -8)), _linha((0, -8), (-5, -6), (5, -2), (-5, 2), (5, 6), (-5, 10), (0, 12)), _linha((0, 12), (0, 20))]
+        s += [_linha((-5, a + 3), (5, a - 3)) for a in (-18, -15, -12)]
+    elif tipo == "reator":
+        w, h = 12, 26
+        s = [_linha((0, -26), (0, -20))] + _bobina(-20) + [_linha((0, 20), (0, 26))]
+    elif tipo == "passivo":                                  # reator em série com o capacitor, à terra
         w, h = 14, 34
-        s = [_forma(0, [(0, -34), (0, -26)], 0), _forma(1, [(-5, -26), (5, -4)], 0x404040), _forma(0, [(0, -4), (0, 6)], 0), _forma(0, [(-12, 6), (12, 6)], 0, 3),
-             _forma(0, [(-12, 13), (12, 13)], 0, 3), _forma(0, [(0, 13), (0, 26)], 0), _forma(0, [(-10, 26), (10, 26)], 0, 2)]
+        s = [_linha((0, -34), (0, -28))] + _bobina(-28, passo=7) + [_linha((0, 0), (0, 8)), _linha((-10, 8), (10, 8), pena=2), _linha((-10, 13), (10, 13), pena=2),
+             _linha((0, 13), (0, 24))] + _TERRA(24)
     elif tipo == "contatora":
         w, h = 14, 20
-        s = [_forma(0, [(0, -20), (0, -8)], 0), _forma(0, [(0, 9), (-10, -7)], 0, 2), _forma(0, [(0, 9), (0, 20)], 0)]
+        if iec:                                              # contato principal de contator: contato aberto com o semicírculo no fixo
+            s = [_linha((0, -20), (0, -8)), _linha((0, 9), (-10, -7), pena=2), _linha((0, 9), (0, 20)),
+                 _forma(6, [(0, -8), (5, -8), (5, -14), (0, -14)], 0).replace('BrushStyle="0"', 'BrushStyle="1"')]
+        else:
+            s = [_linha((0, -20), (0, -4)), _linha((-9, -4), (9, -4), pena=2), _linha((-9, 4), (9, 4), pena=2), _linha((0, 4), (0, 20))]
     elif tipo == "capacitor":
-        w, h = 14, 20
-        s = [_forma(0, [(0, -20), (0, -4)], 0), _forma(0, [(-12, -4), (12, -4)], 0, 3), _forma(0, [(-12, 3), (12, 3)], 0, 3), _forma(0, [(0, 3), (0, 20)], 0)]
+        w, h = 14, 24
+        s = [_linha((0, -24), (0, -3)), _linha((-10, -3), (10, -3), pena=2), _linha((-10, 3), (10, 3), pena=2), _linha((0, 3), (0, 14))] + _TERRA(14)
     elif tipo == "motor":
         w, h = 22, 22
-        s = [_forma(2, [(-22, -22), (22, 22)]), _texto("M", -5, 10), _texto("3~", 8, 7)]
-    else:
-        w, h = 50 if tipo == "ahf" else 48, 28
-        s = [_forma(1, [(-w, -h), (w, h)], {"inversor": AZUL, "ahf": VERDE}.get(tipo, AMARELO))]
-        n = len(linhas)
-        s += [_texto(t, int((k - (n - 1) / 2) * 15), 8 if k == 0 else 7, 0x800000 if k == 0 else 0) for k, t in enumerate(linhas)]
-    borda = {"trafo": 26, "cabo": 16, "rede": 16, "motor": 22, "passivo": 34}.get(tipo, h)
+        s = [_forma(2, [(-22, -22), (22, 22)])] + ([_texto("M", -6, 11), _texto("3~", 9, 8)] if iec else [_texto("M", 0, 12)])
+    elif tipo == "inversor":                                 # retificador e inversor: dois conversores ligados pelo lado CC
+        w, h = 48, 32
+        s = _conversor(-16, True) + _conversor(16, False)
+    elif tipo == "ahf":                                      # um conversor com o capacitor do barramento CC
+        w, h = 48, 62
+        s = _conversor(-16, True) + [_linha((0, 0), (0, 6)), _linha((-9, 6), (9, 6), pena=2), _linha((-9, 11), (9, 11), pena=2)]
+    else:                                                    # controle (TACS/MODELS): bloco funcional com texto
+        w, h = 48, 28
+        s = [_forma(1, [(-w, -h), (w, h)])]
+    if tipo not in ("rede", "trafo", "motor"):
+        n, (x0, y0, p) = len(linhas), {"inversor": (0, 42, 13), "ahf": (0, 24, 13)}.get(tipo, (0, -(len(linhas) - 1) * 7.5, 15))
+        if tipo == "inversor":                               # ao lado do símbolo: embaixo passa o cabo do motor
+            x0, y0 = 54, -(n - 1) * 6.5
+            w = 90
+        s += [_texto(t, int(y0 + k * p), 8 if k == 0 else 7, 0, x0) for k, t in enumerate(linhas)]
+    borda = {"rede": 16, "ahf": 32}.get(tipo, h)
     for k, (x, y) in enumerate(pinos, 1):
-        s.insert(0, _forma(0, [(x, y), (x, borda if y > 0 else -borda)], 0, 3, k))
+        s.insert(0, _forma(0, [(x, y), (x, borda if y > 0 else -borda)], 0, 2, k))
     return "".join(s), w, max([h] + [abs(y) for _x, y in pinos])
+
+
+def _TERRA(y):
+    return [_linha((-9, y), (9, y)), _linha((-6, y + 3), (6, y + 3)), _linha((-3, y + 6), (3, y + 6))]
 
 
 # ------------------------------------------------------------------------------------------------ divisão em equipamentos
@@ -327,7 +409,7 @@ def _tabela(ident, linhas):
         cart = "\n".join(linhas)
         for m in re.finditer(r"<comment>TACS 98 ([^<]*)</comment>", cart):
             txt.append(html.unescape(m.group(1)))
-        for m in re.finditer(r"^ *(CONST\b.+)$", cart, re.M):
+        for m in re.finditer(r"^ *(\w+ \{VAL: .+)$", cart, re.M):
             txt.append(html.unescape(m.group(1)).strip())
     return dados, txt
 
@@ -590,17 +672,18 @@ def _senoidal(d, el, bases, arquivo, titulo, rot) -> str:
     D.fio(x, y + 40, x, y + 60)
     tc(("tc", "LI"), y + 80, "TC na saida do inversor")
     D.fio(x, y + 100, x, y + 120)
-    grupo(("reator", 0), y + 160, "cabo", [], ["LI", "CP"], [-40, 40])
+    grupo(("reator", 0), y + 160, "reator", [], ["LI", "CP"], [-40, 40])
     notas += _nota(x + 14, y + 152, rot.get("reator", "Reator do filtro senoidal"), 8)
     D.fio(x, y + 200, x, y + 220)
     D.fio(x, y + 220, x, y + 240)
+    xs = x
     if ("capacitor", 0) in bl:
-        xc = x + 200
+        xs = xc = x + 200
         D.fio(x, y + 220, xc, y + 220)
         D.fio(xc, y + 220, xc, y + 240)
         s.extend(_grupo(xc, y + 280, "CAPACITOR", "capacitor", [], [("CP", 0, -40)], _interior(bl.pop(("capacitor", 0)), bases, ["CP"])))
         notas += _nota(xc + 20, y + 268, rot.get("capacitor", "Capacitores do filtro senoidal"), 8)
-    D.sonda_v(x, y + 220, "CP")
+    D.sonda_v(xs, y + 220, "CP")
     fim = "MT" if "MT" in nos else "MI"
     grupo(("cabo_m", 1), y + 280, "cabo", [], ["CP", fim], [-40, 40])
     notas += _nota(x + 14, y + 272, rot.get("cabo_m", "Cabo do motor"), 8)
@@ -660,7 +743,7 @@ def _banco(d, el, bases, arquivo, titulo, rot) -> str:
         grupo(("contatora", k), x, yb + 60, "contatora", [], ["BUS", "K" + n], [-40, 40])
         notas += _nota(x + 14, yb + 52, f"K{k}", 9)
         D.fio(x, yb + 100, x, yb + 120)
-        grupo(("reator", k), x, yb + 160, "cabo", [], ["K" + n, "L" + n], [-40, 40])
+        grupo(("reator", k), x, yb + 160, "reator", [], ["K" + n, "L" + n], [-40, 40])
         notas += _nota(x + 14, yb + 152, rot.get(f"reator{k}", rot.get("reator", f"Reator {k}")), 8)
         D.fio(x, yb + 200, x, yb + 220)
         grupo(("capacitor", k), x, yb + 260, "capacitor", [], ["L" + n], [-40])
@@ -700,6 +783,16 @@ EN += [("impedancia da rede ate o ponto de entrega", "supply impedance up to the
        ("fonte da rede em cada frequencia (Hz), fase-terra", "supply source at each frequency (Hz), phase-to-earth"), ("instante de cada polo da contatora", "contactor pole instants"),
        ("Circuito interno completo: selecionar o bloco e apertar Ctrl+G", "Full inner circuit: select the block and press Ctrl+G"),
        ("Controle: valores no botao Help; editar com Ctrl+G", "Control: values under Help; edit with Ctrl+G"),
+       ("tensao CC de referencia (V)", "DC voltage reference (V)"), ("taxa de compensacao (1 = 100 %)", "compensation rate (1 = 100 %)"),
+       ("amortecimento da ressonancia (S por fase)", "resonance damping (S per phase)"), ("limite rms, soma dos modulos (A)", "rms limit, sum of modules (A)"),
+       ("limite de pico de cada modulo (A)", "peak limit of each module (A)"), ("instante em que o filtro liga (s)", "filter start instant (s)"),
+       ("duracao da rampa de entrada (s)", "start ramp duration (s)"), ("ganhos (calculados pela plataforma)", "gains (calculated by the platform)"),
+       ("malha de corrente (V/A)", "current loop (V/A)"), ("tensao CC, proporcional (A/V)", "DC voltage, proportional (A/V)"),
+       ("tensao CC, integral por amostra (A/V)", "DC voltage, integral per sample (A/V)"), ("ordens harmonicas compensadas", "compensated harmonic orders"),
+       ("limite de cada ordem, soma dos modulos (A pico; 0 desliga a ordem)", "limit per order, sum of modules (A peak; 0 disables it)"),
+       ("fixos: dependem do passo do ATP; mudar so pela plataforma", "fixed: tied to the ATP time step; change in the platform only"),
+       ("frequencia de chaveamento (Hz)", "switching frequency (Hz)"), ("PARAMETROS DO CONTROLE: EDITAR AQUI", "CONTROL PARAMETERS: EDIT HERE"),
+       ("FIM DOS PARAMETROS", "END OF PARAMETERS"), ("amostragem (s), ", "sampling (s), "), (" por ciclo", " per cycle"),
        ("Chaveamento ", "Switching "), (", ponte de ", ", bridge levels "), (" niveis, tempo morto ", ", dead time "), ("Tensao do barramento CC", "DC-link voltage"),
        ("Modulos ", "Modules "), (", controle: ", ", control: "), ("Taxa de compensacao", "Compensation rate"), ("Amortecimento ativo", "Active damping"),
        (" S por modulo (PREMISSA)", " S per module (ASSUMPTION)")]
@@ -715,7 +808,14 @@ def ingles(xml: str, saida: str = "") -> str:
         for a, b in sorted(EN, key=lambda p: -len(p[0])):
             t = t.replace(escape(a), escape(b))
         return m.group(1) + t + m.group(3)
+
+    def tr_models(m):                                        # comentários do MODELS (depois de "--"); o cartão tem no máximo 80 colunas
+        t = m.group(2)
+        for a, b in sorted(EN, key=lambda p: -len(p[0])):
+            t = t.replace(a, b)
+        return t[:80]
     x = re.sub(r"(<(?:text_content|icon_text|helpstring|comment)\b[^>]*>)([^<]*)(</)", tr, x)
+    x = re.sub(r"(^|(?<=[\n>\"]))((?: {2}\w+ \{VAL: [^\n]*? +)?-- [^\n<\"]*)()", tr_models, x)
     with open(saida or xml, "w", encoding="utf-8", newline="\n") as h:
         h.write(x)
     return saida or xml
@@ -724,8 +824,6 @@ def ingles(xml: str, saida: str = "") -> str:
 def ao_lado(texto: str, xml: str, titulo: str = "", resumo=None) -> str:
     """Ponto único da plataforma (REQ-SIM-011/012): unifilar em blocos conferido; se a rede tiver nó que o unifilar não conhece, o
     esquema completo (fsen.atpdraw_rede). Textos dos equipamentos: <nome>_rotulos.json ao lado (editável). Devolve qual desenho saiu."""
-    import json
-    import os
     rot, arq = {}, re.sub(r"(_ATPDraw)?\.xml(\.novo)?$", "", xml) + "_rotulos.json"
     if os.path.exists(arq):
         with open(arq, encoding="utf-8") as h:

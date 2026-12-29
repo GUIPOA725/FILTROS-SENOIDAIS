@@ -21,7 +21,8 @@ from . import atpdraw_unifilar as U
 LEIA = """REDE DO ATPDRAW - {caso}
 
 1. Abrir {caso}.xml no ATPDraw (File > Open).
-2. Na aba Simulation, marcar "Skip 'Same node name' test".
+2. Na aba Simulation, marcar "Skip 'Same node name' test" (o ATPDraw não guarda esta marca: marcar a cada abertura).
+   Se aparecer "Same name on different nodes. Accept?", NÃO aceitar: fechar, marcar a caixa e apertar F2 de novo. Aceitar junta as fases.
 3. Apertar F2 (ATP > run ATP).
 4. O resultado ({caso}.pl4) sai nesta pasta. A referência, rodada pela plataforma com o mesmo solver, está em "plataforma".
 
@@ -31,7 +32,8 @@ Para comparar canal a canal: botão "Comparar" da plataforma ou  python -m fsen.
 LEIA_T = """ATPDRAW NETWORK - {caso}
 
 1. Open {caso}.xml in ATPDraw (File > Open).
-2. Simulation tab: tick "Skip 'Same node name' test".
+2. Simulation tab: tick "Skip 'Same node name' test" (ATPDraw does not store it: tick it each time the file is opened).
+   If "Same name on different nodes. Accept?" appears, do NOT accept: close it, tick the box and press F2 again. Accepting merges the phases.
 3. Press F2 (ATP > run ATP).
 4. The result ({caso}.pl4) is written to this folder. The reference run, same ATP solver, is in "reference".
 """

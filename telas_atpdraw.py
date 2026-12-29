@@ -83,6 +83,17 @@ ROTULOS = {"titulo": "Título", "rede": "Rede", "trafo1": "Trafo 1", "trafo2": "
 def _ferramentas(chave: str, pasta: str, arq: str) -> None:
     """Textos do desenho editáveis, pacote pronto (também para terceiros) e comparação com o que rodou no ATPDraw (REQ-SIM-015)."""
     import json
+    from fsen import atpdraw_unifilar as _U
+    _ns = {"iec": "IEC 60617", "ieee": "IEEE 315"}
+    nor = st.selectbox("Símbolos do unifilar", list(_ns), index=list(_ns).index(_U.simbologia()), key=f"atpd_simb_{chave}", format_func=_ns.get,
+                       help="Vale para toda a plataforma: redes do ATPDraw e figuras dos relatórios. Só muda o desenho; a simulação é a mesma.")
+    if nor != _U.simbologia():
+        _U.simbologia(nor)
+    if st.button("Fundamentação técnica dos modelos (PDF)", key=f"atpd_fund_{chave}",
+                 help="Por que cada modelo serve, com que norma ou literatura, o que foi conferido e o limite. Texto em dados/fundamentacao_modelos.yaml."):
+        from fsen import fundamentacao as _F
+        with open(_F.gerar(os.path.join(pasta, "Fundamentacao_Modelos_ATP.pdf")), "rb") as h:
+            st.download_button("Baixar o PDF", h.read(), "Fundamentacao_Modelos_ATP.pdf", "application/pdf", key=f"atpd_fund_dl_{chave}")
     deck = os.path.splitext(arq)[0] + ".atp"
     if os.path.exists(deck):
         rj = os.path.splitext(deck)[0] + "_rotulos.json"

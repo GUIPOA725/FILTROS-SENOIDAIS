@@ -10,15 +10,17 @@ filtro em operação.
 
 | Parte | Representação | Ferramenta no ATP |
 |---|---|---|
-| Rede de MT, transformadores | Scc e capacitância da MT; um ramo por transformador (dispersão, amortecimento, capacitâncias, cabos) | ramos RLC |
+| Rede de MT, transformadores | Scc e capacitância da MT; cada transformador separado: componente saturável pronto do ATP (ligação, magnetização, capacitâncias) ou ramo R-L da placa | TRANSFORMER saturável ou ramos RLC |
 | Inversores da carga | um circuito por inversor: reator, EMC, diodos, barramento CC, ponte 2 níveis, cabo em células, motor com fcem | ramos, diodos (tipo 11), TACS |
 | Ponte do filtro | 3 níveis, três chaves por fase (+, ponto médio, −) com resistência própria; 2 níveis é opção | chaves tipo 13 |
 | Barramento CC do filtro | dois capacitores, equalização, pré-carga | ramos, chave de tempo |
 | Saída do filtro | LCL com amortecimento, alimentador até a barra | ramos RLC |
 | Controle do filtro | digital, calculado só nos instantes de amostragem | MODELS |
 
-Os módulos em paralelo entram como um conversor por grupo (parâmetros divididos pelo nº de módulos). É a única junção que resta:
-supõe módulos iguais e chaveando juntos (lado da segurança para a ondulação).
+Os módulos em paralelo podem entrar um a um (`grupos` = nº de módulos, com um alimentador por painel) ou agrupados. O agrupamento só foi aceito depois
+de comparado com os módulos separados (seção 5B); com IGBT e controle independente usar os módulos separados.
+
+Por que cada modelo é adequado, com norma e literatura: `dados/fundamentacao_modelos.yaml` (PDF por `python -m fsen.fundamentacao`).
 
 ## 2. Controle, passo a passo
 
@@ -162,9 +164,9 @@ Medições próprias: bancada de 30/09/2024 (mala Conprove nas entradas de TC, 1
 
 ## 8. Como auditar
 
-1. **Mesma rede em outro programa:** abrir o `.xml` da pasta `ATPDraw` do estudo no ATPDraw 7 (File > Open), gerar o `.atp`
-   (ATP > Sub-process > Make ATP file) e comparar com o `.atp` que rodou.
-2. **Ler o controle:** o texto do MODELS está no próprio `.atp`, entre `MODELS` e `ENDMODELS`, comentado em `fsen/atp_ahf_models.py`.
+1. **Mesma rede no ATPDraw:** abrir o `.xml` da pasta `ATPDraw` do estudo no ATPDraw 7, marcar "Skip 'Same node name' test" (aba Simulation,
+   a cada abertura), apertar F2 e comparar o `.pl4` pelo botão da plataforma. Se perguntar "Same name on different nodes", não aceitar: junta as fases (KILL 64).
+2. **Ler e mudar o controle:** no ATPDraw, selecionar o bloco CONTROLE MODELS, Ctrl+G, abrir o item MOD. Os parâmetros ficam juntos no bloco CONST, comentados.
 3. **Repetir os casos:** `gestao/validacao/fraport_nivel_completo.py` e `validacao/casan_erab/casan_ahf.py`.
 4. **Impedância da rede:** varredura no ATP × cálculo analítico, no relatório de cada estudo.
 5. **Completar a validação em campo** (parcial, seção 5A): com o filtro em operação, medir tensão e corrente da rede, da carga e do filtro (formas de onda), filtro
