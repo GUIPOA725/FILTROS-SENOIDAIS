@@ -1,0 +1,69 @@
+# Fundamentação técnica dos modelos do ATP/ATPDraw (REQ-SIM-022/023). Editável: a plataforma gera o PDF por fsen/fundamentacao.py.
+# Regra: referência só entra com a situação da leitura (lido | parcial | resumo | citado). Sem nome de cliente nem de fornecedor do módulo.
+titulo: "Fundamentação técnica dos modelos de simulação (ATP/ATPDraw)"
+resumo:
+  - "Os equipamentos elétricos da rede (fonte, transformador, resistores, indutores, capacitores, diodos, chaves e medidores) são componentes prontos do ATP. O inversor, o cabo, o motor equivalente e o conversor do filtro são circuitos montados com esses componentes."
+  - "O que é próprio da plataforma: o controle do filtro ativo (linguagem MODELS do ATP) e o comando PWM (TACS do ATP). O código fica aberto dentro da rede do ATPDraw."
+  - "O uso recomendado é o estudo de harmônicas até a 50ª ordem (3 kHz em 60 Hz): distorção, correntes, dimensionamento e comparação entre soluções."
+  - "Situação da validação: rede e cargas conferidas com medição; módulo ativo de 150 A calibrado com medição; desempenho do filtro ativo instalado na rede ainda sem medição de campo para comparar. Este documento diz onde cada afirmação se apoia e onde ela para."
+metodo:
+  - "O ATP resolve a rede trifásica passo a passo no tempo, pelo método de Dommel [1]. Grady [3] separa os dois caminhos: no domínio da frequência a carga não linear entra com modelo aproximado; no domínio do tempo a rede é trifásica e a carga não linear tem modelo preciso, caminho usado em redes pequenas com foco no equipamento. É o caso aqui: um transformador, poucos inversores e o filtro."
+  - "O estudo é feito com a rede completa em três fases. As diretrizes do CIGRE para estudo de harmônicas e para estudo eletromagnético com conversores [13] tratam dos mesmos temas; foi consultada só a apresentação delas, não o texto."
+  - "A carga não pode ser só uma fonte de corrente. Lei et al. [12] mostram instabilidade entre 1,48 e 3,17 kHz ao ligar um filtro ativo, que o modelo com fonte de corrente ideal não prevê. Por isso cada inversor é simulado com diodos, barramento CC e reator."
+  - "Já existe filtro ativo simulado no ATP com resultado publicado: Aredes et al. [2] compararam o mesmo filtro no ATP e no SABER e concluíram que os dois servem para estudar o filtro quando o foco é o efeito na rede, não o detalhe da comutação do semicondutor. É essa a fronteira adotada."
+  - "Não conhecer o controle interno do fabricante não impede o estudo: Glasdam et al. [4] compararam um modelo genérico e detalhado de STATCOM multinível com medição de campo e concluíram que ele reproduz as formas de onda com boa precisão e serve para a fase preliminar de projeto, antes da escolha do fornecedor. O caso deles é de 50 Mvar em média tensão, com outra topologia: vale como método, não como prova do nosso equipamento."
+componentes:
+  - [Rede de média tensão, "Fonte trifásica (AC1PH) atrás da impedância de curto; capacitância da rede à terra", Pronto do ATP, "Equivalente de Thévenin pela impedância de curto é a prática para o lado de alta do transformador [3]", "X/R e capacitância da concessionária são PREMISSA quando não informados. A capacitância muda a ressonância de 2 a 3 kHz"]
+  - [Transformador, "Transformador saturável do ATP (SATTRAFO), 3 unidades, com ligação real (Dyn e outras), saturação e perdas a vazio; resistor de alta frequência e capacitâncias. Cada transformador em paralelo entra separado. Opção simples: ramo R-L da placa", Pronto do ATP, "Placa: Z %, perdas, corrente a vazio. Dispersão quase constante com a frequência [5, 6]; enrolamento como elemento único vale até a frequência própria, de alguns kHz [6]", "Resistência em kHz por um resistor, não por medição. Capacitâncias e ponto de saturação são PREMISSA sem ensaio"]
+  - [Cabos e barramentos, "Células R-L-C com ramo de efeito pelicular (Foster)", Montado com RLC do ATP, "Resistência em frequência pela fórmula da IEC 60287-1-1 [14]. Célula R-L em escada comparada com ensaio de cabo de 200 m [7]", "Proximidade entre cabos não somada. Capacitância de catálogo ou PREMISSA"]
+  - [Inversor de frequência, "Reator, diodos, barramento CC e ponte de 2 níveis com PWM; um circuito por inversor", "Montado com diodos, chaves e RLC do ATP; PWM em TACS", "Conversor chaveado com chaves ideais e diodos em antiparalelo, como em [2]. Dados do manual do inversor. O reator na entrada é representado porque é indispensável ao filtro paralelo [11]", "Indutor e capacitor CC quando o fabricante não publica: PREMISSA, ajustada à corrente medida se houver medição"]
+  - [Motor, "Circuito R-L-C com força contraeletromotriz", Montado com RLC e fonte do ATP, "Para as harmônicas da rede, o barramento CC separa o motor da entrada. O motor fixa a potência e a corrente de saída", "Não é a máquina de indução completa (UM): não usar para partida, torque ou transitório mecânico"]
+  - [Filtros passivos e senoidal, "R, L e C de projeto, com fator de qualidade e resistor de amortecimento", Pronto do ATP, "Elementos lineares; arranjos da IEEE 1531 [16]", "Tolerância e saturação do núcleo entram por caso de sensibilidade"]
+  - [Conversor do filtro ativo, "Ponte de 3 níveis com chaves comandadas, capacitores CC e filtro LCL; um conversor por módulo", Montado com chaves e RLC do ATP, "Chaves ideais com pequena resistência, exigência numérica descrita em [2]. LCL do IGBT de 150 A medido em unidade real", "LCL e número de níveis do SiC são PREMISSA até o fabricante informar. Perdas não saem do modelo"]
+  - [Controle do filtro ativo e do SVG, "Amostrado: DFT por ordem, limite de corrente, malha de corrente, malha do barramento CC e amortecimento", "PRÓPRIO, em MODELS do ATP", "Atraso de 1,5 período de amostragem [8, 9]; compensação de fase por ordem e ressonância do LCL acima da banda [10]; compensação seletiva, usual nos fabricantes", "Não é o código do fabricante. Os ganhos são PREMISSA"]
+  - [Medição, "Medidores do ATP; média quadrática de 12 ciclos", Pronto do ATP, "Janela da IEC 61000-4-7 [15]: 12 ciclos em 60 Hz", "Sem o agrupamento de inter-harmônicas da norma"]
+conferencias:
+  - ["Rede e inversores × medição de campo", "Instalação industrial com 2 transformadores de 1000 kVA em paralelo e 3 inversores de 500 cv, sem filtro", "@CAMPO", "Conferido, com ressalva: a impedância e a distorção de fundo da rede saíram da mesma campanha de medição. É calibração, não previsão às cegas"]
+  - ["Componentes do módulo ativo IGBT × medição", "Unidade real de 150 A, 3 fases 3 fios", "Capacitor 32,3 µF, indutor do lado da rede 51 µH e barramento CC 738 V foram medidos e adotados", "Medido"]
+  - ["Corrente do módulo ativo IGBT × medição", "Mesma unidade, 7 A de 5ª ordem pedidos em bancada", "Entregue/pedido: 94 a 97 % (fases A e C) e 82 a 88 % (fase B) no ensaio; 95 % no modelo", "Calibrado com um parâmetro; ensaio a 5 % da corrente nominal"]
+  - ["ATPDraw × plataforma", "9 redes: sem filtro, AHF IGBT e SiC, senoidal, dessintonizado e sintonizado; 15 a 132 canais cada", "Pior diferença 0,015 %. Na rede de 8 módulos SiC, 132 canais, 0,0004 %", "Conferido: a rede desenhada é a mesma que foi calculada"]
+  - ["Transformador pronto do ATP × ramo R-L", "Mesma instalação, sem filtro, 4 ligações do componente pronto", "THDv fase A: 12,8 a 13,6 % no componente pronto e 12,9 % no ramo R-L", "Coerente entre modelos"]
+nao_validado:
+  - "Desempenho do filtro ativo instalado na rede (distorção depois de ligar): é previsão. Falta comparar com uma instalação em operação."
+  - "Filtro com SiC: componentes de saída, número de níveis e ganhos são PREMISSA; a calibração foi feita em unidade IGBT."
+  - "Emissão do filtro entre 3 e 9 kHz: o modelo dá cerca de 0,2 A e a unidade real mediu 6 a 7 A. Não usar o modelo para essa faixa; usar medição."
+  - "Faixa de 2 a 3 kHz da rede: depende da capacitância da média tensão, que é PREMISSA. A melhor calibração ainda fica cerca de 30 % abaixo da medição entre 2,0 e 2,5 kHz."
+  - "Reativo no transformador durante manobra da unidade real: o medido variou cerca de metade do que o filtro forneceu, sem explicação fechada (carga oscilante)."
+  - "Perdas do conversor, interferência acima de 150 kHz e torque do motor estão fora do modelo."
+uso:
+  - ["Escolher entre passivo, ativo, SVG e híbrido", Sim, "Mesma rede e mesma carga em todos os casos"]
+  - [Dimensionar a corrente do filtro, Sim, "Com margem e com os casos de sensibilidade (Z do transformador, fundo da rede, reator)"]
+  - [Prever a distorção depois do filtro, "Sim, como previsão", "A garantia é a do fabricante do equipamento; confirmar com medição no comissionamento"]
+  - [Ressonância até 3 kHz, Com cuidado, "Pedir os dados da concessionária ou variar a capacitância"]
+  - [Emissão acima de 3 kHz, Não, "Usar medição ou dado de ensaio do fabricante"]
+  - [Perdas e temperatura do filtro ativo, Não, "Usar o catálogo do fabricante"]
+perguntas:
+  - ["Por que ATP e não outro programa?", "É programa de transitórios eletromagnéticos da família EMTP, com método publicado [1]. O cliente pode abrir a rede no ATPDraw, rodar e comparar. No caso publicado de filtro ativo, ATP e SABER deram resultados coerentes para o efeito na rede [2]."]
+  - ["Os modelos são os do ATP ou inventados?", "Os elétricos são os do ATP. O controle do filtro é próprio, está aberto em MODELS e comentado, porque nenhum fabricante consultado publica o seu."]
+  - ["Como sei que o desenho é o que foi simulado?", "A mesma rede é rodada dentro do ATPDraw e comparada canal a canal com o resultado do relatório."]
+  - ["O modelo foi validado?", "A rede com inversores foi conferida com medição; o módulo IGBT foi calibrado com unidade real. O filtro em operação na rede ainda não. O modelo prevê; o comissionamento comprova."]
+  - ["E se um dado estiver errado?", "Cada dado sem fonte aparece como PREMISSA e os principais têm caso de sensibilidade. Informado o dado real, o caso é refeito."]
+referencias:
+  - ["H. W. Dommel, Digital computer solution of electromagnetic transients in single- and multiphase networks, IEEE Trans. Power App. Syst., PAS-88(4), 388-398, 1969", citado, "base do método do ATP; referência [1] de Aredes et al."]
+  - ["M. Aredes, E. H. Watanabe et al., Comparative Analysis of Shunt Active Filter Models in the EMTP/ATP and SABER Programs, IPST 2003, artigo 3b-2", lido, "ipstconf.org"]
+  - ["W. M. Grady, Understanding Power System Harmonics, abril de 2012, cap. 6, p. 6-3 e 6-4", parcial, "web.ecs.baylor.edu/faculty/grady"]
+  - ["J. Glasdam et al., Comparison of Field Measurements and EMT Simulation Results on a Multi-Level STATCOM..., CIGRE 2014, B4-206", lido, "vbn.aau.dk"]
+  - ["B. A. Mork et al., Hybrid Transformer Model for Transient Simulation, Part I, IEEE Trans. Power Delivery 22(1), 2007, doi 10.1109/TPWRD.2006.883000", parcial, "modelo até 3 a 5 kHz; seções E e F"]
+  - ["ATP-EMTP, material de curso, cap. 4 (Transformer), Kyushu Institute of Technology", parcial, "kifkit.ele.kyutech.ac.jp/pdf/Text04.pdf, p. 1 a 3"]
+  - ["L. Wang et al., High-Frequency Modeling and Filter Design for PWM Drives with Long Cables, Energies 14(4), 1155, 2021, doi 10.3390/en14041155", parcial, "acesso aberto"]
+  - ["J. He, Y. W. Li, F. Blaabjerg, X. Wang, IEEE Trans. Power Electronics 29(2), 2014, eq. 19", parcial, "atraso de 1,5 período"]
+  - ["R. Peña-Alzola et al., Robust design of LCL filters for active damping, IEEE Trans. Industrial Informatics, 2014, eq. 8", parcial, "strathprints.strath.ac.uk/70302"]
+  - ["Hou, Wu, Liu, Xu, Elektronika ir Elektrotechnika 20(5), 2014, doi 10.5755/j01.eee.20.5.3910", lido, "filtro ativo de 100 kVA, com ensaio"]
+  - ["H. Akagi, Modern active filters and traditional passive filters, Bull. Pol. Acad. Sci. 54(3), 2006", lido, "reator na entrada do retificador é indispensável ao filtro paralelo"]
+  - ["Lei, Qin, Li, Bauer, He, IEEE Trans. Industrial Electronics 68(12), 2021, doi 10.1109/TIE.2020.3044750", parcial, "carga e filtro acoplados"]
+  - ["CIGRE TB 766, Network modelling for harmonic studies, 2019; CIGRE TB 832, Guide for EMT studies involving VSC converters, 2021", resumo, "guias a adquirir para citar por item"]
+  - ["IEC 60287-1-1, resistência do condutor em corrente alternada", citado, "fórmula usada no cálculo; conferir edição vigente"]
+  - ["IEC 61000-4-7, medição de harmônicas", citado, "janela de medição"]
+  - ["IEEE 519-2022 (limites), IEEE 1531 (filtros passivos), IEC TR 61000-3-6 (fundo da rede), IEC 60076-1 (tolerância de Z)", citado, "usadas nos critérios e casos"]
+  - ["IEEE Task Force, Test systems for harmonics modeling and simulation, IEEE Trans. Power Delivery 14(2), 1999, doi 10.1109/61.754106", resumo, "redes de referência públicas; comparação a fazer"]
+  - ["IEC TS 60071-4:2026 (substitui IEC TR 60071-4:2004), modelagem de redes elétricas", resumo, "voltada à coordenação de isolamento"]
