@@ -240,6 +240,11 @@ class RedeHF:
                         float(t.get("cabo_L", 0.0)), float(t.get("C_tr", self.C_tr)) + float(t.get("cabo_C", 0.0)) / 2))
         return out
 
+    def com_z(self, z_pct):
+        """Cópia com outra impedância de trafo. Com `trafos` (um ramo por trafo) escala R e X de cada um: o deck lê a lista, não z_pct."""
+        k = z_pct / self.z_pct
+        return dataclasses.replace(self, z_pct=z_pct, trafos=[dict(t, r_pct=float(t["r_pct"]) * k, x_pct=float(t["x_pct"]) * k) for t in self.trafos or []])
+
     def _trafo_RX(self):
         """R e X (Ω, 60 Hz) do(s) transformador(es) vistos da barra, sem a rede a montante. Com `trafos`, é o paralelo dos
         ramos (trafo + cabos de cada um) – só para as contas analíticas; o deck do ATP tem os ramos separados."""
@@ -1306,7 +1311,7 @@ VARIACOES_SENS = [   # (id, rótulo PT, rótulo EN, função) – valores descon
      lambda q: dataclasses.replace(q, L1_mod=q.L1_mod * 1.3, C_mod=q.C_mod * 1.3, L2_mod=q.L2_mod * 1.3)),
     ("Rd/3", "amortecimento do filtro de saída ÷ 3", "output filter damping ÷ 3", lambda q: dataclasses.replace(q, Rd_mod=q.Rd_mod / 3)),
     ("sem pel.", "sem efeito pelicular nos cabos", "no cable skin effect", lambda q: dataclasses.replace(q, k_pel=0.0)),
-    ("Z-1", "trafo Z − 1 %", "transformer Z − 1 %", lambda q: dataclasses.replace(q, z_pct=max(q.z_pct - 1, 3.0))),
+    ("Z-1", "trafo Z − 1 %", "transformer Z − 1 %", lambda q: q.com_z(max(q.z_pct - 1, 3.0))),
     ("Rp/4", "amortecimento do trafo em AF ÷ 4", "transformer HF damping ÷ 4", lambda q: dataclasses.replace(q, Rp_tr_fator=q.Rp_tr_fator * 4)),
     # v1.54.0 (banca H4/A2): L1 desconhecido – SiC a 40 kHz pode ter L1 5–10× menor (ondulação 10–25 %, critério de Liserre 2005)
     ("L1×0,5", "L1 do módulo × 0,5", "module L1 × 0.5", lambda q: dataclasses.replace(q, L1_mod=q.L1_mod * 0.5)),
@@ -2189,7 +2194,7 @@ def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
           "Rc": lambda q: dataclasses.replace(q, Cx_uf=10.0),
           "Rd": lambda q: dataclasses.replace(q, C_dc_uf_kw=q.C_dc_uf_kw / 2),
           "Rv": lambda q: dataclasses.replace(q, fsw_inv=q.fsw_inv * 2),
-          "Rz": lambda q: dataclasses.replace(q, z_pct=round(q.z_pct * 0.9, 3)),   # v1.54.0 (banca H5): tolerância −10 % (IEC 60076-1)
+          "Rz": lambda q: q.com_z(round(q.z_pct * 0.9, 3)),   # v1.54.0 (banca H5): tolerância −10 % (IEC 60076-1)
           "Rh": lambda q: dataclasses.replace(q, v_fundo=dict(FUNDO_PIOR)),
           "R2": lambda q: dataclasses.replace(q, niveis=2)}
     ai = base.get("alt_igbt")
@@ -2220,7 +2225,7 @@ def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.40) -> D
     # v1.48.9: calibração do modelo do inversor em barra firme (trafo 20× maior, sem AHF) contra a literatura
     cal = {}
     for lac in (() if base.get("modo_med") else (0, 3)):
-        rc = dataclasses.replace(base["r"], S_tr=base["r"].S_tr * 20, lac_pct=lac, ldc_pct=0.0, ahf=False, v_fundo={},
+        rc = dataclasses.replace(base["r"], S_tr=base["r"].S_tr * 20, trafos=[], trafo_modelo="rl", lac_pct=lac, ldc_pct=0.0, ahf=False, v_fundo={},
                                  scc_mva=0.0)  # v1.49.8; v1.54.0: barra firme = sem a Scc da rede
         o = caso_completo(rc, f"CAL{lac}", pasta, log, tmax=tmax)
         cal[lac] = metricas(o["sem"], o["r"])["THDi_inv_%"]

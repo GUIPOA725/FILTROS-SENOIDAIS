@@ -206,3 +206,15 @@ entre os casos é a mesma. A causa da diferença não está demonstrada.
   entre módulos não volta a zero. No caso igbt50_ind_ga (CASAN, 0,8 s) a 5ª ficou entre 103 e 130 A por módulo e não houve regime; no caso
   `ideal`, 112 a 116 A. É coerente com o manual, que pede 2º jogo de TC, TC na carga ou taxa menor. Modelo: `taxa_comp` 0,95 (PREMISSA).
 - `ideal` (soma exata das correntes, portadoras intercaladas) fica só como comparação.
+
+## 5C. Fraport com os 8 módulos separados (29/12/2026)
+
+| Caso | THDv sem → com (%) | THDi sem → com (%) | Corrente do filtro (A de 1200) |
+|---|---|---|---|
+| Principal: reator CC 3 %, SiC 40 kHz | 8,2 → 0,8 | 27,4 → 1,0 | 898 |
+| Módulos IGBT no lugar de SiC | 8,2 → 1,6 | 27,5 → 1,7 | 910 |
+| Trafo com Z 10 % menor | 7,6 → 0,7 | 28,2 → 0,9 | 895 |
+| Tensão da concessionária já distorcida | 13,6 → 7,8 | 24,6 → 1,3 | 825 |
+| Inversores sem reator | 9,8 → 6,0 | 33,8 → 20,9 | 1167 |
+
+Todos em regime. O módulo IGBT usa a linha do mesmo fabricante; o fundo distorcido é o caso extremo da plataforma.
