@@ -12,30 +12,47 @@ import numpy as np
 class Circuito:
     def __init__(self):
         self.nos, self.R, self.L, self.C, self.D, self.J, self.E = {}, [], [], [], [], [], []
+        self.eq, self._b = [], None                               # equipamentos do desenho (REQ-SIM-035)
 
     def no(self, n):
         if n in ("", "0", None):
             return -1
         return self.nos.setdefault(n, len(self.nos))
 
+    def bloco(self, a, b, tipo, nome, dados=()):
+        """Os elementos criados a partir daqui pertencem a este equipamento (é o que o desenho e a tabela mostram)."""
+        self._b = dict(a=a, b=b, tipo=tipo, nome=nome, dados=list(dados), calc="", calcula=True, elementos=[])
+        self.eq.append(self._b)
+
+    def _anota(self, tipo, a, b, valor):
+        if self._b is None:
+            self.bloco("", "", "", "sem equipamento")
+        self._b["elementos"].append((tipo, a or "terra", b or "terra", valor))
+
     def r(self, a, b, R):
+        self._anota("R", a, b, R)
         self.R.append((self.no(a), self.no(b), 1.0 / R))
 
     def l(self, a, b, L, i0=0.0, nome=""):
+        self._anota("L", a, b, L)
         self.L.append((self.no(a), self.no(b), L, i0, nome))
 
     def c(self, a, b, C, v0=0.0):
+        self._anota("C", a, b, C)
         self.C.append((self.no(a), self.no(b), C, v0))
 
     def diodo(self, anodo, catodo, Ron=1e-3, Roff=1e5):
+        self._anota("D", anodo, catodo, Ron)
         self.D.append((self.no(anodo), self.no(catodo), 1.0 / Ron, 1.0 / Roff))
 
     def fonte_i(self, a, b, f):
         """Corrente f(t, v) que sai do nó a e entra no nó b; v = função que devolve a tensão de um nó no passo anterior."""
+        self._anota("I", a, b, None)
         self.J.append((self.no(a), self.no(b), f))
 
     def fonte_v(self, a, f, Rs=1e-6):
         """Fonte de tensão f(t) do nó a para a terra, atrás de Rs."""
+        self._anota("V", a, "", None)
         self.E.append((self.no(a), f, 1.0 / Rs))
 
     # ------------------------------------------------------------------------------------------------ solução

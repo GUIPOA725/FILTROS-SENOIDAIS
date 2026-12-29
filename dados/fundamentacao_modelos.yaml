@@ -86,3 +86,10 @@ inversor_correcao_vcc:   # 29/12/2026, scripts em validacao/motores; aplicado no
 pratica_da_industria:
   - {fonte: "NERC, Reliability Guideline: EMT Modeling and Simulations (mar/2023), p. 28-29 do PDF", ponto: "modelo de fabricante costuma levar o código real do controle; modelo próprio precisa ser verificado e validado", nosso_caso: "não temos o código do fabricante: o controle do filtro ativo é modelo próprio, montado e calibrado, e assim deve ser declarado"}
   - {fonte: "Idaho Power, EMT Model Requirements (jun/2023), itens A, B e D", ponto: "malhas internas completas; filtros e trafos representados; o que for aproximado tem de ser identificado", nosso_caso: "chaves, LCL, barramento e controle representados; premissas listadas"}
+
+sequencias_harmonicas:   # REQ-SIM-036/037, 29/12/2026 (fsen/sequencias.py, fsen/opendss_nativo.py, validacao/motores/redes.py)
+  manual_ptw: "SKM, Reference-HI_WAVE, itens 1.2.1 a 1.2.6 e Technical Information: rede equilibrada; ordens 1, 4, 7 positiva, 2, 5, 8 negativa, 3, 6, 9 zero; Z(n) = R + j·n·X com R fixo para concessionária, cabo sem biblioteca, trafo e motor"
+  manual_opendss: "EPRI, Harmonic Flow Analysis e Harmonics Load Modeling: fluxo de potência convergido antes de solve mode=harmonics; XRConst=NO mantém R do trafo fixo. Constatado em teste: a correção de terra Rg/Xg da linha precisa ser zerada quando R0 e X0 já são os do cabo"
+  medido_casan: "3ª harmônica 75 A em B e C: positiva 44,9 A, negativa 42,1 A, zero 0,5 A. Carga a 3 fios não gera sequência zero; tratar 80 A como zero (hipótese do HI_WAVE) não representa esta carga"
+  resistencia: "modo corrigido: cabo 1 + ys da IEC 60287-1-1, sem proximidade; trafo R(1+P·h²), Grady 2012 eq. 5.4, P de 0,01 a 0,10 (PREMISSA até haver ensaio). CIGRE TB 766 ainda não lido: não citar como aplicado"
+  resultado: "OpenDSS em ABC × Python por sequências: 0,02 % na pior ordem. Sem filtro 10,8/10,7/10,6 % simulado × 12,1/10,9/10,8 % medido por fase; a 7ª (5,8 × 9,3 V) é a maior diferença, causa não provada (hipótese: distorção que já vem da média tensão)"
