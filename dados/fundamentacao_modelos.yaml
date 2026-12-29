@@ -67,3 +67,11 @@ referencias:
   - ["IEEE 519-2022 (limites), IEEE 1531 (filtros passivos), IEC TR 61000-3-6 (fundo da rede), IEC 60076-1 (tolerância de Z)", citado, "usadas nos critérios e casos"]
   - ["IEEE Task Force, Test systems for harmonics modeling and simulation, IEEE Trans. Power Delivery 14(2), 1999, doi 10.1109/61.754106", resumo, "redes de referência públicas; comparação a fazer"]
   - ["IEC TS 60071-4:2026 (substitui IEC TR 60071-4:2004), modelagem de redes elétricas", resumo, "voltada à coordenação de isolamento"]
+motores:   # REQ-SIM-025/027: checagens por motor independente, 29/12/2026 (scripts em validacao/motores)
+  - {rede: "exemplo oficial do PTW HI_WAVE (2 casos, resultados do próprio programa)", motor: "OpenDSS (py_dss_interface 2.3.0)", pior_diferenca: "0,1 % no DHT de tensão e corrente", obs: "carga com fator de potência 0,85, como no relatório de entrada do PTW"}
+  - {rede: "2000 kVA, 6 %, 4 inversores, sem filtro", motor: "Python com a impedância da placa", pior_diferenca: "0,8 % por ordem, 5ª a 49ª; DHTv 8,25 × 8,20 %", obs: "correntes dos inversores tiradas do ATP: confere a rede, não o inversor. O resistor de alta frequência do trafo entrou com o mesmo valor do ATP"}
+  - {rede: "a mesma", motor: "OpenDSS, trafo só com R-L da placa", pior_diferenca: "2 % na 5ª a 59 % na 49ª; DHTv 8,56 × 8,20 %", obs: "diferença toda explicada pelo resistor de alta frequência do trafo"}
+trafo_alta_frequencia:
+  premissa: "R em paralelo com a dispersão = 40 × X(60 Hz); equivale a perdas adicionais de cerca de 20 % da resistência de placa (X/R 8) nas ordens baixas"
+  literatura: "Grady 2012, eq. 5.4: R(h) = Rcc·(1 + P·h²), P de 0,01 a 0,10. CIGRE TB 766: mesma estrutura (Rs em série com X em paralelo com Rp), valor ainda não lido"
+  sensibilidade: "fator 40, 100, 200 e 400: DHTv de 8,22 a 8,57 % na rede de 2000 kVA; DHTi praticamente igual. No caso com medição, fator maior não melhora 2,0-2,5 kHz e piora acima de 4 kHz: mantido 40"

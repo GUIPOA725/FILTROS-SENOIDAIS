@@ -148,7 +148,7 @@ def _TERRA(y):
 
 
 # ------------------------------------------------------------------------------------------------ divisão em equipamentos
-_NO_AHF = re.compile(r"(VAF|IM|A1|AC|AO|CF|NCF|YP|YQ|YO|YN|SP|SO|SN|XU|XL)([ABC]?)(\d?)$")      # nós internos de um módulo do AHF/SVG
+_NO_AHF = re.compile(r"(VAF|IM|A1|AC|AO|CF|NCF|YP|YQ|YO|YN|SP|SO|SN|XU|XL)([ABC]?)(\d?)([ABC]?)$")      # nós internos de um módulo do AHF/SVG
 
 
 def _modulo(ns):
@@ -166,6 +166,65 @@ _PASSIVO = re.compile(r"(PF|PG|PN)(\d)")
 
 def _vazio():
     return dict(el=[], f14=[], f60=[], tacs=[], tin=[])
+
+
+def _models_nativo(d, out) -> bool:
+    """Controle no componente MODEL do próprio ATPDraw, um em cada módulo do filtro (REQ-SIM-026): dois cliques abrem dados e código.
+    Lê o texto do deck (MODEL … ENDMODEL e um USE por módulo). Devolve False, sem mexer em nada, quando a ligação não cabe no
+    componente (soma de correntes de vários módulos, ponte de 2 níveis): aí o texto vai inteiro num cartão."""
+    tx = [l.strip() for l in d["models"]]
+    i0, i1 = next(i for i, l in enumerate(tx) if l.startswith("MODEL ")), tx.index("ENDMODEL")
+    ent = dict(m.groups() for l in tx[:i0] for m in [re.fullmatch(r"(\w+) \{(.*)\}", l)] if m)
+    usos, u = [], None
+    for l in tx[i1 + 1:]:
+        if l.startswith("USE "):
+            u = dict(nome=l.split()[-1], val={}, sai={})
+        elif l == "ENDUSE":
+            usos.append(u)
+        elif u is not None and ":=" in l:
+            a, b = [x.strip() for x in l.split(":=")]
+            u["sai" if re.search(r"^G[PON]", a) else "val"][a] = b
+    novos = {}
+    for k, u in enumerate(usos):
+        nos = []
+        for n in ("vb", "ig", "ia", "ic"):                   # entradas trifásicas: v(nó) ou i(chave no nó)
+            f = [re.fullmatch(r"([vi])\((\w+)([ABC])\)", ent.get(u["val"].get(f"{n}[{j}]", ""), "")) for j in (1, 2, 3)]
+            if None in f or [x.group(3) for x in f] != list("ABC") or len({x.group(2) for x in f}) != 1:
+                return False
+            nos.append((n, f[0].group(2), 3, 2 if f[0].group(1) == "v" else 1))
+        for n in ("vp", "vn", "vo"):
+            f = re.fullmatch(r"v\((\w+)\)", ent.get(u["val"].get(n, ""), ""))
+            if not f:
+                return False
+            nos.append((n, f.group(1), 1, 2))
+        for n in ("gp", "go", "gn"):
+            f = {re.sub("[ABC]$", "", a) for a, b in u["sai"].items() if b.startswith(n + "[")}
+            if len(f) != 1:
+                return False
+            nos.append((n, f.pop(), 3, None))
+        g = re.search(r"\d+$", u["nome"]).group()
+        if ("ahf", int(g)) not in out:
+            return False
+        i2 = next((i for i, l in enumerate(tx) if l == "RECORD"), len(tx))
+        rec = [l for l in d["models"][i2 + 1:-1] if l.strip().startswith(u["nome"] + ".")]
+        novos[("ahf", int(g))] = dict(nos=nos, dados=[(a, u["val"][a]) for a in ("tn0", "fr0", "nmod")], usa=u["nome"], ordem=k + 1,
+                                      rec=[re.sub(r"^\s*\w+\.", "", l) for l in rec], texto="\n".join(d["models"][i0:i1 + 1]))
+    for ch, m in novos.items():
+        out[ch]["model"] = m
+    return True
+
+
+def _comp_model(D, x, y, m) -> None:
+    ent, sai = [n for n in m["nos"] if n[3]], [n for n in m["nos"] if not n[3]]
+    nos = [dict(nome=n, valor=v, fases=f, kind=k, px=-40, py=20 * j - 60) for j, (n, v, f, k) in enumerate(ent)] + \
+          [dict(nome=n, valor=v, fases=f, kind=k, px=40, py=20 * j - 60) for j, (n, v, f, k) in enumerate(sai)]
+    D.comp("MODEL", x, y, nos, [(a, "", v) for a, v in m["dados"]], ordem=m["ordem"], datastring=m["texto"], caption="Controle do modulo (MODELS)",
+           comentario="Controle do modulo: dados nesta janela; codigo no botao de edicao do MODEL")
+    ic = [_forma(1, [(-34, -76), (34, 76)]), _texto("MODEL", 0, 8), _texto("AHFC", 14, 8)] + \
+         [_linha((-40, n["py"]), (-34, n["py"])) for n in nos if n["px"] < 0] + [_linha((34, n["py"]), (40, n["py"])) for n in nos if n["px"] > 0]
+    t = D.obj[-1].replace('<comp Name="MODEL"', '<comp Name="MODEL" Id="AHFC"').replace('Icon="default"', 'Icon="vector"')
+    t = t.replace("        <comment>", '        <icon BRectTop="-80" BRectLeft="-40" BRectBottom="80" BRectRight="40" ExtPX="0" ExtPY="0">' + "".join(ic) + "</icon>\n        <comment>", 1)
+    D.obj[-1] = t.replace("      </comp_content>", "      </comp_content>\n      <Model UseAs=" + quoteattr(m["usa"]) + ">" + escape("\n".join(m["rec"])) + "</Model>")
 
 
 def dividir(d, el, bases) -> Dict[tuple, Dict[str, Any]]:
@@ -242,7 +301,9 @@ def dividir(d, el, bases) -> Dict[tuple, Dict[str, Any]]:
     for i, (tp, n) in enumerate(d["tacs_in"]):
         m = re.search(r"\d", n)
         out[("inversor", 1 if unico else num(m.group() if m else ""))]["tin"].append((i + 1, tp, n))
-    if d["models"]:                                          # medição, referência e pulsos dos módulos: texto do MODELS inteiro, na ordem do deck
+    if d["models"] and _models_nativo(d, out):               # um MODEL do ATPDraw dentro de cada módulo (REQ-SIM-026)
+        pass
+    elif d["models"]:                                        # medição, referência e pulsos dos módulos: texto do MODELS inteiro, na ordem do deck
         out[("ctrl_ahf", 0)] = dict(_vazio(), cartoes=[("1", d["tacs27"]), ("2", d["models"][1:-1])])
     if not comum["tacs"]:
         del out[("controle", 0)]
@@ -282,6 +343,8 @@ def _interior(b, bases, externos) -> List[str]:
     for j, (tipo, txt) in enumerate(b.get("cartoes", [])):
         D.comp("ADDITIONAL", X0 + 100 * j, y, [], [("Kind", "", tipo)], datastring="\n".join(txt),
                comentario={"1": "Comandos das chaves (saidas do MODELS, tipo 27)", "2": "Controle do filtro ativo em MODELS"}[tipo])
+    if b.get("model"):
+        _comp_model(D, X0 - 400, 4300, b["model"])
     for k, n in enumerate(externos):                         # nó externo usado só por fase dentro do bloco: divisor trifásico pronto do ATPDraw
         if not any(n in (R._base(g["n1"], bases) or g["n1"], R._base(g.get("n2", ""), bases) or g.get("n2", "")) and g["tipo"] in ("rlc3", "rlcy3", "med3") and not g.get("incompleto")
                    for g in b["el"]):

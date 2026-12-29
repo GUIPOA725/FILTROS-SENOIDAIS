@@ -41,7 +41,7 @@ def ahf():
              cargas=[{"tipo": "vfd6_com_reator", "kw": 395, "qtd": 3, "fu": 1.0}], drv_entrada="indutor_cc",
              drv_modelo="WEG CFW-11 0720 T4 (tamanho G, indutor CC interno)", corrigir_fp=False,
              n_modulos_total=6, modulo_modelo="E-AHF/150-0.4", modulos_desligados=0, tecnologia="SiC", sala="abrigada", dist_qgbt_m=15.0, dist_tc_m=20.0,
-             estudo_hf="nao", destino_entrega="Chapecó – SC")
+             estudo_hf="nao", atp_v_mt=23100.0, destino_entrega="Chapecó – SC")
     ped = A.PedidoAtivo(**{k: v for k, v in d.items() if k in A.PedidoAtivo.__dataclass_fields__})
     cat = carregar_catalogo()
     res = A.dimensionar(ped)

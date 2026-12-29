@@ -130,6 +130,12 @@ def corrente_carga_modulo(r, g, k) -> str:
     return " + ".join(f"MA{k}{'' if x == 0 else x}" for x in range(G))
 
 
+def fator_carga_modulo(r, g) -> int:
+    """nmod do MODEL: por quanto o módulo g multiplica a corrente que mede (1 quando recebe a soma de todos)."""
+    x = corrente_carga_modulo(r, g, "A")
+    return int(x.split("*")[0]) if "*" in x else 1
+
+
 def relogio(r, g, G, fs_ef):
     """(tn0, fr0) do módulo g. Sem sincronismo, o relógio do módulo (amostragem e portadora) é deslocado por inteiro."""
     desl = fase_modulo(r, g) if getattr(r, "paralelo", "ideal") != "ideal" and G > 1 else 0.0
@@ -208,7 +214,7 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     o = []
     a = o.append
     a(f"MODEL {nome}")
-    a("DATA tn0, fr0")                                   # início do relógio (s) e defasagem da portadora: só isto muda entre módulos
+    a("DATA tn0, fr0, nmod")                                   # início do relógio (s) e defasagem da portadora: só isto muda entre módulos; nmod: fator da corrente medida
     tx = float(getattr(r, "taxa_comp", 1.0))
     ga = float(getattr(r, "g_amort_s", 0.0)) * r.n_mod * r.I_mod / 150.0 / G      # S por fase do grupo
     lg = [(lambda x: x * math.sqrt(2) if x is not None else 1e9)(r.lim_ordem(h)) for h in hs]
@@ -326,7 +332,7 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     if fechada:
         a(f"    x := {1.0 + r.erro_tc:.5f} * ig[k]")
     else:
-        a(f"    x := {1.0 + r.erro_tc:.5f} * (ig[k] + ia[k])")
+        a(f"    x := {1.0 + r.erro_tc:.5f} * (ig[k] + nmod * ia[k])")
     if Di > 1 or Dv > 1:
         for x_, s_, q_, p_, b_, d_, D_, M_ in (("x", "xs", "qi", "pi1", "bi", "dx", Di, Mi), ("vb[k]", "vs", "qv", "pv1", "bv", "dv", Dv, Mv)):
             a(f"    {s_}[k] := {s_}[k] + {x_}")
@@ -516,8 +522,8 @@ def secao_models(r, dt, t_ahf, rampa) -> List[str]:
     for g in range(G):
         sg = "" if g == 0 else str(g)
         for k in FASES:
-            L.append(f"  MA{k}{sg} {{i(AO{k}{sg})}}")
-            L.append(f"  MC{k}{sg} {{i(IM{k}{sg})}}")
+            L.append(f"  MA{k}{sg} {{i(AO{sg}{k})}}")
+            L.append(f"  MC{k}{sg} {{i(IM{sg}{k})}}")
         L.append(f"  MVP{sg} {{v(YQ{sg})}}")
         L.append(f"  MVN{sg} {{v(YN{sg})}}")
         if r.niveis == 3:
@@ -526,26 +532,27 @@ def secao_models(r, dt, t_ahf, rampa) -> List[str]:
     for g in range(G):
         sg = "" if g == 0 else str(g)
         for k in FASES:
-            L += [f"  GP{k}{sg}", f"  GO{k}{sg}", f"  GN{k}{sg}"]
+            L += [f"  GP{sg}{k}", f"  GO{sg}{k}", f"  GN{sg}{k}"]
     L += modelo(r, G, dt, t_ahf, rampa, "AHFC")
     fs_ef = amostragem(r, dt)[3]
     for g in range(G):
         sg = "" if g == 0 else str(g)
         tn0, fr0 = relogio(r, g, G, fs_ef)
         L.append(f"USE AHFC AS AHFC{g}")
-        L += ["DATA", f"  tn0 := {tn0:.10E}", f"  fr0 := {fr0:.4f}"]
+        L += ["DATA", f"  tn0 := {tn0:.10E}", f"  fr0 := {fr0:.4f}",
+              f"  nmod := {fator_carga_modulo(r, g)}"]
         L.append("INPUT")
         for i, k in enumerate(FASES, 1):
             L.append(f"  vb[{i}] := MVB{k}")
             L.append(f"  ig[{i}] := MIG{k}")
-            L.append(f"  ia[{i}] := " + corrente_carga_modulo(r, g, k))
+            L.append(f"  ia[{i}] := " + corrente_carga_modulo(r, g, k).split("* ")[-1])
             L.append(f"  ic[{i}] := MC{k}{sg}")
         L.append(f"  vp := MVP{sg}")
         L.append(f"  vn := MVN{sg}")
         L.append(f"  vo := MVO{sg}" if r.niveis == 3 else "  vo := 0")
         L.append("OUTPUT")
         for i, k in enumerate(FASES, 1):
-            L += [f"  GP{k}{sg} := gp[{i}]", f"  GO{k}{sg} := go[{i}]", f"  GN{k}{sg} := gn[{i}]"]
+            L += [f"  GP{sg}{k} := gp[{i}]", f"  GO{sg}{k} := go[{i}]", f"  GN{sg}{k} := gn[{i}]"]
         L.append("ENDUSE")
     L.append("RECORD")
     L += ["  AHFC0.ir[1] AS IRA", "  AHFC0.ir[2] AS IRB", "  AHFC0.ir[3] AS IRC", "  AHFC0.m[1] AS MA", "  AHFC0.vf AS VDCF",
@@ -579,16 +586,16 @@ def ramos_conversor(r, ramo) -> List[str]:
         if getattr(r, "Cy_ahf_uf", 0.0) > 0:                                              # capacitor Y do filtro EMC do AHF (PREMISSA)
             out.append(ramo(f"YO{sg}" if r.niveis == 3 else f"YN{sg}", "", R=0.01, C=r.Cy_ahf_uf * 1e-6 * r.n_mod / G))
         for k in FASES:
-            out.append(ramo(f"YP{sg}", f"SP{k}{sg}", R=Ron))                               # resistência de condução da chave
+            out.append(ramo(f"YP{sg}", f"SP{sg}{k}", R=Ron))                               # resistência de condução da chave
             if r.niveis == 3:
-                out.append(ramo(f"SO{k}{sg}", f"YO{sg}", R=Ron))
-            out.append(ramo(f"SN{k}{sg}", f"YN{sg}", R=Ron))
+                out.append(ramo(f"SO{sg}{k}", f"YO{sg}", R=Ron))
+            out.append(ramo(f"SN{sg}{k}", f"YN{sg}", R=Ron))
             # cada diodo tem a sua chave de tempo em série (chaves_conversor); 1 MΩ em paralelo com ela só para o nó
             # do diodo não ficar solto depois que a chave abre
-            out.append(ramo(f"VAF{k}{sg}", f"XU{k}{sg}", R=1e6))
-            out.append(ramo(f"YN{sg}", f"XL{k}{sg}", R=1e6))
-            out.append(ramo(f"VAF{k}{sg}", f"YP{sg}", R=500.0, C=0.01e-6))                # amortecimento das chaves
-            out.append(ramo(f"YN{sg}", f"VAF{k}{sg}", R=500.0, C=0.01e-6))
+            out.append(ramo(f"VAF{sg}{k}", f"XU{sg}{k}", R=1e6))
+            out.append(ramo(f"YN{sg}", f"XL{sg}{k}", R=1e6))
+            out.append(ramo(f"VAF{sg}{k}", f"YP{sg}", R=500.0, C=0.01e-6))                # amortecimento das chaves
+            out.append(ramo(f"YN{sg}", f"VAF{sg}{k}", R=500.0, C=0.01e-6))
     return out
 
 
@@ -600,17 +607,17 @@ def chaves_conversor(r, no, f, t_pre, t_dio) -> List[str]:
         sg = "" if g == 0 else str(g)
         for k in FASES:
             # cada chave tem o seu resistor em série (ramos_conversor): chaves controladas não dividem nó entre si
-            out.append(("13" + no(f"SP{k}{sg}") + no(f"VAF{k}{sg}")).ljust(70) + f"GP{k}{sg}".ljust(6) + "   0")
+            out.append(("13" + no(f"SP{sg}{k}") + no(f"VAF{sg}{k}")).ljust(70) + f"GP{sg}{k}".ljust(6) + "   0")
             if r.niveis == 3:
-                out.append(("13" + no(f"VAF{k}{sg}") + no(f"SO{k}{sg}")).ljust(70) + f"GO{k}{sg}".ljust(6) + "   0")
-            out.append(("13" + no(f"VAF{k}{sg}") + no(f"SN{k}{sg}")).ljust(70) + f"GN{k}{sg}".ljust(6) + "   0")
-            out.append(("11" + no(f"XU{k}{sg}") + no(f"YP{sg}")).ljust(79) + "0")
-            out.append(("11" + no(f"XL{k}{sg}") + no(f"VAF{k}{sg}")).ljust(79) + "0")
+                out.append(("13" + no(f"VAF{sg}{k}") + no(f"SO{sg}{k}")).ljust(70) + f"GO{sg}{k}".ljust(6) + "   0")
+            out.append(("13" + no(f"VAF{sg}{k}") + no(f"SN{sg}{k}")).ljust(70) + f"GN{sg}{k}".ljust(6) + "   0")
+            out.append(("11" + no(f"XU{sg}{k}") + no(f"YP{sg}")).ljust(79) + "0")
+            out.append(("11" + no(f"XL{sg}{k}") + no(f"VAF{sg}{k}")).ljust(79) + "0")
             # Diodos em antiparalelo: ligados só até o controle habilitar. Uma chave de tempo POR DIODO: com um nó comum
             # aos três diodos (versão anterior) o diodo que estava fechado levava um passo para abrir quando outra fase
             # comutava, e duas fases ficavam ligadas por 2 mΩ nesse passo (85 kA por 0,2 µs, ~100 kW de perda falsa).
-            out.append("  " + no(f"VAF{k}{sg}") + no(f"XU{k}{sg}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
-            out.append("  " + no(f"YN{sg}") + no(f"XL{k}{sg}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
+            out.append("  " + no(f"VAF{sg}{k}") + no(f"XU{sg}{k}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
+            out.append("  " + no(f"YN{sg}") + no(f"XL{sg}{k}") + f(-1.0, 10) + f(t_dio, 10) + f(1e9, 10))
         out.append("  " + no(f"YP{sg}") + no(f"YQ{sg}") + f(t_pre, 10) + f(100.0, 10) + f(0.0, 10))
     return out
 

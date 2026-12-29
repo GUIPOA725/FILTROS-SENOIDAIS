@@ -482,7 +482,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         for g_ in range(max(1, int(r.grupos))):
             for k in FASES:
                 for p_ in (("GP", "GO", "GN") if r.niveis == 3 else ("GP", "GN")):
-                    a(f"27{p_}{k}{'' if g_ == 0 else g_}")
+                    a(f"27{p_}{'' if g_ == 0 else g_}{k}")
     if igbt:
         # inversores dos motores: SVPWM regular simétrica (mesma lei de fsen/atp.py), partida em rampa após a pré-carga.
         # v1.63.0: um modulador por inversor (portadora, ângulo e frequência próprios)
@@ -531,7 +531,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         for g in range(G):
             sg = "" if g == 0 else str(g)
             for k in FASES:
-                a(f"91IM{k}{sg}")
+                a(f"91IM{sg}{k}")
         a(_tacs98("FS", f"{r.fs:.6f}"))
         a(_tacs98("RM0", f"(TIMEX-{t_ahf:.4f})/{rampa:.4f}"))
         a(_tacs98("RM1", "(RM0+ABS(RM0))/2"))                  # máx(0, ·)
@@ -570,7 +570,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             L1g, Kpg = L1 * G, r.Kp * G               # cada grupo: n/G módulos, metade da referência
             for k in FASES:
                 # tensão de referência do conversor: barra + L1·di/dt + Kp·erro
-                a(_tacs98(f"VR{k}{sg}", f"BUS{k}+{L1g:.6E}*DR{k}/{G}+{Kpg:.4f}*(IR{k}/{G}-IM{k}{sg})"))
+                a(_tacs98(f"VR{k}{sg}", f"BUS{k}+{L1g:.6E}*DR{k}/{G}+{Kpg:.4f}*(IR{k}/{G}-IM{sg}{k})"))
                 a(_tacs98(f"M{k}{sg}", f"VR{k}{sg}/{r.Vdc_ahf / 2:.3f}"))
             a(_tacs98(f"MXAB{sg}", f"(MA{sg}+MB{sg}+ABS(MA{sg}-MB{sg}))/2"))
             a(_tacs98(f"MX{sg}", f"(MXAB{sg}+MC{sg}+ABS(MXAB{sg}-MC{sg}))/2"))
@@ -590,7 +590,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                     a(_tacs98(f"P{k}{sg}", f"{vd2}*(2*G{k}{sg}-1)"))
             a(_tacs98(f"PZ{sg}", f"(PA{sg}+PB{sg}+PC{sg})/3"))
             for k in FASES:
-                a(_tacs98(f"VAF{k}{sg}", f"P{k}{sg}-PZ{sg}"))       # tensão do conversor 3 fios (sem sequência zero)
+                a(_tacs98(f"VAF{sg}{k}", f"P{k}{sg}-PZ{sg}"))       # tensão do conversor 3 fios (sem sequência zero)
         a("33IRA   IRB   IRC   MA    TRI   ")
     if usa_ahf or igbt or ahf_c:
         a("BLANK TACS")
@@ -760,10 +760,10 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             sg = "" if g == 0 else str(g)
             for k in FASES:
                 # no conversor real o nó VAF só tem chaves e diodos: 1 µΩ ali faz o ATP tratar o nó como flutuante e aterrá-lo
-                a(_ramo(f"VAF{k}{sg}", f"IM{k}{sg}", R=1e-3 if ahf_c else 1e-6))
-                a(_ramo(f"A1{k}{sg}", f"AC{k}{sg}", R=L1 * r.w1 / 30, L=L1))
-                a(_ramo(f"CF{k}{sg}", f"NCF{sg}", R=Rd, C=Cf))
-                a(_ramo(f"AC{k}{sg}", f"AO{k}{sg}", R=L2 * r.w1 / 30, L=L2))
+                a(_ramo(f"VAF{sg}{k}", f"IM{sg}{k}", R=1e-3 if ahf_c else 1e-6))
+                a(_ramo(f"A1{sg}{k}", f"AC{sg}{k}", R=L1 * r.w1 / 30, L=L1))
+                a(_ramo(f"CF{sg}{k}", f"NCF{sg}", R=Rd, C=Cf))
+                a(_ramo(f"AC{sg}{k}", f"AO{sg}{k}", R=L2 * r.w1 / 30, L=L2))
             a(_ramo(f"NCF{sg}", "", R=1e6))
         if r.cabo_ahf_L > 0:                       # v1.53.0: alimentador(es) QGBT → painel do filtro
             np_ = max(paineis_ahf(r)) + 1                  # um alimentador por painel; R, L, C do conjunto repartidos por igual
@@ -794,9 +794,9 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         if usa_ahf or ahf_c or (vz and r.ahf):
             for g in range(max(1, int(r.grupos))):
                 sg = "" if g == 0 else str(g)
-                a(_medidor(f"IM{k}{sg}", f"A1{k}{sg}"))       # corrente do conversor (grupo)
-                a(_medidor(f"AO{k}{sg}", no_painel(paineis_ahf(r)[g]) + k if r.cabo_ahf_L > 0 else f"BUS{k}"))   # corrente injetada pelo AHF (grupo)
-                a(_medidor(f"AC{k}{sg}", f"CF{k}{sg}"))       # corrente do capacitor do filtro de saída (grupo)
+                a(_medidor(f"IM{sg}{k}", f"A1{sg}{k}"))       # corrente do conversor (grupo)
+                a(_medidor(f"AO{sg}{k}", no_painel(paineis_ahf(r)[g]) + k if r.cabo_ahf_L > 0 else f"BUS{k}"))   # corrente injetada pelo AHF (grupo)
+                a(_medidor(f"AC{sg}{k}", f"CF{sg}{k}"))       # corrente do capacitor do filtro de saída (grupo)
     for d in ([] if (med or vz) else drvs):
         s_ = d["s"]
         for k in FASES:
@@ -843,7 +843,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         for g in range(max(1, int(r.grupos))):
             sg = "" if g == 0 else str(g)
             for k in FASES:
-                a(f"60VAF{k}{sg}".ljust(60) + _f(-1.0, 10) + _f(100.0, 10))
+                a(f"60VAF{sg}{k}".ljust(60) + _f(-1.0, 10) + _f(100.0, 10))
     if fcem:                                       # f.c.e.m. dos motores: fonte de CORRENTE comandada pelo TACS (tipo 60)
         for d in drvs:
             for k in FASES:
@@ -984,6 +984,10 @@ def _ser_ahf(D, g=0):
     sg = "" if not g else str(g)
     for n in ["BUS"] + [no_painel(p) for p in range(9)]:
         try:
+            return _ser(D, f"I:AO{sg}A-{n}A")
+        except KeyError:
+            pass
+        try:                                             # .pl4 de antes da v1.64.0: a fase vinha antes do numero do modulo
             return _ser(D, f"I:AOA{sg}-{n}A")
         except KeyError:
             pass
@@ -1137,7 +1141,7 @@ def metricas(pl4, r: RedeHF) -> Dict[str, Any]:
         out["I capacitor filtro AHF (A rms)"] = float(np.sqrt(np.mean(yy ** 2)))
         i1 = _ser(D, "I:IMA-A1A")
         for g in range(1, max(1, int(r.grupos))):
-            i1 = i1 + _ser(D, f"I:IMA{g}-A1A{g}")
+            i1 = i1 + _ser(D, f"I:IM{g}A-A1{g}A")
         yy, _d, _t = _ultimo(t, i1, f1)
         out["I conversor AHF (A rms)"] = float(np.sqrt(np.mean(yy ** 2)))
         # v1.54.0 (banca M4): janela SÍNCRONA (múltiplo de 1/mdc(f1, fs, fsw_inv)) e eficaz por banda fs / 2fs / 3fs – no PD-PWM
@@ -1839,7 +1843,7 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
             ("Supraharmônicas das cargas (2–150 kHz)", "não representadas", "PREMISSA – a medição até h50 não as contém; só as do AHF são simuladas"),
         ] + _ahf[2:]
     thd_med = (float(getattr(ped, "med_thdi_pct", 0) or 0) or None) if um else None
-    lst.append(("Trafo em alta frequência", f"R em paralelo = {r.Rp_tr_fator:g} × X(60 Hz)", "premissa – amortecimento usual em estudos de harmônicas"))
+    lst.append(("Trafo em alta frequência", f"R em paralelo = {r.Rp_tr_fator:g} × X(60 Hz)", "premissa – ajustada à medição de um caso real; perdas adicionais acima da faixa de Grady (1 a 10 %)"))
     if not um:
         lst.append(("Base da carga", "dados de placa (lista de cargas e tipo de conversor)", "escolha do engenheiro"))   # v1.53.1 (M19)
     hv_med = {int(h): float(v) for h, v in ((getattr(ped, "harm_v_pct", {}) or {}) if um else {}).items() if float(v or 0) > 0}
