@@ -220,6 +220,7 @@ def memorial(ped, res, grupos, inds, arq, figs, versao=""):
     R.h1("Ressonância com a rede")
     R.p(f"Sem reator, o banco ressonaria com o transformador em h ≈ √(Scc/Q) = {_f(res['hr_sem_reator'], 2)} (usando a potência de "
         "placa dos capacitores) – é o motivo do reator.")
+    R.img(figs.get("unifilar"), legenda="Unifilar do banco simulado nos transitórios, tirado do arquivo que abre e roda no ATPDraw.")
     R.img(figs.get("varredura"), legenda="Impedância na barra com todos os estágios ligados.")
     pk = res["varredura"]["picos"]
     R.p("Ressonância(s) paralela(s) na barra com o banco: " + (", ".join(f"{x:.2f}ª ({x*ped.freq_hz:.0f} Hz)" for x in pk) or "nenhuma")

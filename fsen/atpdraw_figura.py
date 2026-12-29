@@ -29,7 +29,7 @@ def figura(xml: str, png: Optional[str] = None, dpi: int = 200, largura_pol: flo
         elif c.tag == "text":
             k = c.find("text_content")
             t = (k.text or "").strip("\n")
-            if not t.startswith(("Para rodar", "To run")):
+            if not t.startswith(("Dois cliques", "Double-click", "Para rodar", "To run")):
                 T.append((float(k.get("PosX")), float(k.get("PosY")), t, float(k.get("FontSize")), k.get("FontStyle") == "1", _cor(k.get("Color"))))
     grupos = [c.find("comp_content") for c in objs if c.get("Name") == "GROUP"]
     for g in grupos:

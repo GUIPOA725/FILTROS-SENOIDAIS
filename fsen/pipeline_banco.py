@@ -125,8 +125,6 @@ def processar_banco(ped: B.PedidoBanco, pasta_base, cat=None, log=print, verific
         inds.append(d)
     log("3/5 Memorial de cálculo...")
     figs = DB.figuras(ped, res, sub["01_Engenharia"], cod)
-    arqs["memorial"] = DB.memorial(ped, res, grupos, inds, os.path.join(sub["01_Engenharia"], f"{cod}_Memorial_de_Calculo.pdf"), figs, versao)
-    shutil.copy(arqs["memorial"], os.path.join(sub["02_Cliente"], os.path.basename(arqs["memorial"])))
     trans = None
     try:                                            # v1.20.0: transitórios eletromagnéticos (energização, back-to-back, abertura…)
         from . import transitorios as TR
@@ -138,6 +136,10 @@ def processar_banco(ped: B.PedidoBanco, pasta_base, cat=None, log=print, verific
             f"{math.ceil(e_['t_religar_s'] / 10) * 10:.0f} s | {e_['contatora']['texto'][:90]}…")
     except Exception as ex:
         log(f"   (transitórios não calculados: {type(ex).__name__}: {ex})")
+    if trans:                                       # v1.64.0 (REQ-REL-050): unifilar do ATPDraw no memorial
+        figs["unifilar"] = next((x["deck"][:-4] + ".png" for x in trans["checagem"]["casos"] if os.path.exists(x["deck"][:-4] + ".png")), None)
+    arqs["memorial"] = DB.memorial(ped, res, grupos, inds, os.path.join(sub["01_Engenharia"], f"{cod}_Memorial_de_Calculo.pdf"), figs, versao)
+    shutil.copy(arqs["memorial"], os.path.join(sub["02_Cliente"], os.path.basename(arqs["memorial"])))
     try:                                            # v1.24.0: gabinete com as medidas reais do reator (FEM)
         _dims = [d.get("dims_mm") for d in inds if d and d.get("dims_mm")]
         if _dims:

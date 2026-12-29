@@ -6,6 +6,7 @@ controle daquele equipamento, com os mesmos nós e valores. Formato do grupo: ex
 """
 from __future__ import annotations
 
+import html
 import re
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List
@@ -214,14 +215,138 @@ def _interior(b, bases, externos) -> List[str]:
     return linhas                                            # sem recuo: os cartões do ADDITIONAL (MODELS, tipo 27) dependem da coluna
 
 
-def _grupo(x, y, ident, tipo, linhas, pinos, interior, comentario="", ordem=0) -> List[str]:
+# Papel de cada ramo dentro do bloco, pela legenda "nó1-nó2" sem números: (bloco, expressão, sufixo do dado, descrição). Sufixo None = ramo só
+# numérico (medição, fuga de 1 Mohm), que fica visível apenas no interior (Ctrl+G).
+PAPEIS = [
+    ("", r"^(VAF[ABC]?-IM[ABC]?|DV-RC|RC-DU|VAF[ABC]?-XU[ABC]?|T-TR|SO[ABC]?-YO|SN[ABC]?-YN|NCF-terra|YO-terra|NCX-terra|DCN-terra|NMOT-terra|YP-SP[ABC]|YN-XL[ABC])$", None, ""),
+    ("REDE", r"^SRC-", "rede", "impedancia da rede ate o ponto de entrega"),
+    ("REDE", r"terra$", "MT", "capacitancia da media tensao"),
+    ("TRAFO", r"^TP-T$", "AF", "ramo de alta frequencia do trafo"),
+    ("TRAFO", r"^MT-T", "AT_BT", "capacitancia entre alta e baixa, por fase"),
+    ("TRAFO", r"terra$", "terra", "capacitancia para a terra, por fase"),
+    ("AHF", r"^A[ABC]?-AC[ABC]?$", "L1", "reator do lado do conversor"),
+    ("AHF", r"^AC[ABC]?-AO", "L2", "reator do lado da rede"),
+    ("AHF", r"^CF[ABC]?-NCF$", "Cf", "capacitor do filtro de saida (LCL)"),
+    ("AHF", r"^YP-YQ$", "pre", "resistor de pre-carga"),
+    ("AHF", r"^(YQ-YO|YO-YN)$", "CC", "barramento CC (cada metade)"),
+    ("AHF", r"^(VAF[ABC]?-YP|YN-VAF[ABC])$", "snub", "snubber das chaves"),
+    ("INVERSOR", r"^CX-", "CX", "capacitor X de entrada"),
+    ("INVERSOR", r"^CY-", "CY", "capacitor Y para a terra"),
+    ("INVERSOR", r"^(RC-DCP|DCN-RC[ABC])$", "snub", "snubber dos diodos"),
+    ("INVERSOR", r"^DCP-DP$", "ind", "indutor do barramento CC"),
+    ("INVERSOR", r"^DP-DCQ$", "pre", "resistor de pre-carga"),
+    ("INVERSOR", r"^DCQ-DCN$", "CC", "capacitor do barramento CC"),
+    ("MOTOR", r"terra$", "terra", "capacitancia do motor para a terra"),
+    ("MOTOR", r"^EM-", "motor", "motor equivalente por fase"),
+    ("CABO", r"terra$", "terra", "capacitancia do cabo ou barramento para a terra (por ponta)"),
+    ("CABO", r"^K-K$", "meio", "trecho central do cabo"),
+    ("CABO", r"^(OI-K|K-EM)$", "ponta", "trecho de cada ponta do cabo"),
+    ("CABO", r"^K[ABC]-K[ABC]$", "fases", "capacitancia entre fases"),
+    ("CABO", r"S-", "pele", "efeito pelicular (alta frequencia)"),
+    ("CABO", r"", "", "impedancia serie por fase"),
+]
+_UN = {"Ohms": "Ohm", "XOPT": "mH", "COPT": "uF"}
+_SAT = {"Io": ("Io", "A"), "Fo": ("Fo", "Wb"), "Rmag": ("Rmag", "Ohm"), "Vw1": ("Vp", "V"), "Rw1": ("Rp", "Ohm"), "Lw1": ("Lp", "mH"), "Vw2": ("Vs", "V"), "Rw2": ("Rs", "Ohm"), "Lw2": ("Ls", "mH")}
+
+
+def _tabela(ident, linhas):
+    """Dados do bloco na janela de dois cliques, ligados ao componente interno (Inherited): mudar ali muda a simulação.
+    Dados com o mesmo nome são um só na janela (ajuda do ATPDraw, "Compress"): só recebe o mesmo nome o que tem o mesmo papel e valor."""
+    bloco, comps, itens = re.sub(r"[^A-Z].*$", "", ident.upper()), [], []
+    for i, l in enumerate(linhas):
+        m = re.search(r'<comp Name="(\w+)"(?:.*? Caption="([^"]*)")?', l)
+        if m:
+            comps.append((m.group(1), m.group(2) or "", []))
+            continue
+        m = re.search(r'<data Name="([^"]*)" Unit="([^"]*)" Value="([^"]*)"/>', l)
+        if m and comps:
+            comps[-1][2].append((i, *m.groups()))
+    for nc, (comp, cap, dados) in enumerate(comps):
+        def poe(i, nome, fase, un, v, des, prio):
+            itens.append([i, nome, fase, un, v, des, prio, nc])
+        if comp in ("RLC", "RLC3", "RLCY3"):
+            tem = {n[0] for _i, n, _u, v in dados if float(v)}
+            nos = re.sub(r"\d", "", cap)
+            papel = next((p for p in PAPEIS if bloco.startswith(p[0]) and re.search(p[1], nos)), None)
+            if papel and papel[2] is None:
+                continue
+            suf, des = (papel[2], papel[3]) if papel else ("", "")
+            if suf == "CC" and "C" not in tem:
+                suf, des = "desc", "resistor de descarga do barramento CC"
+            elif suf == "AT_BT" and "C" not in tem:
+                suf, des = ("", "dispersao do trafo por fase, referida a baixa") if "L" in tem else ("AF", "ramo de alta frequencia do trafo")
+            elif not papel and tem == {"R"}:
+                suf, des = "par", "resistor em paralelo (perdas em alta frequencia ou descarga)"
+            for i, n, un, v in dados:
+                if float(v) == 0 or (n[0] == "R" and float(v) >= 1e6):
+                    continue
+                sf = "ESR" if not papel and n[0] == "R" and "C" in tem else suf
+                poe(i, n[0] + ("_" + sf if sf else ""), "ABC"[int(n[2]) - 1] if n[1:2] == "_" else "", _UN.get(un, un), v,
+                    "resistencia serie do capacitor" if sf == "ESR" else des, 1)
+        elif comp == "SATTRAFO1":
+            y = "Y" in cap
+            for i, n, _u, v in dados:
+                if n in _SAT and float(v):
+                    poe(i, _SAT[n][0] + ("_AF" if y else ""), cap[-1:] if cap[-1:] in "ABC" else "", _SAT[n][1], v,
+                        "unidade auxiliar do ramo de alta frequencia" if y else "transformador saturavel: p = alta, s = baixa, por fase", 2 if y else 0)
+        elif comp == "AC1PH":
+            k = re.match(r"\S*?([ABC]) (\d+)Hz", cap)
+            for i, n, _u, v in dados:
+                if k and n in ("Amplitude", "Pha"):
+                    poe(i, ("U" if n == "Amplitude" else "Ang") + k.group(2), k.group(1), "V pico" if n == "Amplitude" else "graus",
+                        "0" if abs(float(v)) < 1e-9 else v, "fonte da rede em cada frequencia (Hz), fase-terra", 0)
+        elif comp == "SWITCHTC" and bloco == "CONTATORA":
+            for i, n, _u, v in dados:
+                if n in ("T-cl", "T-op"):
+                    poe(i, "T_fecha" if n == "T-cl" else "T_abre", "ABC"[sum(c[0] == comp for c in comps[:nc]) % 3], "s", v, "instante de cada polo da contatora", 0)
+    por = {}
+    for it in itens:
+        por.setdefault(it[1], []).append(it)
+    for nome, g in por.items():
+        if len({x[4] for x in g}) == 1:                      # mesmo valor em todas as fases/ramos: um dado só
+            continue
+        fases = {x[2] for x in g}
+        if "" not in fases and all(len({y[4] for y in g if y[2] == f}) == 1 for f in fases):
+            for x in g:
+                x[1] = f"{nome}_{x[2]}"
+            continue
+        vs = {}                                              # mesmo papel com valores diferentes: numera por componente; fase só se mudar entre elas
+        for x in g:
+            ch = tuple(y[4] for y in g if y[7] == x[7])
+            x[1] = f"{nome}{vs.setdefault(ch, len(vs) + 1)}" + (f"_{x[2]}" if x[2] and len(set(ch)) > 1 else "")
+    itens.sort(key=lambda x: (x[6], x[0]))
+    dados, ajuda = [], {}
+    for k, (i, nome, _f, un, v, des, _p, _c) in enumerate(itens, 1):
+        dados.append(f'        <data Name="{nome}" Unit="{un}" Value="{v}"/>')
+        linhas[i] = re.sub(r'Value="[^"]*"/>', f'Value="{v}" Inherited="{k}"/>', linhas[i])
+        ajuda.setdefault(des, [])
+        if nome not in ajuda[des]:
+            ajuda[des].append(nome)
+    txt = [f"{', '.join(n)}: {d}" if d else ", ".join(n) for d, n in ajuda.items()]
+    if not dados:                                            # controle: o valor está em texto (TACS 98 ou MODELS), não em campo numérico
+        cart = "\n".join(linhas)
+        for m in re.finditer(r"<comment>TACS 98 ([^<]*)</comment>", cart):
+            txt.append(html.unescape(m.group(1)))
+        for m in re.finditer(r"^ *(CONST\b.+)$", cart, re.M):
+            txt.append(html.unescape(m.group(1)).strip())
+    return dados, txt
+
+
+def _grupo(x, y, ident, tipo, linhas, pinos, interior, comentario="", ordem=0, extra=()) -> List[str]:
     """pinos = [(nome, px, py)] em ordem."""
+    dados, ajuda = _tabela(ident, interior)
+    ajuda = list(extra) + ajuda
     ic, w, h = _simbolo(tipo, linhas, [(px, py) for _n, px, py in pinos])
     s = [f'    <comp Name="GROUP" Id={quoteattr(ident)}>', f'      <comp_content{f" Order={chr(34)}{ordem}{chr(34)}" if ordem else ""} PosX="{x}" PosY="{y}" HighRes="false" Icon="vector">']
     s += [f'        <node Name="{n}" Value="{n}" UserNamed="true" NumPhases="3" Kind="1" PosX="{px}" PosY="{py}" NamePosX="6" NamePosY="0"/>' for n, px, py in pinos]
+    s += dados
     s.append(f'        <icon BRectTop="{-h}" BRectLeft="{-w}" BRectBottom="{h}" BRectRight="{w}" ExtPX="0" ExtPY="0">{ic}</icon>')
+    if not dados and ajuda and not comentario:
+        comentario = "Controle: valores no botao Help; editar com Ctrl+G"
     if comentario:
         s.append(f"        <comment>{escape(_asc(comentario))}</comment>")
+    ajuda = ajuda + ["Circuito interno completo: selecionar o bloco e apertar Ctrl+G"]
+    s.append("        <helpstring>" + escape(r"{\rtf1\ansi\deff0{\fonttbl{\f0\fnil\fcharset0 Courier New;}}\f0\fs20 " + "\n\\par ".join(_asc(a) for a in ajuda) + "\n\\par }") + "</helpstring>")
     return s + ["      </comp_content>", "      <objects>"] + interior + ["      </objects>", "    </comp>"]
 
 
@@ -274,7 +399,8 @@ def gerar_unifilar(deck, arquivo: str, titulo: str = "", rot: Dict[str, str] | N
         pinos = [(ext[0], 0, -hp)] + ([(ext[1], 0, hp)] if len(ext) > 1 else [])
         if ch[0] == "rede":
             pinos = [(ext[0], 0, hp)]
-        s.extend(_grupo(x, y, _asc(f"{ch[0]}{ch[1] or ''}").upper()[:10], tipo, linhas, pinos, _interior(bl[ch], bases, ext), obs, _ordem(bl[ch])))
+        s.extend(_grupo(x, y, _asc(f"{ch[0]}{ch[1] or ''}").upper()[:10], tipo, linhas, pinos, _interior(bl[ch], bases, ext),
+                        obs or re.sub(r"[\n|]+", " ", str(rot.get(f"{ch[0]}{ch[1] or ''}", rot.get(ch[0], "")))), _ordem(bl[ch])))
         for _n, px, py in pinos:
             D.pontos.add((x + px, y + py))
         feito.add(ch)
@@ -373,7 +499,8 @@ def gerar_unifilar(deck, arquivo: str, titulo: str = "", rot: Dict[str, str] | N
             grupo(("ahf", k), x, yp + 60, "ahf", [f"MODULO {k + 1}"] + rot.get("modulo", "ponte 3 niveis|LCL").split("|"), [n_ab])
         ini += nm
     if ("ctrl_ahf", 0) in bl:
-        s.extend(_grupo(XM, y3 + 280, "CTRLAHF", "controle", ["CONTROLE", "MODELS"], [], _interior(bl[("ctrl_ahf", 0)], bases, [])))
+        s.extend(_grupo(XM, y3 + 280, "CTRLAHF", "controle", ["CONTROLE", "MODELS"], [], _interior(bl[("ctrl_ahf", 0)], bases, []),
+                        extra=[l for l in str(rot.get("ctrl_dados", "")).split("\n") if l]))
         feito.add(("ctrl_ahf", 0))
         notas += _nota(XM + 60, y3 + 266, rot.get("ctrl_ahf", "Controle dos modulos (MODELS)\nLe o TC geral, a tensao da barra e a corrente de cada modulo"), 8)
     y4 = y3 + 80
@@ -405,7 +532,7 @@ def gerar_unifilar(deck, arquivo: str, titulo: str = "", rot: Dict[str, str] | N
 
 
 def _gravar(d, s, D, notas, arquivo, tx, ty) -> str:
-    notas = notas + _nota(tx + 60, ty + 45, "Para rodar: marcar 'Skip Same node name test' (aba Simulation) e apertar F2", 8, 0, 0x808080)
+    notas = notas + _nota(tx + 60, ty + 45, "Dois cliques: dados do equipamento. Ctrl+G: circuito interno.\nPara rodar: marcar 'Skip Same node name test' (aba Simulation) e apertar F2", 8, 0, 0x808080)
     x = ['<?xml version="1.0"?>', '<project Application="ATPDraw" Version="7" VersionXML="1">',
          f'  <header Timestep="{_g(d["dt"])}" Tmax="{_g(d["tmax"])}" XOPT="0" COPT="0" EPSILN="1E-12" SysFreq="60" TopLeftX="{tx}" TopLeftY="{ty}">',
          f'    <header_output IOUT="999999" IPLOT="{d["iplot"]}" ICAT="1" MEMSAVE="0" AutoError="true" AutoCode="1" IDOUBLE="1" KSSOUT="0" MAXOUT="1"/>',
@@ -552,8 +679,30 @@ EN = [("Rede da concessionaria (MT)", "Utility supply (MV)"), ("Rede + transform
       ("Reator do filtro senoidal", "Sine filter reactor"), ("Capacitores do filtro senoidal", "Sine filter capacitors"), ("Reator", "Reactor"), ("Capacitor", "Capacitor"),
       ("ponte 3 niveis", "3-level bridge"), ("ponte 2 niveis", "2-level bridge"), ("6 pulsos", "6-pulse"), ("PWM comum", "common PWM"), ("INVERSOR", "DRIVE"), ("CONTROLE", "CONTROL"),
       ("MODULO", "MODULE"), ("PAINEL", "PANEL"), ("Trafo", "Transformer"), ("Filtro", "Filter"), ("CARGA", "LOAD"), ("harmonicas", "harmonics"),
-      (" - com filtro", " - with filter"), (" - sem filtro", " - without filter"), ("Para rodar: marcar 'Skip Same node name test' (aba Simulation) e apertar F2",
-                                                                              "To run: tick 'Skip Same node name test' (Simulation tab) and press F2")]
+      (" - com filtro", " - with filter"), (" - sem filtro", " - without filter"), ("Dois cliques: dados do equipamento. Ctrl+G: circuito interno.\nPara rodar: marcar 'Skip Same node name test' (aba Simulation) e apertar F2",
+                                                                              "Double-click: equipment data. Ctrl+G: inner circuit.\nTo run: tick 'Skip Same node name test' (Simulation tab) and press F2")]
+
+
+EN += [("impedancia da rede ate o ponto de entrega", "supply impedance up to the point of delivery"), ("capacitancia da media tensao", "medium-voltage capacitance"),
+       ("ramo de alta frequencia do trafo", "transformer high-frequency branch"), ("capacitancia entre alta e baixa, por fase", "HV-LV capacitance per phase"),
+       ("capacitancia para a terra, por fase", "capacitance to earth per phase"), ("reator do lado do conversor", "converter-side reactor"),
+       ("reator do lado da rede", "grid-side reactor"), ("capacitor do filtro de saida (LCL)", "output filter capacitor (LCL)"), ("resistor de pre-carga", "pre-charge resistor"),
+       ("barramento CC (cada metade)", "DC link (each half)"), ("snubber das chaves", "switch snubber"), ("capacitor X de entrada", "input X capacitor"),
+       ("capacitor Y para a terra", "Y capacitor to earth"), ("snubber dos diodos", "diode snubber"), ("indutor do barramento CC", "DC-link choke"),
+       ("capacitor do barramento CC", "DC-link capacitor"), ("capacitancia do motor para a terra", "motor capacitance to earth"), ("motor equivalente por fase", "equivalent motor per phase"),
+       ("trecho central do cabo", "cable middle section"), ("trecho de cada ponta do cabo", "cable end sections"), ("capacitancia entre fases", "phase-to-phase capacitance"),
+       ("capacitancia do cabo ou barramento para a terra (por ponta)", "cable or busbar capacitance to earth (per end)"), ("efeito pelicular (alta frequencia)", "skin effect (high frequency)"),
+       ("impedancia serie por fase", "series impedance per phase"), ("resistor de descarga do barramento CC", "DC-link discharge resistor"),
+       ("dispersao do trafo por fase, referida a baixa", "transformer leakage per phase, referred to LV"),
+       ("resistor em paralelo (perdas em alta frequencia ou descarga)", "parallel resistor (high-frequency losses or discharge)"), ("resistencia serie do capacitor", "capacitor series resistance"),
+       ("unidade auxiliar do ramo de alta frequencia", "auxiliary unit of the high-frequency branch"),
+       ("transformador saturavel: p = alta, s = baixa, por fase", "saturable transformer: p = HV, s = LV, per phase"),
+       ("fonte da rede em cada frequencia (Hz), fase-terra", "supply source at each frequency (Hz), phase-to-earth"), ("instante de cada polo da contatora", "contactor pole instants"),
+       ("Circuito interno completo: selecionar o bloco e apertar Ctrl+G", "Full inner circuit: select the block and press Ctrl+G"),
+       ("Controle: valores no botao Help; editar com Ctrl+G", "Control: values under Help; edit with Ctrl+G"),
+       ("Chaveamento ", "Switching "), (", ponte de ", ", bridge levels "), (" niveis, tempo morto ", ", dead time "), ("Tensao do barramento CC", "DC-link voltage"),
+       ("Modulos ", "Modules "), (", controle: ", ", control: "), ("Taxa de compensacao", "Compensation rate"), ("Amortecimento ativo", "Active damping"),
+       (" S por modulo (PREMISSA)", " S per module (ASSUMPTION)")]
 
 
 def ingles(xml: str, saida: str = "") -> str:
@@ -566,7 +715,7 @@ def ingles(xml: str, saida: str = "") -> str:
         for a, b in sorted(EN, key=lambda p: -len(p[0])):
             t = t.replace(escape(a), escape(b))
         return m.group(1) + t + m.group(3)
-    x = re.sub(r"(<(?:text_content|icon_text)\b[^>]*>)([^<]*)(</)", tr, x)
+    x = re.sub(r"(<(?:text_content|icon_text|helpstring|comment)\b[^>]*>)([^<]*)(</)", tr, x)
     with open(saida or xml, "w", encoding="utf-8", newline="\n") as h:
         h.write(x)
     return saida or xml

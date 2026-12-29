@@ -579,7 +579,7 @@ def processar(ped: Pedido, pasta_base: str = None, cat=None, registrar=True, zip
     try:
         from . import relatorio_final as RF
         _da = getattr(proj, "dupla_checagem_atp", None) or {}
-        _atp = [dict(ponto=x["ponto"], tabela=x["tabela"]) for x in (_da.get("resultados") or [])] or None
+        _atp = [dict(ponto=x["ponto"], tabela=x["tabela"], rede_png=x.get("rede_png")) for x in (_da.get("resultados") or [])] or None
         arqs["relatorio_final"] = RF.gerar(proj, {"arranjo": arr.to_dict()}, pasta, cat, atp=_atp,
                                            vistas_dir=os.path.join(sub["01_Engenharia"], "ATP"), log=log)
         log("   Relatório técnico final (RTM) gerado em 02_Cliente")
@@ -735,7 +735,7 @@ def _atp_dupla_checagem(proj, cat, pasta_eng, cod, log):
                   msg=("ATP rodou e CONVERGIU com o Python em todos os pontos (teste do solver com o mesmo modelo: PWM ideal sem tempo "
                        "morto, capacitor sem ESR, barramento CC ideal – não substitui a medição em campo nem a análise de ressonância)" if conv else
                        "ATP rodou e há DIVERGÊNCIA com o Python em " + "; ".join(div[:3])),
-                  resultados=[dict(ponto=x["ponto"], tabela=x["tabela"]) for x in res], graficos=pngs,
+                  resultados=[dict(ponto=x["ponto"], tabela=x["tabela"], rede_png=x.get("rede_png")) for x in res], graficos=pngs,
                   vistas=_vistas(proj, casos, res, trab, pasta_atp, log))
         proj.dupla_checagem_atp = dict(st, resultados=res)
         log(f"   ATP × Python: {'CONVERGIU' if conv else 'DIVERGÊNCIA – revisar'}")

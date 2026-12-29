@@ -439,6 +439,8 @@ def gerar(proj, arr, pasta_proj, cat, atp=None, vistas_dir=None, saida=None, cod
     if atp:
         tudo = all(l["convergiu"] for x in atp for l in x["tabela"])
         R.txt(f"Resultado: {'as duas simulações CONVERGEM em todas as grandezas e pontos' if tudo else 'há divergência em algumas grandezas – ver tabela'}.")
+        _rede = next((x["rede_png"] for x in atp if x.get("rede_png") and os.path.exists(x["rede_png"])), None)
+        R.figura(_rede, "Unifilar da rede simulada no ATP, tirado do arquivo que abre e roda no ATPDraw", 13.0)      # REQ-REL-050
         for x in atp:
             R.h2(x["ponto"].upper())
             R.tabela(["Grandeza", "Un", "Python", "ATP", "Dif. %", "Tol. %", "Resultado"],

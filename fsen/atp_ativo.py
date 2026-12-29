@@ -1368,6 +1368,10 @@ def rotulos(r: RedeHF) -> Dict[str, str]:
         d["trafo"] = f"Trafo {g(r.S_tr / 1e3)} kVA\nZ {g(r.z_pct)} %"
     if r.cabo_ahf_L > 0:
         d["cabo_ahf"] = "Cabo do filtro"
+    if r.modelo_ahf == "completo":                   # aparece no botão Help do bloco de controle
+        d["ctrl_dados"] = "\n".join([f"Chaveamento {g(r.fs / 1e3)} kHz, ponte de {r.niveis} niveis, tempo morto {g(r.t_morto_us)} us", f"Tensao do barramento CC {g(r.Vdc_ahf)} V",
+                                     f"Modulos {g(r.n_mod)} x {g(r.I_mod)} A, controle: {r.paralelo}", f"Taxa de compensacao {g(r.taxa_comp)}",
+                                     f"Amortecimento ativo {g(r.g_amort_s)} S por modulo (PREMISSA)"])
     for i, p in enumerate(r.passivo or []):
         d[f"passivo{i}"] = f"Filtro {i + 1}\n{g(float(p['kvar']))} kvar h {g(float(p['h']))}"
     return d
@@ -1375,11 +1379,8 @@ def rotulos(r: RedeHF) -> Dict[str, str]:
 
 def rodar_caso(r: RedeHF, nome, pasta, ref=None, log=print, **kw):
     os.makedirs(pasta, exist_ok=True)
-    rj = os.path.join(pasta, nome + "_rotulos.json")
-    if not os.path.exists(rj):                           # não passa por cima do que o engenheiro editou
-        import json
-        with open(rj, "w", encoding="utf-8") as fh:
-            json.dump(rotulos(r), fh, ensure_ascii=False, indent=1)
+    from .atp import gravar_rotulos
+    gravar_rotulos(os.path.join(pasta, nome), rotulos(r))
     deck = gerar_deck(r, ref, titulo=f"FSEN {nome}", **kw)
     arq = os.path.join(pasta, nome + ".atp")
     with open(arq, "w", encoding="ascii", newline="\r\n") as fh:

@@ -404,6 +404,20 @@ def achar_tpbig(cat=None) -> Optional[str]:
     return None
 
 
+def gravar_rotulos(base: str, d: Dict[str, str]) -> None:
+    """Textos do unifilar do ATPDraw (<deck>_rotulos.json). Recalcular o projeto atualiza os valores; o que o engenheiro editou fica.
+    Editado = diferente do último texto automático, guardado em "_auto"."""
+    import json
+    arq, velho = base + "_rotulos.json", {}
+    if os.path.exists(arq):
+        with open(arq, encoding="utf-8") as h:
+            velho = json.load(h)
+    auto = velho.pop("_auto", {})
+    novo = dict(d, **{k: v for k, v in velho.items() if v != auto.get(k)}, _auto=d)
+    with open(arq, "w", encoding="utf-8") as h:
+        json.dump(novo, h, ensure_ascii=False, indent=1)
+
+
 def desenhar_ao_lado(arquivo_atp: str) -> Optional[str]:
     """Rede do ATPDraw (.xml) do MESMO deck que rodou, ao lado dele (REQ-SIM-011: nenhuma simulação fica sem desenho).
     Se o desenho não conferir com o deck, não fica .xml: fica um .sem_desenho.txt com o motivo. Nunca derruba a simulação."""
@@ -484,6 +498,10 @@ def preparar_casos(proj, cat, pasta: str) -> List[Dict[str, Any]]:
         nome = f"fsen_caso{i + 1}"
         with open(os.path.join(pasta, nome + ".atp"), "w", encoding="latin-1", newline="\r\n") as f:
             f.write(d["texto"].encode("latin-1", "replace").decode("latin-1"))
+        _g = lambda v, n=1: f"{v:.{n}f}".replace(".", ",")
+        gravar_rotulos(os.path.join(pasta, nome), dict(
+            inversor=f"{_g(ped.tensao_v, 0)} V|{_g(proj.fs_hz / 1e3)} kHz", reator=f"Reator do filtro senoidal\n{_g(proj.l1.l_uh)} uH",
+            capacitor=f"Capacitores do filtro senoidal\n{_g(b.c_y_uf)} uF por fase (Y equiv.)"))
         caso = dict(nome=nome, ponto=pt["nome"], op=pt["op"], deck=d, p=p, ligacao=b.ligacao, n_por_ramo=b.n_por_ramo)
         try:                                       # desenho da MESMA rede no ATPDraw (abre junto com o .pl4)
             from .atpdraw import gerar_atpdraw_xml
@@ -518,7 +536,7 @@ def comparar_casos(casos, pasta: str) -> List[Dict[str, Any]]:
             no = "MT" if "|14MTA" in txt else ("MI" if "|14MIA" in txt else no)
         nd = c["deck"]["norton"] if no == "MT" else None
         at = metricas_atp(ler_pl4(pl4), c["deck"].get("f1", c["op"].f1), c["ligacao"], c["n_por_ramo"], kmax, norton_descontar=nd)
-        out.append(dict(ponto=c["ponto"], tabela=comparar(py, at), python=py, atp=at))
+        out.append(dict(ponto=c["ponto"], tabela=comparar(py, at), python=py, atp=at, rede_png=os.path.join(pasta, c["nome"] + ".png")))
     return out
 
 

@@ -608,6 +608,12 @@ def dupla_checagem(est, pasta, log=print):
         arq = os.path.join(pasta, f"trans_{c['codigo'].lower()}.atp")
         with open(arq, "w", encoding="ascii", errors="ignore") as fh:
             fh.write(deck_atp(c["rede"], f"{c['codigo']} {c['nome']}"))
+        _g = lambda v, n=1: f"{v:.{n}f}".replace(".", ",")
+        _rt = dict(barra=f"Barra do banco - {est['parametros']['V']:.0f} V")
+        for s in est["parametros"]["estagios"]:
+            _rt[f"reator{s['i']}"] = f"Reator {s['i']}\n{_g(s['L'] * 1e6)} uH"
+            _rt[f"capacitor{s['i']}"] = f"Capacitor {s['i']}\n{_g(s['Cd'] * 1e6)} uF por ramo do D"
+        A.gravar_rotulos(arq[:-4], _rt)
         linha = dict(caso=c["codigo"], deck=arq, rodou=False, comparacao=[])
         if tp and c["codigo"] != "S1":
             r = A.rodar_atp(arq, tp, timeout=900)
