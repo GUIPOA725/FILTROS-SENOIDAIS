@@ -95,6 +95,31 @@ class RedeHF:
     ordens_max: int = 0              # v1.63.0 – nº máximo de ordens compensadas ao mesmo tempo (0 = sem limite). Perfil real do
     #                                  fabricante: CoePower IGBT = 10 linhas de ordem por módulo (AHF User Manual 2504 V1.2,
     #                                  pág. 123 e 137). Ficam as N ordens de maior corrente da carga (pior fase)
+    # v1.63.0 – UM CIRCUITO COMPLETO POR INVERSOR (sem equivalente): alimentador, reator, Cx/Cy de EMC, ponte de diodos,
+    # barramento CC, ponte IGBT com portadora própria, cabo do motor em células e motor. O cabo e o motor usam o cadastro do
+    # filtro senoidal (dados/catalogo.yaml: cabos_parametros e motor_modelo) – os dois módulos partem dos mesmos dados.
+    drv_separados: bool = True       # False = equivalente agregado antigo (só para comparar completo × simplificado)
+    drives: List[Dict[str, Any]] = dataclasses.field(default_factory=list)   # um dict por inversor, só com o que difere do padrão:
+    #                                  P_w, lac_pct, ldc_pct, cabo_m, cabo_par, cabo_mot_m, fsw, f_mot, port (fração do período da
+    #                                  portadora), ang_graus (ângulo da tensão de saída). Vazio = n_drv inversores iguais
+    motor_modelo: str = "fcem"       # "fcem": dispersão + força contraeletromotriz (modelo do senoidal); "rl": R-L fixo (antigo)
+    comp_vcc: bool = True            # o inversor corrige a modulação pela tensão CC medida (tensão de saída constante)
+    cabo_mot_secao_mm2: float = 0.0  # > 0: R, L, Cpg e Cpp do cabo do motor vêm da tabela do senoidal para esta seção
+    cabo_mot_par: int = 0            # condutores em paralelo por fase no cabo do motor (0 = o mesmo do alimentador)
+    cabo_mot_Cpp_nf_m: float = 0.125 # nF/m fase–fase (tabela do senoidal: Cpp = Cpg/2)
+    cabo_mot_secoes: int = 0         # células do cabo do motor (0 = regra do senoidal: 1 a cada 25 m, mínimo 2)
+    f_max_hz: float = 0.0            # v1.63.0 – limite de compensação em FREQUÊNCIA (Hz); 0 = vale só hmax. Fabricantes limitam em Hz,
+    #                                  não em ordem: GRIDCON ACF "1st .. 51st harmonic (50 Hz) // 1st .. 41st harmonic (60 Hz)" (folheto
+    #                                  F0327500, dados técnicos) = ~2,5 kHz. A ordem efetiva é h_ef = mín(hmax, f_max_hz / f1)
+    ordens_tensao: List[int] = dataclasses.field(default_factory=list)   # v1.63.0 – modo por ordem: nas ordens desta lista o AHF
+    #                                  trabalha por TENSÃO (absorve g_tensao_s·Vh e NÃO cancela a corrente da carga); nas demais,
+    #                                  por CORRENTE. Lista vazia + g_tensao_s > 0 = comportamento antigo (os dois em todas as ordens)
+    malha: str = "aberta"            # v1.63.0 – "aberta": TC no lado da carga (referência = corrente da carga, o erro de fase do
+    #                                  conversor fica no resultado); "fechada": TC no lado da rede (a referência é corrigida pelo
+    #                                  resíduo da corrente da rede a cada iteração – representação quase-estática da malha: se a
+    #                                  correção não converge, a malha real seria instável naquela ordem)
+    derating_ordem: Dict[int, float] = dataclasses.field(default_factory=dict)   # v1.63.0 – {ordem inicial: fração da corrente
+    #                                  nominal disponível daquela ordem em diante} (curva do fabricante); vazio = sem redução
     g_tensao_s: float = 0.0          # modo "resistor harmônico" (detecção da tensão, Akagi): além da carga, absorve g·Vh da barra
     #                                  (S por fase) em cada ordem compensada – amortece a ressonância e a distorção de fundo
     # v1.53.0 – modelo do conversor SiC mais próximo do real (gestao/analises/2026-12-24_ATP_SiC_AHF_literatura.md):
@@ -211,11 +236,73 @@ class RedeHF:
         R, L = self.trafo_RL()
         return self.V / (math.sqrt(3) * math.hypot(R, L * self.w1))
 
+    def lista_drives(self):
+        """Um dict por circuito de inversor do deck. Agregado (antigo): um só circuito com n = n_drv."""
+        if not self.drv_separados:
+            return [dict(s="", n=int(self.n_drv), P=self.P_drv, lac_pct=self.lac_pct, ldc_pct=self.ldc_pct, cabo_m=self.cabo_m,
+                         cabo_par=self.cabo_par, cabo_mot_m=self.cabo_mot_m, fsw=self.fsw_inv, f_mot=self.f_mot, port=0.0, ang=0.0)]
+        n = len(self.drives) or int(self.n_drv)
+        if n > 9:
+            raise ValueError("Até 9 inversores separados por deck (nomes de nó de 6 caracteres)")
+        # portadoras e ângulos de saída de inversores independentes não são sincronizados: defasagens fixas e desiguais (PREMISSA)
+        PORT = (0.0, 0.31, 0.58, 0.83, 0.17, 0.44, 0.71, 0.93, 0.25)
+        out = []
+        for i in range(n):
+            e = self.drives[i] if self.drives else {}
+            out.append(dict(s=str(i + 1), n=1, P=float(e.get("P_w", self.P_drv / n)), lac_pct=float(e.get("lac_pct", self.lac_pct)),
+                            ldc_pct=float(e.get("ldc_pct", self.ldc_pct)), cabo_m=float(e.get("cabo_m", self.cabo_m)),
+                            cabo_par=int(e.get("cabo_par", self.cabo_par)), cabo_mot_m=float(e.get("cabo_mot_m", self.cabo_mot_m)),
+                            fsw=float(e.get("fsw", self.fsw_inv)), f_mot=float(e.get("f_mot", self.f_mot)),
+                            port=float(e.get("port", PORT[i])), ang=math.radians(float(e.get("ang_graus", 360.0 * PORT[i])))))
+        return out
+
+    def cabo_motor(self, d):
+        """Células do cabo do motor do circuito d: (n, R, L, Cpg, Cpp) POR CÉLULA, já com os paralelos (e as n unidades do agregado)."""
+        par = (self.cabo_mot_par or d["cabo_par"]) * d["n"]
+        R, L, Cpg, Cpp = self.cabo_R_mohm_m, self.cabo_L_uh_m, self.cabo_mot_Cpg_nf_m, self.cabo_mot_Cpp_nf_m
+        if self.cabo_mot_secao_mm2:
+            tab = {int(k): v for k, v in _cat_senoidal().get("cabos_parametros", {}).items()}
+            if tab:
+                R, Lm_, Cg, Cp = tab[min(tab, key=lambda x: abs(x - self.cabo_mot_secao_mm2))]     # Ω/km, mH/km, nF/km, nF/km
+                L, Cpg, Cpp = Lm_ * 1e3, Cg / 1e3, Cp / 1e3                                       # µH/m, nF/m, nF/m
+        m = d["cabo_mot_m"]
+        n = self.cabo_mot_secoes or int(min(20, max(2, math.ceil(m / 25))))
+        return n, R * 1e-3 * m / par / n, L * 1e-6 * m / par / n, Cpg * 1e-9 * m * par / n, Cpp * 1e-9 * m * par / n
+
+    def motor_fcem(self, d):
+        """Motor do circuito d pelo modelo do senoidal: Rm + Lm de dispersão (pu do cadastro) e f.c.e.m. por Norton.
+        Devolve (Rm, Lm, |iN| pico, ângulo de iN em rad, Vp de fase pico) para absorver P com FP fp_mot na tensão Vp."""
+        mm = _cat_senoidal().get("motor_modelo", {})
+        wm = 2 * math.pi * d["f_mot"]
+        Vp = self.m_inv * 1.31 * self.V / 2
+        Ip = d["P"] / (1.5 * Vp * self.fp_mot) / self.z_mot_fator
+        Zb = Vp / Ip
+        Rm, Lm = float(mm.get("r_pu", 0.012)) * Zb, float(mm.get("l_disp_pu", 0.15)) * Zb / wm
+        Z = complex(Rm, wm * Lm)
+        E = Vp - Z * Ip * complex(self.fp_mot, -math.sqrt(1 - self.fp_mot ** 2))
+        iN = E / Z
+        return Rm, Lm, abs(iN), math.atan2(iN.imag, iN.real), Vp
+
     def motor_RL(self):
         """Motor equivalente R-L (por fase, estrela) que absorve P_drv com Vcc ≈ 1,31·V e modulação m_inv."""
         Vp = self.m_inv * 1.31 * self.V / 2
         Z = 1.5 * Vp ** 2 * self.fp_mot / self.P_drv * self.z_mot_fator
         return Z * self.fp_mot, Z * math.sqrt(1 - self.fp_mot ** 2) / (2 * math.pi * self.f_mot)
+
+    @property
+    def h_ef(self):
+        """Maior ordem que o controle compensa: hmax limitado pela faixa em frequência do equipamento (f_max_hz)."""
+        if self.f_max_hz:
+            return max(1, min(int(self.hmax), int(self.f_max_hz / self.f1 + 1e-6)))
+        return int(self.hmax)
+
+    def lim_ordem(self, h):
+        """Corrente eficaz máxima (A) que o equipamento entrega na ordem h (curva de redução do fabricante); None = sem limite."""
+        d = self.derating_ordem or {}
+        ks = [k for k in d if int(k) <= h]
+        if not ks:
+            return None
+        return float(d[max(ks, key=int)]) * self.n_mod * self.I_mod
 
     @property
     def fsa(self):
@@ -239,6 +326,25 @@ class RedeHF:
 
 
 # ----------------------------------------------------------------------------------------------- deck
+_CAT_SEN = None
+
+
+def _cat_senoidal():
+    """Cadastro do filtro senoidal (tabela de cabos e modelo de motor) – a mesma fonte de dados dos dois módulos."""
+    global _CAT_SEN
+    if _CAT_SEN is None:
+        try:
+            from .dimensionamento import carregar_catalogo
+            _CAT_SEN = carregar_catalogo()
+        except Exception:
+            _CAT_SEN = {}
+    return _CAT_SEN
+
+
+def _sg(x):
+    return f"{'+' if x >= 0 else '-'}{abs(x):.8f}"
+
+
 def _foster(R, L, k_pel, fs, f_pel):
     """R1, L1 da célula (R1 ∥ L1) que dá R(fs) = k_pel·R e canto em f_pel (ajuste de 2 pontos à IEC 60287-1-1)."""
     if not f_pel:
@@ -301,33 +407,51 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     vz = bool(varredura)                         # v1.53.0: varredura de impedância (rede linear, fonte em curto, injeção na barra)
     usa_ahf = bool(r.ahf and ref) and not vz
     igbt = bool(r.saida_igbt) and not vz
+    drvs = r.lista_drives()
+    fcem = igbt and r.motor_modelo == "fcem"
     if usa_ahf or igbt:
         a("TACS HYBRID")
         a(_tacs98("TH", "TIMEX+" + f"{dt / 2:.4E}"))
     if igbt:
-        # inversor dos motores: SVPWM regular simétrica (mesma lei de fsen/atp.py), partida em rampa após a pré-carga
-        a(_tacs98("FSV", f"{r.fsw_inv:.6f}"))
-        a(_tacs98("TKV", "TRUNC(TH*FSV)"))
-        a(_tacs98("TCV", "(TKV+0.5)/FSV"))
-        a(_tacs98("FRV", "TH*FSV-TKV"))
-        a(_tacs98("TRV", "ABS(2*FRV-1)*2-1"))
+        # inversores dos motores: SVPWM regular simétrica (mesma lei de fsen/atp.py), partida em rampa após a pré-carga.
+        # v1.63.0: um modulador por inversor (portadora, ângulo e frequência próprios)
         a(_tacs98("MV0", f"(TIMEX-{t_pre + 0.005:.4f})/0.0100"))
         a(_tacs98("MV1", "(MV0+ABS(MV0))/2"))
         a(_tacs98("MVR", "(MV1+1-ABS(MV1-1))/2"))
-        wm = 2 * math.pi * r.f_mot
-        for k in FASES:
-            ph = DEFAS[k]
-            a(_tacs98(f"U{k}", f"MVR*{r.m_inv:.5f}*SIN({wm:.6f}*TCV{'+' if ph >= 0 else '-'}{abs(ph):.8f})"))
-        a(_tacs98("UXAB", "(UA+UB+ABS(UA-UB))/2"))
-        a(_tacs98("UX", "(UXAB+UC+ABS(UXAB-UC))/2"))
-        a(_tacs98("UNAB", "(UA+UB-ABS(UA-UB))/2"))
-        a(_tacs98("UN", "(UNAB+UC-ABS(UNAB-UC))/2"))
-        a(_tacs98("ZU", "(UX+UN)/2"))
         a(_tacs98("EN", f"TIMEX .GT. {t_pre + 0.004:.4f}"))     # pulsos liberados após a pré-carga
-        for k in FASES:
-            a(_tacs98(f"W{k}", f"U{k}-ZU"))
-            a(_tacs98(f"H{k}", f"EN*(W{k} .GT. TRV)"))         # IGBT superior
-            a(_tacs98(f"HN{k}", f"EN*(1-(W{k} .GT. TRV))"))    # IGBT inferior (complementar)
+        for d in drvs:
+            s_, po = d["s"], d["port"]
+            wm = 2 * math.pi * d["f_mot"]
+            a(_tacs98("FSV" + s_, f"{d['fsw']:.6f}"))
+            a(_tacs98("TKV" + s_, f"TRUNC(TH*FSV{s_}+{po:.4f})"))
+            a(_tacs98("TCV" + s_, f"(TKV{s_}{0.5 - po:+.4f})/FSV{s_}"))
+            a(_tacs98("FRV" + s_, f"TH*FSV{s_}+{po:.4f}-TKV{s_}"))
+            a(_tacs98("TRV" + s_, f"ABS(2*FRV{s_}-1)*2-1"))
+            if fcem:
+                Rm_, Lm_, iN, aN, Vp_m = r.motor_fcem(d)
+            if fcem and r.comp_vcc:
+                # tensão de saída constante: a modulação é corrigida pela tensão CC medida (como o inversor real faz)
+                a(f"90DCQ{s_}")
+                a(f"90DCN{s_}")
+                a(_tacs98("VDC" + s_, f"DCQ{s_}-DCN{s_}"))
+                v0 = 0.7 * 1.35 * r.V
+                a(_tacs98("VDX" + s_, f"(VDC{s_}+{v0:.1f}+ABS(VDC{s_}-{v0:.1f}))/2"))
+                amp = f"MVR*{2 * Vp_m:.3f}/VDX{s_}"
+            else:
+                amp = f"MVR*{r.m_inv:.5f}"
+            for k in FASES:
+                a(_tacs98(f"U{k}{s_}", f"{amp}*SIN({wm:.6f}*TCV{s_}{_sg(DEFAS[k] + d['ang'])})"))
+            a(_tacs98("UXAB" + s_, f"(UA{s_}+UB{s_}+ABS(UA{s_}-UB{s_}))/2"))
+            a(_tacs98("UX" + s_, f"(UXAB{s_}+UC{s_}+ABS(UXAB{s_}-UC{s_}))/2"))
+            a(_tacs98("UNAB" + s_, f"(UA{s_}+UB{s_}-ABS(UA{s_}-UB{s_}))/2"))
+            a(_tacs98("UN" + s_, f"(UNAB{s_}+UC{s_}-ABS(UNAB{s_}-UC{s_}))/2"))
+            a(_tacs98("ZU" + s_, f"(UX{s_}+UN{s_})/2"))
+            for k in FASES:
+                a(_tacs98(f"W{k}{s_}", f"U{k}{s_}-ZU{s_}"))
+                a(_tacs98(f"H{k}{s_}", f"EN*(W{k}{s_} .GT. TRV{s_})"))         # IGBT superior
+                a(_tacs98(f"HN{k}{s_}", f"EN*(1-(W{k}{s_} .GT. TRV{s_}))"))    # IGBT inferior (complementar)
+                if fcem:                                                       # f.c.e.m. do motor (Norton), na mesma rampa
+                    a(_tacs98(f"EM{s_}{k}", f"MVR*{iN:.4f}*SIN({wm:.6f}*TIMEX{_sg(aN + DEFAS[k] + d['ang'])})"))
     if usa_ahf:
         L1, Cf, Rd, L2 = r.lcl()
         G = max(1, int(r.grupos))
@@ -458,67 +582,92 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                 a(_ramo(f"PF{j}{k}", f"PG{j}{k}", R=Rp_, L=Lp_))
             a(_ramo(f"PG{j}{k}", f"PN{j}", R=1e-4, C=Cp_))
         a(_ramo(f"PN{j}", "", R=1e6))
-    # alimentador dos inversores (agregado)
-    npar = r.n_drv * r.cabo_par
-    Rc = r.cabo_R_mohm_m * 1e-3 * r.cabo_m / npar
-    Lc = r.cabo_L_uh_m * 1e-6 * r.cabo_m / npar
-    Sb = r.P_drv                                    # base ≈ potência (FP de deslocamento ~1 no lado CA)
-    Zb = r.V ** 2 / Sb
-    Lac = r.lac_pct / 100 * Zb / r.w1
+    # inversores: um circuito completo por inversor (v1.63.0) – ou o equivalente agregado antigo (drv_separados=False)
     if med:                                        # carga = a corrente MEDIDA (fundamental + harmônicas): fontes de corrente
         for k in FASES:
             a(_ramo(f"FD{k}", f"DV{k}", R=1e-6))                       # medição no secundário: sem alimentador
-    if not med:
-        Cc = r.cabo_C_nf_m * 1e-9 * r.cabo_m * npar
+    for d in ([] if med else drvs):
+        s_, nq = d["s"], d["n"]
+        npar = nq * d["cabo_par"]
+        Rc = r.cabo_R_mohm_m * 1e-3 * d["cabo_m"] / npar
+        Lc = r.cabo_L_uh_m * 1e-6 * d["cabo_m"] / npar
+        Zb = r.V ** 2 / d["P"]                          # base ≈ potência (FP de deslocamento ~1 no lado CA)
+        Lac = d["lac_pct"] / 100 * Zb / r.w1
+        Cc = r.cabo_C_nf_m * 1e-9 * d["cabo_m"] * npar
+        dcp2 = "DCP2" if not s_ else "DP2" + s_
         for k in FASES:
-            for ln in _cabo_hf(f"FD{k}", f"DV{k}", Rc, Lc, Cc, r.k_pel, r.fs, r.w1, _ramo, r.f_pel):
+            for ln in _cabo_hf(f"FD{k}", f"DV{s_}{k}", Rc, Lc, Cc, r.k_pel, r.fs, r.w1, _ramo, r.f_pel):
                 a(ln)
             if Lac > 0:
-                a(_ramo(f"DV{k}", f"RC{k}", R=Lac * r.w1 / 40, L=Lac))
+                a(_ramo(f"DV{s_}{k}", f"RC{s_}{k}", R=Lac * r.w1 / 40, L=Lac))
             else:
-                a(_ramo(f"DV{k}", f"RC{k}", R=1e-6))
+                a(_ramo(f"DV{s_}{k}", f"RC{s_}{k}", R=1e-6))
             if r.Cx_uf > 0:
-                a(_ramo(f"CX{k}", "NCX", R=0.01, C=r.Cx_uf * 1e-6 * r.n_drv))
+                a(_ramo(f"CX{s_}{k}", "NCX" + s_, R=0.01, C=r.Cx_uf * 1e-6 * nq))
             if igbt and r.Cy_uf > 0:
-                a(_ramo(f"CY{k}", "", R=0.01, C=r.Cy_uf * 1e-6 * r.n_drv))     # capacitores Y (fase → PE)
+                a(_ramo(f"CY{s_}{k}", "", R=0.01, C=r.Cy_uf * 1e-6 * nq))     # capacitores Y (fase → PE)
             if vz:
                 continue                                       # varredura: diodos bloqueados (o caminho em AF é o Cx)
             # RC de amortecimento dos diodos
-            a(_ramo(f"RC{k}", "DCP", R=50.0, C=0.02e-6))
+            a(_ramo(f"RC{s_}{k}", "DCP" + s_, R=50.0, C=0.02e-6))
             # v1.49.8: 0,1 mΩ em série com o diodo superior – com indutor CC a corrente não zera e, na comutação, os 4 diodos
             # de dois braços conduzem juntos: sem isso o ATP vê um laço só de chaves (KILL 363). Perda < 0,05 %.
-            a(_ramo(f"RC{k}", f"DU{k}", R=1e-4))
-            a(_ramo("DCN", f"RC{k}", R=50.0, C=0.02e-6))
+            a(_ramo(f"RC{s_}{k}", f"DU{s_}{k}", R=1e-4))
+            a(_ramo("DCN" + s_, f"RC{s_}{k}", R=50.0, C=0.02e-6))
         if r.Cx_uf > 0:
-            a(_ramo("NCX", "", R=1e6))
-    if not med and not vz:
+            a(_ramo("NCX" + s_, "", R=1e6))
+        if vz:
+            continue
         Vdc = 1.35 * r.V
-        Ldc = r.ldc_pct / 100 * Zb / r.w1 * 2           # equivalente CC ≈ 2 × L por fase
+        Ldc = d["ldc_pct"] / 100 * Zb / r.w1 * 2           # equivalente CC ≈ 2 × L por fase
         if Ldc > 0:
-            a(_ramo("DCP", "DCP2", R=Ldc * r.w1 / 40, L=Ldc))
+            a(_ramo("DCP" + s_, dcp2, R=Ldc * r.w1 / 40, L=Ldc))
         else:
-            a(_ramo("DCP", "DCP2", R=1e-6))
-        a(_ramo("DCP2", "DCQ", R=0.5))                  # pré-carga
-        Cdc = r.C_dc_uf_kw * 1e-6 * r.P_drv / 1e3
-        a(_ramo("DCQ", "DCN", R=1e-3, C=Cdc))
-        if igbt:
-            # inversor → cabo do motor (1 célula π, agregado) → motor R-L (estrela isolada) + capacitância à carcaça
-            Rm, Lm = r.motor_RL()
-            Rcm = r.cabo_R_mohm_m * 1e-3 * r.cabo_mot_m / npar
-            Lcm = r.cabo_L_uh_m * 1e-6 * r.cabo_mot_m / npar
-            Cpg = r.cabo_mot_Cpg_nf_m * 1e-9 * r.cabo_mot_m * npar
+            a(_ramo("DCP" + s_, dcp2, R=1e-6))
+        a(_ramo(dcp2, "DCQ" + s_, R=0.5))                  # pré-carga
+        Cdc = r.C_dc_uf_kw * 1e-6 * d["P"] / 1e3
+        a(_ramo("DCQ" + s_, "DCN" + s_, R=1e-3, C=Cdc))
+        if igbt and fcem:
+            # ponte → cabo do motor em células (modelo do senoidal: Cpg à terra e Cpp entre fases em cada célula; a primeira
+            # meia indutância fica entre a ponte e a primeira capacitância) → motor: dispersão + f.c.e.m. e Cwf à carcaça
+            nsec, Rs, Ls, Cg, Cp = r.cabo_motor(d)
+            Rm_, Lm_, _iN, _aN, _Vp = r.motor_fcem(d)
+            nos = [f"K{s_}{j + 1:02d}" for j in range(nsec)]
             for k in FASES:
-                # cabo em célula T (L/2 – Cpg – L/2): a indutância do cabo fica entre a ponte e a capacitância à terra
-                a(_ramo(f"OI{k}", f"MO{k}", R=max(Rcm / 2, 1e-4), L=Lcm / 2))
-                a(_ramo(f"MO{k}", "", R=0.5, C=Cpg))
-                a(_ramo(f"MO{k}", f"MC{k}", R=max(Rcm / 2, 1e-4), L=Lcm / 2))
-                a(_ramo(f"MC{k}", "", R=0.5, C=r.Cwf_mot_nf * 1e-9 * r.n_drv / 3))
-                a(_ramo(f"MC{k}", "NMOT", R=Rm, L=Lm))
-            a(_ramo("NMOT", "", R=1e6))
-            a(_ramo("DCQ", "DCN", R=Vdc ** 2 / (0.01 * r.P_drv)))   # 1 % (auxiliares)
+                ant = f"OI{s_}{k}"
+                for j, nb in enumerate(nos):
+                    f_ = 0.5 if j == 0 else 1.0
+                    a(_ramo(ant, nb + k, R=max(Rs * f_, 1e-4), L=Ls * f_))
+                    a(_ramo(nb + k, "", R=0.5, C=Cg))
+                    ant = nb + k
+                a(_ramo(ant, f"EM{s_}{k}", R=max(Rs / 2, 1e-4), L=Ls / 2))
+                a(_ramo(f"EM{s_}{k}", "", R=0.5, C=r.Cwf_mot_nf * 1e-9 * nq / 3))
+                a(_ramo(f"EM{s_}{k}", "NMOT" + s_, R=Rm_, L=Lm_))
+            if Cp > 0:
+                for nb in nos:
+                    for x, y in (("A", "B"), ("B", "C"), ("C", "A")):
+                        a(_ramo(nb + x, nb + y, R=0.5, C=Cp))
+            a(_ramo("NMOT" + s_, "", R=1e6))
+            a(_ramo("DCQ" + s_, "DCN" + s_, R=Vdc ** 2 / (0.01 * d["P"])))   # 1 % (auxiliares)
+        elif igbt:
+            # antigo: cabo do motor em 1 célula T e motor R-L fixo
+            Rm, Lm = r.motor_RL()
+            fz_ = r.P_drv / d["P"]                          # motor_RL é do total: escala para este circuito
+            Rm, Lm = Rm * fz_, Lm * fz_
+            Rcm = r.cabo_R_mohm_m * 1e-3 * d["cabo_mot_m"] / npar
+            Lcm = r.cabo_L_uh_m * 1e-6 * d["cabo_mot_m"] / npar
+            Cpg = r.cabo_mot_Cpg_nf_m * 1e-9 * d["cabo_mot_m"] * npar
+            for k in FASES:
+                a(_ramo(f"OI{s_}{k}", f"MO{s_}{k}", R=max(Rcm / 2, 1e-4), L=Lcm / 2))
+                a(_ramo(f"MO{s_}{k}", "", R=0.5, C=Cpg))
+                a(_ramo(f"MO{s_}{k}", f"MC{s_}{k}", R=max(Rcm / 2, 1e-4), L=Lcm / 2))
+                a(_ramo(f"MC{s_}{k}", "", R=0.5, C=r.Cwf_mot_nf * 1e-9 * nq / 3))
+                a(_ramo(f"MC{s_}{k}", "NMOT" + s_, R=Rm, L=Lm))
+            a(_ramo("NMOT" + s_, "", R=1e6))
+            a(_ramo("DCQ" + s_, "DCN" + s_, R=Vdc ** 2 / (0.01 * d["P"])))   # 1 % (auxiliares)
         else:
-            a(_ramo("DCQ", "DCN", R=Vdc ** 2 / r.P_drv))
-        a(_ramo("DCN", "", R=1e6))
+            a(_ramo("DCQ" + s_, "DCN" + s_, R=Vdc ** 2 / d["P"]))
+        a(_ramo("DCN" + s_, "", R=1e6))
     # filtro ativo
     if usa_ahf or (vz and r.ahf):
         L1, Cf, Rd, L2 = r.lcl()
@@ -548,28 +697,32 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         a(_medidor(f"BUS{k}", f"FD{k}"))           # corrente dos inversores
         for j in range(len(r.passivo or [])):
             a(_medidor(f"BUS{k}", f"PF{j}{k}"))    # v1.60.0: corrente do ramo passivo j
-        if r.Cx_uf > 0:
-            a(_medidor(f"RC{k}", f"CX{k}"))        # corrente nos capacitores EMC dos inversores
-        if igbt:
-            a(_medidor(f"JI{k}", f"OI{k}"))        # corrente de saída do inversor (Σ fases = modo comum)
-            if r.Cy_uf > 0:
-                a(_medidor(f"RC{k}", f"CY{k}"))    # corrente nos capacitores Y (para o PE)
+        for d in drvs:
+            s_ = d["s"]
+            if r.Cx_uf > 0:
+                a(_medidor(f"RC{s_}{k}", f"CX{s_}{k}"))        # corrente nos capacitores EMC do inversor
+            if igbt:
+                a(_medidor(f"JI{s_}{k}", f"OI{s_}{k}"))        # corrente de saída do inversor (Σ fases = modo comum)
+                if r.Cy_uf > 0:
+                    a(_medidor(f"RC{s_}{k}", f"CY{s_}{k}"))    # corrente nos capacitores Y (para o PE)
         if usa_ahf or (vz and r.ahf):
             for g in range(max(1, int(r.grupos))):
                 sg = "" if g == 0 else str(g)
                 a(_medidor(f"IM{k}{sg}", f"A1{k}{sg}"))       # corrente do conversor (grupo)
                 a(_medidor(f"AO{k}{sg}", f"XB{k}" if r.cabo_ahf_L > 0 else f"BUS{k}"))   # corrente injetada pelo AHF (grupo)
                 a(_medidor(f"AC{k}{sg}", f"CF{k}{sg}"))       # corrente do capacitor do filtro de saída (grupo)
-    if not med and not vz:
+    for d in ([] if (med or vz) else drvs):
+        s_ = d["s"]
         for k in FASES:
-            a(("11" + _no(f"DU{k}") + _no("DCP")).ljust(79) + "0")
-            a(("11" + _no("DCN") + _no(f"RC{k}")).ljust(79) + "0")
-        a("  DCP2  DCQ   " + _f(t_pre, 10) + _f(100.0, 10) + _f(0.0, 10))
-    if igbt:
+            a(("11" + _no(f"DU{s_}{k}") + _no("DCP" + s_)).ljust(79) + "0")
+            a(("11" + _no("DCN" + s_) + _no(f"RC{s_}{k}")).ljust(79) + "0")
+        a("  " + _no("DCP2" if not s_ else "DP2" + s_) + _no("DCQ" + s_) + _f(t_pre, 10) + _f(100.0, 10) + _f(0.0, 10))
+    for d in (drvs if igbt else []):
         # ponte IGBT real: chaves controladas pelo TACS (tipo 13, nome da variável nas colunas 71–76)
+        s_ = d["s"]
         for k in FASES:
-            a(("13" + _no("DCQ") + _no(f"JI{k}")).ljust(70) + f"H{k}".ljust(6) + "   0")
-            a(("13" + _no(f"JI{k}") + _no("DCN")).ljust(70) + f"HN{k}".ljust(6) + "   0")
+            a(("13" + _no("DCQ" + s_) + _no(f"JI{s_}{k}")).ljust(70) + f"H{k}{s_}".ljust(6) + "   0")
+            a(("13" + _no(f"JI{s_}{k}") + _no("DCN" + s_)).ljust(70) + f"HN{k}{s_}".ljust(6) + "   0")
     a("BLANK SWITCH")
     # ---------------- fontes
     Vp = r.V * math.sqrt(2 / 3)
@@ -602,8 +755,13 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
             sg = "" if g == 0 else str(g)
             for k in FASES:
                 a(f"60VAF{k}{sg}".ljust(60) + _f(-1.0, 10) + _f(100.0, 10))
+    if fcem:                                       # f.c.e.m. dos motores: fonte de CORRENTE comandada pelo TACS (tipo 60)
+        for d in drvs:
+            for k in FASES:
+                a(("60" + _no(f"EM{d['s']}{k}") + "-1").ljust(60) + _f(-1.0, 10) + _f(100.0, 10))
     a("BLANK SOURCE")
-    a("  " + "".join(_no(x) for x in [f"BUS{k}" for k in FASES] + ([] if (med or vz) else ["DCQ", "DCN"]) + (["MCA", "NMOT"] if igbt else [])))
+    a("  " + "".join(_no(x) for x in [f"BUS{k}" for k in FASES] + ([] if (med or vz) else ["DCQ" + drvs[0]["s"], "DCN" + drvs[0]["s"]])
+                         + ([("EM" if fcem else "MC") + drvs[0]["s"] + "A", "NMOT" + drvs[0]["s"]] if igbt else [])))
     a("BLANK OUTPUT")
     a("BLANK PLOT")
     a("BEGIN NEW DATA CASE")
@@ -650,6 +808,18 @@ def _ser(D, chave):
     for k, v in D.items():
         if k.upper().startswith(chave.upper()):
             return v
+    import re as _re
+    m = _re.fullmatch(r"I:(RC|JI)([ABC])-(CX|CY|OI)([ABC])", chave.upper())
+    if m:                                          # v1.63.0: inversores separados → soma das correntes de todos
+        tot = None
+        for d_ in range(1, 10):
+            pre = f"I:{m.group(1)}{d_}{m.group(2)}-{m.group(3)}{d_}{m.group(4)}"
+            for k, v in D.items():
+                if k.upper().startswith(pre):
+                    tot = v.copy() if tot is None else tot + v
+                    break
+        if tot is not None:
+            return tot
     raise KeyError(chave)
 
 
@@ -682,13 +852,20 @@ def harm_referencia(pl4, r: RedeHF, lim_pct=0.3):
         g = float(getattr(r, "g_tensao_s", 0.0) or 0.0)
         if g:
             _fv, Av_, phv_ = espectro(t, _ser(D, f"V:BUS{k}"), r.f1)
-        for h in (range(2, r.hmax + 1) if getattr(r, "comp_harm", True) else ()):
+        tens = set(int(x) for x in (getattr(r, "ordens_tensao", None) or []))
+        for h in (range(2, r.h_ef + 1) if getattr(r, "comp_harm", True) else ()):
             if h in exc:
                 continue
             Ic = A[h * n] * np.exp(1j * ph[h * n])
-            if g:                                        # v1.61.0: resistor harmônico – injeção −g·Vh (absorve corrente em fase com Vh)
+            if g and tens:                               # v1.63.0: modo por ordem – tensão OU corrente
+                if h in tens:
+                    Ic = -g * Av_[h * n] * np.exp(1j * phv_[h * n])
+            elif g:                                      # v1.61.0: resistor harmônico – injeção −g·Vh (absorve corrente em fase com Vh)
                 Ic = Ic - g * Av_[h * n] * np.exp(1j * phv_[h * n])
-            if abs(Ic) > lim_pct / 100 * i1:
+            lim_h = r.lim_ordem(h)                       # v1.63.0: redução de corrente por ordem (curva do fabricante)
+            if lim_h is not None and abs(Ic) / math.sqrt(2) > lim_h:
+                Ic = Ic * (lim_h * math.sqrt(2) / abs(Ic))
+            if abs(Ic) > lim_pct / 100 * i1 or (h in tens and abs(Ic) > 1e-3):
                 lst.append((h, float(abs(Ic)), float(np.angle(Ic))))
         ref[k] = lst
     nmax = int(getattr(r, "ordens_max", 0) or 0)
@@ -1079,6 +1256,23 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
             # a carga muda quando o AHF limpa a tensão: nova referência = harmônicas da corrente dos inversores
             # nesta rodada (ponto fixo carga ↔ filtro, como o AHF real faz continuamente pelo TC), com relaxação
             nova = harm_referencia(p1, r)
+            if getattr(r, "malha", "aberta") == "fechada":
+                # v1.63.0: TC no lado da rede – nas ordens em modo corrente a referência nova = a anterior + o resíduo que
+                # sobrou na corrente da rede (o que o controle em malha fechada integra até zerar)
+                tens_ = set(int(x) for x in (getattr(r, "ordens_tensao", None) or []))
+                for k in FASES:
+                    fg, Ag, pg = espectro(p1["t"], _ser(p1["dados"], f"I:TR{k}-BUS{k}"), r.f1)
+                    ant = {h: a * np.exp(1j * p_) for h, a, p_ in ref[k]}
+                    lst = []
+                    for h, a, p_ in nova[k]:
+                        if h == 1 or h in tens_:
+                            lst.append((h, a, p_)); continue
+                        v = ant.get(h, 0) + Ag[2 * h] * np.exp(1j * pg[2 * h])
+                        lim_h = r.lim_ordem(h)
+                        if lim_h is not None and abs(v) / math.sqrt(2) > lim_h:
+                            v = v * (lim_h * math.sqrt(2) / abs(v))
+                        lst.append((h, float(abs(v)), float(np.angle(v))))
+                    nova[k] = lst
             mist = {k: [(h, a * (1 - relax), p) for h, a, p in ref[k]] + [(h, a * relax, p) for h, a, p in nova[k]]
                     for k in FASES}
             ref, k_lim = limitar_ref(combinar_ref(mist, {k: [] for k in FASES}), r)
