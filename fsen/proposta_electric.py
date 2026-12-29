@@ -593,7 +593,7 @@ def gerar_ativo(ped, res, pn, pasta, cod, cat=None, figs=None):
     D.h2("3.1   Situação atual")
     car = "; ".join(f"{c.get('qtd', 1)} × {n(c['kw'])} kW" for c in (getattr(ped, "cargas", None) or []))
     D.p(f"Carga principal: {car or n(cg['P_kw']) + ' kW'} ({n(cg['P_kw'])} kW de projeto), alimentada em "
-        f"{n(ped.tensao_v)} V / {n(ped.freq_hz)} Hz por transformador de {n(ped.trafo_kva)} kVA. "
+        f"{n(ped.tensao_v)} V / {n(ped.freq_hz)} Hz por transformador de {f'{ped.trafo_n} × ' if ped.trafo_n > 1 else ''}{n(ped.trafo_un_kva)} kVA. "
         f"Base do dimensionamento: {cg['origem']}.")
     lin = []
     if ahf:
@@ -847,7 +847,7 @@ def gerar_banco(ped, res, pasta, cod, cat=None, inds=None, n_banco=1):
               "Diminui o desgaste dos componentes de manobra;", "Funciona com o controlador automático existente."])
     D.h2("3.2   Dados de entrada do estudo")
     hv = getattr(ped, "harm_tensao_pct", {}) or {}
-    ent = [("Rede", f"{n(ped.tensao_v)} V / {n(ped.freq_hz)} Hz; transformador de {n(ped.trafo_kva)} kVA, Z = {n(ped.trafo_z_pct, 1)} %"),
+    ent = [("Rede", f"{n(ped.tensao_v)} V / {n(ped.freq_hz)} Hz; transformador de {f'{ped.trafo_n} × ' if ped.trafo_n > 1 else ''}{n(ped.trafo_un_kva)} kVA, Z = {n(ped.trafo_z_pct, 1)} %"),
            ("Harmônicas de tensão consideradas", "; ".join(f"h{h}: {n(v, 1)} %" for h, v in sorted(hv.items())) or "—")]
     if sint:
         ent.append(("Distorção de corrente da carga (DHTi)", f"{n(ped.dhti_carga_pct, 1)} %"))

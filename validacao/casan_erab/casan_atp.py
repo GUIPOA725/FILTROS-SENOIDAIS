@@ -28,7 +28,7 @@ def medir(pl4, r):
     res = {}
     for k in "ABC":
         v = aa._ser(D, f"V:BUS{k}"); i = aa._ser(D, f"I:TR{k}-BUS{k}")
-        f, Av, _ = aa.espectro(t, v, r.f1); f, Ai, _ = aa.espectro(t, i, r.f1)
+        f, Av, _ = aa.espectro_rms(t, v, r.f1); f, Ai, _ = aa.espectro_rms(t, i, r.f1)
         v1 = Av[2]; i1 = Ai[2]
         hs = (5, 7, 11, 13, 17, 19, 23, 25, 29, 31, 35, 37)
         thdv = 100 * math.sqrt(sum(Av[2 * h] ** 2 for h in range(2, 51))) / v1

@@ -23,6 +23,10 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ------------------------------------------------------------------------------------------------ 1. dicas por campo
 DICAS = {
+    'Amortecimento por ramo (q; 0 = sintonizado)': 'Fator de qualidade do ramo com resistor em paralelo com o indutor. Zero = ramo sintonizado puro. Valor menor = mais amortecido e com mais perda.',
+    'Modelo do filtro ativo no estudo ATP': 'Referência calculada = conversor ideal, rápido, para comparar alternativas. Completo = chaves, barramento CC e controle digital; mais lento e mais próximo do equipamento. Nenhum dos dois tem validação de campo.',
+    'Potência de cada trafo (kVA)': 'Potência de um transformador. O total é este valor vezes o nº de trafos em paralelo; cada um entra no ATP como um ramo separado.',
+    'Gerar as opções de sintonizado (topologia × construção) para eu escolher': 'Monta e compara as combinações de ramos (5ª, 7ª, 11ª) e de construção (capacitor e indutor) para você escolher uma.',
     'Modelo da carga no estudo ATP': 'Inversores = ponte de diodos com os dados do inversor; carga medida = cargas mistas pela corrente harmônica MEDIDA por ordem (ex.: secundário do trafo). Automático escolhe a medição se não houver inversores cadastrados.',
     'Modelo do inversor (plaqueta / código)': 'Fabricante e modelo do inversor de campo (foto da plaqueta). Usado pela busca do manual na internet.',
     'Buscar manual do inversor na internet': 'A IA procura o manual/catálogo do fabricante e preenche os dados de entrada com URL e trecho; o que não achar fica PREMISSA. 1 a 5 min.',

@@ -17,7 +17,7 @@ res = {}
 for nome in sel:
     t0 = time.time()
     r = ca.base(3, **casos[nome])
-    out = aa.caso_completo(r, nome, ca.OUT, iteracoes=ca.IT_AHF, tmax=0.15)
+    out = aa.caso_completo(r, nome, ca.OUT, iteracoes=ca.IT_AHF, tmax=0.40)
     pl = out.get("com") or out["sem"]
     sim = ca.medir(pl, out["r"])
     t, D = pl["t"], pl["dados"]
@@ -29,7 +29,7 @@ for nome in sel:
     if "AHF" in nome:
         y = aa._ser(D, "I:AOA-BUSA"); f, A, _ = aa.espectro(t, y, 60)
         extra["ahf_Irms"] = math.sqrt(float((A[2:] ** 2).sum()) / 2); extra["ahf_I1"] = A[2] / math.sqrt(2)
-    sim["extra"] = extra; sim["convergencia_THDi"] = [float(x) for x in out.get("convergencia", [])]; sim["z_mot_fator"] = out["r"].z_mot_fator
+    sim["extra"] = extra; sim["regime"] = aa.regime(pl, out["r"]); sim["convergencia_THDi"] = [float(x) for x in out.get("convergencia", [])]; sim["z_mot_fator"] = out["r"].z_mot_fator
     json.dump(sim, open(os.path.join(ca.OUT, nome + ".json"), "w"), indent=1, default=float)
     print(f"== {nome} ({time.time()-t0:.0f} s) {extra}", flush=True)
     ca.comparar(sim, ca.ALVO["DJ_3inv"])

@@ -123,8 +123,25 @@ def tela_estudo(pasta_saida):
         for l in dm.dropna(subset=["medido"]).to_dict("records"):
             if l.get("grandeza") and l.get("fase"):
                 med.setdefault(l["grandeza"], {})[l["fase"]] = float(l["medido"])
-        if isinstance((c.get("medicao") or {}).get("bandas_V"), dict):     # tensão por banda de 500 Hz (não editada nesta tabela)
-            med["bandas_V"] = c["medicao"]["bandas_V"]
+        # tensão por banda de 500 Hz, por fase ({"A": {2000: V, ...}, ...}): opcional e editável
+        _b0 = (c.get("medicao") or {}).get("bandas_V")
+        _b0 = {k: d for k, d in _b0.items() if k in FASES and isinstance(d, dict)} if isinstance(_b0, dict) else {}
+        _lb = [dict(inicio_Hz=lo, **{k: next((float(v) for q, v in _b0.get(k, {}).items() if int(q) == lo), None) for k in FASES})
+               for lo in sorted({int(q) for d in _b0.values() for q in d})]
+        with st.expander("Tensão medida por banda de 500 Hz (opcional)", expanded=False):
+            st.caption("Início da banda em Hz (ex.: 2000 = 2,0 a 2,5 kHz) e a tensão fase-neutro eficaz da banda, em V. Só com registro de "
+                       "forma de onda com amostragem suficiente para a faixa.")
+            db = st.data_editor(pd.DataFrame(_lb or [dict(inicio_Hz=None, A=None, B=None, C=None)]), num_rows="dynamic", use_container_width=True,
+                                hide_index=True, key=f"est_bandas_{ver}",
+                                column_config={"inicio_Hz": st.column_config.NumberColumn("Início da banda (Hz)", min_value=1500, max_value=13500, step=500, format="%d"),
+                                               **{k: st.column_config.NumberColumn(f"Fase {k} (V)", min_value=0.0, format="%.2f") for k in FASES}})
+        _bd = {}
+        for l in db.dropna(subset=["inicio_Hz"]).to_dict("records"):
+            for k in FASES:
+                if l.get(k) is not None and not pd.isna(l[k]):
+                    _bd.setdefault(k, {})[int(l["inicio_Hz"])] = float(l[k])
+        if _bd:
+            med["bandas_V"] = _bd
         c_ed["medicao"] = med
         c_ed.pop("validacao", None)                     # a comparação passa a usar a medição editada + a simulação desta sessão
 
@@ -164,7 +181,8 @@ def tela_estudo(pasta_saida):
                 try:
                     o = CC.simular(c_ed, None if rot == "sem_filtro" else rot, pasta, rotulo=rot, n_drv=n_drv, log=lambda *a: None)
                     res[rot] = dict(n_drv=int(n_drv), fases={k: {g: v for g, v in o["fases"][k].items() if g != "bandas_V"} for k in FASES},
-                                    bandas_A=o["fases"]["A"]["bandas_V"])
+                                    bandas_A=o["fases"]["A"]["bandas_V"], atpdraw=o.get("atpdraw") or [], regime=(o.get("regime") or {}).get("ok", True),
+                                    satura=(o.get("conferencias") or {}).get("modulacao_saturada_pct"))
                 except Exception as e:                      # noqa: BLE001 – mostra a falha do ATP e segue para a próxima alternativa
                     st.error(f"{rot}: {e}")
             barra.progress(1.0, "Concluído")
@@ -177,6 +195,17 @@ def tela_estudo(pasta_saida):
                 lin.append({"Alternativa": rot, "Inversores": r["n_drv"], "DTT A (%)": round(thd[0], 2), "DTT B (%)": round(thd[1], 2),
                             "DTT C (%)": round(thd[2], 2), "Pior fase (%)": round(max(thd), 2), "V5 A (%)": round(r["fases"]["A"]["V5"], 2),
                             "2,0–2,5 kHz A (V)": round(r["bandas_A"].get(2000, 0.0), 2), f"Atende {meta:g} %": "sim" if max(thd) <= meta else "não"})
+            _sr = [rot for rot, r in res.items() if not r.get("regime", True)]
+            if _sr:
+                st.warning("Simulação sem regime permanente (corrente ainda variando): não usar o resultado de " + ", ".join(_sr) + ".")
+            _st = [f"{rot} {r['satura']:.1f} %".replace(".", ",") for rot, r in res.items() if (r.get("satura") or 0) >= 5]
+            if _st:
+                st.warning("Tensão do conversor no limite em parte do tempo (modulação saturada): " + "; ".join(_st)
+                           + ". Resultado sensível à tensão CC e ao indutor do filtro.")
+            _des = [a for r in res.values() for a in r.get("atpdraw") or []]
+            if _des:
+                import telas_atpdraw as _TD
+                _TD.botao("estudo", arquivos=_des)
             st.markdown("**Alternativas ordenadas pela pior fase**")
             st.dataframe(pd.DataFrame(lin).sort_values("Pior fase (%)"), hide_index=True, use_container_width=True)
             if "sem_filtro" in res and c_ed.get("medicao"):

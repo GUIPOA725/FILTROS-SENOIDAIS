@@ -19,8 +19,8 @@ digital com um período de atraso de cálculo, como num DSP):
 
 FONTES do que é declarado pelo fabricante × PREMISSA: gestao/analises/2026-12-29_pesquisa_AHF_fabricantes_e_literatura.md.
 Ganhos das malhas, LCL e capacitor CC não são publicados por nenhum fabricante → PREMISSA (campos de RedeHF).
-Este nível NÃO tem validação de campo: é coerente com o que o fabricante declara; "igual ao de campo" só depois de comparar
-com medição do filtro em operação.
+Conferência PARCIAL com uma unidade real (CoePower 150 A IGBT, validacao/coepower_150a): LCL do lado da rede, tensão CC e 5ª
+harmônica. A emissão acima de 2 kHz NÃO é reproduzida (o filtro real emite muito mais) – não usar para afirmar essa faixa.
 """
 from __future__ import annotations
 
@@ -77,6 +77,35 @@ def queda_ponte(r, fs_ef) -> float:
     return deg * r.t_morto_us * 1e-6 * (1.0 - r.comp_morto) * fs_ef + r.v_cond
 
 
+# Defasagem (fração do período) da portadora e da amostragem de cada módulo sem sincronismo entre módulos. PREMISSA: valores
+# fixos e irregulares, para o caso ser repetível; o manual não descreve sincronismo de PWM entre módulos.
+FASES_SEM_SINCRONISMO = (0.0, 0.13, 0.71, 0.42, 0.05, 0.58, 0.87, 0.33)
+
+
+def fase_modulo(r, g) -> float:
+    """Defasagem da portadora do módulo g: intercalada (ideal) ou sem sincronismo (independente e mestre_can)."""
+    G = max(1, int(r.grupos))
+    if G > 1 and getattr(r, "paralelo", "ideal") != "ideal":
+        return FASES_SEM_SINCRONISMO[g % len(FASES_SEM_SINCRONISMO)]
+    return g / G
+
+
+def corrente_carga_modulo(r, g, k) -> str:
+    """Corrente total dos filtros que o módulo g soma à da rede para achar a da carga (TC do lado da rede).
+
+    ideal: soma medida de todos os módulos (também vale para TC do lado da carga);
+    independente (IGBT: TC em série por todos os módulos, RS485 só com a IHM a 19200 bit/s): nº de módulos × a própria corrente;
+    mestre_can (SiC: TC só no mestre, CAN entre módulos): nº de módulos × a corrente do mestre, igual para todos."""
+    G = max(1, int(r.grupos))
+    par = getattr(r, "paralelo", "ideal")
+    if getattr(r, "tc_lado", "rede") == "carga":
+        par = "ideal"                                    # o TC já mede só a carga: nada a estimar
+    if G > 1 and par in ("independente", "mestre_can"):
+        x = g if par == "independente" else 0
+        return f"{G} * MA{k}{'' if x == 0 else x}"
+    return " + ".join(f"MA{k}{'' if x == 0 else x}" for x in range(G))
+
+
 def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     """Texto do MODEL do controle do grupo g (linhas ≤ 80 colunas)."""
     N, Ts, razao, fs_ef = amostragem(r, dt)
@@ -89,7 +118,8 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     nh, nv = len(hs), len(hv)
     L1, Cf, Rd, L2 = r.lcl()
     Lc = (L1 + L2) * G                                  # indutância série do grupo (n/G módulos)
-    Kp = r.Kp * G
+    Kp = r.k_corrente * Lc / Ts                         # escala com a indutância do grupo (nº de módulos)
+    Lm = Lc * (1.0 + r.erro_L)                          # indutância que o controle supõe
     Inom = r.n_mod * r.I_mod / G                        # A rms do grupo
     Cdc_tot = r.Cdc_ahf_uf_mod * 1e-6 * r.n_mod / G
     kpv, kiv = ganhos_vcc(r, Cdc_tot)
@@ -103,10 +133,12 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     o = []
     a = o.append
     a(f"MODEL {nome}")
-    a("INPUT vb[1..3], ig[1..3], ia[1..3], ic[1..3], vp, vn")
+    a("INPUT vb[1..3], ig[1..3], ia[1..3], ic[1..3], vp, vn, vo")
+    n6 = max(1, int(round(N / 6)))                      # média de 1/6 de ciclo: tira a ondulação de 360 Hz da tensão CC
     a("OUTPUT gp[1..3], go[1..3], gn[1..3]")
     a("VAR gp[1..3], go[1..3], gn[1..3], m[1..3], ir[1..3], irp[1..3]")
-    a("  irq[1..3]")
+    ga = float(getattr(r, "g_amort_s", 0.0)) * r.n_mod * r.I_mod / 150.0 / G      # S por fase do grupo
+    a("  irq[1..3]" + (", vh[1..3], vz[1..3]" if ga > 0 else ""))
     a("  un[1..3], uo[1..3], hm[1..3], es[1..3], va1[1..3], vb1[1..3]")
     a("  ia1[1..3], ib1[1..3], s2[1..3]")
     a(f"  bi[1..{3 * N}], bv[1..{3 * N}]")
@@ -118,10 +150,13 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
         a(f"  wa[1..{3 * nv}], wb[1..{3 * nv}], hw[1..{nv}]")
     a("  ns, tnx, p, k, q, j, jj, x, dx, dv, w, c, s, y, f, am, aa, bb")
     a("  vdc, vf, vrf, ev, xi, ipk, v1, pk, fr, tri, mx, mi, mz, en, rmp")
-    a("  vd2, d1, lim, tot, ds, zs, dq")
+    a("  vd2, d1, lim, tot, ds, zs, dq, qs, dvo, sd, pd, vm")
+    a(f"  bd[1..{n6}]")
     a("INIT")
     a("  ns := 0")
-    a("  tnx := 0")
+    # sem sincronismo, o relógio do módulo (amostragem e portadora) é deslocado por inteiro
+    desl = fase_modulo(r, g) if getattr(r, "paralelo", "ideal") != "ideal" and G > 1 else 0.0
+    a(f"  tnx := {desl / fs_ef:.10E}")
     a("  p := 0")
     a("  vf := 0")
     a("  xi := 0")
@@ -139,9 +174,19 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     for v in ("gp", "go", "gn", "m", "ir", "irp", "irq", "un", "uo", "hm", "es", "va1", "vb1", "ia1", "ib1"):
         a(f"  {v}[1..3] := 0")
     a("  s2[1..3] := 0")
+    if ga > 0:
+        a("  vh[1..3] := 0")
+        a("  vz[1..3] := 0")
     a("  ds := 0")
     a("  zs := 0")
     a("  dq := 0")
+    a("  qs := 0")
+    a("  lim := 0")
+    a("  dvo := 0")
+    a("  sd := 0")
+    a("  pd := 0")
+    a("  vm := 0")
+    a(f"  bd[1..{n6}] := 0")
     if nh:
         a(f"  ca[1..{3 * nh}] := 0")
         a(f"  cb[1..{3 * nh}] := 0")
@@ -166,7 +211,14 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("  p := p + 1")
     a(f"  IF p > {N} THEN p := 1 ENDIF")
     a("  vdc := vp - vn")
-    a(f"  vf := vf + {min(1.0, Ts * 2 * math.pi * 200.0):.6E} * (vdc - vf)")
+    a("  dvo := vp + vn - 2 * vo")
+    # sem esta média a ondulação de 360 Hz do barramento passa pelo PI e vira 5ª e 7ª na referência (≈ 13 A no caso CASAN)
+    a("  pd := pd + 1")
+    a(f"  IF pd > {n6} THEN pd := 1 ENDIF")
+    a("  sd := sd + vdc - bd[pd]")
+    a("  bd[pd] := vdc")
+    a(f"  vm := sd / {n6}")
+    a(f"  vf := vf + {min(1.0, Ts * 2 * math.pi * 200.0):.6E} * (vm - vf)")
     a(f"  IF t >= {t_ahf:.5f} THEN")
     a("    IF en = 0 THEN")
     a("      en := 1")
@@ -183,9 +235,9 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("  FOR k := 1 TO 3 DO")
     a("    uo[k] := un[k]")                                   # a tensão calculada na amostra anterior entra agora (atraso de cálculo)
     if fechada:
-        a("    x := ig[k]")
+        a(f"    x := {1.0 + r.erro_tc:.5f} * ig[k]")
     else:
-        a(f"    x := ig[k] + ia[k]")
+        a(f"    x := {1.0 + r.erro_tc:.5f} * (ig[k] + ia[k])")
     a(f"    j := (k - 1) * {N} + p")
     a("    dx := x - bi[j]")
     a("    bi[j] := x")
@@ -235,31 +287,49 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
         a(f"      w := {A1:.12E} * hw[q] * (ns + {adv:.6f})")
         a(f"      y := y - {gS * G:.6f} * (wa[jj] * cos(w) + wb[jj] * sin(w))")
         a("    ENDFOR")
-    # limite da corrente total: escala a parte harmônica para caber na nominal (com 2 % de folga)
-    a(f"    f := 1")
-    a(f"    IF tot > {(0.98 * Inom * G) ** 2:.4f} THEN")
-    a(f"      f := {0.98 * Inom * G:.4f} / sqrt(tot)")
+    # reativo da fundamental (pico, soma dos grupos, + = capacitivo): o da carga e/ou o valor fixo, limitado à nominal
+    a("    v1 := sqrt(va1[k] * va1[k] + vb1[k] * vb1[k])")
+    Ilim = 0.98 * Inom * G
+    reat = bool(r.comp_reativo or Iq_fix)
+    if reat:
+        a("    qs := 0")
+        if r.comp_reativo:
+            a("    IF v1 > 1 THEN")
+            a("      qs := (ib1[k] * va1[k] - ia1[k] * vb1[k]) / v1")
+            if float(getattr(r, "taxa_comp", 1.0)) != 1.0:
+                a(f"      qs := qs * {float(r.taxa_comp):.4f}")
+            a("    ENDIF")
+        if Iq_fix:
+            a(f"    qs := qs + {Iq_fix * G:.4f}")
+        a(f"    qs := min({Ilim * math.sqrt(2):.4f}, max(-{Ilim * math.sqrt(2):.4f}, qs))")
+        a(f"    lim := sqrt(max(0, {Ilim ** 2:.4f} - qs * qs / 2))")
+    # limite da corrente total: o reativo tem prioridade (PREMISSA) e a parte harmônica é escalada para caber no que sobra
+    # da nominal, com 2 % de folga
+    a("    f := 1")
+    a(f"    IF tot > {'lim * lim' if reat else f'{Ilim ** 2:.4f}'} THEN")
+    a(f"      f := {'lim' if reat else f'{Ilim:.4f}'} / sqrt(tot)")
     a("    ENDIF")
-    a(f"    hm[k] := f * y / {G}")
+    tx = float(getattr(r, "taxa_comp", 1.0))
+    a(f"    hm[k] := f * y / {G}" + (f" * {tx:.4f}" if tx != 1.0 else ""))
     a("    s2[k] := tot")
     # fundamental: ativa (tensão CC) e reativa
-    a("    v1 := sqrt(va1[k] * va1[k] + vb1[k] * vb1[k])")
     a("    d1 := 0")
     a("    IF v1 > 1 THEN")
     a(f"      w := {A1:.12E} * (ns + {adv:.6f})")
     a("      c := cos(w)")
     a("      s := sin(w)")
     a("      d1 := -ipk * (va1[k] * c + vb1[k] * s) / v1")
-    if r.comp_reativo:
-        a("      pk := (ia1[k] * va1[k] + ib1[k] * vb1[k]) / v1")
-        a("      d1 := d1 + rmp * (ia1[k] * c + ib1[k] * s")
-        a(f"        - pk * (va1[k] * c + vb1[k] * s) / v1) / {G}")
-    if Iq_fix:
-        a(f"      d1 := d1 + rmp * {Iq_fix:.4f} * (va1[k] * s - vb1[k] * c) / v1")
+    if reat:
+        a(f"      d1 := d1 + rmp * qs / {G} * (va1[k] * s - vb1[k] * c) / v1")
     a("    ENDIF")
     a("    irq[k] := irp[k]")                                  # referência que valia para o instante atual (n)
     a("    irp[k] := ir[k]")
     a("    ir[k] := rmp * hm[k] + d1")
+    if ga > 0:                                                  # resistor virtual: passa-alta de 1ª ordem da tensão da barra
+        tau = 1.0 / (2 * math.pi * float(getattr(r, "f_amort_hz", 1000.0)))
+        a(f"    vh[k] := {tau / (tau + Ts):.6f} * (vh[k] + vb[k] - vz[k])")
+        a("    vz[k] := vb[k]")
+        a(f"    ir[k] := ir[k] - rmp * {ga:.5f} * vh[k]")
     a(f"    ir[k] := min({lim_pico:.3f}, max(-{lim_pico:.3f}, ir[k]))")
     a("  ENDFOR")
     # 3 fases 3 fios: a ponte não tem caminho de neutro, então a referência não pode ter sequência zero (num filtro real
@@ -270,7 +340,7 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     # erro no mesmo instante: corrente medida agora × referência calculada duas amostras atrás para agora. Comparar com a
     # referência adiantada somava um erro falso que crescia com a ordem (15 a 45 % de corrente a mais da 23a à 49a).
     a("    es[k] := irq[k] - ic[k]")
-    a(f"    un[k] := vb[k] + {Lc / Ts:.6E} * (ir[k] - irp[k]) + {Kp:.5f} * es[k]")
+    a(f"    un[k] := vb[k] + {Lm / Ts:.6E} * (ir[k] - irp[k]) + {Kp:.5f} * es[k]")
     a("  ENDFOR")
     a("ENDIF")
     # ------------------------------------------------ a cada passo: modulação e PWM
@@ -278,7 +348,7 @@ def modelo(r, g, G, dt, t_ahf, rampa, nome) -> List[str]:
     a("mx := max(uo[1], max(uo[2], uo[3]))")
     a("mi := min(uo[1], min(uo[2], uo[3]))")
     a("mz := (mx + mi) / 2")
-    a(f"fr := t * {fs_ef:.6f} + {g / G:.4f}")
+    a(f"fr := t * {fs_ef:.6f} + {(1.0 - desl) if desl else fase_modulo(r, g):.4f}")
     a("fr := fr - trunc(fr)")
     a("tri := abs(2 * fr - 1)")
     a("FOR k := 1 TO 3 DO")
@@ -340,6 +410,8 @@ def secao_models(r, dt, t_ahf, rampa) -> List[str]:
             L.append(f"  MC{k}{sg} {{i(IM{k}{sg})}}")
         L.append(f"  MVP{sg} {{v(YQ{sg})}}")
         L.append(f"  MVN{sg} {{v(YN{sg})}}")
+        if r.niveis == 3:
+            L.append(f"  MVO{sg} {{v(YO{sg})}}")
     L.append("OUTPUT")
     for g in range(G):
         sg = "" if g == 0 else str(g)
@@ -354,17 +426,19 @@ def secao_models(r, dt, t_ahf, rampa) -> List[str]:
         for i, k in enumerate(FASES, 1):
             L.append(f"  vb[{i}] := MVB{k}")
             L.append(f"  ig[{i}] := MIG{k}")
-            L.append(f"  ia[{i}] := " + " + ".join(f"MA{k}{'' if x == 0 else x}" for x in range(G)))
+            L.append(f"  ia[{i}] := " + corrente_carga_modulo(r, g, k))
             L.append(f"  ic[{i}] := MC{k}{sg}")
         L.append(f"  vp := MVP{sg}")
         L.append(f"  vn := MVN{sg}")
+        L.append(f"  vo := MVO{sg}" if r.niveis == 3 else "  vo := 0")
         L.append("OUTPUT")
         for i, k in enumerate(FASES, 1):
             L += [f"  GP{k}{sg} := gp[{i}]", f"  GO{k}{sg} := go[{i}]", f"  GN{k}{sg} := gn[{i}]"]
         L.append("ENDUSE")
     L.append("RECORD")
     L += ["  AHFC0.ir[1] AS IRA", "  AHFC0.ir[2] AS IRB", "  AHFC0.ir[3] AS IRC", "  AHFC0.m[1] AS MA", "  AHFC0.vf AS VDCF",
-          "  AHFC0.ipk AS IPK", "  AHFC0.gp[1] AS GPA0", "  AHFC0.go[1] AS GOA0", "  AHFC0.gn[1] AS GNA0", "  AHFC0.en AS ENA"]
+          "  AHFC0.ipk AS IPK", "  AHFC0.gp[1] AS GPA0", "  AHFC0.go[1] AS GOA0", "  AHFC0.gn[1] AS GNA0", "  AHFC0.en AS ENA",
+          "  AHFC0.dvo AS DVO"]
     L.append("ENDMODELS")
     return L
 
@@ -436,10 +510,10 @@ def descricao(r, dt=2e-7) -> Dict[str, Any]:
     C = r.Cdc_ahf_uf_mod * 1e-6 * r.n_mod
     kpv, kiv = ganhos_vcc(r, C / G)
     return dict(nivel="completo", ordens=ordens_controle(r), amostras_por_ciclo=N, f_amostragem=1 / Ts, f_portadora=fs_ef,
-                avanco_amostras=2.0 - r.td_res() / Ts, Cdc_total_mF=C * 1e3, Kp_vcc=kpv, Ki_vcc=kiv, grupos=G,
+                avanco_amostras=2.0 - r.td_res() / Ts, Cdc_total_mF=C * 1e3, Kp_vcc=kpv, Ki_vcc=kiv, grupos=G, paralelo=getattr(r, "paralelo", "ideal") if G > 1 else "um conversor equivalente",
                 deteccao=getattr(r, "deteccao", "seletiva"), malha=getattr(r, "malha", "aberta"),
                 premissas=["LCL por módulo (L1_mod, C_mod, Rd_mod, L2_mod)", "capacitor do barramento CC por módulo (Cdc_ahf_uf_mod)",
-                           "ganhos das malhas (Kp, banda da malha de Vcc)", "tensão CC de trabalho (Vdc_ahf)",
+                           "ganhos das malhas (k_corrente, banda da malha de Vcc)", "erros do controle (erro_L, erro_tc, eta_comp)", "tensão CC de trabalho (Vdc_ahf)",
                            "fator de pico de corrente (pico_fator)", "pré-carga acelerada (R_pre_ahf) – só para encurtar a simulação",
                            "tempo morto, sua compensação e queda de condução (t_morto_us, comp_morto, v_cond), aplicados como erro médio de tensão",
                            "3 fases 3 fios: sem caminho de neutro; referência sem sequência zero"])

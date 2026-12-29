@@ -236,6 +236,7 @@ def _rx(s):
 
 
 # v1.49.9 – o pacote EN vai ao fabricante escolhido na plataforma: nenhum OUTRO fabricante de filtro ativo é citado nele.
+NOMES = []               # v1.64.0: nome do projeto/local e do cliente (doc_ativo.gerar): nome próprio não se traduz
 FAB_ALVO = ""            # definido por doc_ativo.gerar (ped.fabricante); vazio = sem neutralização (senoidal, banco)
 FABRICANTES_FILTRO = ["CoePower", "Sinexcel", "Schaffner", "Ecosine", "AccuSine", "Danfoss AAF", "VLT Active Filter", "Comsys",
                       "Merus", "Elspec", "Yingtong", "Aktif", "Mirus", "ABB PQF"]
@@ -551,6 +552,14 @@ def _traduzir(txt, lang="en"):
         out = "\n".join(traduzir(x, lang) for x in s.split("\n"))
         _SAIDAS.add(out)
         return out
+    m_ = re.match(r"^Barra (.+?)  (\S+ V \S+ Hz) (.+?)  –  Ik3 máx\. (.+)$", s)
+    if m_:                                            # v1.64.0: rótulo da barra do unifilar
+        s = f"Busbar {m_[1]}  {m_[2]} {traduzir(m_[3])}  –  Ik3 max {m_[4]}"
+        _SAIDAS.add(s)
+        return s                                      # o que já é inglês não passa no glossário ("no" viraria "at the")
+    nomes = [n for n in NOMES if n and n in s]
+    for i_, n in enumerate(nomes):
+        s = s.replace(n, chr(0xE000 + i_))
     tags = _TAG.findall(s)
     s = _TAG.sub("\x00", s)
     for pt, en in _GL:
@@ -559,8 +568,11 @@ def _traduzir(txt, lang="en"):
     for tg in tags:
         s = s.replace("\x00", tg, 1)
     s = re.sub(r"(\d{1,3}(?:\.\d{3})+)(?= BTU)", lambda m_: m_.group(1).replace(".", ","), s)   # milhar PT → EN
+    resto = s
+    for i_, n in enumerate(nomes):
+        s = s.replace(chr(0xE000 + i_), n)
     _SAIDAS.add(s)
-    if re.search(r"[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔ]", s) or _PT_RESTO.search(s):
+    if re.search(r"[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔ]", resto) or _PT_RESTO.search(resto):
         _FALTA.add(str(txt))            # v1.50.0: texto inteiro (a chave da tradução precisa dele)
     return s
 
@@ -649,7 +661,7 @@ def campo(ped, res, pn, lang):
     ]))
     secs.append((T(lang, "Transformador", "Transformer"), [
         (T(lang, "Identificação", "Tag"), _v(lang, tr.get("tag")), F("trafo.tag")),
-        (T(lang, "Potência nominal", "Rated power"), _v(lang, tr.get("kva") or ped.trafo_kva, "{:g}", "kVA"), F("trafo.kva", F("trafo_kva"))),
+        (T(lang, "Potência nominal", "Rated power"), (_v(lang, tr.get("kva"), "{:g}", "kVA") if tr.get("kva") else ped.trafo_txt), F("trafo.kva", F("trafo_kva"))),
         (T(lang, "Tensões", "Voltages"), _v(lang, tr.get("tensoes") or (f"{rd.get('v_kv', '?')} kV / {ped.tensao_v:g} V" if rd.get("v_kv") else "")),
          F("trafo.tensoes")),
         (T(lang, "Impedância", "Impedance"), _v(lang, tr.get("z_pct") or ped.trafo_z_pct, "{:g}", "%"), F("trafo.z_pct", F("trafo_z_pct"))),
@@ -821,7 +833,7 @@ def unifilar_cliente(ped, res, pn, arq, lang="pt"):
     for yy in (94, 90):
         ax.add_patch(plt.Circle((20, yy), 3.2, fill=False, lw=1.4))
     ax.plot([20, 20], [86.8, 82], **k)
-    ax.text(25, 92, f"{traduzir(tr.get('tag', 'TR'), lang)}  {_v(lang, tr.get('kva') or ped.trafo_kva, '{:g}', 'kVA')}\n"
+    ax.text(25, 92, f"{traduzir(tr.get('tag', 'TR'), lang)}  {_v(lang, tr.get('kva'), '{:g}', 'kVA') if tr.get('kva') else ped.trafo_txt}\n"
                     f"{_v(lang, tr.get('tensoes'))}\nZ = {_v(lang, tr.get('z_pct') or ped.trafo_z_pct, '{:g}', '%')}"
                     f"   {_v(lang, tr.get('grupo'))}", fontsize=8.5, va="center")
     # disjuntor de entrada + TC + medidor
@@ -1267,7 +1279,7 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                   "6. Data sheet for the module manufacturer (please confirm the selection)"), sH1))
     mod = esc.get("modulo") or {}
     fd = [[T(L, "Sistema", "System"), f"{ped.tensao_v:g} V ±10 %, {ped.freq_hz:g} Hz, {ped.fios}"],
-          [T(L, "Transformador / Ik3 no barramento", "Transformer / Ik3 at busbar"), f"{ped.trafo_kva:g} kVA, Z {ped.trafo_z_pct:g} % / "
+          [T(L, "Transformador / Ik3 no barramento", "Transformer / Ik3 at busbar"), f"{ped.trafo_txt}, Z {ped.trafo_z_pct:g} % / "
            + T(L, f"Ik3 máx. {(rd.get('Ik_iec_a') or rd.get('Isc_a', 0)) / 1000:.1f} kA (IEC 60909-0, c 1,1); Isc {rd.get('Isc_a', 0) / 1000:.1f} kA (base da Isc/IL)",
                f"Ik3 max {(rd.get('Ik_iec_a') or rd.get('Isc_a', 0)) / 1000:.1f} kA (IEC 60909-0, c 1.1); Isc {rd.get('Isc_a', 0) / 1000:.1f} kA (Isc/IL basis)")],
           [T(L, "Cargas", "Loads"), "; ".join(f"{int(c.get('qtd', 1))} × {c.get('kw', 0):g} kW {nome_carga(c.get('tipo', ''), L)}" for c in ped.cargas) or CONF[L]],

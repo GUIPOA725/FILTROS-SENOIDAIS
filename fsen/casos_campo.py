@@ -250,8 +250,8 @@ def medir(pl4, r):
     for k in "ABC":
         v = aa._ser(D, f"V:BUS{k}")
         i = aa._ser(D, f"I:TR{k}-BUS{k}")
-        f, Av, _ = aa.espectro(t, v, r.f1)
-        f, Ai, _ = aa.espectro(t, i, r.f1)
+        f, Av, _ = aa.espectro_rms(t, v, r.f1)
+        f, Ai, _ = aa.espectro_rms(t, i, r.f1)
         bandas = {lo: float(math.sqrt(np.sum(Av[(f >= lo) & (f < lo + 500)] ** 2) / 2)) for lo in range(1500, 14000, 500)}
         res[k] = dict(V1=float(Av[2] / math.sqrt(2)), I1=float(Ai[2] / math.sqrt(2)),
                       THDv=float(100 * math.sqrt(sum(Av[2 * h] ** 2 for h in range(2, 51))) / Av[2]),
@@ -260,7 +260,7 @@ def medir(pl4, r):
     return res
 
 
-def simular(nome_ou_caso, alternativa=None, pasta=None, rotulo=None, n_drv=None, tmax=0.15, log=print):
+def simular(nome_ou_caso, alternativa=None, pasta=None, rotulo=None, n_drv=None, tmax=0.40, log=print):
     """Roda o ATP do caso (sem filtro, ou com a alternativa) e devolve as grandezas por fase. pasta: onde ficam os arquivos do ATP."""
     from fsen import atp_ativo as aa
     c = _caso(nome_ou_caso)
@@ -271,7 +271,9 @@ def simular(nome_ou_caso, alternativa=None, pasta=None, rotulo=None, n_drv=None,
     out = aa.caso_completo(r, rot, os.path.abspath(pasta), log=log, iteracoes=it, tmax=tmax)
     pl = out.get("com") or out["sem"]
     m = medir(pl, out["r"])
-    return dict(rotulo=rot, fases=m, THDv_max=max(m[k]["THDv"] for k in "ABC"), arquivos=out["arquivos"])
+    des = aa.desenhar_atpdraw(out, f"{c.get('nome', 'caso')} {rot}"[:60], aa.metricas(out["sem"], out["r"]),
+                              aa.metricas(out["com"], out["r"]) if out.get("com") else None, log)
+    return dict(rotulo=rot, fases=m, THDv_max=max(m[k]["THDv"] for k in "ABC"), arquivos=out["arquivos"], atpdraw=des, regime=out.get("regime"), conferencias=out.get("conferencias"))
 
 
 def comparar_medicao(caso, fases):

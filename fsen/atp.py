@@ -404,6 +404,29 @@ def achar_tpbig(cat=None) -> Optional[str]:
     return None
 
 
+def desenhar_ao_lado(arquivo_atp: str) -> Optional[str]:
+    """Rede do ATPDraw (.xml) do MESMO deck que rodou, ao lado dele (REQ-SIM-011: nenhuma simulação fica sem desenho).
+    Se o desenho não conferir com o deck, não fica .xml: fica um .sem_desenho.txt com o motivo. Nunca derruba a simulação."""
+    base = os.path.splitext(arquivo_atp)[0]
+    xml, aviso = base + ".xml", base + ".sem_desenho.txt"
+    try:
+        from . import atpdraw_unifilar as _DR
+        with open(arquivo_atp, encoding="latin-1") as h:
+            texto = h.read()
+        _DR.ao_lado(texto, xml + ".novo", os.path.basename(base))
+        os.replace(xml + ".novo", xml)
+        if os.path.exists(aviso):
+            os.remove(aviso)
+        return xml
+    except Exception as e:                               # noqa: BLE001 – o motivo fica gravado
+        for x in (xml, xml + ".novo"):                   # um .xml de rodada anterior já não é desta rede
+            if os.path.exists(x):
+                os.remove(x)
+        with open(aviso, "w", encoding="utf-8") as h:
+            h.write(f"Rede do ATPDraw não gerada: {type(e).__name__}: {e}\n")
+        return None
+
+
 def rodar_atp(arquivo_atp: str, tpbig: Optional[str] = None, timeout: int = 1800) -> Dict[str, Any]:
     """Roda o ATP em segundo plano (sem janela). Retorna dict(ok, pl4, lis, msg). Só funciona no PC com ATP instalado."""
     tpbig = tpbig or achar_tpbig()
@@ -429,6 +452,8 @@ def rodar_atp(arquivo_atp: str, tpbig: Optional[str] = None, timeout: int = 1800
     pl4 = os.path.join(pasta, base + ".pl4")
     lis = os.path.join(pasta, base + ".lis")
     ok = os.path.exists(pl4) and os.path.getsize(pl4) > 1000
+    if ok:
+        desenhar_ao_lado(arquivo_atp)
     return dict(ok=ok, pl4=pl4, lis=lis, msg=(pr.stdout or "")[-2000:] + (pr.stderr or "")[-1000:])
 
 

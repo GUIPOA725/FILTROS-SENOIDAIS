@@ -258,7 +258,7 @@ def parametros(ped, res):
     Zb = V ** 2 / (ped.trafo_kva * 1e3)
     Xt = ped.trafo_z_pct / 100 * Zb
     Xs = V ** 2 / (ped.scc_rede_mva * 1e6)
-    Rt = Xt / _xr_trafo(ped.trafo_kva)
+    Rt = Xt / _xr_trafo(ped.trafo_un_kva)
     Rs = Xs / 10
     est = []
     for i, e in enumerate(res["estagios"]):
@@ -777,7 +777,7 @@ def gerar(ped, res, pasta, cod, log=print, pasta_atp_trabalho=None):
         dst = os.path.join(pasta, "ATP")
         os.makedirs(dst, exist_ok=True)
         for f_ in os.listdir(trab):
-            if f_.endswith((".atp", ".pl4", ".lis")):
+            if f_.endswith((".atp", ".pl4", ".lis", ".xml")):
                 shutil.copy(os.path.join(trab, f_), dst)
     xl = planilha(est, chk, os.path.join(pasta, f"Transitorios_{cod}.xlsx"))
     md = resumo_md(est, chk)

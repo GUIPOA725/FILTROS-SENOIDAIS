@@ -367,6 +367,8 @@ elif pagina == "Nova solicitação":
                                                                                "obs": "Observação"}), hide_index=True, width="stretch")
                 for _n in _cc.get("notas", []):
                     st.caption("• " + _n)
+        import telas_atpdraw as _TD
+        _TD.botao("senoidal", r["pasta"])
         st.markdown(r["resumo"])
         _ed = r["arquivos"].get("email_dados")
         if _ed and os.path.exists(_ed):

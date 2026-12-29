@@ -61,7 +61,7 @@ sel = sys.argv[1:] or list(casos)
 for nome in sel:
     t0 = time.time()
     r = ca.base(3, **casos[nome])
-    out = aa.caso_completo(r, nome, ca.OUT, iteracoes=ca.IT_AHF, tmax=0.15)
+    out = aa.caso_completo(r, nome, ca.OUT, iteracoes=ca.IT_AHF, tmax=0.40)
     pl = out.get("com") or out["sem"]
     sim = ca.medir(pl, out["r"])
     t, D = pl["t"], pl["dados"]; extra = {}
@@ -71,7 +71,7 @@ for nome in sel:
     if casos[nome].get("ahf"):
         y = aa._ser(D, "I:AOA-BUSA"); f, A, _ = aa.espectro(t, y, 60)
         extra["ahf_Irms"] = math.sqrt(float((A[2:] ** 2).sum()) / 2)
-    sim["extra"] = extra; sim["convergencia_THDi"] = [float(x) for x in out.get("convergencia", [])]; sim["caso"] = {k: v for k, v in casos[nome].items() if k not in K}
+    sim["extra"] = extra; sim["regime"] = aa.regime(pl, out["r"]); sim["convergencia_THDi"] = [float(x) for x in out.get("convergencia", [])]; sim["caso"] = {k: v for k, v in casos[nome].items() if k not in K}
     json.dump(sim, open(os.path.join(ca.OUT, nome + ".json"), "w"), indent=1, default=float)
     print(f"== {nome} ({time.time()-t0:.0f} s) conv {[round(x, 2) for x in sim['convergencia_THDi']]} THDv " + " ".join(f"{sim[k]['THDv']:.2f}" for k in "ABC") +
           f" | V5 {sim['A']['Vh'][5]:.2f} | 2–2,5k {sim['A']['bandas'][2000]:.1f} V | {extra}", flush=True)

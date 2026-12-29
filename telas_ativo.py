@@ -1,5 +1,7 @@
 """Tela de filtro ativo – AHF / SVG numa tela só (v1.38.0; v1.41.1 funções marcáveis)."""
 import pandas as pd
+import os
+
 import streamlit as st
 
 from fsen import ativo as A
@@ -163,8 +165,12 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     p.freq_hz = c2.selectbox("Frequência (Hz)", [60.0, 50.0], index=0 if p.freq_hz == 60 else 1, key=f"at_f_{tipo}", help="Frequência da rede.")
     p.fios = c3.selectbox("Ligação", ["3P3W", "3P4W"], index=0 if p.fios == "3P3W" else 1, key=f"at_fios_{tipo}", help="3P3W = 3 fios sem neutro; 3P4W = com neutro (o AHF compensa a corrente de neutro, até 3× a de fase).")
     p.amb_c = c4.number_input("Ar na entrada dos módulos (°C)", 0.0, 60.0, float(p.amb_c), key=f"at_amb_{tipo}", help="Temperatura de PROJETO do ar que entra nos módulos: sala climatizada = setpoint (ex.: 25–30 °C); sala ventilada = ar externo máximo + 3 K ou mais. Acima da faixa do fabricante aplica o derating do catálogo (CoePower: 100 % só até 40 °C, sem regra acima).")
-    c1, c2, c3, c4 = st.columns(4)
-    p.trafo_kva = c1.number_input("Transformador (kVA)", 10.0, 50000.0, float(p.trafo_kva), key=f"at_tkva_{tipo}", help="Potência do transformador que alimenta a barra – define o curto-circuito e a relação Isc/IL da IEEE 519.")
+    c0, c1, c2, c3, c4 = st.columns([1, 1, 1, 1.3, 1])
+    p.trafo_qtd = int(c0.number_input("Trafos em paralelo", 1, 10, int(p.trafo_n), key=f"at_tqtd_{tipo}", help="Quantos transformadores IGUAIS alimentam a barra ao mesmo tempo. O ATP recebe um ramo por transformador. Se forem diferentes, use Estudo de rede (cada um com os seus dados)."))
+    _tun = c1.number_input("Potência de cada trafo (kVA)", 10.0, 50000.0, float(p.trafo_kva) / p.trafo_n, key=f"at_tkva_{tipo}", help="Potência do transformador que alimenta a barra – define o curto-circuito e a relação Isc/IL da IEEE 519.")
+    p.trafo_kva = _tun * p.trafo_qtd
+    if p.trafos_dif:
+        st.caption(f"Trafos diferentes em paralelo, da plataforma de proteção: {p.trafo_txt}. O ATP recebe um ramo por transformador, com a potência e a impedância de cada um; se a potência total for mudada aqui, a lista deixa de valer.")
     p.trafo_z_pct = c2.number_input("Impedância do trafo (%)", 1.0, 20.0, float(p.trafo_z_pct), key=f"at_tz_{tipo}", help="Z% de placa do transformador.")
     p.scc_rede_mva = c3.number_input("Scc da rede a montante (MVA, 0 = infinita)", 0.0, 10000.0, float(p.scc_rede_mva), key=f"at_scc_{tipo}", help="Potência de curto-circuito da concessionária no primário do trafo.")
     p.altitude_m = c4.number_input("Altitude (m)", 0.0, 5000.0, float(p.altitude_m), key=f"at_alt_{tipo}", help="Acima do limite do fabricante (ex.: 2000 m) aplica o derating do catálogo.")
@@ -269,12 +275,12 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     p.atp_modelo_ahf = st.selectbox("Modelo do filtro ativo no estudo ATP", _ma,
         index=_ma.index(getattr(p, "atp_modelo_ahf", "referencia")) if getattr(p, "atp_modelo_ahf", "referencia") in _ma else 0,
         key=f"at_modahf_{tipo}",
-        format_func=lambda v: {"referencia": "referência calculada (padrão) – filtro ideal, limite superior de desempenho",
+        format_func=lambda v: {"referencia": "referência calculada (padrão) – conversor ideal, para comparar alternativas",
                                "completo": "completo – conversor de 3 níveis, barramento CC e controle digital (3 fases 3 fios)"}[v],
         help="Completo: ponte com chaves, capacitor CC, filtro de saída e controle amostrado em MODELS (detecção por ordem, atraso, limites, "
-             "tempo morto). Leva 1 a 3 min por caso. Filtro de saída, ganhos, capacitor CC e tempo morto são PREMISSA; sem validação de campo.")
+             "tempo morto). Leva 3 a 6 min por caso. CoePower IGBT: filtro de saída (lado da rede), tensão CC e 5ª conferidos com a unidade real de 150 A; o resto é PREMISSA. Não usar para a emissão acima de 2 kHz.")
     if p.atp_modelo_ahf == "completo" and tipo == "svg":
-        st.warning("Modelo completo do SVG (só reativo) ainda não foi conferido – use o resultado só como teste.")
+        st.caption("SVG no modelo completo: conferido em simulação no caso CASAN (reativo fixo, automático e junto com harmônicas); sem validação de campo.")
     # v1.49.7 (REQ-ATV-007): inversor REAL de campo – é o caso padrão do estudo ATP; os demais casos são opcionais
     with st.expander("Inversores de campo – dados reais para o estudo ATP", expanded=False):
         st.caption("O estudo ATP roda por padrão UM caso: o inversor real (entrada e chaveamento pelo manual/plaqueta), o AHF "
@@ -457,6 +463,10 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
             stt.update(label="Projeto gerado", state="complete")
         st.success(f"Pasta: {r['pasta']}")
         st.session_state[f"at_ult_{tipo}"] = r["pasta"]
+    _ult = st.session_state.get(f"at_ult_{tipo}")
+    if _ult and os.path.isdir(_ult):                        # fora do botão: continua na tela depois de gerar
+        import telas_atpdraw as _TD
+        _TD.botao(f"ativo_{tipo}", _ult)
 
 
 def _sistema_cliente(p, tipo):

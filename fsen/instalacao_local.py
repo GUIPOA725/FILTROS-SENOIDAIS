@@ -192,7 +192,7 @@ def equipamento_banco(ped, res, pn):
     D = g.get("dimensoes_mm") or {}
     cols = g.get("colunas") or [{}]
     djg = pn.get("disjuntor_geral") or B.disjuntor_geral(ped, res)
-    cb = B.cabos_entrada(ped, djg["In"])
+    cb = B.cabos_entrada(ped, djg["Ir"])
     L = float(D.get("largura") or (pn.get("dim") or (2000, 800, 800))[1]) / 1000
     ar = "teto" if str(getattr(ped, "exaustao", "teto")) == "teto" else "porta_tras"
     return dict(nome="Painel do banco" if ped.tipo != "sintonizado" else "Painel do filtro sintonizado",

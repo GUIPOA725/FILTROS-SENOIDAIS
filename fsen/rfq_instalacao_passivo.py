@@ -227,9 +227,9 @@ def banco(ped, res, pn, pasta, cod, anexos=None, log=print):
         circuitos=[["Disjuntor geral do painel", djg["texto"]],
                    ["Cabo QGBT → painel", f"{cb['texto']}; PE {cb['paralelos']} × {pe:g} mm² (NBR 5410 tab. 58)"
                                           + (f"; ≈ {L_al:.1f} m por condutor" if L_al else "")],
-                   ["Critério do cabo", f"Iz = {cb.get('Iz_total') or '—'} A ≥ In do disjuntor geral {djg['In']} A, cabo 0,6/1 kV 90 °C, "
+                   ["Critério do cabo", f"Iz = {cb.get('Iz_total') or '—'} A ≥ ajuste Ir do disjuntor geral {djg['Ir']} A (IEC 60364-4-43 §433.1), cabo 0,6/1 kV 90 °C, "
                                         f"{cb['T']:.0f} °C ambiente, cabos em paralelo ≤ 240 mm² (NBR 5410 §6.2.5)"],
-                   ["Disjuntor de saída no QGBT", f"In ≤ Iz do cabo e ≥ {djg['In']} A, Icu ≥ {djg['Icu_kA']} kA (Icc estimada "
+                   ["Disjuntor de saída no QGBT", f"ajuste Ir entre {djg['Ir']} A e o Iz do cabo, ajuste bloqueado; Icu ≥ {djg['Icu_kA']} kA (Icc estimada "
                                                   f"{djg['Icc_kA']} kA); confirmar a reserva na vistoria"]],
         circuitos_notas=["Cabos unipolares em trifólio com o PE encostado; espaçados entre circuitos (≥ 1 diâmetro), nunca na canaleta de comando.",
                          "A seção e o comprimento são confirmados na vistoria; com comprimento real maior que o do desenho, avisar para "

@@ -475,7 +475,7 @@ def unifilar(ped, res, pn, cod, arq_pdf, arq_png=None, versao=""):
     if not _vp:
         _vk = (_uc.get("rede") or {}).get("v_kv") if isinstance(_uc.get("rede"), dict) else None
         _vp = (f"{_vk:g} kV / {ped.tensao_v:g} V" if _vk else f"AT / {ped.tensao_v:g} V")
-    ax.text(35, 100.5, f"TR  {ped.trafo_kva:g} kVA\nZ = {ped.trafo_z_pct:g} %\n{_vp}", fontsize=8, va="center")
+    ax.text(35, 100.5, f"TR  {ped.trafo_txt}\nZ = {ped.trafo_z_pct:g} %\n{_vp}", fontsize=8, va="center")
     ax.plot([30, 30], [95.3, 80], "k", lw=lw)
     # TC no lado da fonte
     ax.add_patch(Circle((30, 88), 1.6, fill=False, lw=1.0))

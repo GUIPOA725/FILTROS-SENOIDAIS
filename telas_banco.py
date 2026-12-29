@@ -335,8 +335,12 @@ def tela_banco(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                 caps.append(None)
         p.caps = caps if any(caps) else []
     st.markdown("**Rede**")
-    c1, c2, c3 = st.columns(3)
-    p.trafo_kva = c1.number_input("Transformador (kVA)", 50.0, 20000.0, float(base.trafo_kva), key=f"bcf_tr_{_R}")
+    c0, c1, c2, c3 = st.columns(4)
+    p.trafo_qtd = int(c0.number_input("Trafos em paralelo", 1, 10, int(base.trafo_n), key=f"bcf_tq_{_R}", help="Quantos transformadores IGUAIS alimentam a barra ao mesmo tempo. O ATP recebe um ramo por transformador. Se forem diferentes, use Estudo de rede (cada um com os seus dados)."))
+    p.trafo_kva = p.trafo_qtd * c1.number_input("Potência de cada trafo (kVA)", 50.0, 20000.0, float(base.trafo_kva) / base.trafo_n, key=f"bcf_tr_{_R}")
+    p.trafos_det = list(base.trafos_det or [])
+    if p.trafos_dif:
+        st.caption(f"Trafos diferentes em paralelo, da plataforma de proteção: {p.trafo_txt}. Se a potência total for mudada aqui, a lista deixa de valer.")
     p.trafo_z_pct = c2.number_input("Impedância do transformador (%)", 2.0, 15.0, float(base.trafo_z_pct), key=f"bcf_z_{_R}")
     p.scc_rede_mva = c3.number_input("Scc da rede em MT (MVA)", 10.0, 5000.0, float(base.scc_rede_mva), key=f"bcf_scc_{_R}")
     c1, c2 = st.columns(2)
@@ -379,6 +383,8 @@ def tela_banco(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     rb = st.session_state.get("resultado_banco")
     if rb and os.path.isdir(rb["pasta"]):
         st.success(f"Projeto gerado em {rb['pasta']}")
+        import telas_atpdraw as _TD
+        _TD.botao("banco", rb["pasta"])
         if rb.get("consolidado"):
             st.info(f"📘 **Relatório consolidado (tudo num PDF só para ler):** {rb['consolidado']}")
         for k, f in rb["figuras"].items():

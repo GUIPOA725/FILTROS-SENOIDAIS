@@ -508,6 +508,8 @@ def gerar(pasta, cod, titulo, versao, cliente="", projeto="", tipo="", leitura=N
                 if "render" in os.path.basename(k).lower():
                     return f"vista 3D nas figuras, pág. {p_}"
             return "modelo 3D (STEP)"
+        if bl.endswith(".ifc"):
+            return "modelo BIM (IFC) – abrir no programa de BIM"
         if bl.endswith((".pl4", ".lis")):
             for k, p_ in M["ant"].items():
                 if re.search(r"Transitorios_.*\.xlsx$", os.path.basename(k)):

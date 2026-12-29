@@ -25,9 +25,15 @@ r = dataclasses.replace(base["r"], ahf=True, modelo_ahf="completo", **extra)    
 print(f"V {r.V:g} trafo {r.S_tr / 1e3:g} kVA Z {r.z_pct:g} % | {r.n_drv} inv {r.P_drv / 1e3:g} kW CA {r.lac_pct:g} CC {r.ldc_pct:g} % | "
       f"{r.n_mod} x {r.I_mod:g} A {r.niveis}N {r.fs / 1e3:g} kHz Vcc {r.Vdc_ahf:g} grupos {r.grupos}", flush=True)
 os.makedirs(saida, exist_ok=True)
+# caso: R (padrão), RI, Rz, Rh, P0 … = os casos do estudo da plataforma; outro nome roda o R com os campos extras
+casos = {c["id"]: c["r"] for c in aa.casos_padrao(base, ["P0", "Rz", "Rh"])}
+if nome in casos:
+    r = dataclasses.replace(casos[nome], ahf=True, modelo_ahf="completo", **extra)
 t0 = time.time()
-o = aa.caso_completo(r, nome, saida, tmax=0.20)
-print(f"{time.time() - t0:.0f} s; chaves:", list(o.keys()))
-for k in ("sem", "com"):
-    m = o.get(k) or {}
-    print(k, {a: (b if not hasattr(b, "__len__") or len(str(b)) < 260 else "...") for a, b in m.items()} if isinstance(m, dict) else m)
+o = aa.caso_completo(r, nome, saida, tmax=0.40)
+m = {k: aa.metricas(o[k], o["r"]) for k in ("sem", "com")}
+j = dict(caso=nome, THDv={k: m[k]["THDv_%"] for k in m}, THDi={k: m[k]["THDi_rede_%"] for k in m}, I_filtro_A=m["com"].get("I AHF saída (A rms)"),
+         I_harm_necessaria_A=o["I_harm_necessaria"], nominal_A=r.n_mod * r.I_mod, fator_limite=o["fator_limite"], regime=o["regime"],
+         conferencias=o["conferencias"], arquivos=o["arquivos"])
+json.dump(j, open(os.path.join(saida, nome + ".json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
+print(f"== {nome} ({time.time() - t0:.0f} s)", json.dumps(j, ensure_ascii=False, default=float), flush=True)

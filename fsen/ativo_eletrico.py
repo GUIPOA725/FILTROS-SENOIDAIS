@@ -510,7 +510,7 @@ def calcular(ped, res, pn):
     curto = dict(Ik_ka=round(Ik, 1), kappa=round(kp, 2), ip_ka=round(ip, 1), Icu_ka=icu, Icm_ka=round(icm(icu), 1),
                  Isc_ieee_ka=round(rd["Isc_a"] / 1000, 1), c_max=c_max, KT=rd["KT"])
     it("Curto-circuito", "Ik3 máximo na barra do QGBT", f"{Ik:.1f} kA (κ {kp:.2f}, ip {ip:.0f} kA)",
-       f"c_max {c_max:g} × Un, trafo {ped.trafo_kva:g} kVA uk {ped.trafo_z_pct:g} % com KT {rd['KT']:.3f}, R/X {R_X:.2f} (PREMISSA sem a placa), rede "
+       f"c_max {c_max:g} × Un, trafo {ped.trafo_txt} uk {ped.trafo_z_pct:g} % com KT {rd['KT']:.3f}, R/X {R_X:.2f} (PREMISSA sem a placa), rede "
        + (f"{ped.scc_rede_mva:g} MVA" if ped.scc_rede_mva else "barramento infinito (pior caso para o curto; para a IEEE 519 é a maior Isc/IL)")
        + f"; sem c e KT seria {rd['Isc_a'] / 1000:.1f} kA (valor da razão Isc/IL da IEEE 519)", "IEC 60909-0:2016 §6.2, §6.3.3, tab. 1")
     it("Curto-circuito", "Disjuntores: Icu / Icm", f"{icu} kA / {icm(icu):.0f} kA", f"Icu ≥ {Ik:.1f} kA e Icm ≥ ip {ip:.0f} kA",

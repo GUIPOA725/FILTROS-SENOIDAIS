@@ -36,18 +36,23 @@ class _Desenho:
     def __init__(self):
         self.obj: List[Any] = []
         self.pontos = set()
+        self.saida = False
 
     # ------------------------------------------------------------------ primitivas
     def comp(self, nome, x, y, nos, dados=(), angulo=0, caption=None, comentario=None, ordem=None, extra="",
-             probe=None, fases_probe=3, datastring=None, oculto=False, cap_pos=None):
+             probe=None, fases_probe=3, datastring=None, oculto=False, cap_pos=None, nonlin=None):
         caption = _asc(caption) if caption else caption
         comentario = _asc(comentario) if comentario else comentario
         datastring = _asc(datastring) if datastring is not None else None
         cpx, cpy = cap_pos or ((12, -6) if angulo % 180 else (-20, -22))
         cap = (f' Caption={quoteattr(caption)} CapAngl="0" CapPosX="{cpx}" CapPosY="{cpy}"' if caption else "")
+        # alta resolução = cartão largo ($VINTAGE,1); sem ela o ATPDraw arredonda R/L/C em 6 colunas (até 2 % em valores pequenos)
+        hr = "true" if nome.startswith("RLC") or nome in ("RESISTOR", "INDUCTOR", "CAPACITOR") else "false"
         s = [f'    <comp Name="{nome}"' + (' Hidden="true"' if oculto else "") + cap + ">"]
         attrs = (f' Order="{ordem}"' if ordem is not None else "") + (f' Angle="{angulo}"' if angulo else "")
-        s.append(f'      <comp_content{attrs} PosX="{x}" PosY="{y}" HighRes="false"{extra} Icon="default">')
+        if self.saida and "Output" not in extra and nome in ("RLC", "RLC3", "RLCY3", "SWITCHTC", "DIODE", "SW_TACS"):
+            extra += ' Output="1"'                       # corrente do ramo no .pl4, como no deck da plataforma
+        s.append(f'      <comp_content{attrs} PosX="{x}" PosY="{y}" HighRes="{hr}"{extra} Icon="default">')
         for n in nos:
             if not n.get("off"):                     # posições no XML = padrão da biblioteca (ângulo 0)
                 rx, ry = _rot(n["px"], n["py"], angulo)
@@ -60,6 +65,10 @@ class _Desenho:
             s.append(f'        <node Name="{n["nome"]}"{a}/>')
         for d in dados:
             s.append(f'        <data Name="{d[0]}" Unit="{d[1]}" Value="{d[2]}"/>')
+        if nonlin:                                       # curva corrente x fluxo do trafo saturável
+            s.append('        <nonlin Kind="8">')
+            s += [f'          <point X="{_g(a)}" Y="{_g(b)}"/>' for a, b in nonlin]
+            s.append("        </nonlin>")
         if comentario:
             s.append(f"        <comment>{escape(comentario)}</comment>")
         if datastring is not None:

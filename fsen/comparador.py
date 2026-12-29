@@ -64,13 +64,13 @@ def de_pedido_ativo(ped, casos=None, R_X=None):
     from . import ativo as A
     rd = A.rede(ped)
     X = rd["X_ohm"]
-    rx = R_X if R_X is not None else A.R_X_TRAFO[ped.trafo_kva >= 1000]
+    rx = R_X if R_X is not None else A.R_X_TRAFO[ped.trafo_un_kva >= 1000]
     if not casos:
         cg = A.carga(ped)
         casos = [dict(nome="medição/projeto", P_kw=cg["P_kw"], Q_kvar=cg["Q_kvar"], harm_a=cg["harm"])]
     return estudo_base(ped.tensao_v, ped.freq_hz, rx * X, X, casos, fp_alvo=ped.fp_alvo, isc_a=rd["Isc_a"],
                        fundo_v_pct=None, fabricante=ped.fabricante, amb_c=ped.amb_c, altitude_m=ped.altitude_m,
-                       origem=dict(rede=f"Scc {ped.scc_rede_mva:g} MVA + trafo {ped.trafo_kva:g} kVA {ped.trafo_z_pct:g} % "
+                       origem=dict(rede=f"Scc {ped.scc_rede_mva:g} MVA + trafo {ped.trafo_txt} {ped.trafo_z_pct:g} % "
                                         f"(R/X {rx:g} PREMISSA)"))
 
 

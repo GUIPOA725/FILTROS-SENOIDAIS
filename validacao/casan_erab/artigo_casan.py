@@ -22,8 +22,10 @@ from docx.shared import Cm, Pt
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.abspath(os.path.join(AQUI, "..", ".."))
-ATP = os.path.join(RAIZ, "gestao", "saida", "artigo_casan", "atp")          # casos de validação e da 1ª comparação
-SOL = os.path.join(RAIZ, "gestao", "saida", "casan_erab", "atp")            # casos de solução (casan_solucao.py)
+# v1.64.0: todos os casos com cada inversor e cada trafo em circuito separado (conf_v164)
+ATP = os.path.join(RAIZ, "gestao", "saida", "casan_erab", "conf_v164")
+SOL = ATP                                                                   # casos de solução (casan_solucao.py)
+CMP = os.path.join(RAIZ, "gestao", "saida", "casan_erab", "nivel_v164")  # filtro ativo no modelo completo (casan_ahf.py)
 FIS = os.path.join(RAIZ, "gestao", "saida", "artigo_casan", "fisico", "CASAN")
 SAIDA = os.path.join(RAIZ, "gestao", "saida", "artigo_casan")
 FIG = os.path.join(AQUI, "figuras")
@@ -48,6 +50,7 @@ SOLS = {k: _sol(k) for k in ("T_5x2_7", "T_5x1_7_11", "T_5x2_7_11", "T_5x3_7_11"
                              "E3_P5_AHF13", "A1_AHF6_h31", "A4_AHF6_h31_g10", "A6_AHF6_h25_g10", "A7_AHF6_h13_g10",
                              "A9_AHF8_h25_g10", "A11_AHF6_h25_g15", "A12_AHF6_h19_g10")
         if os.path.exists(os.path.join(SOL, k + ".json"))}
+NC = {k: ler(os.path.join(CMP, k + ".json")) for k in ("igbt50", "sic50", "sic25", "sic13", "sic_eta80", "hibrido", "sic50_err", "igbt50_err")}
 OPC = ler(os.path.join(SAIDA, "opcoes_sintonizado_casan.json"))
 
 # ---------- grandezas derivadas (rastreáveis) ----------
@@ -111,11 +114,10 @@ def figuras(L):
     # alternativas – DTT das três fases
     casos = [("S0_C200", T("Sem filtro", "No filter"), SIM), ("PAS_C200", T("Passivo 5ª (3×75)", "Passive 5th (3×75)"), SIM),
              ("T_5x3_7_11", T("Passivo 5/7/11 (3+1+1)", "Passive 5/7/11 (3+1+1)"), SOLS),
-             ("AHF_C200", T("AHF até h50, fase 2,9°", "AHF to h50, phase 2.9°"), SIM),
-             ("s_eta80", T("AHF até h50, fase 11,5°", "AHF to h50, phase 11.5°"), SIM),
-             ("s_h13", T("AHF corrente até h13", "AHF current mode to h13"), SIM),
-             ("A6_AHF6_h25_g10", T("AHF resistor harm. h25", "AHF harmonic resistor h25"), SOLS),
-             ("E10_P5_P7_HP11_AHF", T("Híbrido 5/7/HP11 + AHF 2 mód.", "Hybrid 5/7/HP11 + 2-module AHF"), SOLS)]
+             ("sic50", T("AHF até h50", "AHF to h50"), NC),
+             ("sic25", T("AHF até h25", "AHF to h25"), NC),
+             ("sic13", T("AHF até h13", "AHF to h13"), NC),
+             ("hibrido", T("Híbrido 5/7/HP11 + AHF 2 mód.", "Hybrid 5/7/HP11 + 2-module AHF"), NC)]
     casos = [c for c in casos if c[0] in c[2]]
     fig, ax = plt.subplots(figsize=(3.4, 2.6), dpi=300)
     ys = range(len(casos))
@@ -327,7 +329,9 @@ def gerar(lang="pt"):
     s0, pas, ahf, h13 = SIM["S0_C200"], SIM["PAS_C200"], SIM["AHF_C200"], SIM["s_h13"]
     alt = CASO["alternativas"]; a = alt["ahf_sic_coepower"]
     S = SOLS
-    p57 = S.get("T_5x3_7_11"); hib = S.get("E10_P5_P7_HP11_AHF"); ar = S.get("A6_AHF6_h25_g10")
+    p57 = S.get("T_5x3_7_11"); hib = NC["hibrido"]; ar = S.get("A6_AHF6_h25_g10")
+    c50, c25, c13, c80, cig = NC["sic50"], NC["sic25"], NC["sic13"], NC["sic_eta80"], NC["igbt50"]
+    rh50, rh25, rh13 = ahf, SIM["s_h25"], h13          # mesmos casos no nível "referência calculada"
     # erro de fase do controle do AHF na ordem máxima (graus) e atraso equivalente (µs) a partir de eta_comp do modelo
     FASE = lambda e: math.degrees(2 * math.asin((1 - e) / 2))
     TDUS = lambda e: math.radians(FASE(e)) / (2 * PI * 50 * 60) * 1e6
@@ -349,9 +353,9 @@ def gerar(lang="pt"):
           f"a ressonância paralela entre a indutância da distribuidora e a capacitância da rede de média tensão, excitada pelos "
           f"notches de comutação dos retificadores. O equivalente de Thévenin harmônico foi extraído da medição e o modelo no "
           f"ATP reproduz a DTT medida com erro de até {n(ERRV,1)} ponto percentual. No modelo validado, o filtro de 5ª do projeto "
-          f"original atinge {n(pas['A']['THDv'],1)} %; o filtro ativo (AHF) só atinge a meta compensando até a 50ª ordem com "
-          f"fase quase ideal ({L.faixa(thd3(ahf),2)} %; {L.faixa(thd3(e80),2)} % com {n(FASE(0.80),1)}° de erro na 50ª) e fica em "
-          f"{L.faixa(thd3(ar),1)} % em modo de resistor harmônico; o filtro sintonizado 5ª/7ª/11ª "
+          f"original atinge {n(pas['A']['THDv'],1)} %; o filtro ativo (AHF), simulado com o conversor e o controle digital "
+          f"completos, atinge {L.faixa(thd3(c50),1)} % compensando até a 50ª ordem e perde a meta quando limitado à 25ª "
+          f"({L.faixa(thd3(c25),1)} %) ou à 13ª ({L.faixa(thd3(c13),1)} %); o filtro sintonizado 5ª/7ª/11ª "
           f"atinge {L.faixa(thd3(p57),2) if p57 else '–'} % e o híbrido {L.faixa(thd3(hib),2) if hib else '–'} %. Mostra-se "
           f"ainda que o cálculo usual no domínio da frequência subestima a DTT em até 3 pontos percentuais quando a ressonância "
           f"da MT existe. As soluções são levadas a arranjo físico 2D/3D, especificação de componentes e instalação, e o "
@@ -363,9 +367,9 @@ def gerar(lang="pt"):
           f"between the utility inductance and the medium-voltage network capacitance, excited by the rectifier commutation "
           f"notches. The harmonic Thévenin equivalent was extracted from the measurements and the ATP model reproduces the "
           f"measured THDv within {n(ERRV,1)} percentage point. In the validated model the original 5th-harmonic filter reaches "
-          f"{n(pas['A']['THDv'],1)} %; the active harmonic filter (AHF) reaches the target only when compensating up to the 50th "
-          f"order with near-ideal phase ({L.faixa(thd3(ahf),2)} %; {L.faixa(thd3(e80),2)} % with {n(FASE(0.80),1)}° of error at the "
-          f"50th) and stays at {L.faixa(thd3(ar),1)} % in harmonic-resistor mode; the 5th/7th/11th tuned filter reaches "
+          f"{n(pas['A']['THDv'],1)} %; the active harmonic filter (AHF), simulated with its full converter and digital control, "
+          f"reaches {L.faixa(thd3(c50),1)} % when compensating up to the 50th order and misses the target when limited to the "
+          f"25th ({L.faixa(thd3(c25),1)} %) or the 13th ({L.faixa(thd3(c13),1)} %); the 5th/7th/11th tuned filter reaches "
           f"{L.faixa(thd3(p57),2) if p57 else '–'} % and the hybrid {L.faixa(thd3(hib),2) if hib else '–'} %. The usual "
           f"frequency-domain calculation is shown to underestimate THDv by up to 3 percentage points when the MV resonance "
           f"exists. The solutions are taken to 2D/3D physical layout, component specification and installation, and the paper "
@@ -628,86 +632,79 @@ def gerar(lang="pt"):
               f"2.0–2.5 kHz band from {n(banda(s0,2000),1)} to {n(banda(F_['R1_HP11_35_q1'],2000),1)} V, but does not touch the low "
               f"orders (THDv {n(F_['R1_HP11_35_q1']['A']['THDv'],1)} %): it treats the oscillation, not the 5 % target."))
 
-    D.h2(T("B. Filtro ativo (AHF) em diferentes modos", "B. Active harmonic filter (AHF) under different modes"))
-    D.p(T(f"O AHF simulado é paralelo, SiC de 3 níveis, {a['n_mod']} módulos de {n(a['I_mod'],0)} A, chaveamento de "
-          f"{n(a['fs']/1000,0)} kHz {c('guzman')}. Foram testados três modos de controle: (1) corrente – cancela a corrente "
-          f"harmônica da carga até a ordem hmax; (2) seletivo – o mesmo, excluindo ordens; (3) resistor harmônico – detecção "
-          f"de tensão, o AHF absorve g·Vh em cada ordem, amortecendo a rede {c('akagi', 'chen')}. Os parâmetros internos (LCL, "
-          f"atraso) são PREMISSA. A referência de corrente sai do espectro da corrente da carga e é refeita em 5 iterações "
-          f"carga ↔ filtro, porque a carga muda quando a tensão melhora; o erro de fase do controle é um atraso residual "
-          f"único, proporcional à ordem, informado aqui pelo ângulo na 50ª ({n(FASE(ETA0),1)}° no caso de referência, "
-          f"{n(TDUS(ETA0),1)} µs).",
-          f"The simulated AHF is a shunt, 3-level SiC unit, {a['n_mod']} × {n(a['I_mod'],0)} A modules, "
-          f"{n(a['fs']/1000,0)} kHz switching {c('guzman')}. Three control modes were tested: (1) current – cancels the load "
-          f"harmonic current up to order hmax; (2) selective – the same, excluding orders; (3) harmonic resistor – voltage "
-          f"detection, the AHF absorbs g·Vh at each order, damping the network {c('akagi', 'chen')}. Internal parameters (LCL, "
-          f"delay) are ASSUMPTIONS. The current reference comes from the load-current spectrum and is recomputed in 5 "
-          f"load ↔ filter iterations, because the load changes when the voltage improves; the control phase error is a "
-          f"single residual delay, proportional to the order, quoted here by its angle at the 50th ({n(FASE(ETA0),1)}° in "
-          f"the reference case, {n(TDUS(ETA0),1)} µs)."))
-    def _lin(lab, nm, d):
-        return [lab, nm, L.faixa(thd3(d), 2), n(d["A"]["Vh"]["5"]), n(banda(d, 2000), 1)]
-    linhas = [_lin(T("Sem filtro", "No filter"), "–", s0),
-              _lin(T(f"Corrente até h50, fase {n(FASE(ETA0),1)}°", f"Current to h50, phase {n(FASE(ETA0),1)}°"), "6", ahf),
-              _lin(T(f"Corrente até h50, fase {n(FASE(0.80),1)}°", f"Current to h50, phase {n(FASE(0.80),1)}°"), "6", e80),
-              _lin(T(f"Corrente até h50, fase {n(FASE(0.50),0)}°", f"Current to h50, phase {n(FASE(0.50),0)}°"), "6", e50),
-              _lin(T("Corrente até h31", "Current to h31"), "6", a31),
-              _lin(T("Corrente até h25", "Current to h25"), "6", h25),
-              _lin(T("Corrente até h13", "Current to h13"), "6", h13)]
-    for k, lab, nm in (("A7_AHF6_h13_g10", "Resistor g = 10 S, h13", "6"),
-                       ("A12_AHF6_h19_g10", "Resistor g = 10 S, h19", "6"),
-                       ("A6_AHF6_h25_g10", "Resistor g = 10 S, h25", "6"),
-                       ("A9_AHF8_h25_g10", "Resistor g = 10 S, h25", "8")):
-        if k in S:
-            linhas.append(_lin(lab, nm, S[k]))
-    D.tab(T("Filtro ativo – modos de controle (DTT das três fases)", "Active filter – control modes (THDv of the three phases)"),
-          [T("Modo", "Mode"), T("Módulos", "Modules"), T("DTT (%)", "THDv (%)"), T("V5 fase A (%)", "V5 phase A (%)"), T("2,0–2,5 kHz (V)", "2.0–2.5 kHz (V)")], linhas)
+    D.h2(T("B. Filtro ativo (AHF)", "B. Active harmonic filter (AHF)"))
+    D.p(T(f"O AHF simulado é paralelo, em 3 fases e 3 fios, com {a['n_mod']} módulos de {n(a['I_mod'],0)} A e conversor de 3 "
+          f"níveis {c('guzman')}. O modelo tem a ponte com chaves comandadas, o barramento CC com malha de tensão, o filtro LCL e o "
+          f"controle digital em MODELS: corrente da carga medida por TC, separação por ordem com DFT deslizante de um ciclo, "
+          f"compensação do atraso digital, limites de corrente e modulação PWM. São compensadas as ordens 6k ± 1. LCL, capacitor "
+          f"CC, ganhos e tempo morto não são publicados pelos fabricantes e entram como PREMISSA. O caso de referência é SiC a "
+          f"{n(a['fs']/1000,0)} kHz com {n(FASE(ETA0),1)}° de erro de fase residual na 50ª.",
+          f"The simulated AHF is a shunt, 3-phase 3-wire unit with {a['n_mod']} × {n(a['I_mod'],0)} A modules and a 3-level "
+          f"converter {c('guzman')}. The model includes the bridge with controlled switches, the DC bus with its voltage loop, the "
+          f"LCL filter and the digital control written in MODELS: load current measured by CTs, per-order extraction with a one-cycle "
+          f"sliding DFT, digital-delay compensation, current limits and PWM. Orders 6k ± 1 are compensated. The LCL, DC capacitor, "
+          f"gains and dead time are not published by manufacturers and enter as ASSUMPTIONS. The reference case is SiC at "
+          f"{n(a['fs']/1000,0)} kHz with {n(FASE(ETA0),1)}° of residual phase error at the 50th."))
+    def _lin(lab, d):
+        return [lab, L.faixa(thd3(d), 2), L.faixa([d[k]["THDi"] for k in "ABC"], 1), n(d["A"]["Vh"]["5"]), n(banda(d, 2000), 1)]
+    linhas = [_lin(T("Sem filtro", "No filter"), s0),
+              _lin(T(f"SiC, até a 50ª, fase {n(FASE(ETA0),1)}°", f"SiC, up to the 50th, phase {n(FASE(ETA0),1)}°"), c50),
+              _lin(T(f"SiC, até a 50ª, fase {n(FASE(0.80),1)}°", f"SiC, up to the 50th, phase {n(FASE(0.80),1)}°"), c80),
+              _lin(T("SiC, até a 25ª", "SiC, up to the 25th"), c25),
+              _lin(T("SiC, até a 13ª", "SiC, up to the 13th"), c13),
+              _lin(T("IGBT 20 kHz, até a 50ª", "IGBT 20 kHz, up to the 50th"), cig)]
+    D.tab(T(f"Filtro ativo de {a['n_mod']} módulos – resultados do modelo completo (faixa das três fases)",
+            f"{a['n_mod']}-module active filter – full-model results (range of the three phases)"),
+          [T("Caso", "Case"), T("DTT (%)", "THDv (%)"), T("DHT da corrente da rede (%)", "Grid-current THDi (%)"), T("V5 fase A (%)", "V5 phase A (%)"),
+           T("2,0–2,5 kHz (V)", "2.0–2.5 kHz (V)")], linhas)
     _si = SI["ahf_sem_injecao"]["fases"]["A"]; _s0 = SI["sem_filtro"]["fases"]["A"]
-    D.p(T(f"Com a referência convergida e {n(FASE(ETA0),1)}° de erro de fase na 50ª, o AHF em modo corrente até a 50ª atinge "
-          f"{L.faixa(thd3(ahf),2)} % e a banda de 2,0–2,5 kHz fica em {n(banda(ahf,2000),1)} V (sem filtro, "
-          f"{n(banda(s0,2000),1)} V): a ressonância não é amplificada. Esse é o melhor caso do modelo e depende de duas "
-          f"condições. A primeira é a faixa de ordens: limitado à 31ª, à 25ª ou à 13ª, o AHF fica em {L.faixa(thd3(a31),2)}, "
-          f"{L.faixa(thd3(h25),2)} e {L.faixa(thd3(h13),2)} %, e a banda de 2,0–2,5 kHz sobe para {n(banda(a31,2000),1)}, "
-          f"{n(banda(h25,2000),1)} e {n(banda(h13,2000),1)} V. A interpretação é que, com a tensão mais senoidal, a comutação "
-          f"dos retificadores excita mais a ressonância, e ela só é contida quando o AHF cancela também as ordens 33–42. A "
-          f"segunda é a fase nessas ordens: com {n(FASE(0.80),1)}° de erro na 50ª ({n(TDUS(0.80),1)} µs) a DTT passa a "
-          f"{L.faixa(thd3(e80),2)} % e com {n(FASE(0.50),0)}° a {L.faixa(thd3(e50),2)} %; com 60° a iteração da referência deixa "
-          f"de convergir. Ligado sem injeção, o AHF praticamente não altera a DTT ({n(_si['THDv'])} contra {n(_s0['THDv'])} %) e "
-          f"a banda de 2,0–2,5 kHz vai de {n(_s0['V_2k_2k5_rms'],1)} para {n(_si['V_2k_2k5_rms'],1)} V: o hardware sozinho não "
-          f"reduz a DTT nem a oscilação, quem decide é o controle {c('xie', 'hou')}. O modo resistor harmônico, que atua também sobre a tensão de "
-          f"fundo, chega a {L.faixa(thd3(ar),2) if ar else '–'} % (10 S até a 25ª) e não atinge 5 %; com 15 S, ou com 10 S até "
-          f"a 31ª, a iteração não converge, indício de instabilidade, e oito módulos em vez de seis não melhoram. Portanto, "
-          f"nesta rede o AHF puro só atinge a meta do cliente compensando até a 50ª com erro de fase de poucos graus nessa "
-          f"ordem. Isso depende do método de ajuste de fase por ordem do equipamento, que deve ser confirmado com o fabricante "
-          f"e verificado por medição no comissionamento. Há filtros ativos com função de prevenção de ressonância que desligam "
-          f"a injeção na ordem ressonante {c('ahf_cat')}; neste modelo isso corresponde ao caso limitado à 31ª.",
-          f"With the converged reference and {n(FASE(ETA0),1)}° of phase error at the 50th, the AHF in current mode up to the "
-          f"50th reaches {L.faixa(thd3(ahf),2)} % and the 2.0–2.5 kHz band stays at {n(banda(ahf,2000),1)} V (no filter: "
-          f"{n(banda(s0,2000),1)} V): the resonance is not amplified. This is the best case of the model and it depends on two "
-          f"conditions. The first is the order range: limited to the 31st, 25th or 13th, the AHF stays at "
-          f"{L.faixa(thd3(a31),2)}, {L.faixa(thd3(h25),2)} and {L.faixa(thd3(h13),2)} %, and the 2.0–2.5 kHz band rises to "
-          f"{n(banda(a31,2000),1)}, {n(banda(h25,2000),1)} and {n(banda(h13,2000),1)} V. The interpretation is that, with a more "
-          f"sinusoidal voltage, rectifier commutation excites the resonance more, and it is only contained when the AHF also "
-          f"cancels orders 33–42. The second is the phase at those orders: with {n(FASE(0.80),1)}° of error at the 50th "
-          f"({n(TDUS(0.80),1)} µs) THDv becomes {L.faixa(thd3(e80),2)} % and with {n(FASE(0.50),0)}° it becomes "
-          f"{L.faixa(thd3(e50),2)} %; with 60° the reference iteration no longer converges. Switched on without injection, the "
-          f"AHF hardly changes THDv ({n(_si['THDv'])} against {n(_s0['THDv'])} %) and the 2.0–2.5 kHz band goes from "
-          f"{n(_s0['V_2k_2k5_rms'],1)} to {n(_si['V_2k_2k5_rms'],1)} V: the hardware alone reduces neither THDv nor the oscillation, the control decides "
-          f"{c('xie', 'hou')}. The harmonic-resistor mode, which also acts on the background voltage, reaches "
-          f"{L.faixa(thd3(ar),2) if ar else '–'} % (10 S up to the 25th) and does not reach 5 %; with 15 S, or with 10 S up to "
-          f"the 31st, the iteration does not converge, a sign of instability, and eight modules instead of six do not help. "
-          f"Hence, in this network the pure AHF reaches the customer target only when compensating up to the 50th with a phase "
-          f"error of a few degrees at that order. This depends on the per-order phase adjustment method of the equipment, "
-          f"which must be confirmed with the manufacturer and verified by measurement at commissioning. Some active filters "
-          f"have a resonance-avoidance function that disables injection at the resonant order {c('ahf_cat')}; in this model "
-          f"that corresponds to the case limited to the 31st."))
+    D.p(T(f"A faixa de ordens decide o resultado. Até a 50ª a DTT fica em {L.faixa(thd3(c50),2)} %, com folga sobre a meta. Limitado à "
+          f"25ª fica em {L.faixa(thd3(c25),2)} % e à 13ª em {L.faixa(thd3(c13),2)} %, embora a DHT da corrente da rede continue baixa "
+          f"({L.faixa([c25[k]['THDi'] for k in 'ABC'],1)} e {L.faixa([c13[k]['THDi'] for k in 'ABC'],1)} %). A causa é a ressonância: com "
+          f"a tensão mais senoidal, a comutação dos retificadores excita mais a faixa que o filtro não compensa, e a banda de "
+          f"1,5–2,0 kHz sobe de {n(banda(s0,1500),1)} V, sem filtro, para {n(banda(c25,1500),1)} V com o filtro até a 25ª. Um limite "
+          f"só de corrente não mostra esse efeito; a meta em tensão mostra.",
+          f"The order range decides the result. Up to the 50th the THDv stays at {L.faixa(thd3(c50),2)} %, with margin to the target. "
+          f"Limited to the 25th it stays at {L.faixa(thd3(c25),2)} % and to the 13th at {L.faixa(thd3(c13),2)} %, although the grid-current "
+          f"THDi remains low ({L.faixa([c25[k]['THDi'] for k in 'ABC'],1)} and {L.faixa([c13[k]['THDi'] for k in 'ABC'],1)} %). The cause is "
+          f"the resonance: with a more sinusoidal voltage, rectifier commutation excites the range that the filter does not "
+          f"compensate, and the 1.5–2.0 kHz band rises from {n(banda(s0,1500),1)} V without filter to {n(banda(c25,1500),1)} V with the "
+          f"filter up to the 25th. A current-only limit does not reveal this effect; the voltage target does."))
+    D.p(T(f"O erro de fase pesa menos que a faixa de ordens: com {n(FASE(0.80),1)}° na 50ª ({n(TDUS(0.80),1)} µs) a DTT passa a "
+          f"{L.faixa(thd3(c80),2)} %. Com conversor IGBT de 20 kHz e o mesmo LCL o resultado é {L.faixa(thd3(cig),2)} %, portanto, neste "
+          f"modelo, a tecnologia da chave não decide a DTT; o que decide é compensar as ordens altas. A comparação supõe a mesma "
+          f"precisão de fase nas duas tecnologias, o que precisa ser confirmado com o fabricante. Ligado sem injeção, o AHF "
+          f"praticamente não altera a DTT ({n(_si['THDv'])} contra {n(_s0['THDv'])} %): o hardware sozinho não filtra, quem decide é o "
+          f"controle {c('xie', 'hou')}.",
+          f"The phase error matters less than the order range: with {n(FASE(0.80),1)}° at the 50th ({n(TDUS(0.80),1)} µs) THDv becomes "
+          f"{L.faixa(thd3(c80),2)} %. With a 20 kHz IGBT converter and the same LCL the result is {L.faixa(thd3(cig),2)} %; therefore, in "
+          f"this model, the switch technology does not decide THDv; compensating the high orders does. The comparison assumes the "
+          f"same phase accuracy for both technologies, which must be confirmed with the manufacturer. Switched on without injection, "
+          f"the AHF hardly changes THDv ({n(_si['THDv'])} against {n(_s0['THDv'])} %): the hardware alone does not filter, the control "
+          f"decides {c('xie', 'hou')}."))
+    D.p(T(f"Os mesmos casos foram calculados com um modelo mais simples, em que a corrente de referência sai do espectro da carga e é "
+          f"refeita até convergir. Ele dá {L.faixa(thd3(rh50),2)} % até a 50ª, {L.faixa(thd3(rh25),2)} % até a 25ª e "
+          f"{L.faixa(thd3(rh13),2)} % até a 13ª: a mesma ordem entre os casos e a mesma conclusão sobre a meta, com valores mais altos. A "
+          f"diferença entre os dois modelos dá a ordem de grandeza da incerteza do filtro ativo antes da medição. Nesse "
+          f"modelo simples testou-se também o modo resistor harmônico, com detecção de tensão {c('akagi', 'chen')}, que chega a "
+          f"{L.faixa(thd3(ar),2) if ar else '–'} % e não atinge a meta. Há filtros com função de prevenção de ressonância que desligam a "
+          f"injeção na ordem ressonante {c('ahf_cat')}; nesta rede isso equivale a reduzir a faixa de ordens e pode levar à perda da "
+          f"meta. O ajuste deve ser verificado por medição de tensão no comissionamento.",
+          f"The same cases were computed with a simpler model, in which the reference current comes from the load spectrum and is "
+          f"recomputed until convergence. It gives {L.faixa(thd3(rh50),2)} % up to the 50th, {L.faixa(thd3(rh25),2)} % up to the 25th and "
+          f"{L.faixa(thd3(rh13),2)} % up to the 13th: the same ranking and the same conclusion about the target, with higher values. The "
+          f"difference between the two models gives the order of magnitude of the active-filter uncertainty before measurement. In "
+          f"that simpler model the harmonic-resistor mode, with voltage detection {c('akagi', 'chen')}, was also tested; it reaches "
+          f"{L.faixa(thd3(ar),2) if ar else '–'} % and does not meet the target. Some filters have a resonance-avoidance function that "
+          f"disables injection at the resonant order {c('ahf_cat')}; in this network that is equivalent to reducing the order range "
+          f"and may lead to missing the target. The setting must be verified by voltage measurement at commissioning."))
 
     D.h2(T("C. Híbrido", "C. Hybrid"))
     D.p(T(f"O passivo absorve a 5ª e a 7ª, e um AHF pequeno (2 módulos, até a 13ª) completa o restante: "
-          f"{L.faixa(thd3(hib),2) if hib else '–'} %, a maior folga sobre os 5 % e sem depender das ordens altas. Com 3 ramos de 5ª e um AHF "
+          f"{L.faixa(thd3(hib),2) if hib else '–'} %, sem depender das ordens altas no filtro ativo; os dois módulos trabalham no limite de corrente, e um terceiro dá reserva. No modelo simples, com 3 ramos de 5ª e um AHF "
           f"de 3 módulos sem 7ª/11ª, o resultado é {L.faixa(thd3(S['E3_P5_AHF13']),2) if 'E3_P5_AHF13' in S else '–'} %.",
           f"The passive filter absorbs the 5th and 7th and a small AHF (2 modules, up to the 13th) completes the rest: "
-          f"{L.faixa(thd3(hib),2) if hib else '–'} %, the largest margin below 5 % and independent of the high orders. With three 5th branches "
+          f"{L.faixa(thd3(hib),2) if hib else '–'} %, without relying on high orders in the active filter; the two modules run at their current limit, and a third one adds reserve. In the simpler model, with three 5th branches "
           f"and a 3-module AHF without 7th/11th, the result is {L.faixa(thd3(S['E3_P5_AHF13']),2) if 'E3_P5_AHF13' in S else '–'} %."))
     D.fig(F["alt"], T("DTT simulada das alternativas (barra = pior fase; traços = três fases).", "Simulated THDv of the alternatives (bar = worst phase; ticks = three phases)."))
 
@@ -926,14 +923,14 @@ def gerar(lang="pt"):
     # ---------------- XI limitações ----------------
     D.h(T("XI. Limitações", "XI. Limitations"))
     D.p(T("A capacitância da MT, o indutor e o capacitor CC dos inversores e os parâmetros internos do AHF são premissas; a "
-          "amplitude simulada na faixa de 2–3 kHz é menor que a medida; o controle do AHF é idealizado (referência pelo "
-          "espectro, erro de fase único, sem a malha de cada fabricante), de modo que o resultado até a 50ª é o limite superior de "
-          "desempenho; a margem do passivo 5ª/7ª/11ª na fase A é pequena; não há medição com os "
+          "amplitude simulada na faixa de 2–3 kHz é menor que a medida; o modelo do AHF tem conversor e controle completos, mas com "
+          "parâmetros de PREMISSA e sem a malha de cada fabricante, e a DHT de corrente de 1 a 2 % é otimista frente ao que os "
+          "fabricantes garantem; a margem do passivo 5ª/7ª/11ª na fase A é pequena; não há medição com os "
           "filtros instalados, porque a solução ainda não foi implantada.",
           "The MV capacitance, the drive DC inductor and capacitor and the AHF internal parameters are assumptions; the "
-          "simulated amplitude in the 2–3 kHz range is lower than measured; the AHF control is idealised (spectrum-based "
-          "reference, single phase error, without each manufacturer's loop), so the result up to the 50th is the upper bound of "
-          "performance; the margin of the 5th/7th/11th passive filter in phase A is small; there is no "
+          "simulated amplitude in the 2–3 kHz range is lower than measured; the AHF model has a full converter and control, but "
+          "with ASSUMED parameters and without each manufacturer's loop, and a current THD of 1 to 2 % is optimistic compared with "
+          "what manufacturers guarantee; the margin of the 5th/7th/11th passive filter in phase A is small; there is no "
           "measurement with the filters installed, because the solution has not been implemented yet."))
 
     # ---------------- XII conclusões ----------------
@@ -941,18 +938,17 @@ def gerar(lang="pt"):
     D.p(T(f"1) A oscilação de 2–3 kHz medida é a ressonância paralela entre a indutância da distribuidora e a capacitância da MT, "
           f"excitada pelos notches dos retificadores; sem essa capacitância o modelo não a reproduz. 2) O modelo ATP construído a "
           f"partir da medição reproduz a DTT com erro de até {n(ERRV,1)} p.p. 3) O filtro de 5ª do projeto original ({n(pas['A']['THDv'],1)} %) "
-          f"não atinge a meta de 5 %; o AHF puro a atinge só no melhor caso (até a 50ª com fase quase ideal, {L.faixa(thd3(ahf),2)} %) "
-          f"e a perde com {n(FASE(0.80),1)}° de erro de fase na 50ª ({L.faixa(thd3(e80),2)} %) ou limitado à 13ª–31ª. 4) O filtro sintonizado 5ª/7ª/11ª de 375 kvar atinge a meta "
-          f"({L.faixa(thd3(p57),2) if p57 else '–'} %) e o híbrido a atinge com a maior folga ({L.faixa(thd3(hib),2) if hib else '–'} %). "
+          f"não atinge a meta de 5 %; o AHF puro a atinge compensando até a 50ª ({L.faixa(thd3(c50),2)} %) e a perde "
+          f"limitado à 25ª ({L.faixa(thd3(c25),2)} %) ou à 13ª. 4) O filtro sintonizado 5ª/7ª/11ª de 375 kvar atinge a meta "
+          f"({L.faixa(thd3(p57),2) if p57 else '–'} %) e o híbrido também ({L.faixa(thd3(hib),2) if hib else '–'} %). "
           f"5) O cálculo em frequência subestima a DTT em redes com ressonância de MT. 6) As soluções foram levadas a construção, "
           f"arranjo físico e instalação, e o roteiro da seção X permite reaplicar o método.",
           f"1) The measured 2–3 kHz oscillation is the parallel resonance between the utility inductance and the MV "
           f"capacitance, excited by the rectifier notches; without that capacitance the model does not reproduce it. 2) The "
           f"ATP model built from the measurement reproduces THDv within {n(ERRV,1)} p.p. 3) The original 5th filter "
-          f"({n(pas['A']['THDv'],1)} %) does not reach the 5 % target; the pure AHF reaches it only in the best case (up to the "
-          f"50th with near-ideal phase, {L.faixa(thd3(ahf),2)} %) and loses it with {n(FASE(0.80),1)}° of phase error at the 50th "
-          f"({L.faixa(thd3(e80),2)} %) or when limited to the 13th–31st. 4) The 375 kvar 5th/7th/11th tuned "
-          f"filter reaches the target ({L.faixa(thd3(p57),2) if p57 else '–'} %) and the hybrid reaches it with margin "
+          f"({n(pas['A']['THDv'],1)} %) does not reach the 5 % target; the pure AHF reaches it when compensating up to the "
+          f"50th ({L.faixa(thd3(c50),2)} %) and misses it when limited to the 25th ({L.faixa(thd3(c25),2)} %) or the 13th. 4) The 375 kvar 5th/7th/11th tuned "
+          f"filter reaches the target ({L.faixa(thd3(p57),2) if p57 else '–'} %) and so does the hybrid "
           f"({L.faixa(thd3(hib),2) if hib else '–'} %). 5) The frequency-domain calculation underestimates THDv in networks with "
           f"an MV resonance. 6) The solutions were taken to construction, physical layout and installation, and the procedure "
           f"of section X allows the method to be reused."))

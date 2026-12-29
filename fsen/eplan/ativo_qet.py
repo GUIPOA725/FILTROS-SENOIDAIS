@@ -239,7 +239,7 @@ def construir(ped, res, pn, calc, cod, versao, P):
 
     # ------------------------------------------------------------------ alimentação (QGBT do cliente)
     fa = Q.folio("Alimentação – QGBT do cliente, TC e alimentadores", "ALIM")
-    fa.texto(30, 22, f"TR {ped.trafo_kva:g} kVA {V:g} V Z {ped.trafo_z_pct:g} % (cliente)", 8, "#555555")
+    fa.texto(30, 22, f"TR {ped.trafo_txt} {V:g} V Z {ped.trafo_z_pct:g} % (cliente)", 8, "#555555")
     xi = 130
     ni = [fa.no(xi + 20 * (k - 1), 50, pot="TRAFO") for k in range(3)]
     qi = fa.el("disjonct-m_3f", xi, 110, "-QF0", dict(designation="Disjuntor de entrada do QGBT (existente – cliente)",

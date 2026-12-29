@@ -252,7 +252,11 @@ def dados_de_protecao(rede, barra=None):
     tr = [x for x in rede["trafos"] if x.get("v_bt_kv") and abs(x["v_bt_kv"] * 1000 - V) / V < 0.1]
     if tr:
         dados["trafo_kva"] = sum(x["kva"] for x in tr) if len(tr) > 1 else tr[0]["kva"]
-        dados["trafo_z_pct"] = tr[0]["z_pct"]
+        _dif = len({(x["kva"], x["z_pct"]) for x in tr}) > 1
+        from .trafos import z_paralelo
+        dados["trafo_z_pct"] = round(z_paralelo([(x["kva"], x["z_pct"]) for x in tr]), 3) if _dif and all(x["z_pct"] for x in tr) else tr[0]["z_pct"]
+        dados["trafos_det"] = [dict(nome=x["tag"], kva=x["kva"], z_pct=x["z_pct"], xr=x.get("xr")) for x in tr] if _dif and all(x["z_pct"] for x in tr) else []
+        dados["trafo_qtd"] = len(tr) if len({(x["kva"], x["z_pct"]) for x in tr}) == 1 else 1   # só quando são iguais
         ev.append(f"Proteção: trafo(s) {', '.join(x['tag'] for x in tr)} – {tr[0]['kva']:g} kVA, Z {tr[0]['z_pct']:g} %, "
                   f"X/R {tr[0].get('xr') or '-'}" + (f" ({len(tr)} em paralelo)" if len(tr) > 1 else "") + ".")
     if rede.get("pac"):
@@ -273,7 +277,7 @@ def dados_de_protecao(rede, barra=None):
 # ============================================================================================ mesclagem
 CARGA = ("kw_carga", "kva_carga", "fp_atual", "fp_alvo", "dhtv_pct", "dhti_carga_pct", "corrente_fundamental_a",
          "harm_tensao_pct", "harm_corrente_a", "harm_corrente_pct", "kvar_existente", "fd_pct", "_perfil_horario")
-REDE = ("trafo_kva", "trafo_z_pct", "scc_rede_mva", "scc_barra_mva", "_cenarios_rede", "_barra")
+REDE = ("trafo_kva", "trafo_qtd", "trafos_det", "trafo_z_pct", "scc_rede_mva", "scc_barra_mva", "_cenarios_rede", "_barra")
 
 
 def mesclar(digitado=None, qee=None, protecao=None, ia=None):

@@ -15,7 +15,7 @@ TH = json.load(open(os.path.join(AQUI, "thevenin.json"), encoding="utf-8"))
 # fundo da rede (Thévenin medido, média das fases) – o banco separa fundo da Celesc e corrente da carga (IEC/TR 61000-3-6)
 VF = {int(h): round(sum(TH[f][h]["Vbg_pct"] for f in "ABC") / 3, 2) for h in TH["A"]}
 COMUM = dict(cliente="CASAN", projeto="ERAB São José – Chapecó/SC (artigo CBQEE)", tensao_v=380.0, freq_hz=60.0,
-             trafo_kva=2000.0, trafo_z_pct=5.98, scc_rede_mva=80.0, amb_c=40.0,
+             trafo_kva=2000.0, trafo_qtd=2, trafo_z_pct=5.98, scc_rede_mva=80.0, amb_c=40.0,
              t_protecao_montante_ms=100.0)   # tempo da proteção da CASAN a montante: 100 ms (definido pelo Guilherme, 28/12/2026)
 
 

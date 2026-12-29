@@ -70,7 +70,7 @@ def verificacao(ped, res, gab, prot, trans=None):
     icc = _icc_barra_ka(ped)
     icw = next((x for x in ICW_PADRAO if x >= 1.1 * icc), ICW_PADRAO[-1])
     u = CK.utilizacao(icc, icw)
-    L.append(_linha("61439-1 §10.11", f"Corrente de curto na barra (trafo {ped.trafo_kva:g} kVA Z {ped.trafo_z_pct:g} % + "
+    L.append(_linha("61439-1 §10.11", f"Corrente de curto na barra (trafo {ped.trafo_txt} Z {ped.trafo_z_pct:g} % + "
                     f"rede {ped.scc_rede_mva:g} MVA) × Icw especificado do painel (1 s)", f"Icc {icc:.1f} kA",
                     f"Icw ≥ {icw} kA (especificado na ET)", CK.check(icc <= icw, u), "IEC 60909 simplificado"))
     u = CK.utilizacao(icc, 100)

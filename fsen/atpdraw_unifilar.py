@@ -1,0 +1,589 @@
+"""Rede do estudo no ATPDraw como DIAGRAMA UNIFILAR em blocos (REQ-SIM-012).
+
+Usa os mesmos cartões do deck .atp que a plataforma rodou (fsen.atpdraw_rede.ler_deck/agrupar). Cada equipamento – rede, trafo, cabo,
+inversor, motor, módulo do filtro – vira um grupo (GROUP) do ATPDraw com símbolo próprio; dentro do grupo ficam os componentes e o
+controle daquele equipamento, com os mesmos nós e valores. Formato do grupo: exemplo All.acp do ATPDraw 7.7 salvo em XML (29/12/2026).
+"""
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET
+from typing import Any, Dict, List
+from xml.sax.saxutils import escape, quoteattr
+
+from . import atpdraw_rede as R
+from .atpdraw import _Desenho, _asc, _g, _rot
+
+AZUL, VERDE, CINZA, BRANCO, AMARELO = 0xF7E3CF, 0xD3EAD9, 0xD9D9D9, 0xFFFFFF, 0xCCF2FF      # cores em BGR
+
+
+# ------------------------------------------------------------------------------------------------ símbolos
+def _forma(kind, pts, cor=BRANCO, pena=1, tag=0):
+    return (f'<icon_shape Kind="{kind}" Visible="true" Tag="{tag}" PenColor="0" PenStyle="0" PenWidth="{pena}" BrushColor="{cor}" BrushStyle="0">'
+            + "".join(f'<point X="{x}" Y="{y}"/>' for x, y in pts) + "</icon_shape>")
+
+
+def _texto(t, y, tam=7, cor=0, x=0):
+    return (f'<icon_text Visible="true" Tag="0" PosX="{x}" PosY="{y}" FontIdx="0" FontSize="{tam}" FontColor="{cor}" FontAttrib="0" Angle="0" '
+            f'Rotate="false">{escape(_asc(t))}</icon_text>')
+
+
+def _simbolo(tipo, linhas, pinos):
+    """(formas, meia largura, meia altura). pinos = [(x, y)] dos nós externos; o traço do pino vem primeiro."""
+    s, w, h = [], 10, 20
+    if tipo == "rede":
+        w, h = 20, 20
+        s = [_forma(2, [(-16, -16), (16, 16)]), _texto("~", 0, 16)]
+    elif tipo == "trafo":
+        w, h = 16, 26
+        s = [_forma(2, [(-15, -26), (15, 4)]), _forma(2, [(-15, -4), (15, 26)]), _texto("D", -13, 7), _texto("Yn", 12, 7)]
+    elif tipo == "cabo":
+        w, h = 5, 16
+        s = [_forma(1, [(-4, -16), (4, 16)], CINZA)]
+    elif tipo == "passivo":                                  # reator em série com o capacitor
+        w, h = 14, 34
+        s = [_forma(0, [(0, -34), (0, -26)], 0), _forma(1, [(-5, -26), (5, -4)], 0x404040), _forma(0, [(0, -4), (0, 6)], 0), _forma(0, [(-12, 6), (12, 6)], 0, 3),
+             _forma(0, [(-12, 13), (12, 13)], 0, 3), _forma(0, [(0, 13), (0, 26)], 0), _forma(0, [(-10, 26), (10, 26)], 0, 2)]
+    elif tipo == "contatora":
+        w, h = 14, 20
+        s = [_forma(0, [(0, -20), (0, -8)], 0), _forma(0, [(0, 9), (-10, -7)], 0, 2), _forma(0, [(0, 9), (0, 20)], 0)]
+    elif tipo == "capacitor":
+        w, h = 14, 20
+        s = [_forma(0, [(0, -20), (0, -4)], 0), _forma(0, [(-12, -4), (12, -4)], 0, 3), _forma(0, [(-12, 3), (12, 3)], 0, 3), _forma(0, [(0, 3), (0, 20)], 0)]
+    elif tipo == "motor":
+        w, h = 22, 22
+        s = [_forma(2, [(-22, -22), (22, 22)]), _texto("M", -5, 10), _texto("3~", 8, 7)]
+    else:
+        w, h = 50 if tipo == "ahf" else 48, 28
+        s = [_forma(1, [(-w, -h), (w, h)], {"inversor": AZUL, "ahf": VERDE}.get(tipo, AMARELO))]
+        n = len(linhas)
+        s += [_texto(t, int((k - (n - 1) / 2) * 15), 8 if k == 0 else 7, 0x800000 if k == 0 else 0) for k, t in enumerate(linhas)]
+    borda = {"trafo": 26, "cabo": 16, "rede": 16, "motor": 22, "passivo": 34}.get(tipo, h)
+    for k, (x, y) in enumerate(pinos, 1):
+        s.insert(0, _forma(0, [(x, y), (x, borda if y > 0 else -borda)], 0, 3, k))
+    return "".join(s), w, max([h] + [abs(y) for _x, y in pinos])
+
+
+# ------------------------------------------------------------------------------------------------ divisão em equipamentos
+_NO_AHF = re.compile(r"(VAF|IM|A1|AC|AO|CF|NCF|YP|YQ|YO|YN|SP|SO|SN|XU|XL)([ABC]?)(\d?)$")      # nós internos de um módulo do AHF/SVG
+
+
+def _modulo(ns):
+    """Nº do módulo do filtro ativo (0 = primeiro, sem sufixo) ou None."""
+    for x in ns:
+        m = _NO_AHF.match(x)
+        if m:
+            return int(m.group(3) or 0)
+    return None
+
+
+_DRV = re.compile(r"(DV|RC|DCP|DCN|DCQ|JI|OI|CX|CY|DU|NCX)(\d?)$|DP2(\d)$|(DCP2)$")
+_PASSIVO = re.compile(r"(PF|PG|PN)(\d)")
+
+
+def _vazio():
+    return dict(el=[], f14=[], f60=[], tacs=[], tin=[])
+
+
+def dividir(d, el, bases) -> Dict[tuple, Dict[str, Any]]:
+    """{(tipo, índice): elementos} pelos nomes dos nós que a própria plataforma dá no deck. Nó desconhecido = erro (nunca some do desenho)."""
+    sk = re.compile(r"[ABC]SK$")                             # nó do meio da escada de efeito pelicular do cabo que chega em <nó>
+    nb = lambda n: sk.sub("", n) if sk.search(n) else (R._base(n, bases) or n)
+    todos = {nb(n) for g in el for n in (g["n1"], g.get("n2", "")) if n}
+    com_xb, unico = "XB" in todos, "DV" in todos
+    out: Dict[tuple, Dict[str, Any]] = {}
+    num = lambda x: int(x or 1)
+    nfd = 0
+    for g in el:
+        a, b = nb(g["n1"]), nb(g.get("n2", ""))
+        ns = [x for x in (a, b) if x]
+        ks = lambda padrao: next((num(re.fullmatch(padrao, x).group(1)) for x in ns if re.fullmatch(padrao, x)), None)
+        pele = any(sk.search(n) for n in (g["n1"], g.get("n2", "")))
+        if _modulo(ns) is not None:
+            ch = ("ahf", _modulo(ns))
+        elif "XB" in ns or (com_xb and "BUS" in ns and (pele or len(ns) == 1)):
+            ch = ("cabo_ahf", 0)
+        elif any(_PASSIVO.match(x) for x in ns):
+            ch = ("passivo", int(next(_PASSIVO.match(x) for x in ns if _PASSIVO.match(x)).group(2)))
+        elif g["tipo"] == "med3" and set(ns) <= {"TR", "BUS", "FD"}:
+            ch = ("tc", b)
+        elif ns == ["SRC"] or set(ns) == {"SRC", "MT"} or ns == ["MT"]:
+            ch = ("rede", 0)
+        elif any(re.fullmatch(r"T\d", x) for x in ns):
+            ch = ("cabo_t" if "TJ" in ns else "trafo", ks(r"T(\d)"))
+        elif set(ns) <= {"TJ", "TR"} and "TJ" in ns:
+            ch = ("cabo_g", 0)
+        elif set(ns) <= {"SRC", "MT", "TR"}:                 # um trafo só, sem cabo próprio: da fonte à barra
+            ch = ("trafo", 1)
+        elif ns == ["FD"]:                                   # capacitância do início de cada cabo de entrada, na ordem do deck
+            nfd += 1
+            ch = ("cabo_e", nfd)
+        elif pele or (any(re.fullmatch(r"DV\d?", x) for x in ns) and not any(re.fullmatch(r"RC\d?", x) for x in ns)):
+            ch = ("cabo_e", ks(r"DV(\d?)"))
+        elif "MO" in ns or ns == ["MC"]:                    # inversor equivalente: OI-MO-MC é o cabo do motor
+            ch = ("cabo_m", 1)
+        elif any(re.match(r"NMOT|EM\d?$", x) for x in ns) and not any(re.match(r"K\d", x) for x in ns):
+            ch = ("motor", num(re.search(r"(?:NMOT|EM)(\d?)", " ".join(ns)).group(1)))
+        elif any(re.match(r"K\d", x) for x in ns):
+            k = next(x for x in ns if re.match(r"K\d", x))
+            ch = ("cabo_m", num(k[1] if len(k) == 4 else ""))
+        elif any(_DRV.match(x) for x in ns):
+            m = next(_DRV.match(x) for x in ns if _DRV.match(x))
+            ch = ("inversor", 1 if unico else num(m.group(2) or m.group(3)))      # um inversor só: DCP2 é o 2º nó do link, não o inversor 2
+        else:
+            raise ValueError(f"unifilar: elemento sem equipamento {g}")
+        if ch[1] is None:
+            raise ValueError(f"unifilar: elemento sem equipamento {g}")
+        out.setdefault(ch, _vazio())["el"].append(g)
+    for tr in d["trafos"]:
+        out.setdefault(("trafo", int(tr["nome"][1])), _vazio()).setdefault("trafos", []).append(tr)
+    for f in d["f14"]:
+        out.setdefault(("rede", 0) if f["no"][:-1] == "SRC" else ("motor", num(re.sub(r"\D", "", f["no"]))), _vazio())["f14"].append(f)
+    for f in d["f60"]:
+        out[("motor", num(re.sub(r"\D", "", f["no"])))]["f60"].append(f)
+    n_inv = sum(t == "inversor" for t, _k in out)
+    ini = next((i for i, (n, _e) in enumerate(d["tacs98"]) if re.fullmatch(r"FSV\d?", n)), len(d["tacs98"]))
+    comum = out.setdefault(("controle", 0), _vazio())
+    for i, (n, e) in enumerate(d["tacs98"]):
+        m = re.search(r"\d", n)
+        k = 1 if unico else num(m.group() if m else "")
+        alvo = comum if i < ini or not (m or n_inv == 1) else out[("motor" if n.startswith("EM") else "inversor", k)]
+        alvo["tacs"].append((len(d["tacs_in"]) + i + 1, n, e))
+    for i, (tp, n) in enumerate(d["tacs_in"]):
+        m = re.search(r"\d", n)
+        out[("inversor", 1 if unico else num(m.group() if m else ""))]["tin"].append((i + 1, tp, n))
+    if d["models"]:                                          # medição, referência e pulsos dos módulos: texto do MODELS inteiro, na ordem do deck
+        out[("ctrl_ahf", 0)] = dict(_vazio(), cartoes=[("1", d["tacs27"]), ("2", d["models"][1:-1])])
+    if not comum["tacs"]:
+        del out[("controle", 0)]
+    return out
+
+
+def _interior(b, bases, externos) -> List[str]:
+    """Objetos de dentro do grupo; o primeiro pino de cada nó externo leva Inherited = posição do nó no grupo."""
+    D = _Desenho()
+    X0, y = 4000, 4000
+    for j, (o, tp, n) in enumerate(b["tin"]):
+        D.comp("EMTP_OUT", X0 + 110 * j, y, R._nos("EMTP_OUT", {"Probe": n}), R._dados("EMTP_OUT", Type=tp, T_sta=-1, T_sto=1000), caption=n, ordem=o)
+    y += 90 if b["tin"] else 0
+    for j, (o, n, e) in enumerate(b["tacs"]):
+        D.comp("FORTRAN1", X0 + 110 * (j % 8), y + 90 * (j // 8), [dict(nome="OUT", valor=n, px=0, py=20, kind=None)], [("Type", "Use 98", "98")],
+               caption=n, ordem=o, datastring=e, comentario=f"TACS 98 {n} = {e}")
+    y += 90 * ((len(b["tacs"]) + 7) // 8) + 100
+    if b["el"]:
+        fontes = [f["no"] for f in b["f14"]] or [externos[0]]
+        y = R.desenhar_rede(D, b["el"], bases, fontes, X0, y, BARRAS=())
+    for j, tr in enumerate(b.get("trafos", [])):             # transformador saturável pronto do ATP (SATTRAFO1), uma unidade por fase
+        nos, val = {}, dict(Io=tr["io"], Fo=tr["fo"], Rmag=tr["rmag"], NumWind=len(tr["enr"]), RMS=0)
+        for w, (p, q, r, l, v) in enumerate(tr["enr"], 1):
+            nos.update({f"Pw{w}": p, f"Nw{w}": q})
+            val.update({f"Rw{w}": r, f"Lw{w}": l, f"Vw{w}": v})
+        usa = [f"{c}w{w}" for w in range(1, len(tr["enr"]) + 1) for c in "PN"]
+        D.comp("SATTRAFO1", X0 + 140 * (j % 3), y + 160 + 100 * (j // 3),
+               R._nos("SATTRAFO1", nos, terra=[n for n in usa if not nos[n]], off=[n["nome"] for n in R.biblioteca()["SATTRAFO1"]["nos"] if n["nome"] not in usa]),
+               R._dados("SATTRAFO1", **val), caption=tr["nome"], nonlin=tr["curva"])
+    for j, f in enumerate(b["f14"]):
+        D.comp("AC1PH", X0 + 90 * (j % 9), y + 100 + 90 * (j // 9), R._nos("AC1PH", {"AC": f["no"]}),
+               R._dados("AC1PH", **{"U/I": -1 if f["corrente"] else 0, "Amplitude": f["amp"], "Frequency": f["f"], "Pha": f["fase"], "A1": 0,
+                                    "TStart": f["t0"], "TStop": f["t1"]}), angulo=90, caption=f"{f['no']} {f['f']:.0f}Hz")
+    for j, f in enumerate(b["f60"]):
+        D.comp("TACSSOUR", X0 + 90 * j, y + 100, R._nos("TACSSOUR", {"TACS": f["no"]}),
+               R._dados("TACSSOUR", **{"U/I": -1 if f["corrente"] else 0, "TStart": f["t0"], "TStop": f["t1"]}), angulo=90, caption=f["no"])
+    for j, (tipo, txt) in enumerate(b.get("cartoes", [])):
+        D.comp("ADDITIONAL", X0 + 100 * j, y, [], [("Kind", "", tipo)], datastring="\n".join(txt),
+               comentario={"1": "Comandos das chaves (saidas do MODELS, tipo 27)", "2": "Controle do filtro ativo em MODELS"}[tipo])
+    for k, n in enumerate(externos):                         # nó externo usado só por fase dentro do bloco: divisor trifásico pronto do ATPDraw
+        if not any(n in (R._base(g["n1"], bases) or g["n1"], R._base(g.get("n2", ""), bases) or g.get("n2", "")) and g["tipo"] in ("rlc3", "rlcy3", "med3") and not g.get("incompleto")
+                   for g in b["el"]):
+            D.comp("SPLITTER", X0 - 300, 4000 + 60 * k, [dict(nome="IN", valor=n, fases=3, px=-20, py=0)] +
+                   [dict(nome=f"OUT{p}", valor=n + p, px=20, py=q) for p, q in zip("ABC", (-10, 0, 10))], [])
+    for j, (n, f3) in enumerate(b.get("tensoes", [])):       # tensões de nó que a plataforma também grava
+        D.comp("PROBE_V", X0 - 500, 4000 + 60 * j, [dict(nome="OUT", valor=n, fases=3 if f3 else 1, px=0, py=20)],
+               [("Scale", "/pu", "1"), ("Freq", "Hz", "60"), ("Time", "sec", "0")], extra=' NumPhases="3"' if f3 else "", probe=True, fases_probe=3 if f3 else 1)
+    linhas = "\n".join(D.serializar()).split("\n")
+    for k, n in enumerate(externos, 1):
+        i = next(i for i, l in enumerate(linhas) if f'Value="{n}" UserNamed="true" NumPhases="3"' in l)
+        linhas[i] = linhas[i].replace("/>", f' Inherited="{k}"/>')
+    return linhas                                            # sem recuo: os cartões do ADDITIONAL (MODELS, tipo 27) dependem da coluna
+
+
+def _grupo(x, y, ident, tipo, linhas, pinos, interior, comentario="", ordem=0) -> List[str]:
+    """pinos = [(nome, px, py)] em ordem."""
+    ic, w, h = _simbolo(tipo, linhas, [(px, py) for _n, px, py in pinos])
+    s = [f'    <comp Name="GROUP" Id={quoteattr(ident)}>', f'      <comp_content{f" Order={chr(34)}{ordem}{chr(34)}" if ordem else ""} PosX="{x}" PosY="{y}" HighRes="false" Icon="vector">']
+    s += [f'        <node Name="{n}" Value="{n}" UserNamed="true" NumPhases="3" Kind="1" PosX="{px}" PosY="{py}" NamePosX="6" NamePosY="0"/>' for n, px, py in pinos]
+    s.append(f'        <icon BRectTop="{-h}" BRectLeft="{-w}" BRectBottom="{h}" BRectRight="{w}" ExtPX="0" ExtPY="0">{ic}</icon>')
+    if comentario:
+        s.append(f"        <comment>{escape(_asc(comentario))}</comment>")
+    return s + ["      </comp_content>", "      <objects>"] + interior + ["      </objects>", "    </comp>"]
+
+
+def _ordem(b) -> int:
+    """Ordem do bloco no arquivo do ATP = a do primeiro TACS dele no deck (as expressões têm de sair na mesma sequência)."""
+    return min([o + 1 for o, *_r in b["tacs"]] or [0])
+
+
+def _nota(x, y, t, tam=9, estilo=0, cor=0) -> List[str]:
+    return ["    <text>", f'      <text_content PosX="{x}" PosY="{y}" FontName="Arial" FontSize="{tam}" FontStyle="{estilo}" Color="{cor}" Orientation="0" '
+            f'BckCol="16777215" FrmCol="16777215">{escape(_asc(t))}</text_content>', "    </text>"]
+
+
+def _tensoes(d, bl, bases, fora) -> None:
+    """Põe no bloco que tem o nó a sonda de cada tensão gravada pela plataforma (menos as já postas no desenho)."""
+    feito = set(fora)
+    for n in d["saidas"]:
+        nb = R._base(n, bases)
+        f3 = bool(nb) and all(nb + k in d["saidas"] for k in "ABC")
+        nome = nb if f3 else n
+        if nome in feito:
+            continue
+        feito.add(nome)
+        dono = next((b for b in bl.values() for g in b["el"] if n in (g["n1"], g.get("n2")) or (nb and nb in (g["n1"], g.get("n2")))), None)
+        if dono is not None:
+            dono.setdefault("tensoes", []).append((nome, f3))
+
+
+# ------------------------------------------------------------------------------------------------ desenho
+def gerar_unifilar(deck, arquivo: str, titulo: str = "", rot: Dict[str, str] | None = None) -> str:
+    """Grava o .xml do ATPDraw. rot = textos: rede, trafo1.., cabo_t1.., cabo_g, barra, inversor, cabo_e, cabo_m, motor."""
+    rot = rot or {}
+    d = R.ler_deck(deck["texto"] if isinstance(deck, dict) else str(deck))
+    el, bases = R.agrupar(d)
+    if any(re.fullmatch(r"K0\dA", c[1]) and c[0] == "BUSA" for c in d["swt"]):
+        return _banco(d, el, bases, arquivo, titulo, rot)
+    if any(f["no"][:-1] == "VL" for f in d["f60"]):
+        return _senoidal(d, el, bases, arquivo, titulo, rot)
+    bl = dividir(d, el, bases)
+    _tensoes(d, bl, bases, ["BUS"])
+    D, s, notas = _Desenho(), [], []
+    feito = set()
+    inv = sorted(k for t, k in bl if t == "inversor")
+    tra = sorted(k for t, k in bl if t == "trafo")
+    PX, XI = 220, 3200
+    cx = XI + PX * (len(inv) - 1) // 40 * 20
+
+    def grupo(ch, x, y, tipo, linhas, ext, hp=40, obs=""):
+        pinos = [(ext[0], 0, -hp)] + ([(ext[1], 0, hp)] if len(ext) > 1 else [])
+        if ch[0] == "rede":
+            pinos = [(ext[0], 0, hp)]
+        s.extend(_grupo(x, y, _asc(f"{ch[0]}{ch[1] or ''}").upper()[:10], tipo, linhas, pinos, _interior(bl[ch], bases, ext), obs, _ordem(bl[ch])))
+        for _n, px, py in pinos:
+            D.pontos.add((x + px, y + py))
+        feito.add(ch)
+
+    def medidor(ch, x, y):
+        g = bl[ch]["el"][0]
+        D.comp("PROBE_I", x, y, R._nos("PROBE_I", {"IN": g["n1"], "OUT": g["n2"]}, {"IN": 3, "OUT": 3, "CURR": 3}, off=("CURR",)),
+               R._dados("PROBE_I", SCALE=1, FREQ=60, TIME=0), angulo=270, extra=' NumPhases="3"', probe=True)
+        feito.add(ch)
+    y = 3000
+    nos = {x for g in el for x in (R._base(g["n1"], bases) or g["n1"], R._base(g.get("n2", ""), bases) or g.get("n2", ""))} | {"SRC"}
+    n_mt = "MT" if "MT" in nos or d["trafos"] else "SRC"
+    n_ab = "XB" if "XB" in nos else "BUS"
+    n_mot = lambda k: "MC" if "MC" in nos else f"EM{suf[k]}"
+    suf = {k: (str(k) if f"DV{k}" in nos else "") for k in inv}
+    cabo_t = ("cabo_t", 1) in bl
+    n_sec = lambda k: f"T{k}" if cabo_t else "TR"
+    grupo(("rede", 0), cx, y, "rede", [], [n_mt])
+    notas += _nota(cx + 30, y - 12, rot.get("rede", "Rede da concessionaria (MT)"))
+    y1 = y + 60
+    D.fio(cx, y + 40, cx, y1)
+    xt = [cx + 20 * round((i - (len(tra) - 1) / 2) * 260 / 20) for i in range(len(tra))]
+    D.fio(min(xt), y1, max(xt), y1)
+    for x, k in zip(xt, tra):
+        D.fio(x, y1, x, y1 + 20)
+        grupo(("trafo", k), x, y1 + 60, "trafo", [], [n_mt, n_sec(k)])
+        notas += _nota(x + 24, y1 + 48, rot.get(f"trafo{k}", rot.get("trafo", f"Trafo {k}")))
+        D.fio(x, y1 + 100, x, y1 + 120)
+        if cabo_t:
+            grupo(("cabo_t", k), x, y1 + 150, "cabo", [], [f"T{k}", "TJ" if ("cabo_g", 0) in bl else "TR"], 30)
+            notas += _nota(x + 14, y1 + 142, rot.get(f"cabo_t{k}", "Cabos do secundario"), 8)
+            D.fio(x, y1 + 180, x, y1 + 200)
+        else:
+            D.fio(x, y1 + 120, x, y1 + 200)
+    y2 = y1 + 200
+    D.fio(min(xt), y2, max(xt), y2)
+    D.fio(cx, y2, cx, y2 + 20)
+    if ("cabo_g", 0) in bl:
+        grupo(("cabo_g", 0), cx, y2 + 50, "cabo", [], ["TJ", "TR"], 30)
+        notas += _nota(cx + 14, y2 + 42, rot.get("cabo_g", "Barramento ate o QGBT"), 8)
+    else:
+        D.fio(cx, y2 + 20, cx, y2 + 80)
+    medidor(("tc", "BUS"), cx, y2 + 100)
+    notas += _nota(cx + 24, y2 + 92, "TC geral (carga + filtro)", 8, 0, 0x0000C0)
+    y3 = y2 + 140
+    x_e, x_d = XI - 100, XI + PX * (len(inv) - 1) + 100
+    mod = sorted(k for t, k in bl if t == "ahf")
+    paineis = rot.get("paineis") or ([("AHF", len(mod))] if mod else [])          # [(nome do painel, nº de módulos)]
+    pas = sorted(k for t, k in bl if t == "passivo")
+    PM, XM = 120, x_d + 120 + 120 * len(pas)
+    for i, k in enumerate(pas):                              # filtros passivos pendurados na barra
+        x = x_d + 100 + 120 * i
+        D.fio(x, y3, x, y3 + 20)
+        grupo(("passivo", k), x, y3 + 60, "passivo", [], ["BUS"])
+        notas += _nota(x + 20, y3 + 44, rot.get(f"passivo{k}", rot.get("passivo", f"Filtro {k + 1}")), 8)
+    x_d = x_d + 100 + 120 * (len(pas) - 1) if pas else x_d
+    if mod:
+        x_d = XM + PM * (len(mod) - 1) + 80 * (len(paineis) - 1)
+    D.fio(cx, y2 + 120, cx, y3)
+    D.fio(x_e, y3, x_d, y3)                                   # barra geral
+    D.sonda_v(x_e, y3, "BUS")
+    notas += _nota(x_e + 20, y3 - 22, rot.get("barra", "QGBT - barra 380 V"), 10, 1)
+    medidor(("tc", "FD"), cx, y3 + 40)
+    D.fio(cx, y3, cx, y3 + 20)
+    notas += _nota(cx + 24, y3 + 32, "TC da carga", 8, 0, 0x0000C0)
+    if n_ab == "XB" and len(paineis) > 1:
+        raise ValueError("unifilar: um cabo so para mais de um painel do AHF")
+    ini = 0
+    for ip, (nome, nm) in enumerate(paineis):                 # cada painel: descida da barra, barra do painel e os módulos em paralelo
+        xs = [XM + PM * i + 80 * ip for i in range(ini, ini + nm)]
+        xp = xs[0] + (xs[-1] - xs[0]) // 40 * 20
+        yp = y3 + 80
+        if n_ab == "XB":                                     # cabo entre a barra e o painel do filtro
+            yp = y3 + 120
+            D.fio(xp, y3, xp, y3 + 20)
+            grupo(("cabo_ahf", 0), xp, y3 + 50, "cabo", [], ["BUS", "XB"], 30)
+            notas += _nota(xp + 14, y3 + 42, rot.get("cabo_ahf", "Cabo do filtro"), 8)
+            D.fio(xp, y3 + 80, xp, yp)
+        else:
+            D.fio(xp, y3, xp, yp)
+        D.fio(xs[0], yp, xs[-1], yp)
+        notas += _nota(xs[0], yp - 22, nome, 9, 1)
+        for x, k in zip(xs, mod[ini:ini + nm]):
+            D.fio(x, yp, x, yp + 20)
+            grupo(("ahf", k), x, yp + 60, "ahf", [f"MODULO {k + 1}"] + rot.get("modulo", "ponte 3 niveis|LCL").split("|"), [n_ab])
+        ini += nm
+    if ("ctrl_ahf", 0) in bl:
+        s.extend(_grupo(XM, y3 + 280, "CTRLAHF", "controle", ["CONTROLE", "MODELS"], [], _interior(bl[("ctrl_ahf", 0)], bases, [])))
+        feito.add(("ctrl_ahf", 0))
+        notas += _nota(XM + 60, y3 + 266, rot.get("ctrl_ahf", "Controle dos modulos (MODELS)\nLe o TC geral, a tensao da barra e a corrente de cada modulo"), 8)
+    y4 = y3 + 80
+    D.fio(cx, y3 + 60, cx, y4)
+    D.fio(XI, y4, XI + PX * (len(inv) - 1), y4)
+    for i, k in enumerate(inv):
+        x, yy = XI + PX * i, y4
+        D.fio(x, yy, x, yy + 20)
+        grupo(("cabo_e", k), x, yy + 50, "cabo", [], ["FD", f"DV{suf[k]}"], 30)
+        notas += _nota(x + 14, yy + 42, rot.get("cabo_e", "Cabo de entrada"), 8)
+        D.fio(x, yy + 80, x, yy + 100)
+        grupo(("inversor", k), x, yy + 140, "inversor", [f"INVERSOR {k}"] + rot.get("inversor", "6 pulsos").split("|"), [f"DV{suf[k]}"] + ([f"OI{suf[k]}"] if ("cabo_m", k) in bl else []))
+        if ("cabo_m", k) not in bl:
+            continue
+        D.fio(x, yy + 180, x, yy + 200)
+        grupo(("cabo_m", k), x, yy + 230, "cabo", [], [f"OI{suf[k]}", n_mot(k)], 30)
+        notas += _nota(x + 14, yy + 222, rot.get("cabo_m", "Cabo do motor"), 8)
+        D.fio(x, yy + 260, x, yy + 280)
+        grupo(("motor", k), x, yy + 320, "motor", [], [n_mot(k)])
+        notas += _nota(x - 36, yy + 346, rot.get("motor", "Motor"), 8)
+    if ("controle", 0) in bl:
+        s[:0] = _grupo(x_e - 60, y4 + 140, "PWMCOMUM", "controle", ["CONTROLE", "PWM comum"], [], _interior(bl[("controle", 0)], bases, []), "", 1)
+        feito.add(("controle", 0))
+    if set(bl) - feito:
+        raise ValueError(f"unifilar: equipamentos sem lugar no desenho: {sorted(set(bl) - feito)}")
+    if titulo:
+        notas += _nota(x_e - 60, 2960, titulo, 12, 1)
+    return _gravar(d, s, D, notas, arquivo, x_e - 120, 2940)
+
+
+def _gravar(d, s, D, notas, arquivo, tx, ty) -> str:
+    notas = notas + _nota(tx + 60, ty + 45, "Para rodar: marcar 'Skip Same node name test' (aba Simulation) e apertar F2", 8, 0, 0x808080)
+    x = ['<?xml version="1.0"?>', '<project Application="ATPDraw" Version="7" VersionXML="1">',
+         f'  <header Timestep="{_g(d["dt"])}" Tmax="{_g(d["tmax"])}" XOPT="0" COPT="0" EPSILN="1E-12" SysFreq="60" TopLeftX="{tx}" TopLeftY="{ty}">',
+         f'    <header_output IOUT="999999" IPLOT="{d["iplot"]}" ICAT="1" MEMSAVE="0" AutoError="true" AutoCode="1" IDOUBLE="1" KSSOUT="0" MAXOUT="1"/>',
+         '    <header_format SORT_C="true" SORT_O="true" SORT_X="false" FORCE_V="false" AutoPath="false" AutoCode="1" ExactPE="false" PL4Comments="false" '
+         f'TACSHybrid="{"true" if d["hibrido"] else "false"}"/>', '    <header_um INITUM="0" INPU="0" ICOMP="1"/>', "  </header>", "  <objects>"]
+    x += s + D.serializar() + notas + ["  </objects>", '  <variables NumSim="1" IOPCVP="0" UseParser="false"/>', "</project>", ""]
+    with open(arquivo, "w", encoding="utf-8", newline="\r\n") as fh:
+        fh.write("\n".join(x))
+    return arquivo
+
+
+def dividir_senoidal(d, el, bases) -> Dict[tuple, Dict[str, Any]]:
+    """Filtro senoidal: inversor (fontes PWM em VL) - TC - reator LI-CP - capacitores - cabo C01... - TC - motor MI."""
+    nb = lambda n: R._base(n, bases) or n
+    out: Dict[tuple, Dict[str, Any]] = {}
+    for g in el:
+        ns = [x for x in (nb(g["n1"]), nb(g.get("n2", ""))) if x]
+        if g["tipo"] == "med3":
+            ch = ("tc", ns[-1])
+        elif set(ns) == {"LI", "CP"}:
+            ch = ("reator", 0)
+        elif any(x.startswith("KM") or x in ("NCF", "CD") for x in ns):
+            ch = ("capacitor", 0)
+        elif "MI" in ns or ns == ["NMOT"]:
+            ch = ("motor", 1)
+        elif all(re.fullmatch(r"C\d+|CP|MT", x) for x in ns):
+            ch = ("cabo_m", 1)
+        else:
+            raise ValueError(f"unifilar senoidal: elemento sem equipamento {g}")
+        out.setdefault(ch, _vazio())["el"].append(g)
+    inv = out.setdefault(("inversor", 1), _vazio())
+    inv["f60"], inv["tin"] = list(d["f60"]), [(i + 1, tp, n) for i, (tp, n) in enumerate(d["tacs_in"])]
+    inv["tacs"] = [(len(d["tacs_in"]) + i + 1, n, e) for i, (n, e) in enumerate(d["tacs98"])]
+    out.setdefault(("motor", 1), _vazio())["f14"] = list(d["f14"])
+    return out
+
+
+def _senoidal(d, el, bases, arquivo, titulo, rot) -> str:
+    bl = dividir_senoidal(d, el, bases)
+    _tensoes(d, bl, bases, ["CP"])
+    nos = {R._base(n, bases) or n for g in el for n in (g["n1"], g.get("n2", "")) if n}
+    D, s, notas, x, y = _Desenho(), [], [], 3400, 3000
+
+    def grupo(ch, y, tipo, linhas, ext, hp):
+        pinos = [(n, 0, p) for n, p in zip(ext, hp)]
+        s.extend(_grupo(x, y, _asc(ch[0]).upper()[:10], tipo, linhas, pinos, _interior(bl.pop(ch), bases, ext), "", 0))
+
+    def tc(ch, y, nota):
+        g = bl.pop(ch)["el"][0]
+        D.comp("PROBE_I", x, y, R._nos("PROBE_I", {"IN": g["n1"], "OUT": g["n2"]}, {"IN": 3, "OUT": 3, "CURR": 3}, off=("CURR",)),
+               R._dados("PROBE_I", SCALE=1, FREQ=60, TIME=0), angulo=270, extra=' NumPhases="3"', probe=True)
+        notas.extend(_nota(x + 24, y - 8, nota, 8, 0, 0x0000C0))
+    notas += _nota(x - 220, y - 100, titulo, 12, 1)
+    grupo(("inversor", 1), y, "inversor", ["INVERSOR"] + rot.get("inversor", "PWM").split("|"), ["VL"], [40])
+    D.fio(x, y + 40, x, y + 60)
+    tc(("tc", "LI"), y + 80, "TC na saida do inversor")
+    D.fio(x, y + 100, x, y + 120)
+    grupo(("reator", 0), y + 160, "cabo", [], ["LI", "CP"], [-40, 40])
+    notas += _nota(x + 14, y + 152, rot.get("reator", "Reator do filtro senoidal"), 8)
+    D.fio(x, y + 200, x, y + 220)
+    D.fio(x, y + 220, x, y + 240)
+    if ("capacitor", 0) in bl:
+        xc = x + 200
+        D.fio(x, y + 220, xc, y + 220)
+        D.fio(xc, y + 220, xc, y + 240)
+        s.extend(_grupo(xc, y + 280, "CAPACITOR", "capacitor", [], [("CP", 0, -40)], _interior(bl.pop(("capacitor", 0)), bases, ["CP"])))
+        notas += _nota(xc + 20, y + 268, rot.get("capacitor", "Capacitores do filtro senoidal"), 8)
+    D.sonda_v(x, y + 220, "CP")
+    fim = "MT" if "MT" in nos else "MI"
+    grupo(("cabo_m", 1), y + 280, "cabo", [], ["CP", fim], [-40, 40])
+    notas += _nota(x + 14, y + 272, rot.get("cabo_m", "Cabo do motor"), 8)
+    D.fio(x, y + 320, x, y + 340)
+    if ("tc", "MI") in bl:
+        tc(("tc", "MI"), y + 360, "TC no motor")
+        D.fio(x, y + 380, x, y + 400)
+    else:
+        D.fio(x, y + 340, x, y + 400)
+    grupo(("motor", 1), y + 440, "motor", [], ["MI"], [-40])
+    notas += _nota(x + 30, y + 432, rot.get("motor", "Motor"), 8)
+    if bl:
+        raise ValueError(f"unifilar senoidal: equipamentos sem lugar no desenho: {sorted(bl)}")
+    return _gravar(d, s, D, notas, arquivo, x - 260, y - 120)
+
+
+def _banco(d, el, bases, arquivo, titulo, rot) -> str:
+    """Banco de capacitores por estágios (transitórios): rede - barra - contatora K0i - reator - capacitores em cada estágio."""
+    bl: Dict[tuple, Dict[str, Any]] = {}
+    for g in el:
+        ns = [R._base(n, bases) or n for n in (g["n1"], g.get("n2", "")) if n]
+        m = re.search(r"[KL]0(\d)", " ".join(ns))
+        if "SRC" in ns:
+            ch = ("rede", 0)
+        elif m and g["tipo"] == "swt":
+            ch = ("contatora", int(m.group(1)))
+        elif m and any(n.startswith("K") for n in ns):
+            ch = ("reator", int(m.group(1)))
+        elif m:
+            ch = ("capacitor", int(m.group(1)))
+        else:
+            raise ValueError(f"unifilar do banco: elemento sem equipamento {g}")
+        bl.setdefault(ch, _vazio())["el"].append(g)
+    for f in d["f14"]:
+        bl.setdefault(("rede", 0) if f["no"].startswith("SRC") else ("carga", 0), _vazio())["f14"].append(f)
+    _tensoes(d, bl, bases, ["BUS"])
+    est = sorted(k for t, k in bl if t == "contatora")
+    D, s, notas, X, y, P = _Desenho(), [], [], 3200, 3000, 160
+    cx = X + P * (len(est) - 1) // 40 * 20
+
+    def grupo(ch, x, y, tipo, linhas, ext, hp):
+        s.extend(_grupo(x, y, _asc(f"{ch[0]}{ch[1] or ''}").upper()[:10], tipo, linhas, [(n, 0, p) for n, p in zip(ext, hp)], _interior(bl.pop(ch), bases, ext)))
+    grupo(("rede", 0), cx, y, "rede", [], ["BUS"], [40])
+    notas += _nota(cx + 30, y - 12, rot.get("rede", "Rede + transformador (secundario)"))
+    yb = y + 80
+    D.fio(cx, y + 40, cx, yb)
+    D.fio(X - 60, yb, X + P * (len(est) - 1) + 100, yb)
+    D.sonda_v(X - 60, yb, "BUS")
+    notas += _nota(X - 40, yb - 22, rot.get("barra", "Barra do banco"), 10, 1)
+    if ("carga", 0) in bl:
+        xc = X + P * (len(est) - 1) + 100
+        D.fio(xc, yb, xc, yb + 20)
+        grupo(("carga", 0), xc, yb + 60, "controle", ["CARGA", "harmonicas"], ["BUS"], [-40])
+    for i, k in enumerate(est):
+        x, n = X + P * i, f"0{k}"
+        D.fio(x, yb, x, yb + 20)
+        grupo(("contatora", k), x, yb + 60, "contatora", [], ["BUS", "K" + n], [-40, 40])
+        notas += _nota(x + 14, yb + 52, f"K{k}", 9)
+        D.fio(x, yb + 100, x, yb + 120)
+        grupo(("reator", k), x, yb + 160, "cabo", [], ["K" + n, "L" + n], [-40, 40])
+        notas += _nota(x + 14, yb + 152, rot.get(f"reator{k}", rot.get("reator", f"Reator {k}")), 8)
+        D.fio(x, yb + 200, x, yb + 220)
+        grupo(("capacitor", k), x, yb + 260, "capacitor", [], ["L" + n], [-40])
+        notas += _nota(x + 18, yb + 252, rot.get(f"capacitor{k}", rot.get("capacitor", f"Capacitor {k}")), 8)
+    notas += _nota(X - 60, y - 60, titulo, 12, 1)
+    if bl:
+        raise ValueError(f"unifilar do banco: equipamentos sem lugar no desenho: {sorted(bl)}")
+    return _gravar(d, s, D, notas, arquivo, X - 120, y - 80)
+
+
+def ao_lado(texto: str, xml: str, titulo: str = "", resumo=None) -> str:
+    """Ponto único da plataforma (REQ-SIM-011/012): unifilar em blocos conferido; se a rede tiver nó que o unifilar não conhece, o
+    esquema completo (fsen.atpdraw_rede). Textos dos equipamentos: <nome>_rotulos.json ao lado (editável). Devolve qual desenho saiu."""
+    import json
+    import os
+    rot, arq = {}, re.sub(r"(_ATPDraw)?\.xml(\.novo)?$", "", xml) + "_rotulos.json"
+    if os.path.exists(arq):
+        with open(arq, encoding="utf-8") as h:
+            rot = json.load(h)
+    try:
+        gerar_unifilar(texto, xml, rot.get("titulo", titulo), rot)
+        c = conferir(texto, xml)
+        if not c["ok"]:
+            raise ValueError(f"unifilar não conferiu com o deck: {c}")
+        return "unifilar"
+    except (ValueError, KeyError, StopIteration, NotImplementedError) as e:
+        if "TRANSFORMER" in texto:                           # o esquema antigo não tem o trafo pronto: melhor falhar do que sair incompleto
+            raise ValueError(f"unifilar: {type(e).__name__} {e}") from e
+        R.gerar_xml_rede(texto, xml, titulo, resumo or {})
+        c = R.conferir(texto, xml)
+        if not c["ok"]:
+            raise ValueError("o desenho não conferiu com o deck") from e
+        return "esquema"
+
+
+def curtos(objs) -> List[List[str]]:
+    """Nós de nomes diferentes que se encostam, no desenho e dentro de cada grupo."""
+    pai: Dict[Any, Any] = {}
+
+    def acha(p):
+        pai.setdefault(p, p)
+        while pai[p] != p:
+            p = pai[p]
+        return p
+    nomes, ruins = [], []
+    for o in objs:
+        if o.tag == "conn":
+            c = o.find("conn_content")
+            a, b = [(int(c.get(f"Pos{k}X")), int(c.get(f"Pos{k}Y"))) for k in (1, 2)]
+            pai[acha(a)] = acha(b)
+        elif o.tag == "comp":
+            c = o.find("comp_content")
+            for n in c.findall("node"):
+                if not n.get("Disabled"):
+                    rx, ry = _rot(int(n.get("PosX")), int(n.get("PosY")), int(c.get("Angle", 0)))
+                    nomes.append(((int(c.get("PosX")) + rx, int(c.get("PosY")) + ry), n.get("Value") or ("<terra>" if n.get("Ground") else "<sem nome>")))
+            if o.find("objects") is not None:
+                ruins += curtos(o.find("objects"))
+    g: Dict[Any, set] = {}
+    for p, v in nomes:
+        g.setdefault(acha(p), set()).add(v)
+    return ruins + [sorted(v) for v in g.values() if len(v) > 1]
+
+
+def conferir(deck, arquivo: str) -> Dict[str, Any]:
+    """Todo cartão do deck no desenho (contagem por tipo) e nenhum nó encostado, dentro e fora dos blocos."""
+    r = R.conferir(deck, arquivo)
+    dk = R.ler_deck(deck["texto"] if isinstance(deck, dict) else str(deck))
+    r["trafos"] = (len(dk["trafos"]), open(arquivo, encoding="utf-8").read().count('<comp Name="SATTRAFO1"'))
+    r["nos_encostados"] = curtos(ET.parse(arquivo).getroot().find("objects"))
+    r["ok"] = not r["nos_encostados"] and all(v[0] == v[1] for v in r.values() if isinstance(v, tuple))
+    return r

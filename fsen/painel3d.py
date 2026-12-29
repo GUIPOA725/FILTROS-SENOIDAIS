@@ -684,7 +684,7 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
             # cabos do cliente até o -Q0 (REQ-PNL-025): por cima (flange no teto) ou por baixo (flange na base)
             try:
                 from . import banco as _Bk
-                ce = _Bk.cabos_entrada(ped, _Bk.disjuntor_geral(ped, res)["In"])
+                ce = _Bk.cabos_entrada(ped, _Bk.disjuntor_geral(ped, res)["Ir"])
             except Exception:
                 ce = dict(paralelos=2, secao=240)
             dc = 1.15 * 1.128 * math.sqrt(ce["secao"]) + 2 * 2.2 + 4
@@ -708,7 +708,7 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
             p.append(dict(t="rotulo", g="frente", x=xu0 + 120, y=yf - 200, z=(H - 60) if cima else (BASE + 60),
                           txt=f"-X0 entrada {ce['paralelos']}×{ce['secao']} mm²/fase por {'CIMA' if cima else 'BAIXO'}"))
             ver.append(["Entrada de cabos", f"Cabos do cliente até o -Q0 por {'cima (flange no teto)' if cima else 'baixo (flange na base)'}: "
-                        f"{ce['paralelos']} × {ce['secao']} mm² por fase", f"{ce.get('Iz_total') or 0} A", f"≥ {ce.get('I', 0):.0f} A",
+                        f"{ce['paralelos']} × {ce['secao']} mm² por fase", f"{ce.get('Iz_total') or 0} A", f"≥ {ce.get('I', 0):.0f} A (ajuste Ir do -Q0)",
                         CK.texto(CK.check((ce.get("Iz_total") or 0) >= ce.get("I", 1), CK.utilizacao(ce.get("I", 1), ce.get("Iz_total") or 1)))])
             try:
                 from . import fabricantes as _FBr
@@ -783,7 +783,7 @@ def modelo(ped, res, gab, prot, inds=None, caps_cod=None, base=None):
         if i == 0:                                                                          # condutor PE do cliente → barra PE
             try:
                 from . import banco as _Bk
-                _ce = _Bk.cabos_entrada(ped, _Bk.disjuntor_geral(ped, res)["In"])
+                _ce = _Bk.cabos_entrada(ped, _Bk.disjuntor_geral(ped, res)["Ir"])
                 s_pe = max(16, _ce["paralelos"] * _ce["secao"] / 2 if _ce["secao"] > 35 else 16)
             except Exception:
                 s_pe = 120

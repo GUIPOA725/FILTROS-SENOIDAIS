@@ -927,3 +927,19 @@ Continuam pendentes porque só terceiros resolvem:
 - Decisão: pode publicar
 
 **Análise (v1.60.1):** corrigido o deck do AHF com referência vazia (`comp_harm=False`): escrevia `RMP*None` nos TACS e o ATP abortava; agora IR = DR = 0. Conferido: decks com referência iguais aos da v1.60.0 em três configurações e o caso CASAN "AHF sem injeção" roda (THDv 12,52 % = sem filtro; 2–2,5 kHz 4,5 → 5,2 V). Isso separa o efeito do hardware LCL (pequeno) do efeito do controle (injeção até a 50ª, 9,5 V). Caso de campo atualizado com o CFW-11 identificado (WEG), o indutor CC pela medição (1,5–3 %) e o capacitor CC por referência similar (ABB ACS880-04F 14–21 mF). REQ-PNL-033 "regrediu" pela mesma razão das versões anteriores (sem projeto de banco na verificação).
+
+## Revisão – v1.63.0 – 2026-12-29 12:25
+- Requisitos: 226 | APROVADO 141 | ATENÇÃO 57 | REPROVADO 28
+- Projetos conferidos: AHF-900A-380V_20261229_1215 (filtro ativo: AHF-900A-380V_20261229_1215 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-USO-002 MELHOROU (REPROVADO→APROVADO); REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-005 MELHOROU (REPROVADO→APROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: pode publicar
+
+## Revisão – v1.63.0 – 2026-12-29 12:37
+- Requisitos: 226 | APROVADO 139 | ATENÇÃO 55 | REPROVADO 32
+- Projetos conferidos: FHSBT-H5-7-11-375kvar-380V_20261229_0952
+- Mudanças: REQ-PUB-002 MELHOROU (ATENÇÃO→APROVADO); REQ-REL-001 REGREDIU (ATENÇÃO→REPROVADO); REQ-REL-002 MELHOROU (ATENÇÃO→APROVADO); REQ-REL-005 MELHOROU (ATENÇÃO→APROVADO); REQ-SIM-001 MELHOROU (ATENÇÃO→APROVADO); REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→REPROVADO); REQ-PNL-012 REGREDIU (ATENÇÃO→REPROVADO); REQ-PNL-013 REGREDIU (ATENÇÃO→REPROVADO); REQ-GER-011 MELHOROU (ATENÇÃO→APROVADO); REQ-PNL-028 MELHOROU (ATENÇÃO→APROVADO); REQ-PNL-034 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-002 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-004 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-005 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-006 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-015 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-016 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-017 REGREDIU (APROVADO→ATENÇÃO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): REQ-REL-001, REQ-PNL-033 | regredidos: REQ-REL-001, REQ-PNL-033, REQ-PNL-012, REQ-PNL-013
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-012, REQ-PNL-013, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004
+- Decisão: NÃO PUBLICAR

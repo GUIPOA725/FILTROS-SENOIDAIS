@@ -61,7 +61,7 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
 
     d.add_heading("1. Dados de entrada", 1)
     tab([("Tensão / frequência / ligação", f"{ped.tensao_v:g} V / {ped.freq_hz:g} Hz / {ped.fios}"),
-         ("Transformador", f"{ped.trafo_kva:g} kVA, Z = {_f(ped.trafo_z_pct)} %"),
+         ("Transformador", f"{ped.trafo_txt}, Z = {_f(ped.trafo_z_pct)} %"),
          ("Rede a montante", f"{ped.scc_rede_mva:g} MVA" if ped.scc_rede_mva else "barramento infinito"),
          ("Origem dos dados da carga", cg["origem"]),
          ("Ambiente / altitude", f"{ped.amb_c:g} °C / {ped.altitude_m:g} m"),
@@ -894,7 +894,7 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
              *_bloco_temperatura(ped, res, L),
              L("DADOS DO PROJETO", "PROJECT DATA"),
              f"- {L('Aplicação', 'Application')}: {app}, {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}, "
-             f"{L('transformador', 'transformer')} {ped.trafo_kva:g} kVA Z {ped.trafo_z_pct:g} %",
+             f"{L('transformador', 'transformer')} {ped.trafo_txt} Z {ped.trafo_z_pct:g} %",
              f"- {L('Carga', 'Load')}: {cg['P_kw']:.0f} kW, {L('FP de deslocamento', 'DPF')} {cg['fp_desl']:.2f}, THDi {cg['thdi']:.0f} %, "
              f"{L('corrente harmônica', 'harmonic current')} {cg['Ih']:.0f} A "
              f"({', '.join(f'h{h} {a:.0f} A' for h, a in list(cg['harm'].items())[:8])})",
@@ -1350,6 +1350,7 @@ def gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
     """v1.49.9: o pacote EN vai ao fabricante escolhido (ped.fabricante) – nenhum outro fabricante de filtro é citado nele."""
     from . import doc_mestre as _DM
     _DM.FAB_ALVO = str(getattr(ped, "fabricante", "") or "")
+    _DM.NOMES[:] = sorted({str(x) for x in (ped.projeto, ped.cliente) if x and len(str(x)) > 2}, key=len, reverse=True)
     try:
         return _gerar(ped, res, pasta_base, cat, log, pasta_destino)
     finally:
@@ -1608,6 +1609,9 @@ def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
     for c in est["casos"]:
         for a_ in c["decks"]:
             shutil.copy(a_, pasta_atp)
+        for a_ in c.get("atpdraw") or []:               # v1.64.0: a mesma rede para abrir no ATPDraw
+            os.makedirs(os.path.join(pasta_hf, "ATPDraw"), exist_ok=True)
+            shutil.copy(a_, os.path.join(pasta_hf, "ATPDraw"))
     res["estudo_hf"] = dict(
         conclusoes_pt=HF.conclusoes(est, "pt"), conclusoes_en=HF.conclusoes(est, "en"),
         premissas=est["base"]["premissas"], pasta_atp=trab,
@@ -1787,7 +1791,7 @@ def _leitura_consolidado(ped, res, pn):
     od = ped.origem_dados or {}
     just = [f"Carga: P {cg['P_kw']:.0f} kW, Q {cg['Q_kvar']:.0f} kvar, I1 {cg['I1']:.0f} A, harmônicas {cg['Ih']:.0f} A "
             f"(THDi {cg['thdi']:.0f} %).",
-            f"Rede: trafo {ped.trafo_kva:g} kVA / Z {ped.trafo_z_pct:g} % → Isc {rd['Isc_a'] / 1000:.1f} kA; Isc/IL {nec['isc_il']:.0f} → "
+            f"Rede: trafo {ped.trafo_txt} / Z {ped.trafo_z_pct:g} % → Isc {rd['Isc_a'] / 1000:.1f} kA; Isc/IL {nec['isc_il']:.0f} → "
             f"limite TDD {nec['tdd_lim']:g} % (IEEE 519)." + (f" Alvo THDi adotado {ped.thdi_alvo_pct:g} %." if ped.thdi_alvo_pct else ""),
             f"Corrente de compensação I = √(I_harm² + I_q² + I_deseq²) = √({nec['I_harm']:.0f}² + {nec['I_q']:.0f}² + {nec['I_d']:.0f}²) "
             f"= {nec['I_req']:.0f} A (I_q para FP {ped.fp_alvo:g}: {nec['Q_comp']:.0f} kvar) × margem {ped.margem:g} = {nec['I_proj']:.0f} A.",

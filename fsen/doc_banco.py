@@ -167,7 +167,7 @@ def memorial(ped, res, grupos, inds, arq, figs, versao=""):
            ("Estágios pedidos (kvar efetivos)", " + ".join(f"{q:g}" for q in ped.estagios_kvar) + f" = {sum(ped.estagios_kvar):g} kvar"),
            ("Fator de qualidade do reator FQ", f"{ped.fq_():g} (por fase, 60 Hz)"),
            ("Fator de corrente de projeto k = I_projeto/I60", f"{_f(ped.k_(), 2)}" + (f" ({B.K_HIST_SINT})" if sint else " (planilha ESTAGIO: ×1,3)")),
-           ("Transformador / Scc da rede", f"{ped.trafo_kva:g} kVA, Z = {_f(ped.trafo_z_pct)} % / {ped.scc_rede_mva:g} MVA"),
+           ("Transformador / Scc da rede", f"{ped.trafo_txt}, Z = {_f(ped.trafo_z_pct)} % / {ped.scc_rede_mva:g} MVA"),
            ("Reatância de curto-circuito na barra", f"{_f(res['x_rede_ohm']*1e3, 2)} mΩ"),
            ("Distorção de tensão " + ("de fundo (Thévenin)" if sint else "de projeto nos terminais") + " (% de Un)",
             ", ".join(f"{h}ª {_f(u)} %" for h, u in sorted(ped.harm_tensao_pct.items()))),

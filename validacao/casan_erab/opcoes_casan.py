@@ -6,8 +6,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__)); RAIZ = os.path.abspath(os.pat
 sys.path.insert(0, RAIZ); sys.path.insert(0, AQUI)
 import projetos_fisicos as PF
 from fsen import banco as B, opcoes_sintonizado as OS
-SOL = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, "gestao", "saida", "casan_erab", "atp")
-ART = sys.argv[2] if len(sys.argv) > 2 else os.path.join(RAIZ, "gestao", "saida", "artigo_casan", "atp")
+SOL = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, "gestao", "saida", "casan_erab", "conf_v164")
+ART = sys.argv[2] if len(sys.argv) > 2 else os.path.join(RAIZ, "gestao", "saida", "casan_erab", "conf_v164")
 CASO_ATP = {"5ª (3 estágios)": (ART, "PAS_C200"), "5ª + 7ª (2 + 1)": (SOL, "T_5x2_7"),
             "5ª + 7ª + 11ª (1 + 1 + 1)": (SOL, "T_5x1_7_11"), "5ª + 7ª + 11ª (2 + 1 + 1)": (SOL, "T_5x2_7_11"),
             "5ª + 7ª + 11ª (3 + 1 + 1)": (SOL, "T_5x3_7_11"), "5ª + 7ª (2 + 1) – última amortecida q 5": (SOL, "D4_5x2_7q5"),

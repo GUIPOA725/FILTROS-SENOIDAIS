@@ -13,6 +13,8 @@ Diferente do banco/filtro passivo: aqui não se projeta reator nem capacitor –
 """
 import math
 from dataclasses import dataclass, field, asdict
+
+from .trafos import TrafosParalelo
 from typing import Any, Dict, List
 
 from . import ativo_catalogo as AC
@@ -55,7 +57,7 @@ IEEE519_I = [  # (Isc/IL até, [h<11, 11–17, 17–23, 23–35, 35–50], TDD)
 
 
 @dataclass
-class PedidoAtivo:
+class PedidoAtivo(TrafosParalelo):
     cliente: str = ""
     projeto: str = ""
     destino_entrega: str = ""             # v1.49.9: local de entrega dos módulos (cidade/obra) – vai no pedido de cotação ao fabricante
@@ -78,7 +80,9 @@ class PedidoAtivo:
     tensao_v: float = 380.0
     freq_hz: float = 60.0
     fios: str = "3P3W"                    # "3P3W" (sem neutro) | "3P4W" (com neutro – AHF compensa o neutro)
-    trafo_kva: float = 1000.0
+    trafo_kva: float = 1000.0             # potência TOTAL (soma dos trafos em paralelo)
+    trafo_qtd: int = 1                    # v1.64.0: transformadores IGUAIS em paralelo (cada um = trafo_kva / trafo_qtd)
+    trafos_det: list = field(default_factory=list)   # v1.64.0: transformadores DIFERENTES em paralelo: [{nome, kva, z_pct, xr}]; vale se a soma = trafo_kva
     trafo_z_pct: float = 6.0
     scc_rede_mva: float = 250.0           # curto-circuito da concessionária no primário (0 = barramento infinito)
     pcc: str = ""                         # v1.54.0 (banca H2): ponto de avaliação da IEEE 519 ("" = barra de BT do ponto de ligação)
@@ -371,7 +375,7 @@ def ik_iec60909(ped):
     V = float(ped.tensao_v)
     c = C_MAX_BT
     Zb = V * V / (ped.trafo_kva * 1000)
-    rx = R_X_TRAFO[ped.trafo_kva >= 1000]
+    rx = R_X_TRAFO[ped.trafo_un_kva >= 1000]
     ZT = ped.trafo_z_pct / 100 * Zb
     XT = ZT / math.sqrt(1 + rx * rx)
     RT = rx * XT
@@ -684,7 +688,7 @@ def conferencias(ped, cg, rd, nec, esc):
         _lo, _hi, _sn, _um = faixa_isc_il(ped, rd, nec["isc_il"])           # v1.55.0: robustez da classe às incertezas
         _t_lo, _t_hi = classe_ieee519(_lo, 0)["tdd"], classe_ieee519(_hi, 0)["tdd"]
         _robusta = cls["tdd"] <= min(_t_lo, _t_hi) + 1e-9
-        _zmin = z_min_iec60076_5(ped.trafo_kva)
+        _zmin = z_min_iec60076_5(ped.trafo_un_kva)
         _rob_txt = (f"Z de placa e Scc da rede informada: sem faixa de incerteza na Isc/IL (classe {_t_lo:g} %). "
                     if (_hi - _lo) < 0.05 else
                     f"Conclusão robusta: Isc/IL entre {_lo:.1f} e {_hi:.1f} dentro das incertezas ("
@@ -692,13 +696,13 @@ def conferencias(ped, cg, rd, nec, esc):
                     + (f"rede de barramento infinito até {_sn:g} MVA – Scc da IEC 60076-5 tab. 2 para Um {_um:g} kV, §3.2.2.4; " if (rd.get("rede_infinita") and _sn) else "")
                     + f"classes {_t_lo:g} % e {_t_hi:g} %) – o projeto atende TDD ≤ {cls['tdd']:g} %, a mais severa delas. "
                     ) if _robusta else ""
-        _zref = (f" Z {ped.trafo_z_pct:g} % = mínimo reconhecido da IEC 60076-5 tab. 1 para {ped.trafo_kva:g} kVA."
+        _zref = (f" Z {ped.trafo_z_pct:g} % = mínimo reconhecido da IEC 60076-5 tab. 1 para {ped.trafo_un_kva:g} kVA."
                  if (rd.get("z_premissa") and _zmin and abs(_zmin - ped.trafo_z_pct) < 1e-6) else "")
         c("Classe da IEEE 519 (Isc/IL)", f"Isc/IL = {nec['isc_il']:.1f} ({_base_isc}; {_z}; IL = {cg['I1']:.0f} A)",
           f"TDD ≤ {cls['tdd']:g} %" + (f" – classe mais severa (sem a banda: {cls['tdd_sem_banda']:g} %)" if cls["severa"] else ""),
           True, (cls["motivo"] + ". " if cls["severa"] else "") + _rob_txt + "IEEE 519-2022 tab. 2 (Isc = curto máximo no PCC, IL = demanda máxima)." + _zref,
           "OK" if _robusta else ("ATENÇÃO" if (cls["severa"] or rd.get("rede_infinita") or rd.get("z_premissa")) else "INFO"))
-    _pcc = str(getattr(ped, "pcc", "") or "") or (f"barra de BT do ponto de ligação (secundário do trafo {ped.trafo_kva:g} kVA)")
+    _pcc = str(getattr(ped, "pcc", "") or "") or (f"barra de BT do ponto de ligação (secundário do trafo {ped.trafo_txt})")
     c("Ponto de avaliação da IEEE 519 (PCC)", _pcc, "PCC declarado", True,
       "Se o PCC com a concessionária estiver na média tensão, a avaliação na BT é interna (exigência do cliente) – IEEE 519-2022 (PCC)", "INFO")
     _fora = cargas_fora_il(ped)

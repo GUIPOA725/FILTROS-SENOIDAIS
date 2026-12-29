@@ -23,6 +23,8 @@ desenhos, CAD).
 """
 import math
 from dataclasses import dataclass, field
+
+from .trafos import TrafosParalelo
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -58,7 +60,7 @@ LIM_CAP = dict(V_pico=1.20, V_rms=1.10, I_rms=1.35, kvar=1.35)   # IEEE 18 / pla
 
 
 @dataclass
-class PedidoBanco:
+class PedidoBanco(TrafosParalelo):
     cliente: str = ""
     projeto: str = ""
     tipo: str = "dessintonizado"          # "dessintonizado" | "sintonizado"
@@ -74,7 +76,9 @@ class PedidoBanco:
     dhti_carga_pct: float = 50.0          # sintonizado: DHTi drenada da rede (informativo / proposta)
     harm_tensao_pct: Dict[int, float] = field(default_factory=lambda: dict(HARM_PADRAO))
     harm_carga_a: Dict[int, float] = field(default_factory=dict)
-    trafo_kva: float = 1000.0
+    trafo_kva: float = 1000.0             # potência TOTAL (soma dos trafos em paralelo)
+    trafo_qtd: int = 1                    # v1.64.0: transformadores IGUAIS em paralelo (cada um = trafo_kva / trafo_qtd)
+    trafos_det: list = field(default_factory=list)   # v1.64.0: transformadores DIFERENTES em paralelo: [{nome, kva, z_pct, xr}]; vale se a soma = trafo_kva
     trafo_z_pct: float = 6.0
     scc_rede_mva: float = 250.0
     amb_c: float = 40.0
@@ -692,7 +696,8 @@ def trafo_comando(ped, res, prot=None, n_exaust=None):
 
 
 def cabos_entrada(ped, In):
-    """REQ-PNL-025: cabos do cliente até o disjuntor geral – NBR 5410, cabos em paralelo (≤ 240 mm²), ar ambiente do local."""
+    """In = corrente de ajuste Ir do disparador eletrônico do geral (IEC 60364-4-43 §433.1: em dispositivo regulável, In é o ajuste
+    selecionado), não a nominal da caixa. REQ-PNL-025: cabos do cliente até o disjuntor geral – NBR 5410, cabos em paralelo (≤ 240 mm²), ar ambiente do local."""
     T = max(getattr(ped, "amb_c", 40) or 40, 30)
     melhor = None
     for k in (1, 2, 3, 4, 5, 6):

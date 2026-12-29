@@ -87,14 +87,18 @@ class RedeHF:
     C_mod: float = 10e-6
     Rd_mod: float = 0.7
     L2_mod: float = 50e-6
-    Kp: float = 0.5                  # ganho proporcional do controle de corrente (Ω, agregado)
+    Kp: float = 0.5                  # ganho proporcional do controle de corrente (Ω, agregado) – só no nível "referencia"
+    k_corrente: float = 0.25         # nível "completo": Kp = k·L/Ts, L = indutância série do grupo; escala com o nº de módulos. O erro
+    #                                  segue z² − z + k: 0,25 = amortecimento crítico, instável acima de 1 (PREMISSA)
+    erro_L: float = 0.0              # erro relativo da indutância que o controle supõe (−0,2 = supõe 20 % menos que a real) – PREMISSA
+    erro_tc: float = 0.0             # erro de relação do TC da carga (−0,01 = mede 1 % a menos; classe 1 da IEC 61869-2) – PREMISSA
     hmax: int = 50
     # v1.61.0 (estudo CASAN – AHF em rede ressonante): modos de controle que os fabricantes oferecem (confirmar no manual):
     ordens_excluir: List[int] = dataclasses.field(default_factory=list)   # compensação seletiva: ordens que o AHF NÃO injeta
     #                                  (ex.: as próximas da ressonância da rede – Hou 2022, Chen 2017)
     ordens_max: int = 0              # v1.63.0 – nº máximo de ordens compensadas ao mesmo tempo (0 = sem limite). Perfil real do
     #                                  fabricante: CoePower IGBT = 10 linhas de ordem por módulo (AHF User Manual 2504 V1.2,
-    #                                  pág. 123 e 137). Ficam as N ordens de maior corrente da carga (pior fase)
+    #                                  pág. 123 e 137). Ficam as N primeiras ordens características (6k ± 1)
     # v1.63.0 – UM CIRCUITO COMPLETO POR INVERSOR (sem equivalente): alimentador, reator, Cx/Cy de EMC, ponte de diodos,
     # barramento CC, ponte IGBT com portadora própria, cabo do motor em células e motor. O cabo e o motor usam o cadastro do
     # filtro senoidal (dados/catalogo.yaml: cabos_parametros e motor_modelo) – os dois módulos partem dos mesmos dados.
@@ -148,6 +152,16 @@ class RedeHF:
     #                                  > 95 % até a 51ª; o atraso bruto de 1,5 amostra sem compensação deixaria 35–69 % na 50ª)
     niveis: int = 3                  # 3 = NPC/T-type, PWM de portadoras empilhadas (padrão, SiC e IGBT – decisão 29/12/2026); 2 = ponte 2 níveis
     grupos: int = 1                  # 1 = portadoras em fase (lado da segurança); 2 = dois grupos de módulos com portadoras a 180°
+    # v1.64.0 – módulos em paralelo (só com grupos > 1, nível "completo"); ver atp_ahf_models.corrente_carga_modulo
+    paralelo: str = "ideal"          # ideal | independente (IGBT: cada módulo lê o TC e decide sozinho) | mestre_can (SiC)
+    # amortecimento ativo: cada módulo absorve corrente proporcional à tensão da barra acima de f_amort_hz (resistor virtual que
+    # amortece C do LCL × L2 + rede). S por módulo de 150 A; 0 = sem. PREMISSA: o fabricante não publica o método.
+    g_amort_s: float = 0.0
+    f_amort_hz: float = 1000.0
+    # fração da corrente estimada da carga que o filtro compensa (nível "completo"). Com TC na rede e módulos independentes, 1,0 deixa a
+    # divisão entre módulos sem força de retorno (cada um repete a própria corrente); o fabricante manda reduzir. 0,95 é PREMISSA.
+    taxa_comp: float = 1.0
+    tc_lado: str = "rede"            # rede | carga: só muda o resultado com grupos > 1 e paralelo diferente de "ideal"
     comp_harm: bool = True           # compensa as harmônicas da carga (AHF)
     comp_reativo: bool = False       # compensa a corrente reativa fundamental da carga (SVG, ou AHF com correção de FP)
     # v1.53.0 – rede em alta frequência
@@ -380,7 +394,7 @@ def _cabo_hf(n1, n2, R, L, C, k_pel, fs, w1, ramo, f_pel=0.0):
         out.append(ramo(n1, "", R=0.01, C=C / 2))
     if k_pel and k_pel > 1 and R > 0:
         R1, L1 = _foster(R, L, k_pel, fs, f_pel)
-        mid = n2[:4] + "SK"
+        mid = n2[:-1] + "S" + n2[-1]                        # nó do meio com a fase no fim (trifásico no ATPDraw)
         out.append(ramo(n1, mid, R=max(R, 1e-6), L=L - L1))
         out.append(ramo(mid, n2, L=L1))
         out.append(ramo(mid, n2, R=R1))
@@ -841,6 +855,67 @@ def espectro(t, y, f1, n=2):
     return f, np.abs(F), fase
 
 
+def espectro_rms(t, y, f1, janelas=6, t_min=0.2):
+    """v1.64.0: como espectro (janelas de 2 ciclos), com a amplitude pela média quadrática de até 6 janelas seguidas = 12 ciclos, o
+    tempo da IEC 61000-4-7 em 60 Hz. Não é o agrupamento da norma (raias de 5 Hz). Só usa o trecho depois de t_min."""
+    k = max(1, min(int(janelas), int((float(t[-1]) - t_min) * f1 / 2 + 1e-6)))
+    f, A, fase = espectro(t, y, f1)
+    if k == 1:
+        return f, A, fase
+    S = A ** 2
+    for j in range(1, k):
+        s = t <= t[-1] - j * 2 / f1 + 1e-9
+        _f, Aj, _p = espectro(t[s], y[s], f1)
+        m = min(len(S), len(Aj))
+        S, f, fase = S[:m] + Aj[:m] ** 2, f[:m], fase[:m]
+    return f, np.sqrt(S / k), fase
+
+
+def regime(pl4, r) -> Dict[str, Any]:
+    """v1.64.0: a simulação chegou ao regime? Compara os últimos 6 ciclos com os 6 anteriores (as duas metades da janela de medida de
+    12 ciclos): corrente eficaz da rede e do filtro (variação ≤ 1,5 %) e THDi da rede (≤ 0,3 ponto). Médias de 6 ciclos porque a carga
+    oscila devagar (na CASAN ± 2,5 % com período de 6 a 7 ciclos, também sem filtro) e isso não é falta de regime."""
+    t, D = pl4["t"], pl4["dados"]
+    out, ok = {}, True
+    def ef(y, a, b):
+        s = (t > t[-1] - a / r.f1) & (t <= t[-1] - b / r.f1)
+        return float(np.sqrt(np.mean(y[s] ** 2)))
+    for nome in ("rede",) + (("filtro",) if r.ahf else ()):
+        try:
+            y = _ser(D, "I:TRA-BUSA") if nome == "rede" else _ser_ahf(D)
+        except KeyError:
+            continue
+        a, b = ef(y, 12, 6), ef(y, 6, 0)
+        out[nome + "_var_pct"] = 100 * (b / a - 1) if a > 0 else 0.0
+        out[nome + "_A"] = b
+        ok = ok and (abs(out[nome + "_var_pct"]) <= 1.5 or (nome == "filtro" and abs(b - a) < 2.0))
+    ig = _ser(D, "I:TRA-BUSA")
+    def thd(fim):
+        s = t <= t[-1] - fim / r.f1 + 1e-9
+        _f, A, _p = espectro_rms(t[s], ig[s], r.f1, 3, 0.0)
+        return 100 * math.sqrt(float(np.sum(A[4:101:2] ** 2))) / float(A[2])
+    out["THDi_var"] = thd(0) - thd(6)
+    out["ok"] = bool(ok and abs(out["THDi_var"]) <= 0.3)
+    return out
+
+
+def conferencias_completo(pl4, r) -> Dict[str, Any]:
+    """v1.64.0: conferências do conversor completo nos últimos 6 ciclos: fração do tempo com modulação saturada (fase A do 1º grupo),
+    tensão CC e desequilíbrio entre as metades do barramento."""
+    t, D = pl4["t"], pl4["dados"]
+    s = t > t[-1] - 6 / r.f1
+    out = {}
+    for k, v in D.items():
+        n = k.upper()
+        if n.endswith("-MA"):
+            out["modulacao_saturada_pct"] = float(100 * np.mean(np.abs(v[s]) > 0.999))
+        elif n.endswith("-VDCF"):
+            out["Vcc_filtrada_V"] = [float(v[s].min()), float(v[s].max())]
+        elif n.endswith("-DVO"):
+            out["desequilibrio_ponto_medio_V"] = [float(v[s].min()), float(v[s].max()), float(v[s].mean())]
+    return out
+
+
 def _ser(D, chave):
     for k, v in D.items():
         if k.upper().startswith(chave.upper()):
@@ -948,13 +1023,13 @@ def metricas(pl4, r: RedeHF) -> Dict[str, Any]:
     out = {}
 
     def thd(y, hmax=50):
-        f, A, _ = espectro(t, y, f1)
+        f, A, _ = espectro_rms(t, y, f1)
         n = 2
         h = A[n:n * hmax + 1:n]
         return 100 * math.sqrt(float(np.sum(h[1:] ** 2))) / h[0], h[0]
 
     def banda(y, f0, f1_):
-        f, A, _ = espectro(t, y, f1)
+        f, A, _ = espectro_rms(t, y, f1)
         sel = (f >= f0) & (f < f1_) & (f > 1.5 * r.f1)
         return math.sqrt(float(np.sum(A[sel] ** 2)) / 2)            # eficaz na banda
 
@@ -977,8 +1052,8 @@ def metricas(pl4, r: RedeHF) -> Dict[str, Any]:
     except Exception:                               # noqa: BLE001
         pass
     # v1.48.7: harmônicas por ordem (2–50) de tensão (% U1, fase-fase) e corrente da rede (A ef.)
-    _f, _Av, _ = espectro(t, vab, f1)
-    _f, _Ai, _ = espectro(t, ig, f1)
+    _f, _Av, _ = espectro_rms(t, vab, f1)
+    _f, _Ai, _ = espectro_rms(t, ig, f1)
     out["hV_%"] = {h: float(100 * _Av[2 * h] / v1) for h in range(2, 51) if 2 * h < len(_Av)}
     out["hI_A"] = {h: float(_Ai[2 * h] / math.sqrt(2)) for h in range(2, 51) if 2 * h < len(_Ai)}
     iv = _ser(D, "I:BUSA-FDA")
@@ -1091,7 +1166,11 @@ def potencia_inv(pl4):
 # ----------------------------------------------------------------------------------------------- varredura de impedância
 def impedancias(r: RedeHF, f=None):
     """Impedância vista da barra (fase-neutro, sequência positiva) com e sem o filtro de saída do AHF e os capacitores
-    EMC dos inversores; e o ganho de corrente do conversor para a rede (quanto da ondulação vai para o trafo)."""
+    EMC dos inversores; e o ganho de corrente do conversor para a rede (quanto da ondulação vai para o trafo).
+
+    LIMITE: o filtro entra só com o LCL e o conversor em curto. O controle não está aqui: dentro da faixa que ele compensa o filtro
+    não se comporta como essa impedância passiva (ele injeta corrente). Vale para a faixa acima da compensação e para comparar com a
+    varredura do ATP, que usa a mesma hipótese; o desempenho nas harmônicas vem da simulação no tempo."""
     if f is None:
         f = np.logspace(np.log10(60), np.log10(150e3), 2000)
     w = 2 * np.pi * f
@@ -1255,6 +1334,33 @@ def rodar_caso(r: RedeHF, nome, pasta, ref=None, log=print, **kw):
     return ler_pl4(rr["pl4"]), arq
 
 
+def desenhar_atpdraw(out, nome, m_sem=None, m_com=None, log=print) -> List[str]:
+    """v1.64.0: rede final do caso no ATPDraw (.xml, abre com File > Open), sem e com filtro, a partir do MESMO deck que rodou.
+    O desenho é conferido contra o deck (contagem e nós encostados); se não conferir, não é entregue."""
+    from . import atpdraw_unifilar as _DR
+    fim = [(out["arquivos"][0], m_sem, "sem filtro")] + ([(out["final"], m_com, "com filtro")] if out.get("final") else [])
+    feitos = []
+    for arq, m, rot in fim:
+        xml = os.path.splitext(arq)[0] + "_ATPDraw.xml"
+        try:
+            with open(arq, encoding="latin-1") as fh:
+                texto = fh.read()
+            rs = {"Caso": f"{nome} - {rot}", "Arquivo do estudo": os.path.basename(arq)}
+            if m:
+                rs.update({"DTT da barra (%)": f"{m['THDv_%']:.2f}", "THDi da rede (%)": f"{m['THDi_rede_%']:.2f}"})
+            rs["Situacao"] = "simulacao; premissas no relatorio do estudo"
+            try:
+                _DR.ao_lado(texto, xml, f"{nome} - {rot}", rs)
+            except Exception:
+                if os.path.exists(xml):                  # desenho que não conferiu não fica na pasta
+                    os.remove(xml)
+                raise
+            feitos.append(xml)
+        except Exception as e:                          # noqa: BLE001 – o estudo não depende do desenho
+            log(f"   (ATPDraw de {nome} – {rot} não gerado: {e})")
+    return feitos
+
+
 def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **kw):
     """Rodada 1 sem AHF → referência → rodada com AHF (+ refino). Devolve dict(sem, com, ref, arquivos)."""
     r0 = dataclasses.replace(r, ahf=False)
@@ -1271,9 +1377,21 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
     if not r.ahf:
         return out
     if r.modelo_ahf == "completo":                  # v1.63.0: a malha fecha dentro do ATP – uma rodada só, mais longa
+        # v1.64.0 (revisão independente): até a v1.63 parava em 0,20 s, com a corrente do filtro ainda subindo. Agora 0,50 s e, se a
+        # conferência de regime não passar, repete uma vez com 0,80 s
         kw2 = dict(kw)
-        kw2["tmax"] = max(float(kw.get("tmax", 0.15)), 0.25 if r.malha == "fechada" else 0.20)
+        kw2["tmax"] = max(float(kw.get("tmax", 0.15)), 0.50)
         p1, a1 = rodar_caso(r, nome + "_1", pasta, None, log, **kw2)
+        reg = regime(p1, r)
+        if not reg["ok"] and kw2["tmax"] < 0.80:
+            log(f"   ({nome}: regime não atingido em {kw2['tmax']:g} s – repetindo com 0,8 s)")
+            kw2["tmax"] = 0.80
+            p1, a1 = rodar_caso(r, nome + "_1", pasta, None, log, **kw2)
+            reg = regime(p1, r)
+        if not reg["ok"]:
+            log(f"   ⚠ {nome}: SEM REGIME em {kw2['tmax']:g} s ({reg}) – resultado não vale como permanente")
+        out["regime"] = reg
+        out["conferencias"] = conferencias_completo(p1, r)
         f, A, _ = espectro(p1["t"], _ser(p1["dados"], "I:BUSA-FDA"), r.f1)
         hh = A[4:2 * r.hmax + 1:2]
         from . import atp_ahf_models as _AM
@@ -1281,6 +1399,7 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
         _nec = math.sqrt(float(np.sum(hh ** 2)) / 2)
         # parcela da corrente pedida que cabe no limite total do controle (0,98·Inom, o mesmo do MODEL)
         _lim = min(1.0, 0.98 * r.n_mod * r.I_mod / _nec) if _nec > 0 and r.comp_harm else 1.0
+        out["final"] = a1
         out.update(com=p1, ref={k: [] for k in FASES}, I_harm_necessaria=_nec,
                    fator_limite=_lim, convergencia=[metricas(p1, r)["THDi_rede_%"]], modelo=_AM.descricao(r, kw.get("dt", 2e-7)))
         return out
@@ -1302,7 +1421,7 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
         thd = metricas(p1, r)["THDi_rede_%"]
         out.setdefault("convergencia", []).append(thd)
         if melhor is None or thd < melhor[0]:
-            melhor = (thd, p1, ref)
+            melhor = (thd, p1, ref, a1)
         if it < iteracoes:
             # a carga muda quando o AHF limpa a tensão: nova referência = harmônicas da corrente dos inversores
             # nesta rodada (ponto fixo carga ↔ filtro, como o AHF real faz continuamente pelo TC), com relaxação
@@ -1328,7 +1447,7 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
                     for k in FASES}
             ref, k_lim = limitar_ref(combinar_ref(mist, {k: [] for k in FASES}), r)
             out["fator_limite"] = min(out.get("fator_limite", 1.0), k_lim)
-    _thd, p1, ref = melhor
+    _thd, p1, ref, out["final"] = melhor
     f, A, _ = espectro(p1["t"], _ser(p1["dados"], "I:BUSA-FDA"), r.f1)
     hh = A[4:2 * r.hmax + 1:2]
     out.update(com=p1, ref=ref, I_harm_necessaria=math.sqrt(float(np.sum(hh ** 2)) / 2), I_harm_barra_ideal=nec)
@@ -1476,7 +1595,18 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
                cabo_m=30.0,                     # v1.53.0: QGBT → inversores (premissa); dist_qgbt_m é o cabo do FILTRO
                scc_mva=float(getattr(ped, "scc_rede_mva", 0) or 0))     # v1.54.0 (banca H2): Scc finita da rede quando informada
     from .ativo import R_X_TRAFO as _RX, residual_realista as _resid, z_premissa as _zp
-    r = dataclasses.replace(r, xr_tr=round(1 / _RX[float(ped.trafo_kva or 1000) >= 1000], 2))   # v1.54.0 (banca M1): X/R = o do curto
+    if ped.trafos_dif:                       # v1.64.0: transformadores diferentes, cada um com a sua potência, Z e X/R
+        _lt = []
+        for i, t in enumerate(ped.trafos_dif):
+            _rx = 1 / float(t["xr"]) if t.get("xr") else _RX[float(t["kva"]) >= 1000]
+            _x = float(t["z_pct"]) / math.sqrt(1 + _rx ** 2)
+            _lt.append(dict(nome=f"TR{i + 1}", kva=float(t["kva"]), r_pct=_rx * _x, x_pct=_x))
+        r = dataclasses.replace(r, trafos=_lt)
+    elif ped.trafo_n > 1:                    # v1.64.0: um ramo por transformador no ATP (sem equivalente)
+        _rx = _RX[ped.trafo_un_kva >= 1000]
+        _x = float(ped.trafo_z_pct or 6.0) / math.sqrt(1 + _rx ** 2)
+        r = dataclasses.replace(r, trafos=[dict(nome=f"TR{i + 1}", kva=ped.trafo_un_kva, r_pct=_rx * _x, x_pct=_x) for i in range(ped.trafo_n)])
+    r = dataclasses.replace(r, xr_tr=round(1 / _RX[ped.trafo_un_kva >= 1000], 2))   # v1.54.0 (banca M1): X/R = o do curto
     # alimentador(es) QGBT → painel do filtro: do cálculo elétrico (R, X por alimentador, em paralelo)
     _gab = [g for g in ((res.get("eletrico") or {}).get("gabinetes") or []) if g.get("alimentador") and g.get("cabo")]
     if _gab:
@@ -1510,10 +1640,23 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
     r = dataclasses.replace(r, niveis=int(_top.get("niveis") or 3))           # v1.63.0: 3 níveis é o padrão (SiC e IGBT)
     r = dataclasses.replace(r, modelo_ahf="completo" if getattr(ped, "atp_modelo_ahf", "referencia") == "completo" else "referencia")
     r = dataclasses.replace(r, t_morto_us=0.5 if _tec == "SiC" else 2.0)      # nível completo (PREMISSA por tecnologia)
+    # v1.64.0: valores MEDIDOS numa unidade real do fabricante, quando o cadastro tem (só na mesma tecnologia; L1 não é mensurável por fora)
+    _med = ((cat_fab or {}).get("medido_atp") or {}).get(_tec) or {}
+    if _med:
+        _e = float(md.get("corrente_a") or 100) / float(_med["I_mod"])                                   # módulo de outra corrente: escala (mesma impedância em p.u.)
+        r = dataclasses.replace(r, C_mod=float(_med["C_mod_uf"]) * 1e-6 * _e, L2_mod=float(_med["L2_mod_uh"]) * 1e-6 / _e,
+                                Rd_mod=float(_med["Rd_mod_ohm"]) / _e)
+    # tensão CC e queda residual do controle: medidas no IGBT; no SiC do mesmo fabricante entram como PREMISSA (mesma rede, mesmo controle)
+    _mc = _med or (((cat_fab or {}).get("medido_atp") or {}).get("IGBT") or {})
+    if _mc:
+        r = dataclasses.replace(r, Vdc_ahf=float(_mc["Vcc"]), comp_morto=float(_mc["comp_morto"]), v_cond=float(_mc["v_cond"]))
     # v1.53.0: módulo SiC → roda também a linha IGBT do mesmo fabricante (topologia e fs do catálogo), mesmo filtro de saída
     _ti = ((cat_fab or {}).get("topologia") or {}).get("IGBT") or {}
     _alt_igbt = (dict(fs=float(fs_cat or 20) * 1e3, niveis=int(_ti.get("niveis") or 3), tipo=_ti.get("tipo") or "")
                  if _tec == "SiC" and _ti else None)
+    if _alt_igbt and _mc and "C_mod_uf" in _mc:                               # v1.64.0: a linha IGBT usa o filtro de saída medido nela
+        _e = float(md.get("corrente_a") or 100) / float(_mc["I_mod"])
+        _alt_igbt["lcl"] = dict(C_mod=float(_mc["C_mod_uf"]) * 1e-6 * _e, L2_mod=float(_mc["L2_mod_uh"]) * 1e-6 / _e, Rd_mod=float(_mc["Rd_mod_ohm"]) / _e)
     dr = drive_real(ped)                           # v1.49.7: o caso base É o inversor real de campo
     r = dataclasses.replace(r, lac_pct=dr["lac"], ldc_pct=dr["ldc"], fsw_inv=dr["fsw_khz"] * 1e3)
     if dr["cdc_uf_kw"]:
@@ -1551,8 +1694,9 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
          "escolha do engenheiro" if (int(getattr(ped, "n_modulos_total", 0) or 0) or n_desl) else "dimensionamento da plataforma"),
         ("Frequência de chaveamento", f"{r.fs / 1e3:g} kHz", "catálogo" if fs_cat else "premissa – fabricante não publica"),
         ("Filtro de saída do módulo", f"L1 {r.L1_mod * 1e6:.0f} µH, C {r.C_mod * 1e6:.0f} µF + {r.Rd_mod:g} Ω, L2 {r.L2_mod * 1e6:.0f} µH",
-         "premissa típica de AHF – fabricante não publica"),
-        ("Barramento CC do AHF", f"{r.Vdc_ahf:.0f} V", "PREMISSA – valor típico de conversor 3 níveis em rede de 380–400 V; o fabricante não publica"),
+         ("C, L2 e Rd medidos em unidade do mesmo fabricante e tecnologia; L1 PREMISSA – " + str(_med.get("fonte") or "")) if _med
+         else "premissa típica de AHF – fabricante não publica"),
+        ("Barramento CC do AHF", f"{r.Vdc_ahf:.0f} V", "medido em unidade do mesmo fabricante (IHM a plena carga)" if _med else "PREMISSA – valor medido na unidade IGBT do mesmo fabricante" if _mc else "PREMISSA – valor típico de conversor 3 níveis em rede de 380–400 V; o fabricante não publica"),
         ("Conversor do AHF", f"{_tec}, {r.niveis} níveis" + (f" {_top.get('tipo')}" if _top.get("tipo") else "") + ", "
          + ("portadoras em fase" if r.grupos == 1 else f"{r.grupos} grupos com portadoras intercaladas"),
          (("fabricante: " + _top["fonte"]) if _top.get("confirmado") else (_top.get("fonte") or
@@ -1561,7 +1705,7 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
             ("completo: conversor com chaves, barramento CC e controle digital em MODELS, 3 fases 3 fios",
              f"tempo morto {r.t_morto_us:g} µs, {r.comp_morto * 100:.0f} % compensado, queda {r.v_cond:g} V, capacitor CC {r.Cdc_ahf_uf_mod:g} µF por módulo: ".replace(".", ",")
              + "PREMISSA; sem validação de campo") if r.modelo_ahf == "completo" else
-            ("referência calculada e refinada por rodadas (fonte PWM ideal atrás do filtro de saída)", "limite superior de desempenho"))),
+            ("referência calculada e refinada por rodadas (fonte PWM ideal atrás do filtro de saída)", "conversor ideal, para comparar alternativas; não é limite de desempenho"))),
         ("Controle digital do AHF", f"amostragem {r.fsa / 1e3:g}".replace(".", ",") + f" kHz com retenção (ZOH); atraso compensado com erro residual de "
                                     f"{r.td_res() * 1e6:.1f}".replace(".", ",") + f" µs (eficiência {r.eta_comp * 100:.0f} % na {r.hmax}ª)",
          "PREMISSA – valor típico declarado por fabricantes de AHF SiC (> 95 % até a 51ª); sem compensação, o atraso de 1,5 amostra deixaria "
@@ -1959,9 +2103,9 @@ def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
     if ai and out:                                 # v1.53.0: comparação SiC × IGBT do mesmo fabricante
         _t = f"{ai['fs'] / 1e3:g} kHz, {ai['niveis']} níveis" + (f" {ai['tipo']}" if ai.get("tipo") else "")
         _te = f"{ai['fs'] / 1e3:g} kHz, {ai['niveis']}-level" + (f" {ai['tipo']}" if ai.get("tipo") else "")
-        out.append(dict(id="RI", nome=f"Real – linha IGBT do fabricante ({_t}), mesmo filtro de saída",
-                        nome_en=f"Real – manufacturer's IGBT line ({_te}), same output filter",
-                        r=dataclasses.replace(r, fs=ai["fs"], niveis=ai["niveis"], t_morto_us=2.0), extra=True))
+        out.append(dict(id="RI", nome=f"Real – linha IGBT do fabricante ({_t}), " + ("filtro de saída medido" if ai.get("lcl") else "mesmo filtro de saída"),
+                        nome_en=f"Real – manufacturer's IGBT line ({_te}), " + ("measured output filter" if ai.get("lcl") else "same output filter"),
+                        r=dataclasses.replace(r, fs=ai["fs"], niveis=ai["niveis"], t_morto_us=2.0, **(ai.get("lcl") or {})), extra=True))
     for k in ext:
         if k == "Rh" and base.get("harm_v_med"):
             continue                               # fundo medido: o caso de fundo alto não se aplica
@@ -1970,7 +2114,7 @@ def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
     return out
 
 
-def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.15) -> Dict[str, Any]:
+def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.40) -> Dict[str, Any]:
     """Roda os casos no ATP e devolve métricas, varreduras e premissas. pasta = pasta de trabalho do ATP."""
     if not achar_tpbig():
         return dict(ok=False, msg="ATP (tpbig.exe) não encontrado neste PC")
@@ -2024,8 +2168,10 @@ def estudo(ped, res, pasta, cat_fab=None, log=print, casos=None, tmax=0.15) -> D
         c["sem"], c["com"] = metricas(o["sem"], c["r"]), metricas(o["com"], c["r"])
         c["I_nec"], c["lim"], c["conv"] = o["I_harm_necessaria"], o["fator_limite"], o.get("convergencia")
         c["cap"] = c["r"].n_mod * c["r"].I_mod
+        c["regime"], c["conferencias"] = o.get("regime"), o.get("conferencias")
         c["pl4_sem"], c["pl4_com"] = o["sem"], o["com"]
         c["decks"] = o["arquivos"]
+        c["atpdraw"] = desenhar_atpdraw(o, c["id"], c["sem"], c["com"], log)
     Zs = {c["id"]: impedancias(c["r"]) for c in casos}
     # v1.53.0: conferência independente (varredura de impedância no ATP × cálculo analítico) e sensibilidade das premissas
     c_r = next((c for c in casos if c["id"] == "R"), casos[0])
@@ -2463,6 +2609,17 @@ def conclusoes(est, lang="pt") -> List[str]:
                      f"{'✔' if cal['ok'] else '✖'} Drive model calibration on a stiff bus: THDi {cal[0]:.0f} % without reactor "
                      f"(literature 90–120 %) and {cal[3]:.0f} % with 3 % reactor (literature 35–45 %)"
                      + ("." if cal["ok"] else " – OUTSIDE the literature: the sizing below is not reliable; review DC capacitor/reactor.")))
+    for c in est["casos"]:                              # v1.64.0: regime e saturação da modulação (nível completo), em todos os casos
+        nm = c["nome"] if lang == "pt" else c["nome_en"]
+        if c.get("regime") and not c["regime"].get("ok", True):
+            out.append(T(lang, f"✖ {nm}: a simulação NÃO chegou ao regime permanente – o resultado deste caso não pode ser usado.",
+                         f"✖ {nm}: the simulation did NOT reach steady state – the result of this case must not be used."))
+        _ms = (c.get("conferencias") or {}).get("modulacao_saturada_pct") or 0.0
+        if _ms >= 5:
+            out.append(T(lang, f"✖ {nm}: tensão do conversor no limite em {_ms:.0f} % do tempo – resultado sensível à tensão CC e ao indutor do "
+                               "filtro (PREMISSA); confirmar com o fabricante.",
+                         f"✖ {nm}: converter voltage at its limit {_ms:.0f} % of the time – result sensitive to the DC voltage and filter "
+                         "inductor (ASSUMPTION); confirm with the manufacturer."))
     for c in est["casos"]:
         if c["id"] in ("P0", "Rz", "Rh") and c["id"] in ((est.get("base") or {}).get("extras") or []):
             continue                                    # v1.54.0: já descritos em caso_projeto_txt (casos de premissa)

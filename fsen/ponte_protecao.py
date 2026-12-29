@@ -269,7 +269,11 @@ def equivalente(m, barra):
     zf = SBASE / scc_f if scc_f else 0
     z_rede_tr = complex(zf / math.hypot(1, xr_f), zf * xr_f / math.hypot(1, xr_f)) + (zpct if paral else 0)
     z_cab = th["z_pu"] - z_rede_tr
+    # quantidade só quando são iguais (mesma potência e impedância); diferentes vão na lista trafos_det, um a um
+    iguais = len({(round(float(t["kva"] or 0), 1), round(abs(complex(t["r"], t["x"])), 6)) for t in paral}) == 1
     return dict(barra=barra, kv=th["kv"], scc_rede_mva=round(scc_f, 2), xr_rede=xr_f, trafo_kva=kva,
+                trafo_qtd=len(paral) if paral and iguais else 1,
+                trafos_det=[] if iguais or not paral else [dict(nome=t["nome"], kva=float(t["kva"] or 0), z_pct=float(t["z_pct"] or 0), xr=t.get("xr")) for t in paral],
                 trafo_z_pct=round(z_tr_pct, 3) if z_tr_pct else None, trafos=[t["nome"] for t in paral],
                 z_th_ohm=th["z_ohm"], scc_barra_mva=round(th["scc_mva"], 2), icc3_barra_ka=round(th["icc3_ka"], 2),
                 xr_barra=round(th["xr"], 2) if th["xr"] else None, z_cabos_ohm=z_cab * zb,
@@ -285,14 +289,17 @@ def aplicar(ped, eq, r=None):
     if not eq:
         return {}
     mud = {}
-    for k_ped, v in (("scc_rede_mva", eq["scc_rede_mva"]), ("trafo_kva", eq["trafo_kva"]), ("trafo_z_pct", eq["trafo_z_pct"])):
+    for k_ped, v in (("scc_rede_mva", eq["scc_rede_mva"]), ("trafo_kva", eq["trafo_kva"]), ("trafo_qtd", eq.get("trafo_qtd")),
+                     ("trafo_z_pct", eq["trafo_z_pct"])):
         if v and hasattr(ped, k_ped):
             mud[k_ped] = (getattr(ped, k_ped), v)
             setattr(ped, k_ped, v)
+    if hasattr(ped, "trafos_det"):
+        ped.trafos_det = list(eq.get("trafos_det") or [])
     od = dict(getattr(ped, "origem_dados", {}) or {})
     ver = ((r or {}).get("protecao") or {}).get("versao", "")
     org = f"PlataformaPROTECAO {ver} – {(r or {}).get('fonte_modelo', '')}; Thévenin na barra {eq['barra']}"
-    for k in ("scc_rede_mva", "trafo_kva", "trafo_z_pct", "rede_protecao"):
+    for k in ("scc_rede_mva", "trafo_kva", "trafo_qtd", "trafo_z_pct", "rede_protecao"):
         od[k] = org
     ped.origem_dados = od
     if hasattr(ped, "rede_protecao"):
