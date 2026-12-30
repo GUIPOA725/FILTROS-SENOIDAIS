@@ -81,7 +81,12 @@ def capturas_validas(W) -> list:
 def identificar(W, Z1: complex, ordens: Iterable[int] = (5, 7, 11, 13, 17, 19, 23, 25), hmax: int = 49, f1: float = 60.0,
                 tres_fios: bool = True, criterio: Optional[dict] = None, arquivo: str = "") -> Dict[str, Any]:
     """Ver o cabeçalho do módulo. W = dict(caps=[...], spc); Z1 = impedância de placa em 60 Hz (Ω) até o ponto de medição."""
-    cr = dict(CRITERIO, **(criterio or {}))
+    try:                                                # v1.64.0 (REQ-USO-006): critério editável em dados/conducao.yaml
+        from .situacao_dados import regras as _regras
+        _cr = _regras()["identificacao"]
+    except Exception:                                   # noqa: BLE001
+        _cr = {}
+    cr = dict(CRITERIO, **_cr, **(criterio or {}))
     caps = capturas_validas(W)
     out: Dict[str, Any] = dict(ok=False, arquivo=arquivo or str(W.get("arquivo") or ""), n_capturas=len(caps), criterio=cr,
                                Z1_placa_mohm=[round(Z1.real * 1e3, 3), round(Z1.imag * 1e3, 3)])

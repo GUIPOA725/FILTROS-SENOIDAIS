@@ -1,0 +1,31 @@
+# Regras de condução do estudo conforme a situação dos dados (v1.64.0, REQ-INT-006 e REQ-USO-006).
+# Editável pela tela "Condução avançada" – nada aqui fica preso no código. Cada número tem a fonte ao lado.
+# Valores de norma escritos de memória estão marcados "conferir no texto": não são citação literal.
+
+identificacao:            # critério para aceitar como MEDIDA a impedância de uma ordem (PREMISSA Electric)
+  n_min: 20               # capturas de forma de onda
+  var_min: 0.15           # variação mínima da corrente da ordem entre as capturas (fração)
+  res_max_pct: 10.0       # resíduo máximo do ajuste, % da tensão da ordem
+  fundo_min_pct: 0.10     # fundo abaixo disso não vai para o cadastro
+  seq_zero_max_pct: 1.0   # sequência zero de corrente em 3 fios acima disso = aviso de sondas
+
+faixas:                   # usadas quando o dado não é medido
+  z_menos_pct: 10.0       # caso Rz – tolerância de Z da IEC 60076-1 para Z < 10 % (conferido em fonte secundária; falta o texto)
+  z_mais_pct: 15.0        # caso Rw – tolerância +10 % mais a reatância acima da placa vista na calibração da CASAN (6 a 14 %)
+  fundo_pct: {5: 5.0, 7: 4.0, 11: 3.0, 13: 2.5}   # caso Rh – níveis de planejamento de MT da IEC/TR 61000-3-6 (conferir no texto)
+  deseq_pct: 2.0          # caso Ru – nível de compatibilidade da IEC 61000-2-2 (conferir no texto)
+
+casos:                    # casos rodados sozinhos quando o item NÃO é medido
+  rede_impedancia: [Rz, Rw]
+  fundo_tensao: [Rh]
+  desequilibrio: [Ru]
+  entrada_inversor: [P0]
+
+necessidades:             # o que cada tipo de filtro precisa saber (ordem = importância)
+  senoidal: [inversor, cabo_motor, motor, demanda_fp, ponto_ligacao]
+  banco: [demanda_fp, carga_harmonica, rede_impedancia, fundo_tensao, curto, ponto_ligacao]
+  sintonizado: [demanda_fp, carga_harmonica, rede_impedancia, fundo_tensao, curto, ponto_ligacao]
+  amortecido: [demanda_fp, carga_harmonica, rede_impedancia, fundo_tensao, curto, ponto_ligacao]
+  ahf: [carga_harmonica, demanda_fp, rede_impedancia, fundo_tensao, desequilibrio, entrada_inversor, curto, ponto_ligacao]
+  svg: [demanda_fp, carga_harmonica, rede_impedancia, fundo_tensao, desequilibrio, curto, ponto_ligacao]
+  hibrido: [carga_harmonica, demanda_fp, rede_impedancia, fundo_tensao, desequilibrio, entrada_inversor, curto, ponto_ligacao]

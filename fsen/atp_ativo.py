@@ -1926,6 +1926,13 @@ def _extras_auto(ped, dr):
         ext += [k for k in ("P0", "Rh", "Rz") if k not in ext]
     elif prem and dr.get("simula", True):
         ext += [k for k in ("Rh", "Rz") if k not in ext]
+    try:                                               # v1.64.0 (REQ-SIM-044): sem medição, a rede inteira é premissa – casos de faixa
+        from .ativo_medicao import usa_medicao
+        from .sem_medicao import CASOS_FAIXA
+        if not usa_medicao(ped) and dr.get("simula", True):
+            ext += [k for k in CASOS_FAIXA if k not in ext]
+    except Exception:                                  # noqa: BLE001
+        pass
     return ext
 
 
@@ -2132,7 +2139,7 @@ def sugestao(est) -> Dict[str, Any]:
     Os casos sem reator não entram: neles o limite é o di/dt e mais módulos não resolvem (ponto de espera)."""
     b = est.get("base") or {}
     if any(c["id"] == "R" for c in est["casos"]):     # v1.49.7: o caso real e as suas premissas de pior caso (rede/capacitor CC)
-        cs = [c for c in est["casos"] if c["id"] in ("R", "Rz", "Rh", "Rd")]
+        cs = [c for c in est["casos"] if c["id"] in ("R", "Rz", "Rh", "Rd", "Rw", "Ru")]
     else:
         cs = [c for c in est["casos"] if c["r"].lac_pct > 0 and c["id"] not in ("P3f", "P3v", "P3c", "Rf", "Rv", "Rc")]
     if not cs:
@@ -2203,6 +2210,11 @@ CASOS_EXTRA = {
     "Rh": ("Real – fundo de tensão da rede (PREMISSA: níveis de planejamento MT da IEC/TR 61000-3-6)",
            "Real – grid voltage background (ASSUMPTION: IEC/TR 61000-3-6 MV planning levels)"),
     "R2": ("Real – conversor do filtro em 2 níveis (sensibilidade da topologia)", "Real – filter converter 2-level (topology sensitivity)"),
+    # v1.64.0 (REQ-SIM-044): casos de faixa quando não há medição – ver fsen/sem_medicao.py para a fonte de cada número
+    "Rw": ("Real – rede fraca: impedância do trafo + 15 % (PREMISSA: tolerância de Z e reatância real acima da placa)",
+           "Real – weak grid: transformer impedance + 15 % (ASSUMPTION: Z tolerance and actual reactance above nameplate)"),
+    "Ru": ("Real – tensão desequilibrada: 2 % de sequência negativa (PREMISSA: nível de compatibilidade da IEC 61000-2-2)",
+           "Real – unbalanced voltage: 2 % negative sequence (ASSUMPTION: IEC 61000-2-2 compatibility level)"),
 }
 
 
@@ -2229,15 +2241,19 @@ def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
         dsc_en = dr.get("nome_en", "field drive") + (f" ({_x.replace('CA', 'AC').replace('CC', 'DC')})" if _x else "")
         out.append(dict(id="R", nome=f"Real – {dsc}, inversor {r.fsw_inv / 1e3:g} kHz, AHF {r.fs / 1e3:g} kHz",
                         nome_en=f"Real – {dsc_en}, drive {r.fsw_inv / 1e3:g} kHz, AHF {r.fs / 1e3:g} kHz", r=r))
+    from .situacao_dados import regras as _regras           # v1.64.0 (REQ-USO-006): faixas editáveis em dados/conducao.yaml
+    _fx = _regras()["faixas"]
     fz = {"P0": lambda q: dataclasses.replace(q, lac_pct=0, ldc_pct=0),
           "P3": lambda q: dataclasses.replace(q, lac_pct=3, ldc_pct=0),
           "Rf": lambda q: dataclasses.replace(q, fs=q.fs / 2),
           "Rc": lambda q: dataclasses.replace(q, Cx_uf=10.0),
           "Rd": lambda q: dataclasses.replace(q, C_dc_uf_kw=q.C_dc_uf_kw / 2),
           "Rv": lambda q: dataclasses.replace(q, fsw_inv=q.fsw_inv * 2),
-          "Rz": lambda q: q.com_z(round(q.z_pct * 0.9, 3)),   # v1.54.0 (banca H5): tolerância −10 % (IEC 60076-1)
-          "Rh": lambda q: dataclasses.replace(q, v_fundo=dict(FUNDO_PIOR)),
-          "R2": lambda q: dataclasses.replace(q, niveis=2)}
+          "Rz": lambda q: q.com_z(round(q.z_pct * (1 - _fx["z_menos_pct"] / 100), 3)),   # v1.54.0 (banca H5): tolerância −10 % (IEC 60076-1)
+          "Rh": lambda q: dataclasses.replace(q, v_fundo=dict(_fx["fundo_pct"])),
+          "R2": lambda q: dataclasses.replace(q, niveis=2),
+          "Rw": lambda q: q.com_z(round(q.z_pct * (1 + _fx["z_mais_pct"] / 100), 3)),
+          "Ru": lambda q: dataclasses.replace(q, deseq_pct=float(_fx["deseq_pct"]), deseq_graus=0.0)}
     ai = base.get("alt_igbt")
     if ai and out:                                 # v1.53.0: comparação SiC × IGBT do mesmo fabricante
         _t = f"{ai['fs'] / 1e3:g} kHz, {ai['niveis']} níveis" + (f" {ai['tipo']}" if ai.get("tipo") else "")
@@ -2628,7 +2644,7 @@ def caso_projeto_txt(est, lang="pt") -> List[str]:
     # v1.54.0 (banca H5): casos de premissa rodados automaticamente – o que cada um muda no dimensionamento
     cs = {c["id"]: c for c in est["casos"]}
     sg = sugestao(est)
-    for k in ("P0", "Rz", "Rh"):
+    for k in ("P0", "Rz", "Rh", "Rw", "Ru"):
         c = cs.get(k)
         if not c:
             continue
@@ -2672,6 +2688,9 @@ def conclusoes(est, lang="pt") -> List[str]:
         nm_ = sg["nome"] if lang == "pt" else sg["nome_en"]
         out.append(frase_modulos(sg, nm_, est, lang))
     out += caso_projeto_txt(est, lang)                  # v1.54.0 (banca H4/H5)
+    if (est.get("base") or {}).get("sem_medicao"):      # v1.64.0 (REQ-SIM-044): sem medição o resultado sai em faixa
+        from . import sem_medicao as _SM
+        out += _SM.texto(_SM.faixa(est["casos"]), lang)
     rt = regime_termico(est)
     SW = ((rt or {}).get("d") or {}).get("sw", "IGBT")
     if rt and rt.get("op"):                             # v1.49.1: regime térmico no pior caso
@@ -2761,7 +2780,7 @@ def conclusoes(est, lang="pt") -> List[str]:
                          f"✖ {nm}: converter voltage at its limit {_ms:.0f} % of the time – result sensitive to the DC voltage and filter "
                          "inductor (ASSUMPTION); confirm with the manufacturer."))
     for c in est["casos"]:
-        if c["id"] in ("P0", "Rz", "Rh") and c["id"] in ((est.get("base") or {}).get("extras") or []):
+        if c["id"] in ("P0", "Rz", "Rh", "Rw", "Ru") and c["id"] in ((est.get("base") or {}).get("extras") or []):
             continue                                    # v1.54.0: já descritos em caso_projeto_txt (casos de premissa)
         nm = c["nome"] if lang == "pt" else c["nome_en"]
         sobra = c["cap"] - c["I_nec"]

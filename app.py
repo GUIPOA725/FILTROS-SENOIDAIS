@@ -18,7 +18,7 @@ except Exception:
     _v_disco = "?"
 if os.environ.get("FSEN_VER_CARREGADA") != _v_disco:
     for _m in list(sys.modules):
-        if _m in ("telas_ajuste", "telas_conferencia", "telas_ia", "telas_banco", "telas_estudo", "telas_motores", "fsen") or _m.startswith("fsen."):
+        if _m in ("telas_ajuste", "telas_conferencia", "telas_ia", "telas_banco", "telas_estudo", "telas_motores", "telas_conducao", "fsen") or _m.startswith("fsen."):
             del sys.modules[_m]
     os.environ["FSEN_VER_CARREGADA"] = _v_disco
 
@@ -47,7 +47,7 @@ tipo_filtro = st.sidebar.selectbox("Tipo de filtro", list(TIPOS_FILTRO), format_
                                    help="v1.13.0: o mesmo motor de projeto do reator (elementos finitos, 3D, térmico, desenhos, CAD) "
                                         "serve aos três tipos. O filtro senoidal continua exatamente como antes.")
 pagina = st.sidebar.radio("Menu", ["Nova solicitação", "🤖 Assistente IA (perguntar ou mandar fazer)", "Ajuste manual e ressimulação",
-                                   "🔬 Estudo de rede (casos de campo)", "Conferência entre motores", "Conferir proposta de fornecedor", "Critérios de projeto", "Histórico e clientes",
+                                   "🔬 Estudo de rede (casos de campo)", "🧭 Condução avançada (situação dos dados)", "Conferência entre motores", "Conferir proposta de fornecedor", "Critérios de projeto", "Histórico e clientes",
                                    "Catálogo e preços", "📚 Biblioteca de componentes (equipe)", "Melhorias / atualizações"],
                           help="🤖 Assistente IA: escreva a dúvida ou mande fazer o projeto a partir de uma pasta. 📚 Biblioteca: componentes "
                                "cadastrados pela equipe no Drive (pesquise antes de criar).")
@@ -427,6 +427,10 @@ elif pagina == "Nova solicitação":
 
 elif pagina == "Ajuste manual e ressimulação":
     tela_ajuste_completa(pasta_saida)
+
+elif pagina == "🧭 Condução avançada (situação dos dados)":
+    from telas_conducao import tela_conducao
+    tela_conducao(pasta_saida)
 
 elif pagina == "Conferência entre motores":
     from telas_motores import tela_motores

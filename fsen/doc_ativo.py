@@ -1625,6 +1625,9 @@ def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
         casos=[dict(id=c["id"], nome=c["nome"], nome_en=c["nome_en"], I_necessaria=c["I_nec"], I_ativa=c["cap"],
                     limite=c["lim"], sem=c["sem"], com=c["com"]) for c in est["casos"]],
         sugestao=HF.sugestao(est))
+    if (est.get("base") or {}).get("sem_medicao"):      # v1.64.0 (REQ-SIM-044): premissas com faixa, resultado em faixa e dados a pedir
+        from . import sem_medicao as _SM
+        res["estudo_hf"]["sem_medicao"] = _SM.resumo(est["casos"], usa_medicao=False)
     try:                                                # v1.49.4: condição térmica da sala para a proposta
         rt_ = HF.regime_termico(est)
         if rt_.get("cenarios"):

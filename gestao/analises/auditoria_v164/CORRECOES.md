@@ -159,3 +159,24 @@ Critério (PREMISSA Electric): ≥ 20 capturas, corrente da ordem variando ≥ 1
   com 380 V a reatância de placa sai 2 % menor.
 - Limite: nenhum dos dois casos tem ao mesmo tempo muitas capturas e registro longo; o cruzamento capturas × QEE por ordem ainda não foi exercitado com dados reais.
 - Falta: tela, espectro de cada carga medida em separado, paradas, e usar a inclinação da QEE como estimativa (marcada) quando não houver capturas.
+
+## Situação dos dados e condução avançada (REQ-INT-006, REQ-USO-006, REQ-SIM-044 – 30/12/2026)
+
+- `fsen/situacao_dados.py`: reconhece na pasta o que há (arquivo do analisador, relatório em PDF, planilha ou TXT, desenho, estudo de proteção,
+  PlataformaQEE instalada ou não) e, para cada um dos 7 tipos de filtro, diz de onde sai cada dado, se é MEDIDO, CALCULADO, ESTIMADO ou PREMISSA,
+  que casos de faixa rodam sozinhos, o que pedir e a situação máxima do resultado (níveis A, B e C).
+- `dados/conducao.yaml`: critérios, faixas, casos e o que cada filtro precisa – editável; o código só tem o padrão de reserva.
+- `telas_conducao.py` (menu "Condução avançada"): o engenheiro troca a situação de qualquer dado, a lista de casos e as regras; mudança exige motivo
+  e fica gravada com data em `conducao.json`, fora da pasta do cliente.
+- `fsen/sem_medicao.py`: premissas com faixa e fonte, resultado em faixa e dados a pedir; casos novos Rw (Z + 15 %) e Ru (2 % de sequência negativa).
+
+| Prova | Resultado |
+|---|---|
+| `teste_situacao_dados.py` | 672 combinações de dados × tipo de filtro, 0 falhas; decisão do engenheiro vale sobre o reconhecido; regra do arquivo vale sobre o código |
+| `teste_sem_medicao.py` | 0 falhas (faixa, níveis, casos automáticos, texto PT e EN) |
+| Pasta real da CASAN | analisador 3, PDF 9, unifilar e estudo de proteção reconhecidos; rede CALCULADA pelo estudo até a identificação |
+| Pasta real da Fraport | só PDF; unifilar NÃO reconhecido (está dentro de .zip, que o reconhecimento ainda não abre) |
+| Tela, sem navegador | 7 tipos sem erro; mudar a lista de casos sem motivo é recusado, com motivo é aplicado |
+
+Limites: o caminho ainda não é chamado no início de cada pipeline (hoje é consulta e registro); planilha/TXT é reconhecida mas não importada;
+níveis de planejamento (IEC/TR 61000-3-6) e desequilíbrio (IEC 61000-2-2) continuam "conferir no texto".
