@@ -139,3 +139,23 @@ No nível completo o controle do filtro roda dentro da simulação: não há ite
   e as múltiplas de 3 (9 e 15), além das ordens acima da 29ª. É o comportamento da fase A descrito acima, ainda sem explicação.
 - ATP × Python de transitórios: só as ordens pares 44 e 46 da fase A ficam fora (valores muito pequenos).
 - CASAN passivo e Fraport sem filtro: NÃO CONFERIDO, sem mudança.
+
+## Identificação pela medição, com a PlataformaQEE (REQ-INT-005, 30/12/2026)
+
+Função nova `fsen/identificacao_medicao.py`: recebe o arquivo do analisador, lê as capturas pela PlataformaQEE (sem alterar o código dela)
+e devolve tensão a vazio, sequência negativa, impedância complexa e fundo por ordem, etapas de carga com espectro por fase, indício de
+erro das sondas e os campos do cadastro com a origem. Cada ordem sai MEDIDO ou NÃO IDENTIFICADO (fica a placa, PREMISSA).
+Critério (PREMISSA Electric): ≥ 20 capturas, corrente da ordem variando ≥ 15 %, resíduo ≤ 10 %, R ≥ 0 e X > 0.
+
+| Prova | Resultado |
+|---|---|
+| Teste sintético de resposta conhecida (`validacao/motores/teste_identificacao.py`) | 0 falhas: recupera E, sequência negativa, R, X e fundo com ângulo; recusa a ordem de corrente fixa |
+| CASAN direto do `.ddbx` (189 capturas) | tensão a vazio 399,1 V (cadastro 399,37 V); sequência negativa 0,48 % ∠−171°; série 2,00 µH a acrescentar; fundo 5ª 1,51 % ∠174°, 7ª 1,33 % ∠−164°, 11ª 0,20 % ∠108° – igual ao cadastro |
+| CASAN, ordens 17, 19 e 25 | NÃO IDENTIFICADO: a corrente dessas ordens varia só 4 a 8 % entre as etapas; ficam de placa |
+| Medição longa no trafo com o módulo de 150 A (4 capturas) | tudo NÃO IDENTIFICADO pelas capturas, como deve; a atribuição da QEE rodou (11 ordens, origem da corrente por ordem) |
+| Atribuição da QEE na CASAN | não se aplica: a medição tem 9 registros de 10 min e a QEE exige 50 |
+
+- Achado: a impedância de placa tem de referir a rede a montante pela relação real do trafo (tensão a vazio com a derivação), como o deck faz;
+  com 380 V a reatância de placa sai 2 % menor.
+- Limite: nenhum dos dois casos tem ao mesmo tempo muitas capturas e registro longo; o cruzamento capturas × QEE por ordem ainda não foi exercitado com dados reais.
+- Falta: tela, espectro de cada carga medida em separado, paradas, e usar a inclinação da QEE como estimativa (marcada) quando não houver capturas.
