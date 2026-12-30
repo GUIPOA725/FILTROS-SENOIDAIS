@@ -203,3 +203,9 @@ do caso. Variante Ru3 (3ª incluída na lista) em rodada para ver se é estável
 Teste com mouse e teclado na plataforma aberta (REQ-USO-007): condução avançada com a pasta real da Fraport e as outras 11 telas do menu sem
 exceção; cinco pontos corrigidos (tipo de filtro duplicado, seletor de pasta, aviso de .zip, campo vazio no senoidal, subpasta do estudo manual);
 botão de onde gravar (REQ-USO-008).
+
+Variante Ru3 (ATP, 845 s, saída 0): mesma tensão desequilibrada com a 3ª na lista do controle – estável; DHT de corrente 1,51 % (3ª 0,42 %),
+DHT de tensão 1,21 %, corrente do filtro 951 A de 1200 A. O caso Ru da plataforma passa a rodar com a 3ª habilitada (`casos_padrao`).
+Faixa da Fraport com isso: corrente 1,2 a 1,6 %; tensão 1,1 a 7,8 %; filtro 836 a 951 A. Condição de comissionamento: se a tensão do local for
+desequilibrada, habilitar a 3ª ordem no filtro; sem ela ficam ≈ 6 % de 3ª. Fora do caso desequilibrado a 3ª continua desabilitada (instabilidade
+vista em 29/12 com rede equilibrada).

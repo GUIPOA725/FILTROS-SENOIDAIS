@@ -2213,7 +2213,7 @@ CASOS_EXTRA = {
     # v1.64.0 (REQ-SIM-044): casos de faixa quando não há medição – ver fsen/sem_medicao.py para a fonte de cada número
     "Rw": ("Real – rede fraca: impedância do trafo + 15 % (PREMISSA: tolerância de Z e reatância real acima da placa)",
            "Real – weak grid: transformer impedance + 15 % (ASSUMPTION: Z tolerance and actual reactance above nameplate)"),
-    "Ru": ("Real – tensão desequilibrada: 2 % de sequência negativa (PREMISSA: nível de compatibilidade da IEC 61000-2-2)",
+    "Ru": ("Real – tensão desequilibrada: 2 % de sequência negativa (PREMISSA: nível de compatibilidade da IEC 61000-2-2; filtro com a 3ª ordem habilitada)",
            "Real – unbalanced voltage: 2 % negative sequence (ASSUMPTION: IEC 61000-2-2 compatibility level)"),
 }
 
@@ -2243,6 +2243,7 @@ def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
                         nome_en=f"Real – {dsc_en}, drive {r.fsw_inv / 1e3:g} kHz, AHF {r.fs / 1e3:g} kHz", r=r))
     from .situacao_dados import regras as _regras           # v1.64.0 (REQ-USO-006): faixas editáveis em dados/conducao.yaml
     _fx = _regras()["faixas"]
+    from . import atp_ahf_models as _AM
     fz = {"P0": lambda q: dataclasses.replace(q, lac_pct=0, ldc_pct=0),
           "P3": lambda q: dataclasses.replace(q, lac_pct=3, ldc_pct=0),
           "Rf": lambda q: dataclasses.replace(q, fs=q.fs / 2),
@@ -2253,7 +2254,8 @@ def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
           "Rh": lambda q: dataclasses.replace(q, v_fundo=dict(_fx["fundo_pct"])),
           "R2": lambda q: dataclasses.replace(q, niveis=2),
           "Rw": lambda q: q.com_z(round(q.z_pct * (1 + _fx["z_mais_pct"] / 100), 3)),
-          "Ru": lambda q: dataclasses.replace(q, deseq_pct=float(_fx["deseq_pct"]), deseq_graus=0.0)}
+          "Ru": lambda q: dataclasses.replace(q, deseq_pct=float(_fx["deseq_pct"]), deseq_graus=0.0,   # 3ª habilitada: com desequilíbrio o 6 pulsos gera 3ª
+                                               ordens_ahf=sorted({3, *_AM.ordens_controle(q)}))}   # fora da sequência zero (Fraport 30/12: 6,2 % sem ela, 1,5 % com)
     ai = base.get("alt_igbt")
     if ai and out:                                 # v1.53.0: comparação SiC × IGBT do mesmo fabricante
         _t = f"{ai['fs'] / 1e3:g} kHz, {ai['niveis']} níveis" + (f" {ai['tipo']}" if ai.get("tipo") else "")
