@@ -487,7 +487,13 @@ def comparar(res: Dict[str, Dict[str, Any]], tipo: str = "sem_filtro", minimo: f
         if dd is None:
             fora.append("distorção total ausente")
         elif abs(dd) > (LIMITES["dht_medicao"] if (med or total) else lim if not pq else max(lim, LIMITES["ordem"])):
-            fora.append(f"distorção total {dd:+.1f} %")
+            if total and not med and tipo != "sem_filtro":
+                # v1.64.0 (REQ-SIM-050, decisão do Guilherme em 30/12/2026): com filtro não há medição de referência; tempo × frequência
+                # são métodos e entradas diferentes (corrente fixa × inversor que reage ao filtro). A diferença vira FAIXA declarada.
+                ressalvas.append(f"{nome(a)} × {nome(b)}: com filtro, tempo e frequência diferem {dd:+.1f} % na distorção total "
+                                 f"({min(da, db):.2f} a {max(da, db):.2f} %): resultado em faixa, vale o maior para o projeto")
+            else:
+                fora.append(f"distorção total {dd:+.1f} %")
         if not total and n_ord == 0:
             fora.append("nenhuma ordem em comum para comparar")
         linhas.append(dict(

@@ -298,3 +298,37 @@ Trava em dois níveis contra a medição (REQ-SIM-047, decisão do Guilherme em 
 Com filtro: os três motores do tempo fecham entre si (pior ordem −4,6 %) e os três da frequência também (pior −2,4 %), mas tempo × frequência diferem 12,1 % na distorção total (limite 10 %). HIPÓTESE a conferir: o estudo de 2024 no PTW injeta as correntes harmônicas medidas sem filtro como fontes fixas, e no tempo os inversores mudam a corrente quando o filtro entra (e a rede tem 5ª e 7ª de fundo, que o filtro também absorve). Conferência prevista: injetar na rede da frequência as correntes tiradas do ATP com filtro.
 
 Observação do Guilherme ao abrir a rede no ATPDraw: o bloco de controle abre sem dados (valores só no Help e no Ctrl+G) e não ficou claro onde estão as TACS. Melhorar a leitura do desenho (pendente).
+
+### CASAN – espectro ordem a ordem, frequência × tempo, com e sem filtro (30/12/2026, REQ-SIM-050)
+
+Corrente dos inversores (A eficazes; PTW = fonte fixa do estudo de 2024, igual nos dois casos; ATP = soma dos 3 inversores):
+
+| ordem | PTW (fonte) | ATP sem filtro | ATP com filtro |
+|---|---|---|---|
+| 5 | 457 | 462 | 562 |
+| 7 | 107 | 109 | 117 |
+| 11 | 89 | 86 | 98 |
+| 13 | 58 | 57 | 53 |
+| 17 | 31 | 27 | 40 |
+| 19 | 25 | 25 | 31 |
+| 23 | 19 | 15 | 17 |
+| 25 | 13 | 13 | 17 |
+
+Tensão na barra (% da fundamental):
+
+| ordem | PTW sem | ATP sem | PTW com | ATP com |
+|---|---|---|---|---|
+| 5 | 8,71 | 8,16 | 1,04 | 2,21 |
+| 7 | 2,85 | 4,61 | 1,76 | 2,56 |
+| 11 | 3,73 | 3,78 | 2,66 | 3,14 |
+| 13 | 2,89 | 3,10 | 2,10 | 2,13 |
+| 17 | 2,03 | 1,89 | 1,50 | 2,12 |
+| 19 | 1,82 | 1,95 | 1,35 | 1,86 |
+| 23 | 1,67 | 1,40 | 1,25 | 1,27 |
+| 25 | 1,20 | 1,31 | 0,90 | 1,36 |
+
+Leitura: sem filtro, a corrente do ATP reproduz a fonte do PTW (a medição) em até 4 A nas ordens principais, e a tensão segue o mesmo espectro (5ª −6 %, 11ª +1 %, 13ª +7 %); a exceção é a 7ª de tensão (4,61 contra 2,85 %), em que o ATP tem a 7ª de fundo da rede de MT e o PTW não. Com filtro, a tendência é a mesma nos dois (a 5ª cai de ~8 % para 1 a 2 %; as demais caem pouco), mas no tempo os inversores passam a puxar mais 5ª (462 → 562 A, +22 %) porque o filtro baixa a impedância vista por eles nessa ordem; o PTW mantém 457 A. Isso e a 5ª/7ª de fundo explicam a distorção total de 6,85 % (tempo) contra 6,0 % (frequência). A hipótese registrada antes fica CONFIRMADA para a corrente.
+
+Trava: com filtro e sem medição, a diferença tempo × frequência na distorção total vira faixa declarada (vale o maior), sem bloquear. `teste_trava.py`: falhas 0.
+
+Quadro refeito com a regra da faixa: CASAN sem filtro CALIBRADO; CASAN com o passivo VERIFICADO NUMERICAMENTE (faixa 6,02 a 6,85 %); Fraport sem filtro NÃO CONFERIDO.
