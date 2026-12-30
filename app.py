@@ -430,7 +430,7 @@ elif pagina == "Ajuste manual e ressimulação":
 
 elif pagina == "🧭 Condução avançada (situação dos dados)":
     from telas_conducao import tela_conducao
-    tela_conducao(pasta_saida)
+    tela_conducao(pasta_saida, tipo_filtro)
 
 elif pagina == "Conferência entre motores":
     from telas_motores import tela_motores

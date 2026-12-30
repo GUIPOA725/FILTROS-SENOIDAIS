@@ -45,21 +45,34 @@ def _mostrar_situacao(sit):
                 st.markdown(f"**{rot}**\n" + "\n".join("- " + os.path.relpath(x, sit["pasta"]) if sit.get("pasta") else "- " + x for x in lst[:25]))
 
 
-def tela_conducao(pasta_saida=None):
+DO_MENU = dict(senoidal="senoidal", dessintonizado="banco", sintonizado="sintonizado", ativo="ahf")
+
+
+def tela_conducao(pasta_saida=None, tipo_menu=None):
     st.title("Condução avançada")
     st.caption("A plataforma reconhece o que há na pasta e propõe o caminho. Você corrige o que quiser aqui: situação de cada dado, casos a "
                "rodar, critérios e faixas. Vale para todos os tipos de filtro.")
     ss = st.session_state
-    tipo = st.selectbox("Tipo de filtro", list(SD.TIPOS), format_func=ROT_TIPO.get, key="cond_tipo")
+    if tipo_menu and ss.get("cond_tipo_menu") != tipo_menu:      # acompanha o tipo escolhido no menu lateral
+        ss["cond_tipo_menu"] = tipo_menu
+        ss["cond_tipo"] = DO_MENU.get(tipo_menu, "senoidal")
+    tipo = st.selectbox("Tipo de filtro deste estudo", list(SD.TIPOS), format_func=ROT_TIPO.get, key="cond_tipo",
+                        help="Começa igual ao tipo do menu lateral; aqui dá para escolher também amortecido, SVG e híbrido.")
     modo = st.radio("Situação dos dados", ["Reconhecer uma pasta", "Informar à mão"], horizontal=True, key="cond_modo")
     if modo == "Reconhecer uma pasta":
-        pasta = st.text_input("Pasta do cliente (só leitura)", key="cond_pasta")
+        from seletor import seletor_pasta
+        pasta = seletor_pasta("Pasta do cliente (só leitura)", "cond_pasta_cliente", "")
+        colado = st.text_input("…ou cole o caminho da pasta aqui", key="cond_pasta").strip().strip('"')
+        if colado:
+            pasta = colado
         ler = st.checkbox("Abrir os arquivos do analisador e contar as formas de onda (demora)", key="cond_ler")
         if st.button("Reconhecer", key="cond_rec") and pasta:
             if not os.path.isdir(pasta):
                 st.error("Pasta não encontrada.")
             else:
                 with st.spinner("Lendo a pasta..."):
+                    for k in ("cond_unif", "cond_prot", "cond_ident", "cond_inv"):
+                        ss.pop(k, None)
                     ss["cond_sit"] = SD.reconhecer(pasta, ler_ondas=ler)
                     ss["cond_dec"] = (SD.carregar(_trab(pasta, pasta_saida)).get("decisoes") or {})
     else:
@@ -77,9 +90,12 @@ def tela_conducao(pasta_saida=None):
         _regras()
         return
     if modo == "Reconhecer uma pasta":
-        c = st.columns(2)
-        sit["rede_identificada"] = c[0].checkbox("Rede já identificada pelas formas de onda", value=bool(sit.get("rede_identificada")), key="cond_ident")
-        sit["inversor_manual"] = c[1].checkbox("Inversores com manual (código completo)", value=bool(sit.get("inversor_manual")), key="cond_inv")
+        st.caption("Se a plataforma não achou algo que existe (por exemplo, desenho dentro de .zip), marque aqui:")
+        c = st.columns(4)
+        sit["unifilar"]["tem"] = c[0].checkbox("Tem diagrama unifilar", value=bool(sit["unifilar"]["tem"]), key="cond_unif")
+        sit["protecao"]["tem"] = c[1].checkbox("Tem estudo de proteção", value=bool(sit["protecao"]["tem"]), key="cond_prot")
+        sit["rede_identificada"] = c[2].checkbox("Rede já identificada pelas formas de onda", value=bool(sit.get("rede_identificada")), key="cond_ident")
+        sit["inversor_manual"] = c[3].checkbox("Inversores com manual (código completo)", value=bool(sit.get("inversor_manual")), key="cond_inv")
     _mostrar_situacao(sit)
     dec = ss.setdefault("cond_dec", {})
     cam = SD.caminho(sit, tipo, dec)
@@ -106,6 +122,8 @@ def tela_conducao(pasta_saida=None):
         opc = list(dict.fromkeys(list(CASOS_TXT)[:5] + cam["casos"]))
         lista = [k for k in opc if st.checkbox(f"{CASOS_TXT.get(k, k)}  ({k})", value=k in cam["casos"], key=f"cond_cx_{tipo}_{k}_{len(dec)}")]
     else:
+        if not cam["casos"]:
+            st.caption("Nenhum caso adicional para este tipo de filtro nesta situação. Se quiser, escreva abaixo.")
         lista = [k.strip() for k in st.text_input("Cenários (separados por vírgula)", ", ".join(cam["casos"]), key=f"cond_casos_{tipo}_{len(dec)}").split(",") if k.strip()]
     mudou = [x["nome"] for x, (_, lin) in zip(cam["itens"], ed.iterrows()) if lin["Situação"] != x["situacao"] or lin["Fonte"] != x["fonte"]]
     if lista != cam["casos"]:
@@ -130,9 +148,21 @@ def tela_conducao(pasta_saida=None):
     if c[1].button("Voltar ao que a plataforma reconheceu", key="cond_volta"):
         ss["cond_dec"] = {}
         st.rerun()
-    if c[2].button("Gravar no projeto", key="cond_grava"):
-        arq = SD.gravar(_trab(sit.get("pasta") or "", pasta_saida), sit, dec, tipo)
-        st.success(f"Gravado em {arq}")
+    grava = c[2].button("Gravar o estudo", key="cond_grava")
+    with st.expander("📂 Onde gravar este estudo", expanded=False):
+        from seletor import seletor_pasta as _sel
+        destino = _sel("Pasta onde gravar (padrão: pasta de projetos da plataforma)", "cond_destino",
+                       pasta_saida or os.path.join(SD.RAIZ, "gestao", "saida"), lembrar_escolha=False)
+        _col = st.text_input("…ou cole o caminho aqui", key="cond_destino_txt").strip().strip('"')
+        if _col:
+            destino = _col
+        st.caption("Será gravado em: " + os.path.join(_trab(sit.get("pasta") or "", destino), "conducao.json"))
+    if grava:
+        if sit.get("pasta") and os.path.abspath(destino).lower().startswith(os.path.abspath(sit["pasta"]).lower()):
+            st.error("Essa pasta fica dentro da pasta do cliente, que é só leitura. Escolha outra.")
+        else:
+            arq = SD.gravar(_trab(sit.get("pasta") or "", destino), sit, dec, tipo)
+            st.success(f"Gravado em {arq}")
     if dec:
         st.markdown("**Decisões suas em vigor**\n" + "\n".join(
             f"- ✏️ {SD.NOMES.get(k, 'Casos a rodar' if k == 'casos' else k)}: {v.get('situacao') or ', '.join(v.get('lista') or []) or 'nenhum'} – {v['motivo']} ({v['data']})"

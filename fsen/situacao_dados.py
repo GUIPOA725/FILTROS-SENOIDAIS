@@ -112,7 +112,8 @@ def reconhecer(pasta: str, ler_ondas: bool = False, cat=None, log=lambda *a: Non
     sit["qee_instalada"] = bool(qee)
     sit["qee_versao"] = (qee or {}).get("versao", "")
     brutos = PQ.achar_medicoes(pasta)
-    pdfs, plan, des = [], [], []
+    pdfs, plan, des, no_zip = [], [], [], []
+    fechados: Dict[str, int] = {}
     base = os.path.abspath(pasta)
     for raiz, dirs, arqs in os.walk(base):
         if raiz[len(base):].count(os.sep) >= 5:
@@ -120,7 +121,21 @@ def reconhecer(pasta: str, ler_ondas: bool = False, cat=None, log=lambda *a: Non
         dirs[:] = [d for d in dirs if not d.startswith((".", "__")) and d.upper() not in ("FILTROS_TRABALHO",)]
         for a in arqs:
             c, low = os.path.join(raiz, a), a.lower()
-            if low.endswith(EXT_DESENHO) or (low.endswith((".pdf", ".png", ".jpg", ".jpeg")) and any(p in low for p in PALAVRAS_UNIF)):
+            if low.endswith(".zip"):
+                try:
+                    import zipfile
+                    with zipfile.ZipFile(c) as z:
+                        for n in z.namelist()[:2000]:
+                            nl = os.path.basename(n).lower()
+                            if nl.endswith(EXT_DESENHO) or (nl.endswith((".pdf", ".png", ".jpg", ".jpeg")) and any(p in nl for p in PALAVRAS_UNIF)):
+                                des.append(c + " › " + n)
+                            elif nl.endswith(tuple(PQ.EXT_ANALISADOR)):
+                                no_zip.append(c + " › " + n)
+                            elif nl.endswith((".pdf", ".xlsx", ".xls")):
+                                fechados[a] = fechados.get(a, 0) + 1
+                except Exception:                           # noqa: BLE001
+                    pass
+            elif low.endswith(EXT_DESENHO) or (low.endswith((".pdf", ".png", ".jpg", ".jpeg")) and any(p in low for p in PALAVRAS_UNIF)):
                 des.append(c)
             elif low.endswith(".pdf"):
                 pdfs.append(c)
@@ -156,6 +171,10 @@ def reconhecer(pasta: str, ler_ondas: bool = False, cat=None, log=lambda *a: Non
         nivel = "pdf" if rel else ("planilha" if plan else "nenhuma")
     sit["medicao"] = dict(nivel=nivel, descricao=NIVEIS_MEDICAO[nivel], arquivos_analisador=brutos, relatorios_pdf=rel, planilhas=plan,
                           capturas=ondas, ondas_conferidas=ondas is not None)
+    if no_zip:
+        sit["avisos"].append(f"há {len(no_zip)} arquivo(s) de analisador dentro de .zip (ex.: {os.path.basename(no_zip[0])}): extraia para a plataforma poder ler")
+    for z_nome, qt in fechados.items():
+        sit["avisos"].append(f"{z_nome}: {qt} documento(s) dentro do .zip não foram abertos (pode haver desenho ou relatório): extraia, ou marque à mão o que existe")
     sit["unifilar"] = dict(tem=bool(des), arquivos=des[:20])
     try:
         pr = PP.achar(pasta)
