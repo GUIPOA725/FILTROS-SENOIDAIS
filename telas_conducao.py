@@ -16,14 +16,25 @@ ROT_TIPO = dict(senoidal="Filtro senoidal", banco="Banco dessintonizado", sinton
 SITUACOES = ["MEDIDO", "CALCULADO", "ESTIMADO", "CATÁLOGO", "CONFIRMADO", "PREMISSA"]
 
 
+COR = {"MEDIDO": "🟢", "CATÁLOGO": "🟢", "CONFIRMADO": "🟢", "CALCULADO": "🟡", "ESTIMADO": "🟡", "PREMISSA": "🟠"}
+CASOS_TXT = {"Rz": "Rede mais firme: impedância do trafo menor (tolerância para baixo)",
+             "Rw": "Rede mais fraca: impedância do trafo maior (tolerância e reatância real acima da placa)",
+             "Rh": "Rede já distorcida: fundo de tensão no nível de planejamento",
+             "Ru": "Tensão desequilibrada entre as fases",
+             "P0": "Inversores sem reator de entrada (condição de compra)",
+             "P3": "Inversores com reator de entrada de 3 %", "Rd": "Capacitor CC dos inversores menor",
+             "Rf": "Filtro ativo chaveando na metade da frequência", "R2": "Conversor do filtro em 2 níveis"}
+
+
 def _mostrar_situacao(sit):
     m = sit["medicao"]
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Medição", {"ondas": "com formas de onda", "analisador": "sem formas de onda", "pdf": "só PDF", "planilha": "só planilha/TXT",
-                          "nenhuma": "não há"}[m["nivel"]])
-    c2.metric("Diagrama unifilar", "sim" if sit["unifilar"]["tem"] else "não")
-    c3.metric("Estudo de proteção", "sim" if sit["protecao"]["tem"] else "não")
-    c4.metric("PlataformaQEE", "instalada" if sit.get("qee_instalada") else "não instalada")
+    tem = lambda ok, sim, nao: f"🟢 {sim}" if ok else f"🟠 {nao}"
+    c1, c2 = st.columns(2)
+    c1.markdown("**Medição**  \n" + ("🟢 " if m["nivel"] == "ondas" else "🟡 " if m["nivel"] != "nenhuma" else "🟠 ") + SD.NIVEIS_MEDICAO[m["nivel"]]
+                + (f" ({m['capturas']} formas de onda)" if m.get("capturas") is not None else ""))
+    c1.markdown("**Diagrama unifilar**  \n" + tem(sit["unifilar"]["tem"], "tem", "não tem"))
+    c2.markdown("**Estudo de proteção**  \n" + tem(sit["protecao"]["tem"], "tem", "não tem"))
+    c2.markdown("**PlataformaQEE neste computador**  \n" + tem(sit.get("qee_instalada"), "instalada", "não instalada"))
     for a in sit.get("avisos") or []:
         st.warning(a)
     with st.expander("Arquivos reconhecidos"):
@@ -74,34 +85,46 @@ def tela_conducao(pasta_saida=None):
     cam = SD.caminho(sit, tipo, dec)
     st.subheader(f"Caminho – {ROT_TIPO[tipo]}")
     {"A": st.success, "B": st.warning, "C": st.warning}[cam["nivel"]](
-        f"Nível {cam['nivel']} de dados · situação máxima do resultado: {cam['situacao_maxima']}"
-        + (" · resultado em faixa (pior e melhor caso)" if cam["resultado_em_faixa"] else ""))
-    st.markdown("\n".join(f"{i}. {p}" for i, p in enumerate(cam["passos"], 1)))
-    st.markdown("**De onde sai cada dado** – edite a situação, a fonte e escreva o motivo; a linha editada passa a valer como decisão sua.")
-    df = pd.DataFrame([{"Dado": x["nome"], "Situação": x["situacao"], "Fonte": x["fonte"], "Observação": x["obs"], "Quem decidiu": x["origem"],
-                        "Motivo da mudança": x.get("motivo", "")} for x in cam["itens"]])
-    ed = st.data_editor(df, hide_index=True, disabled=["Dado", "Quem decidiu"], key=f"cond_ed_{tipo}",
-                        column_config={"Situação": st.column_config.SelectboxColumn(options=SITUACOES)})
-    casos_txt = st.text_input("Casos a rodar além do caso de projeto (separados por vírgula)", ", ".join(cam["casos"]), key=f"cond_casos_{tipo}")
-    motivo_casos = st.text_input("Motivo, se mudou a lista de casos", key=f"cond_mot_{tipo}")
+        {"A": "Dados completos: a rede foi medida.", "B": "Há medição da carga, mas a rede não foi medida.",
+         "C": "Sem medição: carga e rede são premissas."}[cam["nivel"]]
+        + f" O resultado pode ser afirmado até: {cam['situacao_maxima']}."
+        + (" Sai em faixa (pior e melhor caso), não em número único." if cam["resultado_em_faixa"] else ""))
+    st.markdown("**O que a plataforma vai fazer**\n" + "\n".join(f"{i}. {p[0].upper() + p[1:]}" for i, p in enumerate(cam["passos"], 1)))
+    st.markdown("**De onde sai cada dado**  \n🟢 medido ou confirmado · 🟡 calculado ou estimado · 🟠 premissa. "
+                "Para mudar, troque a situação ou a fonte na tabela.")
+    df = pd.DataFrame([{" ": COR.get(x["situacao"], "🟠") + (" ✏️" if x["origem"] == "engenheiro" else ""), "Dado": x["nome"],
+                        "Situação": x["situacao"], "Fonte": x["fonte"]} for x in cam["itens"]])
+    ed = st.data_editor(df, hide_index=True, disabled=[" ", "Dado"], key=f"cond_ed_{tipo}_{len(dec)}", use_container_width=True,
+                        column_config={"Situação": st.column_config.SelectboxColumn(options=SITUACOES, width="small"),
+                                       " ": st.column_config.TextColumn(width="small"), "Fonte": st.column_config.TextColumn(width="large")})
+    obs = [f"- {x['nome']}: {x['obs']}" for x in cam["itens"] if x.get("obs")]
+    if obs:
+        with st.expander("Ressalvas de cada dado"):
+            st.markdown("\n".join(obs))
+    st.markdown("**Casos que rodam além do caso de projeto** – marque ou desmarque.")
+    if tipo in ("ahf", "svg", "hibrido"):
+        opc = list(dict.fromkeys(list(CASOS_TXT)[:5] + cam["casos"]))
+        lista = [k for k in opc if st.checkbox(f"{CASOS_TXT.get(k, k)}  ({k})", value=k in cam["casos"], key=f"cond_cx_{tipo}_{k}_{len(dec)}")]
+    else:
+        lista = [k.strip() for k in st.text_input("Cenários (separados por vírgula)", ", ".join(cam["casos"]), key=f"cond_casos_{tipo}_{len(dec)}").split(",") if k.strip()]
+    mudou = [x["nome"] for x, (_, lin) in zip(cam["itens"], ed.iterrows()) if lin["Situação"] != x["situacao"] or lin["Fonte"] != x["fonte"]]
+    if lista != cam["casos"]:
+        mudou.append("casos a rodar")
+    motivo = ""
+    if mudou:
+        st.info("Você mudou: " + ", ".join(mudou) + ". Escreva o motivo e clique em Aplicar.")
+        motivo = st.text_input("Motivo da mudança (fica gravado com a data)", key=f"cond_mot_{tipo}_{len(dec)}")
     c = st.columns(3)
-    if c[0].button("Aplicar minhas mudanças", key="cond_apl"):
-        novo, falta = dict(dec), []
-        for x, (_, lin) in zip(cam["itens"], ed.iterrows()):
-            if lin["Situação"] != x["situacao"] or lin["Fonte"] != x["fonte"] or lin["Observação"] != x["obs"]:
-                if not str(lin["Motivo da mudança"] or "").strip():
-                    falta.append(x["nome"])
-                    continue
-                novo = SD.decidir(novo, x["item"], str(lin["Motivo da mudança"]).strip(), situacao=lin["Situação"], fonte=lin["Fonte"], obs=lin["Observação"])
-        lista = [k.strip() for k in casos_txt.split(",") if k.strip()]
-        if lista != cam["casos"]:
-            if motivo_casos.strip():
-                novo = SD.decidir(novo, "casos", motivo_casos.strip(), lista=lista)
-            else:
-                falta.append("lista de casos")
-        if falta:
-            st.error("Escreva o motivo da mudança em: " + ", ".join(falta))
+    if c[0].button("Aplicar minhas mudanças", key="cond_apl", disabled=not mudou, type="primary"):
+        if not motivo.strip():
+            st.error("Escreva o motivo da mudança.")
         else:
+            novo = dict(dec)
+            for x, (_, lin) in zip(cam["itens"], ed.iterrows()):
+                if lin["Situação"] != x["situacao"] or lin["Fonte"] != x["fonte"]:
+                    novo = SD.decidir(novo, x["item"], motivo.strip(), situacao=lin["Situação"], fonte=lin["Fonte"])
+            if lista != cam["casos"]:
+                novo = SD.decidir(novo, "casos", motivo.strip(), lista=lista)
             ss["cond_dec"] = novo
             st.rerun()
     if c[1].button("Voltar ao que a plataforma reconheceu", key="cond_volta"):
@@ -112,7 +135,8 @@ def tela_conducao(pasta_saida=None):
         st.success(f"Gravado em {arq}")
     if dec:
         st.markdown("**Decisões suas em vigor**\n" + "\n".join(
-            f"- {SD.NOMES.get(k, k)}: {v.get('situacao') or ', '.join(v.get('lista') or [])} – {v['motivo']} ({v['data']})" for k, v in dec.items()))
+            f"- ✏️ {SD.NOMES.get(k, 'Casos a rodar' if k == 'casos' else k)}: {v.get('situacao') or ', '.join(v.get('lista') or []) or 'nenhum'} – {v['motivo']} ({v['data']})"
+            for k, v in dec.items()))
     if cam["pedir"]:
         st.markdown("**Dados a pedir ao cliente ou à concessionária**\n" + "\n".join("- " + p for p in cam["pedir"]))
     _regras()
@@ -126,7 +150,8 @@ def _trab(pasta, pasta_saida):
 
 
 def _regras():
-    with st.expander("Regras: critérios, faixas e casos (valem para todos os projetos)"):
+    st.divider()
+    with st.expander("⚙️ Regras gerais: critérios, faixas e casos (valem para todos os projetos)"):
         r = SD.regras()
         st.caption("Critério para aceitar a impedância medida de uma ordem; faixas usadas quando o dado não é medido; casos rodados sozinhos. "
                    "Os valores de norma estão marcados no arquivo como 'conferir no texto'.")
