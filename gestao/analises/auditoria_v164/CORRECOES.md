@@ -369,3 +369,5 @@ Correções na fonte:
 - A preferência `pasta_saida` (em `~/.fsen/prefs.json`) estava apontando para a pasta de um cliente dentro de PROJETOS; reposta na raiz de PROJETOS.
 - Observação de uso: a comparação entre fabricantes leva 80 s ou mais e é refeita a cada clique na tela (inclusive antes de "Gerar projeto completo"). Pendente: guardar o resultado da comparação enquanto o pedido não muda.
 - Estudo completo da Fraport disparado pela tela: modelo completo do filtro, estudo de alta frequência "sim", casos extras P0, Rz, Rh, Rw, Ru → pasta `PROJETOS\FRAPORT\AHF-1200A-380V_20261230_1544`.
+- `telas_ativo.py`: depois de "Projeto gerado" a tela mostrava erro (`UnboundLocalError: os`) – um `import os` dentro do quadro "Abrir projeto" tornava `os` local na função. Removido (o módulo já importa `os` no topo). O projeto saiu completo; o erro era só na tela, depois de gerar.
+- Resultado do estudo pela tela (pasta de 30/12 15:44), caso real: DHT V 8,50 → 1,13 %; DHT I da rede 27,8 → 1,27 %; faixa sem medição completa, situação VERIFICADO NUMERICAMENTE; pior condição: drive sem reator (P0), DHT I da rede 21,1 % com filtro.

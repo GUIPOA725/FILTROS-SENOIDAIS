@@ -111,7 +111,6 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                             help="Cole o caminho da pasta de um projeto de filtro ativo já gerado. Os campos da tela passam a mostrar o pedido salvo; confira, altere o que quiser e clique Dimensionar.")
         if st.button("Abrir projeto", key=f"abrir_at_btn_{tipo}"):
             import json
-            import os
             arq = cam.strip().strip('"')
             arq = os.path.join(arq, "pedido_ativo.json") if os.path.isdir(arq) else arq
             if not os.path.isfile(arq):
