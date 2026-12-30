@@ -1,6 +1,7 @@
 """Quadro que cruza os motores para os dois casos fixos: CASAN (com medição) e Fraport (projeto, sem medição).
 
-uso: python quadro.py <pasta 'casan' do estudo do PTW> <pl4 CASAN sem filtro> <pl4 Fraport sem filtro>
+uso: python quadro.py <pasta 'casan' do estudo do PTW> <pl4 CASAN sem filtro> <pl4 Fraport sem filtro> [pasta dos pacotes do ATPDraw da CASAN]
+A pasta dos pacotes (fsen.atpdraw_pacote) traz, por caso, o .pl4 que o ATPDraw gravou pelo F2 e o da plataforma em "plataforma" (REQ-SIM-048).
 Saída: gestao/saida/motores/<caso>.json (lida pela tela e pelo relatório).
 """
 import contextlib
@@ -16,16 +17,26 @@ from fsen import atp, atp_ativo as aa, emt, motores as M
 
 RAIZ = "C:/PlataformaFILTROS"
 pasta, pl_c, pl_f = sys.argv[1:4]
+pac = sys.argv[4] if len(sys.argv) > 4 else ""
 sai = RAIZ + "/gestao/saida/motores"
 os.makedirs(sai, exist_ok=True)
 
 
-def do_pl4(arq):
+def do_pl4(arq, origem="caso do ATP"):
     q = atp.ler_pl4(arq)
     t = np.asarray(q["t"], float)
     m = t > t[-1] - 0.2 - 1e-9
     o = {f: emt.ordens(t[m][1:], np.asarray(aa._ser(q["dados"], "V:BUS" + f), float)[m][1:]) for f in "ABC"}
-    return media(o, "caso do ATP")
+    return media(o, origem)
+
+
+def do_pacote(caso):
+    """(ATP da plataforma, ATPDraw pelo F2) de um pacote, ou (None, None) se o ATPDraw ainda não rodou ou está mais antigo que a rede."""
+    d = os.path.join(pac, caso)
+    a, b, x = os.path.join(d, "plataforma", caso + ".pl4"), os.path.join(d, caso + ".pl4"), os.path.join(d, caso + ".xml")
+    if not (pac and os.path.exists(a) and os.path.exists(b) and os.path.getmtime(b) >= os.path.getmtime(x)):
+        return None, None
+    return do_pl4(a), do_pl4(b, "mesma rede, rodada no ATPDraw pelo F2")
 
 
 def media(o, origem=""):
@@ -87,8 +98,20 @@ t_ = {n: media({k: v[0] for k, v in f["r"].items()}, OT) for n, f in (("casan", 
 OF = {"ptw": "relatório gravado do PTW (estudo de 2024)", "python_f": "rede lida da entrada do PTW", "opendss": "rede lida da entrada do PTW"}
 c = {k: {m: fase_neutro(x, OF[m]) for m, x in v.items()} for k, v in c.items()}
 sem = dict(c["sem filtro"], atp=do_pl4(pl_c), python_t=t_["casan"], medicao=medicao_casan())
+_a, _d = do_pacote("sem_filtro_0")
+if _d:
+    sem["atpdraw"] = _d
 grava("casan_sem_filtro", "CASAN – sem filtro", "sem_filtro", sem, mesma_corrente=False)
-grava("casan_passivo_ptw", "CASAN – passivo do estudo de 2024", "sintonizado", c["3 filtros passivos"])
+pas = dict(c["3 filtros passivos"])
+_a, _d = do_pacote("passivo_et133_0")
+if _d:                                                           # com filtro no tempo: ATP, ATPDraw e Python com o mesmo ramo do cadastro
+    os.environ["ALT"] = "passivo_ET133"
+    try:
+        _fp = roda("casan_emt.py", "2", "0.4")
+    finally:
+        os.environ.pop("ALT", None)
+    pas.update(atp=_a, atpdraw=_d, python_t=media({k: v[0] for k, v in _fp["r"].items()}, OT))
+grava("casan_passivo_ptw", "CASAN – passivo do estudo de 2024", "sintonizado", pas, mesma_corrente=False)
 ef = lambda x: [float(x.real) / 2 ** .5, float(x.imag) / 2 ** .5]
 json.dump(dict(V=t_["fraport"]["V"], I={d: {h: [ef(emt.ordens(f["T"], f["D"][f"I{d}{k}"])[h]) for k in "ABC"] for h in range(1, 50, 2)} for d in "1234"}),
           open(sai + "/fraport_correntes.dat", "w"))

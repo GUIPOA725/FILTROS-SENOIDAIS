@@ -22,7 +22,8 @@ from fsen import casos_campo as CC
 
 # Auditoria de 29/12/2026: nada de número copiado do caso do ATP nem de impedância ajustada por fase. Tudo sai do cadastro do caso
 # (placa do trafo, derivação, cabos do PTW, curto da concessionária) pelas mesmas funções que montam o caso do ATP.
-RD = CC.rede("casan_erab_chapeco", **({"n_drv": int(os.environ["N_INV"])} if os.environ.get("N_INV") else {}))
+ALT = os.environ.get("ALT") or None                                   # v1.64.0 (REQ-SIM-048): alternativa de filtro passivo do cadastro
+RD = CC.rede("casan_erab_chapeco", alternativa=ALT, **({"n_drv": int(os.environ["N_INV"])} if os.environ.get("N_INV") else {}))
 NINV = int(RD.n_drv)
 VMT, VF = RD.V_mt, RD.V / math.sqrt(3)                               # V é a tensão a vazio (derivação de −4,85 %): 399,4 V
 VP = RD.V * math.sqrt(2 / 3)
@@ -78,6 +79,16 @@ for f in "ABC":
 c.bloco("BARRA CCM", "", "capacitor", "Capacitância dos cabos", ["54 nF por fase"])
 for f in "ABC":
     c.c("BUS" + f, "", 54e-9)
+for j, rp in enumerate(RD.passivo or []):                             # filtro passivo: os mesmos R, L, C do caso do ATP, estrela isolada por ramo
+    Rp_, Lp_, Cp_ = RD.passivo_RLC(rp)
+    if str(rp.get("tipo", "")) == "passa_alta":
+        raise SystemExit("ramo passa-alta ainda não está no modelo em Python no tempo")
+    c.bloco("BARRA CCM", "", "capacitor", "Filtro passivo %d" % (j + 1), ["%g kvar, h %g, q %g" % (rp["kvar"], rp["h"], rp.get("q", 50.0))])
+    for f in "ABC":
+        c.r("BUS" + f, "pf%d%s" % (j, f), Rp_)
+        c.l("pf%d%s" % (j, f), "pg%d%s" % (j, f), Lp_)
+        c.r("pg%d%s" % (j, f), "ph%d%s" % (j, f), 1e-4)
+        c.c("ph%d%s" % (j, f), "pn%d" % j, Cp_)
 INV = "123"[:NINV]
 for d in INV:
     at, am, an = PORT[int(d) - 1]
@@ -91,5 +102,5 @@ T, D, info = c.simular(tmax, dt, ["BUSA", "BUSB", "BUSC", "q1", "n1"], ["I%s%s" 
 print("nós", len(c.nos), info, "%.0f s" % (time.time() - t0), "Vcc médio %.1f V" % np.mean(D["q1"] - D["n1"]))
 r = {f: (emt.ordens(T, D["BUS" + f]), emt.ordens(T, sum(D["I%s%s" % (d, f)] for d in INV))) for f in "ABC"}
 ref = "C:/ATP/work/cabo_nativo/vf_c3.pl4"
-if os.path.exists(ref) and FUNDO:
+if os.path.exists(ref) and FUNDO and not ALT:
     g = emt.comparar_pl4(ref, r)

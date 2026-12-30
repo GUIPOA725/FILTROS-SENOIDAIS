@@ -282,3 +282,19 @@ Quadro dos motores refeito com o cadastro novo (30/12/2026, caso do ATP rodado p
 - Situação: CASAN sem filtro continua BLOQUEADO pela medição; a parte numérica (motores entre si) fechou. Falta ainda o par ATP × ATPDraw.
 
 Trava em dois níveis contra a medição (REQ-SIM-047, decisão do Guilherme em 30/12/2026): fundamental, distorção total e ordem dominante por fase (10 %, PREMISSA Electric) decidem; as demais ordens fora da exatidão do instrumento viram ressalva escrita no quadro. `teste_trava.py`: falhas 0. Quadro refeito: CASAN sem filtro saiu de BLOQUEADO para NÃO CONFERIDO – a única falta que impede CALIBRADO é o par ATP × ATPDraw. Fraport sem filtro: NÃO CONFERIDO (falta segundo motor de fato na frequência e o par ATP × ATPDraw).
+
+### CASAN no ATPDraw pelo F2, com e sem filtro (30/12/2026, REQ-SIM-048)
+
+- Casos rodados pela tela (aba 5): sem filtro e `passivo_ET133` (3 × 75 kvar, h 4,8). Pacotes em `C:\ATP\work\aud164\casan_atpdraw`.
+- ATPDraw aberto no computador, caixa "Skip 'Same node name' test" marcada, F2. Comparação canal a canal, 400001 pontos: sem filtro 40 canais, com filtro 49 canais, maior diferença 0,00015 % nos dois → IGUAL.
+- `casan_emt.py` passou a aceitar a alternativa de filtro passivo do cadastro (variável ALT), com os mesmos R, L, C do caso do ATP.
+- `quadro.py` recebe a pasta dos pacotes e inclui o ATPDraw e o caso com filtro no tempo.
+
+| caso | DHT de tensão (%) | situação |
+|---|---|---|
+| sem filtro | medição 11,31; ATP 11,74; ATPDraw 11,74; Python t 11,74; PTW 11,73; Python f e OpenDSS 11,66 | CALIBRADO |
+| passivo do estudo de 2024 | ATP 6,85; ATPDraw 6,85; Python t 6,86; PTW 6,02; Python f e OpenDSS 5,99 | BLOQUEADO |
+
+Com filtro: os três motores do tempo fecham entre si (pior ordem −4,6 %) e os três da frequência também (pior −2,4 %), mas tempo × frequência diferem 12,1 % na distorção total (limite 10 %). HIPÓTESE a conferir: o estudo de 2024 no PTW injeta as correntes harmônicas medidas sem filtro como fontes fixas, e no tempo os inversores mudam a corrente quando o filtro entra (e a rede tem 5ª e 7ª de fundo, que o filtro também absorve). Conferência prevista: injetar na rede da frequência as correntes tiradas do ATP com filtro.
+
+Observação do Guilherme ao abrir a rede no ATPDraw: o bloco de controle abre sem dados (valores só no Help e no Ctrl+G) e não ficou claro onde estão as TACS. Melhorar a leitura do desenho (pendente).
