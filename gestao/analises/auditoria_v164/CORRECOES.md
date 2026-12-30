@@ -361,3 +361,11 @@ Correções na fonte:
 - `fsen/atpdraw_rede.py`: a conferência do desenho não espera mais cartões tipo 27 quando o deck não os tem.
 - Caso real refeito pela plataforma em `C:\ATP\work\aud164\fraport_igual`: DHT de tensão 8,50 → 1,13 %; DHT de corrente na rede 27,8 → 1,27 %. Pacotes do ATPDraw em `C:\ATP\work\aud164\fraport_atpdraw2`. **Pendente: rodar os dois pelo F2 e comparar; testes do senoidal e dos transitórios depois da mudança do EPSILN.**
 - Correção da nota anterior: `R_1` é o caso com filtro (sufixo 1 = com filtro), não "primeira iteração".
+
+### Fraport pela tela do filtro ativo: dois defeitos achados e corrigidos (30/12/2026, REQ-USO-009)
+
+- `telas_ativo.py`: a tela não abria um projeto já feito. Novo quadro "📂 Abrir um projeto já feito (pasta com pedido_ativo.json)". Os campos só mostram o pedido aberto se as chaves dos campos mudarem (o navegador guarda o valor antigo): cada projeto aberto usa uma geração nova de chaves (`at_geracao`).
+- `seletor.py`: no modo "Navegar", depois de escolher "⬆ (pasta acima)" a lista continuava com a escolha marcada e a pasta subia um nível a cada atualização da tela (a pasta de saída foi parar em `...\Engenharia` e a tela não saía do lugar). Chave da lista com geração nova a cada escolha.
+- A preferência `pasta_saida` (em `~/.fsen/prefs.json`) estava apontando para a pasta de um cliente dentro de PROJETOS; reposta na raiz de PROJETOS.
+- Observação de uso: a comparação entre fabricantes leva 80 s ou mais e é refeita a cada clique na tela (inclusive antes de "Gerar projeto completo"). Pendente: guardar o resultado da comparação enquanto o pedido não muda.
+- Estudo completo da Fraport disparado pela tela: modelo completo do filtro, estudo de alta frequência "sim", casos extras P0, Rz, Rh, Rw, Ru → pasta `PROJETOS\FRAPORT\AHF-1200A-380V_20261230_1544`.

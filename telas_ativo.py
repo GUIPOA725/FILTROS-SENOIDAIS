@@ -103,7 +103,33 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
     if not cat:
         st.error("Nenhum catálogo de fabricante encontrado.")
         return
+    base_k, ger_k = tipo, int(st.session_state.get("at_geracao", 0))
+    tipo = base_k if not ger_k else f"{base_k}g{ger_k}"       # chaves dos campos: geração nova a cada projeto aberto (o navegador não reaproveita o valor antigo)
     p = st.session_state.get(f"at_ped_{tipo}") or A.PedidoAtivo(tipo="ahf")
+    with st.expander("📂 Abrir um projeto já feito (pasta com pedido_ativo.json)"):
+        cam = st.text_input("Pasta do projeto ou caminho do pedido_ativo.json", key=f"abrir_at_cam_{tipo}",
+                            help="Cole o caminho da pasta de um projeto de filtro ativo já gerado. Os campos da tela passam a mostrar o pedido salvo; confira, altere o que quiser e clique Dimensionar.")
+        if st.button("Abrir projeto", key=f"abrir_at_btn_{tipo}"):
+            import json
+            import os
+            arq = cam.strip().strip('"')
+            arq = os.path.join(arq, "pedido_ativo.json") if os.path.isdir(arq) else arq
+            if not os.path.isfile(arq):
+                st.error(f"Não encontrei o pedido em {arq}")
+            else:
+                try:
+                    p = A.PedidoAtivo.from_dict(json.load(open(arq, encoding="utf-8")))
+                except Exception as e:
+                    st.error(f"Não consegui ler o pedido: {type(e).__name__}: {e}")
+                else:
+                    # os campos da tela guardam o valor antigo (na sessão e no navegador): geração nova de chaves para mostrarem o pedido aberto
+                    novo = f"{base_k}g{ger_k + 1}"
+                    st.session_state["at_geracao"] = ger_k + 1
+                    st.session_state[f"at_ped_{novo}"] = p
+                    st.session_state[f"abrir_at_ok_{novo}"] = arq
+                    st.rerun()
+        if st.session_state.get(f"abrir_at_ok_{tipo}"):
+            st.success("Pedido aberto de " + st.session_state[f"abrir_at_ok_{tipo}"] + " – confira os campos abaixo e clique Dimensionar.")
     _leitura(tipo, p, provedor, nome_ia)
 
     st.subheader("Funções do equipamento")

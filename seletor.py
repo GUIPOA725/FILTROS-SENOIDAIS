@@ -73,19 +73,20 @@ def seletor_pasta(rotulo, chave, padrao, container=st, ajuda=None, lembrar_escol
         base = atual if atual and os.path.isdir(atual) else os.path.expanduser("~")
         pai = os.path.dirname(base.rstrip("\\/")) or base
         opcoes = ["⬆ (pasta acima)"] + _subpastas(base)
-        esc = container.selectbox("Entrar em", opcoes, index=None, key=f"{chave}_sel", placeholder="escolha uma subpasta…")
+        ger = int(st.session_state.get(f"{chave}_ger", 0))   # chave nova a cada escolha: sem isso o navegador repete a escolha a cada atualização e a pasta sobe sozinha
+        esc = container.selectbox("Entrar em", opcoes, index=None, key=f"{chave}_sel_{ger}", placeholder="escolha uma subpasta…")
         if esc:
             novo = pai if esc.startswith("⬆") else os.path.join(base, esc)
             st.session_state[sk] = novo
             if lembrar_escolha:
                 lembrar(chave, novo)
-            st.session_state.pop(f"{chave}_sel", None)
+            st.session_state[f"{chave}_ger"] = ger + 1
             st.rerun()
         if os.name == "nt":
             drives = [f"{l}:\\" for l in "CDEFGHIJ" if os.path.exists(f"{l}:\\")]
-            dv = container.selectbox("…ou unidade", drives, index=None, key=f"{chave}_drv", placeholder="C:\\, G:\\ …")
+            dv = container.selectbox("…ou unidade", drives, index=None, key=f"{chave}_drv_{ger}", placeholder="C:\\, G:\\ …")
             if dv:
                 st.session_state[sk] = dv
-                st.session_state.pop(f"{chave}_drv", None)
+                st.session_state[f"{chave}_ger"] = ger + 1
                 st.rerun()
     return st.session_state[sk]
