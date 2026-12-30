@@ -35,9 +35,12 @@ def _redes(caso):
 
 def tela_motores():
     st.title("Conferência entre motores")
+    L = M.LIMITES
     st.caption("Cada motor é comparado só na faixa em que vale: Python, OpenDSS e PTW na frequência; ATP, ATPDraw e Python no tempo. "
-               f"Limites (critério próprio): {_v(M.LIMITES['ordem'], 0)} % por ordem entre motores (ordem abaixo de 1 %: {_v(M.LIMITES['ordem_abs'], 2)} % da fundamental, como na classe I da IEC 61000-4-7), {_v(M.LIMITES['atp_atpdraw'], 0)} % entre ATP e ATPDraw, "
-               f"{_v(M.LIMITES['dht_medicao'], 0)} % na distorção total contra a medição.")
+               f"Limites (critério próprio da Electric, não de norma), por ordem e por fase: {_v(L['ordem'], 0)} % entre motores "
+               f"(ordem abaixo de 1 %: {_v(L['ordem_abs'], 2)} % da fundamental); {_v(L['mesma_entrada'], 1)} % entre motores que recebem a mesma rede; "
+               f"{_v(L['atp_atpdraw'], 0)} % entre ATP e ATPDraw; fundamental {_v(L['fundamental'], 0)} % entre motores e {_v(L['fundamental_medicao'], 0)} % contra a medição; "
+               f"contra a medição, faixa de 5 a 95 % das capturas mais {_v(L['instrumento'], 0)} % do valor (ou {_v(L['ordem_abs'], 2)} % da fundamental).")
     arqs = sorted(glob.glob(os.path.join(PASTA, "*.json")))
     if not arqs:
         st.info("Nenhum caso conferido ainda.")
@@ -45,11 +48,20 @@ def tela_motores():
     casos = {json.load(open(a, encoding="utf-8"))["caso"]: a for a in arqs}
     q = json.load(open(casos[st.selectbox("Caso", list(casos), key="mot_caso")], encoding="utf-8"))
     usa = st.multiselect("Motores", list(q["motores"]), default=list(q["motores"]), format_func=lambda m: q["motores"][m]["nome"], key="mot_sel_" + q["caso"])
-    {"CONFERIDO": st.success, "CONFERIDO COM RESSALVA": st.warning}.get(q["situacao"], st.error)(
-        q["situacao"] + (" – " + "; ".join(q["faltas"]) if q["faltas"] else ""))
+    sit = q["situacao"]
+    {"VALIDADO COM MEDIÇÃO": st.success, "CALIBRADO": st.warning, "VERIFICADO NUMERICAMENTE": st.warning}.get(sit, st.error)(
+        f"{sit} – {q.get('significado') or M.SIGNIFICA.get(sit, 'resultado gravado antes da auditoria de 29/12/2026: rodar de novo')}")
+    for titulo, chave in (("Fora do limite", "fora"), ("Falta para conferir", "bloqueia"), ("Ressalvas", "ressalvas")):
+        if q.get(chave):
+            st.markdown(f"**{titulo}**\n" + "\n".join("- " + x for x in q[chave]))
+    if q.get("registro"):
+        g = q["registro"]
+        st.caption(f"Rodado em {g['data'].replace('T', ' ')} · versão {g['versao']} · entradas {g['entradas'][:12]}")
     st.dataframe([{"Motor": q["motores"][m]["nome"], "Distorção total de tensão (%)": _v(q["motores"][m]["dht"])} for m in usa], hide_index=True)
     st.dataframe([{"Comparação": f"{q['motores'][x['a']]['nome']} × {q['motores'][x['b']]['nome']}", "Critério": x["criterio"],
-                   "Pior ordem": "–" if x["pior_ordem"] is None else f"{x['pior_ordem']}ª", "Diferença na pior ordem (%)": _v(x["pior_pct"], 1),
-                   "Diferença na distorção total (%)": _v(x["dht_pct"], 1), "Limite (%)": _v(x["limite"], 0), "Situação": "dentro" if x["ok"] else "FORA"}
+                   "O que é independente": x.get("independencia", "–"),
+                   "Pior ordem": "–" if x["pior_ordem"] is None else f"{x['pior_ordem']}ª" + (f" (fase {x['pior_fase']})" if x.get("pior_fase") else ""),
+                   "Diferença na pior ordem (%)": _v(x["pior_pct"], 1), "Diferença na fundamental (%)": _v(x.get("fundamental_pct"), 1),
+                   "Diferença na distorção total (%)": _v(x["dht_pct"], 1), "Limite (%)": _v(x["limite"], 1), "Situação": "dentro" if x["ok"] else "FORA"}
                   for x in q["linhas"] if x["a"] in usa and x["b"] in usa], hide_index=True)
     _redes(q["caso"])

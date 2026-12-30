@@ -137,6 +137,10 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
         secao_comparacao(d, ped, res["comparacao"], num=10)
     if res.get("eletrico"):
         secao_eletrica(d, ped, res, res["eletrico"], num=11)
+    from . import motores as _MT
+    d.add_heading("12. Conferência entre motores de cálculo", 1)
+    for _t in _MT.texto_selo(_MT.selo(os.path.dirname(os.path.dirname(os.path.abspath(arq))))):
+        d.add_paragraph(_t)
     d.save(arq)
     return arq
 

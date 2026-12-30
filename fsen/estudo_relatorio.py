@@ -145,7 +145,12 @@ def gerar(caso, resultados=None, pasta=".", nome_arquivo=None, autor="Electric C
     for pnd in caso.get("pendencias") or []:
         doc.add_paragraph(f"Pendência: {pnd}", style="List Bullet")
 
-    doc.add_heading("7 Conclusão", 1)
+    from . import motores as _MT
+    doc.add_heading("7 Conferência entre motores de cálculo", 1)
+    for _t in _MT.texto_selo(_MT.selo(pasta)):
+        doc.add_paragraph(_t)
+
+    doc.add_heading("8 Conclusão", 1)
     if res:
         ok = [rot for rot, r in res.items() if rot != "sem_filtro" and max(r["fases"][k]["THDv"] for k in r["fases"]) <= meta]
         if sf:

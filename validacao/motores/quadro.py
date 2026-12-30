@@ -25,13 +25,35 @@ def do_pl4(arq):
     t = np.asarray(q["t"], float)
     m = t > t[-1] - 0.2 - 1e-9
     o = {f: emt.ordens(t[m][1:], np.asarray(aa._ser(q["dados"], "V:BUS" + f), float)[m][1:]) for f in "ABC"}
-    return media(o)
+    return media(o, "caso do ATP")
 
 
-def media(o):
-    """Média das três fases, em V eficaz por ordem."""
+def media(o, origem=""):
+    """Por fase, fasor eficaz por ordem (a trava compara fase a fase); "V" e "V1" são a média, para as contas de apoio."""
     V = {h: float(np.mean([abs(o[f][h]) for f in o])) / 2 ** .5 for h in o["A"]}
-    return dict(V=V, V1=V[1], dht=float(np.mean([emt.dht(o[f]) for f in o])))
+    return dict(V=V, V1=V[1], fases={f: {h: complex(x) / 2 ** .5 for h, x in o[f].items()} for f in o},
+                dht=float(np.mean([emt.dht(o[f]) for f in o])), dht_fases={f: float(emt.dht(o[f])) for f in o}, origem=origem)
+
+
+def medicao_casan():
+    """Medição no DJ geral com os 3 inversores: uma só definição (média das capturas de onda, por fase e por ordem, tensão fase-neutro
+    eficaz) e a faixa de 5 a 95 % das capturas. Esta medição entrou no ajuste do modelo (impedância por fase e 5ª/7ª de fundo)."""
+    import pickle
+    from fsen import sequencias as S
+    caps = [x for x in pickle.load(open(RAIZ + "/validacao/casan_erab/_dados/dj_geral_casan.pkl", "rb"))["W"]["caps"] if not x["ff_only"]]
+    i1 = np.array([abs(S.fasores(x["IA"], x["spc"], [1])[1]) for x in caps])
+    caps = [x for x, i in zip(caps, i1) if i > .9 * i1.max()]
+    E = {f: [S.fasores(x["V" + f], x["spc"], range(1, 51)) for x in caps] for f in "ABC"}
+    fases = {f: {h: float(np.mean([abs(q[h]) for q in E[f]])) for h in range(1, 51)} for f in "ABC"}
+    faixa = {f: {h: tuple(float(v) for v in np.percentile([abs(q[h]) for q in E[f]], [5, 95])) for h in range(1, 51)} for f in "ABC"}
+    d = {f: 100 * float(np.sqrt(sum(v ** 2 for h, v in fases[f].items() if h > 1))) / fases[f][1] for f in "ABC"}
+    return dict(fases=fases, faixa=faixa, dht=float(np.mean(list(d.values()))), dht_fases=d, papel="calibracao", capturas=len(caps),
+                origem="Dranetz no DJ geral, capturas de onda com 3 inversores")
+
+
+def fase_neutro(x, origem):
+    """Resultado da frequência em tensão de linha → fase-neutro, para ficar na mesma base do tempo e da medição."""
+    return dict(x, V={h: v / 3 ** .5 for h, v in x["V"].items()}, V1=x["V1"] / 3 ** .5, origem=origem)
 
 
 def roda(script, *a):
@@ -42,28 +64,36 @@ def roda(script, *a):
 
 def grava(nome, caso, tipo, res, **k):
     q = M.comparar(res, tipo, **k)
-    q.update(caso=caso, tipo=tipo, motores={m: dict(nome=M.MOTORES[m]["nome"], dht=x["dht"]) for m, x in res.items()})
+    q.update(caso=caso, tipo=tipo, motores={m: dict(nome=M.MOTORES[m]["nome"], dht=x["dht"], dht_fases=x.get("dht_fases"), origem=x.get("origem", ""),
+                                                 V1=x.get("V1") or float(np.mean([abs(v[1]) for v in x["fases"].values()]))) for m, x in res.items()})
     json.dump(q, open(f"{sai}/{nome}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
     print("==", caso, "→", q["situacao"], q["faltas"])
     print("  DHT %", {m: round(x["dht"], 2) for m, x in res.items()})
     for x in q["linhas"]:
-        print("  %-9s × %-9s pior ordem %s: %s | DHT %s | %s" % (
-            x["a"], x["b"], x["pior_ordem"], "–" if x["pior_pct"] is None else "%.1f %%" % x["pior_pct"],
+        print("  %-9s × %-9s pior ordem %s fase %s: %s | V1 %s | DHT %s | %s" % (
+            x["a"], x["b"], x["pior_ordem"], x["pior_fase"], "–" if x["pior_pct"] is None else "%.1f %%" % x["pior_pct"],
+            "–" if x["fundamental_pct"] is None else "%.1f %%" % x["fundamental_pct"],
             "–" if x["dht_pct"] is None else "%.1f %%" % x["dht_pct"], ("OK" if x["ok"] else "FORA") + " (%s ≤ %g %%)" % (x["criterio"], x["limite"])))
+        for y in x["fora"][:6]:
+            print("        ", y)
 
 
 c = roda("casan_ptw_hiwave.py", pasta)["CASOS"]
 fc, f = roda("casan_emt.py", "2", "0.4"), roda("fraport_emt.py", "2", "0.4")
 alvo = json.load(open(RAIZ + "/validacao/casan_erab/alvo_medido.json", encoding="utf-8"))
 med = next(alvo[k] for k in alvo if k.endswith("3inv"))
-t_ = {n: media({k: v[0] for k, v in f["r"].items()}) for n, f in (("casan", fc), ("fraport", f))}
-sem = dict(c["sem filtro"], atp=do_pl4(pl_c), python_t=t_["casan"], medicao=dict(V={}, dht=float(np.mean([med[f]["THDv"] for f in "ABC"]))))
+OT = "mesmos parâmetros do caso do ATP (mesma rede e premissas; integrador próprio)"
+t_ = {n: media({k: v[0] for k, v in f["r"].items()}, OT) for n, f in (("casan", fc), ("fraport", f))}
+OF = {"ptw": "relatório gravado do PTW (estudo de 2024)", "python_f": "rede lida da entrada do PTW", "opendss": "rede lida da entrada do PTW"}
+c = {k: {m: fase_neutro(x, OF[m]) for m, x in v.items()} for k, v in c.items()}
+sem = dict(c["sem filtro"], atp=do_pl4(pl_c), python_t=t_["casan"], medicao=medicao_casan())
 grava("casan_sem_filtro", "CASAN – sem filtro", "sem_filtro", sem, mesma_corrente=False)
 grava("casan_passivo_ptw", "CASAN – passivo do estudo de 2024", "sintonizado", c["3 filtros passivos"])
 ef = lambda x: [float(x.real) / 2 ** .5, float(x.imag) / 2 ** .5]
 json.dump(dict(V=t_["fraport"]["V"], I={d: {h: [ef(emt.ordens(f["T"], f["D"][f"I{d}{k}"])[h]) for k in "ABC"] for h in range(1, 50, 2)} for d in "1234"}),
           open(sai + "/fraport_correntes.dat", "w"))
 fr = dict(atp=do_pl4(pl_f), python_t=t_["fraport"])
+OFR = "corrente tirada do ATP, na rede do trafo (mesma entrada: confere só a conta)"
 # grupo da frequência: as correntes dos inversores calculadas no tempo entram na rede do trafo (2000 kVA, 6 %)
 q = atp.ler_pl4(pl_f)
 t = np.asarray(q["t"], float)
@@ -85,5 +115,6 @@ for fase in "ABC":
         vf[x][fase] = {h: abs(y) for h, y in v["BUS"].items()}
 for x, v in vf.items():
     V = {h: float(np.mean([v[a][h] for a in "ABC"])) for h in v["A"]}
-    fr[x] = dict(V=V, V1=fr["atp"]["V1"], dht=M.dht(V, fr["atp"]["V1"]))
+    fr[x] = dict(V=V, V1=fr["atp"]["V1"], dht=M.dht(V, fr["atp"]["V1"]), origem=OFR,
+                 fases={a: {**{1: abs(fr["atp"]["fases"][a][1])}, **v[a]} for a in "ABC"})
 grava("fraport_sem_filtro", "Fraport – sem filtro", "sem_filtro", fr)

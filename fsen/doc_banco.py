@@ -290,6 +290,10 @@ def memorial(ped, res, grupos, inds, arq, figs, versao=""):
                 lin.append((c["nome"], f"{c.get('scc_mva', 0):.1f}", f"{c.get('hr_sem_reator', 0):.2f}",
                             "; ".join(c.get("avisos") or []) or "sem ressonância próxima de harmônica presente"))
             R.tab(["Cenário", "Scc (MVA)", "h ress. (sem reator)", "Verificação com o reator"], lin, [2.6, 0.9, 1.1, 2.4])
+    from . import motores as _MT
+    R.h1("Conferência entre motores de cálculo")
+    for _t in _MT.texto_selo(_MT.selo(os.path.dirname(os.path.dirname(os.path.abspath(arq))))):
+        R.p(_t)
     R.h1("Conferência com as planilhas da Electric")
     R.p("O mesmo código recalcula casos reais das planilhas de engenharia (valores da planilha entre parênteses):")
     R.tab(["Caso (planilha)", "L (µH)", "I60 (A)", "I projeto (A)"], conferencia_planilhas(), [3.5, 1.6, 1.4, 1.6])

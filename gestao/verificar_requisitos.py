@@ -499,6 +499,17 @@ def t_ativo_traducao(projs):
     return ok, "; ".join(ev)
 
 
+def t_trava_motores(projs):
+    """Auditoria de 29/12/2026 (REQ-SIM-030, 042, 043): a trava de confiança barra as tentativas de enganá-la e está nos relatórios."""
+    import subprocess
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = subprocess.run([sys.executable, "-X", "utf8", os.path.join(raiz, "validacao", "motores", "teste_trava.py")], capture_output=True, text=True, encoding="utf-8")
+    sem = [f for f in ("doc_banco.py", "doc_ativo.py", "estudo_relatorio.py", "relatorio_comparador.py", "relatorio_final.py")
+           if "texto_selo" not in _ler("fsen/" + f)]
+    ok = r.returncode == 0 and not sem
+    return ok, ((r.stdout.strip().splitlines() or ["sem saída"])[-1] + ("; relatórios sem a seção da trava: " + ", ".join(sem) if sem else "; seção da trava nos 5 relatórios"))
+
+
 TESTES = {k[2:]: v for k, v in globals().items() if k.startswith("t_")}
 
 

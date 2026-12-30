@@ -515,6 +515,10 @@ def gerar(proj, arr, pasta_proj, cat, atp=None, vistas_dir=None, saida=None, cod
     R.figura(os.path.join(graf, "estudo_termico.png"), "Estudo térmico do painel – temperaturas por componente")
 
     # 10 --------------------------------------------------------------- conclusões
+    from . import motores as _MT
+    R.h1("CONFERÊNCIA ENTRE MOTORES DE CÁLCULO")
+    for _t in _MT.texto_selo(_MT.selo(pasta_proj)):
+        R.txt(_t)
     R.h1("CONCLUSÕES")
     tot = vf("THD total no motor")
     vpk = vf("Tensão de pico no motor")

@@ -169,6 +169,11 @@ def gerar(E, R, pasta, cliente, local, referencia=None, anual=None, versao="", l
         for t_ in referencia.get("notas", []):
             D.item(t_)
 
+    from . import motores as _MT
+    n_ += 1
+    D.titulo(1, str(n_), "Conferência entre motores de cálculo")
+    for _t in _MT.texto_selo(_MT.selo(pasta)):
+        D.par(_t)
     # 6 ---------------------------------------------------------------- conclusão
     n_ += 1
     D.titulo(1, str(n_), "Conclusão")
