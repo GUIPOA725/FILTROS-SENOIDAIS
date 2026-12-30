@@ -277,5 +277,49 @@
    }
   ],
   "layout_panatlantica_2024": "frente: uma placa de montagem por toda a largura (1523 × 1702), comando no topo, estágios em faixas verticais (chave NH, contatora, capacitores embaixo); trás: reatores 2 × 2 por coluna em duas prateleiras; portas de 788 mm; plinto; entrada de cabos por baixo"
+ },
+ "rack_ativo_referencia_1_2026_12": {
+  "origem": "Publicação pública de representante do fabricante em rede profissional (https://lnkd.in/p/dvfahWGb), fotos enviadas pelo Guilherme em 30/12/2026: \"isso é uma montagem real que segue o nosso padrão\". O texto da publicação não traz dados técnicos (só destino e 'type tested').",
+  "uso": "INTERNO – referência visual de montagem de painel rack de filtro ativo de outro fabricante. Não citar em documento enviado a fabricante, montadora ou instaladora. As fotos ficam só em dados/modelos_local/referencias_montagem_ativo (fora do repositório).",
+  "fotos": [
+   "rack_ativo_ref1_porta_fechada.jpg",
+   "rack_ativo_ref1_porta_por_dentro.jpg",
+   "rack_ativo_ref1_modulos_tc_can.jpg",
+   "rack_ativo_ref1_interior.jpg"
+  ],
+  "visto_nas_fotos": [
+   "Um gabinete de piso, uma porta, com rodapé e olhais de içamento; 6 módulos rack empilhados na vertical em trilhos, posições marcadas U1 a U6 na coluna.",
+   "Chapa cega acima e abaixo da pilha; um único seccionador/disjuntor geral em caixa moldada com manopla, ABAIXO dos módulos, atrás de chapa de proteção com etiquetas de perigo; entrada de cabos por baixo.",
+   "Sem comando externo aparente: nenhum sinaleiro, botão, relé, fonte ou transformador de comando; só o geral, os módulos e a IHM.",
+   "IHM fixa embutida na porta, a meia altura entre duas áreas perfuradas, com tampa de proteção por dentro, cabo de comunicação e cordoalha de terra da porta.",
+   "Porta frontal com perfuração hexagonal em quase toda a altura dos módulos (duas áreas: acima e abaixo da IHM); teto com tampa elevada (saída de ar por cima). Não há exaustor de painel visível: o ar é movido pelos ventiladores dos módulos (2 grandes + 1 pequeno por módulo, na frente).",
+   "Secundário dos TCs ligado em CADA módulo por conector verde frontal ('current transformer'), com o chicote subindo pela lateral esquerda, amarrado, de módulo em módulo.",
+   "Comunicação entre módulos em cadeia: cabo curto do conector CAN de um módulo ao do seguinte, pela frente; chave DIP de endereço em cada módulo.",
+   "Placa de identificação e etiqueta de advertência na porta por fora e por dentro; bolsa plástica com o relatório de ensaio do rack presa na porta.",
+   "Ligações de potência dos módulos não aparecem pela frente (ficam atrás)."
+  ],
+  "nao_visivel": [
+   "corrente e tensão nominais (placa ilegível na foto)",
+   "dimensões do gabinete",
+   "grau de proteção",
+   "barramento traseiro e seção dos ramais",
+   "fechamento da porta traseira",
+   "altura exata da IHM"
+  ],
+  "confirma_no_nosso_padrao": [
+   "módulos na vertical com um geral por gabinete",
+   "sem comando externo, só geral + IHM",
+   "IHM fixa na porta",
+   "ventilação só pelos módulos, porta perfurada",
+   "TC e comunicação em cadeia de módulo em módulo pela frente"
+  ],
+  "pontos_a_avaliar": [
+   "geral embaixo dos módulos e IHM a meia altura (nossa pendência: IHM a ~2,1 m com 8 módulos e geral embaixo)",
+   "faixa lisa/cega entre grupos de módulos",
+   "saída de ar pelo teto com tampa elevada",
+   "bolsa de documentos e relatório de ensaio na porta",
+   "marcação U1…Un das posições",
+   "cordoalha de terra da porta"
+  ]
  }
 }
