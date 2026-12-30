@@ -131,7 +131,7 @@ def thevenin_para_modelo(th, caso, ordens_L=(5, 7, 11, 13), ordens_fundo=(5, 7),
 
 
 # ---------------------------------------------------------------------------------------------- comparação e varredura
-GRANDEZAS = ("THDv", "V5", "I5", "THDi")
+GRANDEZAS = ("THDv", "V5", "I5", "THDi", "I1", "V1")   # v1.64.0: fundamental por fase (desequilíbrio); só entra se a medição tiver
 
 
 def alvo_do_caso(caso):
@@ -184,7 +184,9 @@ def varrer(caso, grade, pasta, alvo=None, n_drv=None, peso_bandas=0.3, tmax=0.15
         out = aa.caso_completo(r, f"cal_{j:03d}", pasta, log=lambda *a: None, tmax=tmax)
         fases = CC.medir(out["sem"], out["r"])
         e, det = erro(fases, alvo, peso_bandas)
-        res.append(dict(parametros=par, erro_pct=round(e, 2), detalhe=det, THDv={k: round(fases[k]["THDv"], 2) for k in FASES}))
+        e0 = erro(fases, alvo, 0.0)[0]                    # v1.64.0: sem as bandas de alta frequência, que mascaram os parâmetros de baixa ordem
+        res.append(dict(parametros=par, erro_pct=round(e, 2), erro_sem_bandas_pct=round(e0, 2), detalhe=det,
+                        THDv={k: round(fases[k]["THDv"], 2) for k in FASES}, I1={k: round(fases[k]["I1"]) for k in FASES}))
         log(f"{par} → erro {e:.2f} %  THDv A {fases['A']['THDv']:.2f}")
     return sorted(res, key=lambda d: d["erro_pct"])
 

@@ -45,7 +45,7 @@ def tela_estudo(pasta_saida):
         _col = st.text_input("…ou cole o caminho aqui", key="est_destino_txt").strip().strip('"')
         if _col:
             pasta_saida = _col
-        st.caption(f"Os estudos ficam em: {os.path.join(pasta_saida, '_estudos_rede')}")
+        st.caption(f"Os estudos ficam em: `{os.path.join(pasta_saida, '_estudos_rede')}`")
     nomes = CC.listar()
     if not nomes:
         st.error("Nenhum caso em dados/casos_campo.")
@@ -282,6 +282,21 @@ def tela_estudo(pasta_saida):
                 vals = []
             if str(l["parametro"]).strip() and vals:
                 grade[str(l["parametro"]).strip()] = vals
+        _gt = st.text_input("…ou escreva a varredura numa linha (substitui a tabela)", key="est_grade_txt",
+                            placeholder="C_dc_uf_kw = 40; 50; 60 | deseq_graus = -172; 160",
+                            help="Parâmetros separados por |, valores por ponto e vírgula. Vale qualquer parâmetro do modelo da rede.")
+        if _gt.strip():
+            grade = {}
+            for _it in _gt.split("|"):
+                _n, _, _v = _it.partition("=")
+                try:
+                    _vals = [float(x.replace(",", ".")) for x in _v.split(";") if x.strip()]
+                except ValueError:
+                    st.error(f"{_n.strip()}: valores ilegíveis")
+                    _vals = []
+                if _n.strip() and _vals:
+                    grade[_n.strip()] = _vals
+            st.caption("Varredura em uso: " + "; ".join(f"`{k}` = {v}" for k, v in grade.items()))
         n_pts = 1
         for v_ in grade.values():
             n_pts *= len(v_)
@@ -298,11 +313,14 @@ def tela_estudo(pasta_saida):
                 st.error(f"Falha na varredura: {e}")
         var = st.session_state.get("est_var")
         if var:
-            st.dataframe(pd.DataFrame([dict(**x["parametros"], erro_pct=x["erro_pct"], **{f"DTT {k} (%)": x["THDv"][k] for k in FASES})
+            st.dataframe(pd.DataFrame([dict(**x["parametros"], erro_pct=x["erro_pct"], **{"erro sem bandas (%)": x.get("erro_sem_bandas_pct")},
+                                            **{f"DTT {k} (%)": x["THDv"][k] for k in FASES}, **{f"I1 {k} (A)": (x.get("I1") or {}).get(k) for k in FASES})
                                        for x in var]), hide_index=True, use_container_width=True)
+            st.caption("erro_pct = erro relativo eficaz contra a medição, com as bandas de alta frequência; 'erro sem bandas' deixa só THDv, V5, I5, "
+                       "THDi, V1 e I1 por fase – use esta coluna para parâmetros de baixa ordem (barramento CC, desequilíbrio, cabos por fase).")
             st.caption("erro_pct = erro relativo eficaz contra a medição. Diferenças pequenas entre linhas significam que a medição "
                        "não distingue aqueles valores: escolha pelo critério físico e registre como PREMISSA.")
-            esc_l = st.selectbox("Linha a aplicar", range(len(var)), format_func=lambda i: f"{var[i]['parametros']} – erro {var[i]['erro_pct']} %")
+            esc_l = st.selectbox("Linha a aplicar", range(len(var)), format_func=lambda i: f"{var[i]['parametros']} – erro {var[i]['erro_pct']} % (sem bandas {var[i].get('erro_sem_bandas_pct')} %)")
             if st.button("Aplicar a linha escolhida ao caso"):
                 st.session_state["est_caso"] = EC.aplicar(c_ed, var[esc_l]["parametros"],
                                                           dict(tipo="varredura", grade=grade, resultado=var[:10]))

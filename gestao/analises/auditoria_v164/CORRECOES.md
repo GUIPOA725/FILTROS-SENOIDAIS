@@ -251,3 +251,25 @@ Fechamento da busca (Guilherme, 30/12/2026: "Eu lembro com certeza onde tem um c
 - a impedância medida por fase é A 26,8 > B 23,3 > C 22,6 µH; pela regra 1/n nos cabos do TR-01 (5 por fase), 3 ligados dão +1,4 µH e 4 ligados dão +0,6 µH – a ordem A > B > C bate com "fase A = cabos vermelhos, 3 de 5" e "fase B = fita branca, 4 de 5"; o valor da fase A medido (+3,9 µH) é maior que o da regra simples e o resto vai para a calibração;
 - os dois pontos ficam antes do DJ geral (terminal do trafo e painel de chegada dos cabos), coerente com aparecerem na impedância medida.
 Próximo passo: cadastro da CASAN com `cabo_n: 5, cabo_n_fase: {A: 3, B: 4}` no TR-01, marcado PREMISSA com as três fontes (relatório, fotos, medição), e calibração do capacitor do barramento CC e do desequilíbrio da rede pela tela.
+
+### CASAN calibrada pela tela da plataforma (30/12/2026)
+
+Feito com a plataforma aberta (tela Estudo de rede, mouse e teclado), gravando em `C:\ATP\work\aud164\casan_tela`:
+- Cadastro: TR-01 com `cabo_n: 5, cabo_n_fase: {A: 3, B: 4}` (PREMISSA com três fontes) e `C_dc_uf_kw: 50` (PREMISSA ajustada).
+- Aba 3, varredura de 8 casos no ATP (C_dc 40/50/60/70 µF/kW × ângulo do desequilíbrio −172°/160°). O erro total ficou em 15,5 a 15,9 % em todos, dominado pelas bandas de 3 a 3,5 kHz (−83 %, pendência da oscilação do filtro de RFI), e não distinguia nada; sem as bandas: 2,7 % (40), 2,1 % (50), 2,3 % (60), 2,4 % (70). A tela passou a mostrar a coluna "erro sem bandas" e a corrente fundamental por fase.
+- Aba 5, caso final sem filtro (0,4 s):
+
+| grandeza | simulado A B C | medido A B C | diferença |
+|---|---|---|---|
+| V1 (V) | 221,4 224,0 223,6 | 221,0 224,4 224,2 | +0,2 −0,2 −0,3 % |
+| I1 (A) | 1752 1783 1856 | 1710 1807 1888 | +2,5 −1,3 −1,7 % |
+| DTT (%) | 12,24 11,54 11,42 | 12,50 11,55 11,36 | −2,0 −0,1 +0,6 % |
+| V5 (%) | 8,62 8,04 7,83 | 8,82 8,14 8,08 | −2,3 −1,2 −3,1 % |
+| I5 (A) | 467 460 459 | 455 454 451 | +2,7 +1,3 +1,8 % |
+| DTI (%) | 28,3 27,5 26,3 | 27,6 26,6 25,3 | +2,5 +3,3 +3,8 % |
+
+Erro eficaz nessas 18 grandezas: 2,05 %. Antes (cabos iguais, 40 µF/kW) a corrente fundamental dava 1763/1762/1812 A.
+
+O que NÃO fechou: sequência negativa da corrente 3,4 % (medido 4,7 %); ordens isoladas da fase A (7ª 106 A contra 84; 13ª 55 contra 44; 19ª 23 contra 17) e a 3ª (52/67/25 contra 4/75/76); bandas de 3 a 3,5 kHz. O quadro dos motores ainda não foi refeito com o cadastro novo.
+
+Mudanças na tela: campo "Onde gravar os estudos" (testado), campo de texto para a varredura (testado), coluna "erro sem bandas".

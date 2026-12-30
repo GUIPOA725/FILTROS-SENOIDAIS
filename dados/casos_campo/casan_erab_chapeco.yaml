@@ -54,7 +54,10 @@ calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o 
   scc_mva: 80.0
   xr_rede: 8.0
   trafos:                    # v1.62.0 – um ramo por transformador, sem equivalente (Guilherme 28/12/2026); PTW INPUT.RPT
-    - {nome: TR-01, kva: 1000, r_pct: 1.03, x_pct: 5.89, cabo_R: 0.001364, cabo_L: 0.00000956}   # 5 m + 50 m, 5 × 150 mm² por fase
+    # cabo_n_fase (30/12/2026, PREMISSA com três fontes): relatório RT-QEE-131 fls. 50/55/56 ("cabos desconectados no transformador 1");
+    # fotos de campo de 05/03/2024 (terminal do TR-01 com 3 cabos numa fase; um cabo fora do barramento no painel de chegada);
+    # medição no DJ geral (indutância vista A 26,8 > B 23,3 > C 22,6 µH). Fase e número exato não constam em documento.
+    - {nome: TR-01, kva: 1000, r_pct: 1.03, x_pct: 5.89, cabo_R: 0.001364, cabo_L: 0.00000956, cabo_n: 5, cabo_n_fase: {A: 3, B: 4}}   # 5 m + 50 m, 5 × 150 mm² por fase
     - {nome: TR-02, kva: 1000, r_pct: 1.03, x_pct: 5.89, cabo_R: 0.001137, cabo_L: 0.00000797}   # 5 m + 50 m, 6 × 150 mm² por fase
   serie_R: 0.000198         # Ω/fase – trecho comum QTA → CCM (10 m, 5 × 185 mm²); antes 0,82 mΩ com os ramos reduzidos
   # serie_L = 1,53 µH do trecho QTA → CCM + 2,02 µH (0,76 mΩ em 60 Hz) IDENTIFICADOS pela medição em 29/12/2026:
@@ -73,13 +76,20 @@ calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o 
   cabo_m: 30.0
   cabo_par: 4
   ldc_pct: 3.0
+  # PREMISSA ajustada à medição (30/12/2026, varredura pela tela, 8 casos no ATP, com os cabos por fase do TR-01): o par indutor CC ×
+  # capacitor do barramento define a resposta dos inversores ao desequilíbrio (ressonância perto de 120 Hz). Erro por fase em THDv, V5, I5,
+  # THDi, V1, I1: 2,7 % com 40 µF/kW, 2,1 % com 50, 2,3 % com 60, 2,4 % com 70 (ângulo −172°); 160° dá igual ou pior. A medição não
+  # distingue 50 de 60: fica 50, o mais perto do valor de partida (40, literatura).
+  C_dc_uf_kw: 50.0
   fsw_inv: 2000.0
   saida_igbt: true
 validacao:                   # simulado / medido (DJ geral, 3 inversores) – THDv %, I5 A; v1.64.0: cada trafo e cada inversor em circuito separado
-  THDv: {A: [12.89, 12.5], B: [11.92, 11.55], C: [11.29, 11.36]}
-  V5:   {A: [9.02, 8.82], B: [8.28, 8.14], C: [7.57, 8.08]}
-  I5:   {A: [464, 455], B: [472, 454], C: [467, 451]}
-  THDi: {A: [26.7, 27.6], B: [27.4, 26.6], C: [26.0, 25.3]}
+  THDv: {A: [12.24, 12.5], B: [11.54, 11.55], C: [11.42, 11.36]}
+  V5:   {A: [8.62, 8.82], B: [8.04, 8.14], C: [7.83, 8.08]}
+  I5:   {A: [467, 455], B: [460, 454], C: [459, 451]}
+  THDi: {A: [28.3, 27.6], B: [27.5, 26.6], C: [26.3, 25.3]}
+  I1:   {A: [1752, 1710], B: [1783, 1807], C: [1856, 1888]}     # fundamental por fase (A): mostra o desequilíbrio de corrente (v1.64.0)
+  V1:   {A: [221.4, 221.0], B: [224.0, 224.4], C: [223.6, 224.2]}
 validacao_equivalente_anterior: {THDv: {A: 12.47, B: 11.59, C: 10.96}, obs: "até a v1.61.0 os dois trafos eram um equivalente de 2000 kVA com o amortecimento sobre trafo + cabos"}
 alternativas:
   passivo_ET133: {passivo: [{kvar: 75, h: 4.8, q: 50}, {kvar: 75, h: 4.8, q: 50}, {kvar: 75, h: 4.8, q: 50}],
