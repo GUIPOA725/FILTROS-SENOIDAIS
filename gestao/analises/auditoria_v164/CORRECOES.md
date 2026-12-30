@@ -180,3 +180,26 @@ Critério (PREMISSA Electric): ≥ 20 capturas, corrente da ordem variando ≥ 1
 
 Limites: o caminho ainda não é chamado no início de cada pipeline (hoje é consulta e registro); planilha/TXT é reconhecida mas não importada;
 níveis de planejamento (IEC/TR 61000-3-6) e desequilíbrio (IEC 61000-2-2) continuam "conferir no texto".
+
+## Fraport – faixa completa sem medição (30/12/2026)
+
+Casos Rw e Ru rodados no ATP (848 s e 840 s, saída 0), mesmo pedido e modelo do projeto refeito. Com filtro, 8 × 150 A:
+
+| Caso | DHT de corrente na rede (%) | DHT de tensão na barra (%) | Corrente do filtro (A) |
+|---|---|---|---|
+| R – projeto | 1,28 | 1,14 | 908 |
+| Rz – impedância −10 % | 1,30 | 1,06 | – |
+| Rw – impedância +15 % | 1,24 | 1,26 | 912 |
+| Rh – fundo de planejamento | 1,61 | 7,78 | 836 |
+| Ru – 2 % de sequência negativa | 6,19 | 1,53 | 897 |
+
+Faixa: corrente 1,2 a 6,2 % (pior: Ru); tensão 1,1 a 7,8 % (pior: Rh); corrente do filtro 836 a 912 A de 1200 A.
+
+Achado no Ru: com tensão desequilibrada os retificadores de 6 pulsos geram 3ª harmônica que não é de sequência zero (5,3 % sem filtro,
+fase A). O controle seletivo do modelo compensa só 6k ± 1 (a 3ª ficou fora por instabilidade vista em 29/12 – `atp_ahf_models.ordens_controle`),
+então a 3ª permanece (6,1 % com filtro) e responde por quase toda a distorção; as demais ordens ficam ≤ 0,43 %. Só a fase A é medida na saída
+do caso. Variante Ru3 (3ª incluída na lista) em rodada para ver se é estável neste caso.
+
+Teste com mouse e teclado na plataforma aberta (REQ-USO-007): condução avançada com a pasta real da Fraport e as outras 11 telas do menu sem
+exceção; cinco pontos corrigidos (tipo de filtro duplicado, seletor de pasta, aviso de .zip, campo vazio no senoidal, subpasta do estudo manual);
+botão de onde gravar (REQ-USO-008).
