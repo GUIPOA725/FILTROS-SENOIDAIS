@@ -39,6 +39,13 @@ def tela_estudo(pasta_saida):
     st.title("🔬 Estudo de rede – casos de campo")
     st.caption("Rede, cargas, medição e calibração do ATP num caso editável. Parta de um caso validado, altere o que for diferente, "
                "simule as alternativas de filtro e salve. Sem fonte informada, o valor vale como PREMISSA.")
+    with st.expander("📂 Onde gravar os estudos (arquivos do ATP, calibração e relatório)", expanded=False):   # v1.64.0, REQ-USO-008
+        from seletor import seletor_pasta as _sel
+        pasta_saida = _sel("Pasta onde gravar (padrão: pasta de saída do menu lateral)", "est_destino", pasta_saida, lembrar_escolha=False)
+        _col = st.text_input("…ou cole o caminho aqui", key="est_destino_txt").strip().strip('"')
+        if _col:
+            pasta_saida = _col
+        st.caption(f"Os estudos ficam em: {os.path.join(pasta_saida, '_estudos_rede')}")
     nomes = CC.listar()
     if not nomes:
         st.error("Nenhum caso em dados/casos_campo.")

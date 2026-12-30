@@ -209,3 +209,29 @@ DHT de tensão 1,21 %, corrente do filtro 951 A de 1200 A. O caso Ru da platafor
 Faixa da Fraport com isso: corrente 1,2 a 1,6 %; tensão 1,1 a 7,8 %; filtro 836 a 951 A. Condição de comissionamento: se a tensão do local for
 desequilibrada, habilitar a 3ª ordem no filtro; sem ela ficam ≈ 6 % de 3ª. Fora do caso desequilibrado a 3ª continua desabilitada (instabilidade
 vista em 29/12 com rede equilibrada).
+
+## CASAN – fase A diferente das outras (30/12/2026, em andamento)
+
+Origem: Guilherme lembrou que na medição uma fase era diferente e que faltava cabo numa fase (REQ-SIM-046).
+
+Evidências (só leitura dos dados de campo):
+- Relatório de medição RT-QEE-131 (2024), folhas 50, 55 e 56: "cabos desconectados no transformador 1 gerando impedâncias diferentes" e "desequilíbrio de tensão na FASE A". O relatório não diz quantos cabos nem a fase; as fotos da subestação não abriram (arquivos do Drive não disponíveis no computador).
+- Medição no DJ geral, 189 capturas, regressão V_h = Vf_h − Z_h·I_h por fase (5ª a 19ª): indutância vista A 26,8 µH, B 23,3 µH, C 22,6 µH → fase A 16,7 % acima da média de B e C, em todas as ordens (+10 % na 5ª até +28 % na 19ª).
+- Corrente fundamental: sequência negativa 4,7 % com só 0,58 % de sequência negativa na tensão da barra; 3ª harmônica de 75 A em B e C e 4 A em A; 5ª igual nas três fases.
+
+Testes no motor Python de transitórios (3 inversores, 393 kW cada), erro eficaz por fase nas ordens 1, 5, 7, 11, 13, 17, 19:
+
+| caso | I−/I+ | corrente fundamental A B C (A) | erro I | erro V |
+|---|---|---|---|---|
+| medição | 4,70 % ∠−165° | 1710 1807 1888 | – | – |
+| modelo atual (40 µF/kW, cabos iguais, 0,5 % ∠−172°) | 1,87 % ∠−119° | 1763 1762 1812 | 18 % | 15 % |
+| só desequilíbrio da fonte (0 a 1 %, 3 ângulos) | até 3,7 % | – | 14 a 20 % | – |
+| só cabos (1 a 3 ligados de 5 na fase A do TR-01) | – | 1789 1730 1846 (1 ligado) | 14 a 16 % | 15 a 17 % |
+| 60 µF/kW + 2 ligados de 5 + fonte 0,5 % ∠160° | 3,76 % ∠−175° | 1716 1812 1822 | 11 % | 11 % |
+
+Conclusões parciais:
+1. O desequilíbrio da fonte sozinho não explica; o cabo sozinho também não.
+2. A resposta dos inversores ao desequilíbrio depende da ressonância indutor CC × capacitor do barramento perto de 120 Hz: 30 µF/kW dá I−/I+ 0,7 %, 40 dá 1,9 %, 50 dá 3,2 %. Indutor CC (3 %) e capacitor (40 µF/kW) são PREMISSA; a medição da CASAN consegue calibrar o par.
+3. Com 60 µF/kW, 2 de 5 condutores ligados na fase A do TR-01 e a fonte reidentificada, a tensão de sequência negativa na barra fecha (0,58 % ∠163°) e o erro cai de 18 para 11 %. Falta: 7ª e 13ª da fase A (modelo 100 A, medido 84 A) e I− (3,8 contra 4,7 %).
+
+Feito no código: `RedeHF.cabo_fator` + campos `cabo_n` e `cabo_n_fase` em cada item de `trafos` (condutores ligados por fase; ATP e motor Python); sem os campos nada muda. O cadastro da CASAN ainda NÃO foi alterado: os três valores entram juntos depois do ajuste pela aba "3 Calibrar pela medição" da plataforma e da confirmação do número de cabos com o Guilherme.

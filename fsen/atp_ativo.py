@@ -253,6 +253,14 @@ class RedeHF:
                         float(t.get("cabo_L", 0.0)), float(t.get("C_tr", self.C_tr)) + float(t.get("cabo_C", 0.0)) / 2))
         return out
 
+    def cabo_fator(self, j, fase):
+        """v1.64.0 (REQ-SIM-046) – condutores realmente ligados por fase nos cabos do transformador j (0, 1, …): com
+        `cabo_n` (condutores por fase de projeto) e `cabo_n_fase` {fase: ligados}, R e L do cabo naquela fase ficam multiplicados
+        por cabo_n / ligados (condutores iguais em paralelo; o acoplamento entre eles não muda – PREMISSA). Sem os campos: 1."""
+        t = (self.trafos or [])[j] if j < len(self.trafos or []) else {}
+        n, lig = float(t.get("cabo_n", 0) or 0), float((t.get("cabo_n_fase") or {}).get(fase, 0) or 0)
+        return n / lig if n > 0 and lig > 0 else 1.0
+
     def com_z(self, z_pct):
         """Cópia com outra impedância de trafo. Com `trafos` (um ramo por trafo) escala R e X de cada um: o deck lê a lista, não z_pct."""
         k = z_pct / self.z_pct
@@ -650,7 +658,8 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
                     a(_ramo(n_tr, n_s, R=0.1, C=r.C_tr_serie))
                 if Cj:
                     a(_ramo(n_s, "", C=Cj))
-                a(_ramo(n_s, n_jun, R=max(cR * ft, 1e-6), L=cL * ft))
+                _fc = r.cabo_fator(jt - 1, k)                 # condutores ligados nesta fase (REQ-SIM-046)
+                a(_ramo(n_s, n_jun, R=max(cR * ft * _fc, 1e-6), L=cL * ft * _fc))
             Cjun = sum(float(t.get("cabo_C", 0.0)) for t in r.trafos) / 2 + (0.0 if n_jun != f"TR{k}" else r.C_barra_nf * 1e-9)
             if Cjun:                                          # outra ponta dos cabos do secundário
                 a(_ramo(n_jun, "", C=Cjun))

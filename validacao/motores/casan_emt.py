@@ -37,7 +37,7 @@ K2 = (VMT / RD.V) ** 2
 ZQ = VMT ** 2 / (RD.scc_mva * 1e6)                                    # rede de MT no lado de MT: R = X/(X/R), como no caso do ATP
 RAMOS = RD.trafo_ramos()                                             # (R, L, cabo R, cabo L, C) de cada trafo, na base nominal de 380 V
 TR = {f: (RAMOS[0][0], RAMOS[0][1], RD.Rp_tr_fator * RAMOS[0][1] * w) for f in "ABC"}
-CB = {str(k + 1): {f: (x[2], x[3]) for f in "ABC"} for k, x in enumerate(RAMOS)}
+CB = {str(k + 1): {f: (x[2] * RD.cabo_fator(k, f), x[3] * RD.cabo_fator(k, f)) for f in "ABC"} for k, x in enumerate(RAMOS)}   # condutores ligados por fase
 BR = {f: (RD.serie_R, RD.serie_L) for f in "ABC"}
 DRV = RD.lista_drives()[0]
 if os.environ.get("P_INV_KW"):                                        # ponto de operação da etapa (potência medida por inversor)
