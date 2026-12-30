@@ -321,5 +321,48 @@
    "marcação U1…Un das posições",
    "cordoalha de terra da porta"
   ]
+ },
+ "rack_ativo_referencia_2_2026_12": {
+  "origem": "Publicação pública de representante de fabricante em rede profissional (https://lnkd.in/p/dacGBbV6), fotos enviadas pelo Guilherme em 30/12/2026: \"montagem de 8 módulos 1200 A igual a fraport\". Texto da publicação: filtro ativo de 1200 A para centro de dados; sem outros dados técnicos.",
+  "uso": "INTERNO – referência visual de outro fabricante. Não citar em documento enviado a fabricante, montadora ou instaladora. Fotos só em dados/modelos_local/referencias_montagem_ativo (fora do repositório).",
+  "fotos": [
+   "rack_ativo_ref2_frente_8_modulos.jpg",
+   "rack_ativo_ref2_traseira_8_modulos.jpg"
+  ],
+  "declarado_na_publicacao": {
+   "corrente_total_A": 1200,
+   "aplicacao": "centro de dados"
+  },
+  "inferido": "8 módulos para 1200 A → 150 A por módulo (conta, não está escrito)",
+  "visto_nas_fotos": [
+   "UM gabinete largo de piso com porta dupla na frente e porta dupla atrás; 8 módulos em 2 colunas × 4 fileiras, cada módulo em prateleira/trilho próprio; faixa de identificação no topo.",
+   "Compartimento superior separado por chapa: na frente, dois dispositivos de manobra (um de cada lado) e uma fileira de minidisjuntores no centro; atrás, barramento horizontal de cobre no topo, com as fases marcadas por cor.",
+   "IHM na porta frontal esquerda (vista por dentro), com cabos em conduíte flexível até o corpo do painel.",
+   "Portas frontais perfuradas em quase toda a altura; rodapé com rasgos de ventilação.",
+   "Portas traseiras com DOIS ventiladores axiais cada (exaustão forçada do painel, além dos ventiladores dos módulos), alimentados por conduíte flexível.",
+   "Potência pela traseira de cada módulo: bornes com capas coloridas (4 a 5 pontos por módulo, incluindo azul → indica neutro, 4 fios); cabos de cada módulo subindo pelas laterais até o barramento do topo.",
+   "Canal vertical central entre as duas colunas, com bornes e pequenos dispositivos de proteção/comando; conectores verdes de sinal na traseira de cada módulo (TC e comunicação pela traseira).",
+   "Aterramento com cabo verde-amarelo das portas e da estrutura."
+  ],
+  "nao_visivel": [
+   "dimensões do gabinete",
+   "corrente dos dispositivos de manobra do topo e se são um geral por coluna",
+   "seção de barramento e cabos",
+   "grau de proteção",
+   "entrada de cabos (por cima ou por baixo)"
+  ],
+  "difere_do_nosso_padrao": [
+   "exaustores nas portas traseiras (o nosso não tem exaustor)",
+   "minidisjuntores e bornes de comando (o nosso é só geral + IHM)",
+   "4 fios com neutro (o nosso é 3F + PE)",
+   "sinais de TC e comunicação pela traseira (o nosso e a referência 1: pela frente)",
+   "8 módulos num gabinete largo de 2 colunas (Fraport: 4 + 4 em dois gabinetes de 800 mm)"
+  ],
+  "pontos_a_avaliar": [
+   "opção de gabinete único largo 2 × 4 com barramento horizontal no topo para 8 módulos",
+   "dispositivos de manobra e IHM em cima, na altura dos olhos, com os módulos abaixo",
+   "prateleira/trilho individual por módulo e canal central de fiação",
+   "se 8 × 150 A num só volume pede exaustão forçada (esta montagem usa 4 ventiladores nas portas traseiras)"
+  ]
  }
 }
