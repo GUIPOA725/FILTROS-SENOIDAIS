@@ -26,7 +26,10 @@ MOTORES = {
     "medicao": dict(nome="Medição de campo", grupo="medicao"),
 }
 LIMITES = dict(atp_atpdraw=1.0, ordem=5.0, ordem_abs=0.05, angulo=5.0, mesma_entrada=0.5, fundamental=1.0, fundamental_medicao=2.0,
-               instrumento=5.0, dht_medicao=10.0)
+               instrumento=5.0, dht_medicao=10.0, dominante_medicao=10.0)
+#   dominante_medicao – contra a medição, a maior harmônica de cada fase (v1.64.0, REQ-SIM-047, decisão do Guilherme em 30/12/2026:
+#                    "Pode desbloquear ... é muito difícil bater com a medição"): fundamental, distorção total e ordem dominante decidem a
+#                    situação; as demais ordens fora da exatidão do instrumento viram RESSALVA declarada, sem bloquear. 10 % é PREMISSA Electric.
 # Critério próprio da Electric (não é limite de norma), em %:
 #   atp_atpdraw    – mesmo caso nos dois programas
 #   ordem          – entre motores, por ordem e por fase; ordem_abs (% da fundamental) vale para ordem abaixo de 1 %
@@ -431,6 +434,7 @@ def comparar(res: Dict[str, Dict[str, Any]], tipo: str = "sem_filtro", minimo: f
             va, vb = {"média": _media(A)}, {"média": _media(B)}
             ressalvas.append(f"{nome(a)} × {nome(b)}: comparado só pela média das fases")
         fora, pior, pior_v1, n_ord, pq = [], None, None, 0, []
+        res_ord = []
         for f in va:
             xa, xb = va[f], vb[f]
             a1, b1 = abs(xa.get(1, 0.0)), abs(xb.get(1, 0.0))
@@ -447,6 +451,7 @@ def comparar(res: Dict[str, Dict[str, Any]], tipo: str = "sem_filtro", minimo: f
             hs = sorted(h for h in set(xa) | set(xb) if h > 1 and 100 * max(abs(xa.get(h, 0.0)) / a1, abs(xb.get(h, 0.0)) / b1) >= minimo)
             n_ord = max(n_ord, len(hs))
             fx = (A.get("faixa") or {}).get(f, {}) if med else {}
+            hdom = max((h for h in hs if h in xa), key=lambda h: abs(xa[h]), default=None) if med else None
             for h in hs:
                 if h not in xa or h not in xb:
                     fora.append(f"fase {f}: ordem {h} ausente em {nome(a if h not in xa else b)}")
@@ -462,6 +467,11 @@ def comparar(res: Dict[str, Dict[str, Any]], tipo: str = "sem_filtro", minimo: f
                     tol = max(LIMITES["instrumento"] / 100 * ma, LIMITES["ordem_abs"] / 100 * a1)
                     lo, hi = fx.get(h, (ma, ma))
                     ok_h = lo - tol <= mb <= hi + tol
+                    if not ok_h and h == hdom and abs(rel) <= LIMITES["dominante_medicao"]:
+                        ok_h = True
+                    if not ok_h and h != hdom:                      # nível 2: fora do instrumento numa ordem não dominante → ressalva
+                        res_ord.append((f, h, rel))
+                        ok_h = True
                 else:
                     if isinstance(ya, complex) and isinstance(yb, complex) and isinstance(xa.get(1), complex) and isinstance(xb.get(1), complex) and ma > 0:
                         ra, rb = ya * cmath.exp(-1j * h * cmath.phase(xa[1])), yb * cmath.exp(-1j * h * cmath.phase(xb[1]))
@@ -484,13 +494,13 @@ def comparar(res: Dict[str, Dict[str, Any]], tipo: str = "sem_filtro", minimo: f
             a=a, b=b, pior_fase=None if pior is None else pior[0], pior_ordem=None if pior is None else pior[1],
             pior_pct=None if pior is None else pior[2], fundamental_pct=None if pior_v1 is None else pior_v1[1],
             dht_a=da, dht_b=db, dht_pct=dd, limite=LIMITES["dht_medicao"] if total else lim, ordens=n_ord, fases=list(va),
-            criterio=("distorção total (correntes de origens diferentes)" if total else "medição: por ordem e por fase, faixa das capturas + instrumento"
+            criterio=("distorção total (correntes de origens diferentes)" if total else "medição: fundamental, distorção total e ordem dominante por fase; demais ordens são ressalva"
                       if med else "por ordem e por fase"),
             independencia=("medição de " + {"calibracao": "ajuste do modelo", "validacao": "validação (não entrou no ajuste)"}.get(A.get("papel"), "papel não declarado")
                            if med else "mesma rede e mesmas correntes: confere só a conta" if mesma
                            else "mesmos dados de entrada e premissas; implementações diferentes" if not (A.get("origem") and B.get("origem"))
                            else "entradas de origens diferentes"),
-            ok=not fora, fora=fora, pelo_absoluto=pq))
+            ok=not fora, fora=fora, pelo_absoluto=pq, ressalva_ordens=res_ord))
 
     if tipo not in EXIGE:
         bloqueia.append(f"tipo de filtro desconhecido: {tipo}")
@@ -519,6 +529,11 @@ def comparar(res: Dict[str, Dict[str, Any]], tipo: str = "sem_filtro", minimo: f
     fora = [f"{nome(x['a'])} × {nome(x['b'])} fora do limite ({'; '.join(x['fora'][:4])}{' …' if len(x['fora']) > 4 else ''})" for x in reprova]
     ressalvas += [f"{nome(x['a'])} × {nome(x['b'])}: ordem {', '.join(sorted({str(h) for _f, h in x['pelo_absoluto']}, key=int))} aceita pelo limite absoluto "
                   f"({str(LIMITES['ordem_abs']).replace('.', ',')} % da fundamental)" for x in linhas if x["ok"] and x["pelo_absoluto"]]
+    for x in linhas:
+        if x.get("ressalva_ordens"):
+            _o = sorted(x["ressalva_ordens"], key=lambda t: -abs(t[2]) if t[2] != float("inf") else -1e9)
+            ressalvas.append(f"{nome(x['a'])} × {nome(x['b'])}: {len(_o)} ordem(ns) não dominante(s) fora da exatidão do instrumento ("
+                             + "; ".join(f"fase {f} ordem {h} {r:+.0f} %" for f, h, r in _o[:5]) + (" …" if len(_o) > 5 else "") + ")")
     papel = [res[m].get("papel") for m in por["medicao"]]
     if not por["medicao"]:
         ressalvas.append("sem medição de campo: o modelo não está validado")

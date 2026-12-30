@@ -280,3 +280,5 @@ Quadro dos motores refeito com o cadastro novo (30/12/2026, caso do ATP rodado p
 - Frequência (PTW, Python, OpenDSS) entre si: dentro (≤ 0,7 %).
 - Medição × ATP: continua FORA no critério por ordem e por fase (5 %): fase A nas ordens 7 (+17,7 %), 13 (+18,0 %), 17 (−11,3 %), 19 (+26,7 %) e nas de valor pequeno (3, 9, 15); distorção total a 3,8 %.
 - Situação: CASAN sem filtro continua BLOQUEADO pela medição; a parte numérica (motores entre si) fechou. Falta ainda o par ATP × ATPDraw.
+
+Trava em dois níveis contra a medição (REQ-SIM-047, decisão do Guilherme em 30/12/2026): fundamental, distorção total e ordem dominante por fase (10 %, PREMISSA Electric) decidem; as demais ordens fora da exatidão do instrumento viram ressalva escrita no quadro. `teste_trava.py`: falhas 0. Quadro refeito: CASAN sem filtro saiu de BLOQUEADO para NÃO CONFERIDO – a única falta que impede CALIBRADO é o par ATP × ATPDraw. Fraport sem filtro: NÃO CONFERIDO (falta segundo motor de fato na frequência e o par ATP × ATPDraw).
