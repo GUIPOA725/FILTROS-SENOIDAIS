@@ -130,3 +130,12 @@ No nível completo o controle do filtro roda dentro da simulação: não há ite
 - No caso Rh a THDv com filtro (7,8 %) é quase toda o fundo imposto pela rede (PREMISSA); o filtro em modo corrente não a remove.
 - O desenho do ATPDraw saiu para os 5 casos com filtro e trafo completo (a falha `KeyError ('inversor', 0)` não se repetiu).
 - A seção "Conferência entre motores de cálculo" saiu no relatório com situação NÃO CONFERIDO: o quadro ainda não roda dentro do pipeline (item 1 de "Falta fazer").
+
+## Quadro dos motores refeito com o modelo final da CASAN (30/12/2026, caso `vf_c3`)
+
+- Distorção total de tensão: medição 11,31 %; ATP 11,51 %; Python de transitórios 11,52 %; Python de frequência e OpenDSS 11,66 %; PTW 11,73 %.
+  Antes da identificação da rede o ATP dava 10,78 %.
+- Situação da CASAN sem filtro: continua BLOQUEADO. A 5ª harmônica saiu da lista; ficam fora, na fase A, as ordens 7 (+13,6 %), 13 (+14,8 %), 17 (−15 %)
+  e as múltiplas de 3 (9 e 15), além das ordens acima da 29ª. É o comportamento da fase A descrito acima, ainda sem explicação.
+- ATP × Python de transitórios: só as ordens pares 44 e 46 da fase A ficam fora (valores muito pequenos).
+- CASAN passivo e Fraport sem filtro: NÃO CONFERIDO, sem mudança.
