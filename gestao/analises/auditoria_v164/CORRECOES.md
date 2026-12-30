@@ -382,3 +382,21 @@ Pacotes gerados pela plataforma já corrigida (`C:\ATP\work\aud164\fraport_atpdr
 | R_1 – com 8 módulos AHF (modelo completo) | 132 | 500 001 | 0,00001 % | IGUAL |
 
 Antes da correção: R_0 0,045 % e R_1 142 %. Observação: ao fim do R_1 o ATPDraw mostrou "Error in LIS-file. Access violation" (falha do próprio ATPDraw ao ler o .lis de 650 kB com "Auto-detect ATP errors" marcado); a simulação terminou e o .pl4 está completo. Pendente: mesma prova no AHF da CASAN.
+
+### Fraport com filtro ativo nos cinco motores (30/12/2026, REQ-SIM-052)
+
+Pedido do engenheiro: o caso com filtro também no Python de transitórios, no Python de harmônicas por matrizes e no OpenDSS (até aqui só ATP e ATPDraw tinham o filtro ativo).
+
+- Novo `fsen/emt_ahf.py`: filtro ativo no motor Python de transitórios. Igual ao ATP: a lei de controle (constantes lidas do próprio MODEL AHFC do caso) e o LCL/alimentador. Independente do ATP: a solução da rede e o conversor, em valor médio por período de chaveamento (sem chaves), com o barramento CC por balanço de potência. Limite declarado: confere a compensação até a 49ª; a ondulação de 40 kHz só existe no ATP/ATPDraw.
+- `validacao/motores/fraport_emt.py`: com `COM_AHF=<caso .atp>` liga os 8 módulos e mede a corrente da rede.
+- Novo `validacao/motores/fraport_ahf_quadro.py`: os cinco motores lado a lado. Na frequência, a corrente da carga e a do filtro (do ATP, por fase e ordem) entram como duas fontes: confere a conta da rede, não o controle.
+
+| Motor | DHT V (5ª–49ª) | DHT I da rede | Maior diferença do ATP |
+|---|---|---|---|
+| ATP | 1,13 % | 1,24 % | – |
+| ATPDraw (F2) | 1,13 % | 1,24 % | 0,000 % |
+| Python transitórios | 1,16 % | 1,27 % | 0,014 % de V1 (41ª); 0,012 % de I1 (5ª) |
+| Python harmônicas (matrizes) | 1,13 % | 1,24 % | 0,015 % de V1 (5ª) |
+| OpenDSS (modo harmônico) | 1,13 % | 1,24 % | 0,015 % de V1 (5ª) |
+
+**Defeito achado na conferência e corrigido na fonte** – `fsen/emt.py`, `ordens()`: o passo era tirado de dois pontos vizinhos (`t[1] - t[0]`); o tempo do .pl4 vem em precisão simples e esses dois pontos erram até 2 %, a janela deixava de ter 12 ciclos inteiros e a fundamental vazava para as harmônicas (o ATP aparecia com 1,39 % e 2ª/3ª/4ª falsas). Agora usa o passo médio da janela. PENDENTE: refazer `quadro.py` (CASAN e Fraport sem filtro) com essa correção – a coluna do ATP dos quadros anteriores passou pela mesma função. Mesmo padrão em `ind_avancado.py:49`, `ind_projeto.py:221` e `transitorios.py:331` (a conferir se leem tempo de .pl4).

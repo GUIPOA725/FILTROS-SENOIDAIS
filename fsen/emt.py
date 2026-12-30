@@ -304,7 +304,7 @@ class Circuito:
 
 def ordens(t, y, f1=60.0, hmax=50, ciclos=12):
     """Amplitude complexa de pico por ordem, em janela de 12 ciclos (IEC 61000-4-7 em 60 Hz). y amostrado em passo fixo."""
-    dt = t[1] - t[0]
+    dt = (t[-1] - t[0]) / (len(t) - 1)                               # passo médio: o tempo do .pl4 vem em precisão simples e dois pontos vizinhos erram até 2 %
     n = int(round(ciclos / f1 / dt))
     y, tt = np.asarray(y)[-n:], np.asarray(t)[-n:]
     return {h: 2 / n * np.sum(y * np.exp(-2j * np.pi * h * f1 * tt)) for h in range(1, hmax + 1)}
