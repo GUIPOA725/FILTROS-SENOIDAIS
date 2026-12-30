@@ -235,3 +235,9 @@ Conclusões parciais:
 3. Com 60 µF/kW, 2 de 5 condutores ligados na fase A do TR-01 e a fonte reidentificada, a tensão de sequência negativa na barra fecha (0,58 % ∠163°) e o erro cai de 18 para 11 %. Falta: 7ª e 13ª da fase A (modelo 100 A, medido 84 A) e I− (3,8 contra 4,7 %).
 
 Feito no código: `RedeHF.cabo_fator` + campos `cabo_n` e `cabo_n_fase` em cada item de `trafos` (condutores ligados por fase; ATP e motor Python); sem os campos nada muda. O cadastro da CASAN ainda NÃO foi alterado: os três valores entram juntos depois do ajuste pela aba "3 Calibrar pela medição" da plataforma e da confirmação do número de cabos com o Guilherme.
+
+Fotos de campo (05/03/2024, pasta do cliente `FOTOS NV`, só leitura – não copiadas para a plataforma):
+- `TimePhoto_20240305_102136.jpg` e `…102138.jpg` (transformador com 5 cabos por fase, o TR-01 do PTW): no terminal da fase de cabos **vermelhos** há **3 cabos ligados** e parafusos sem terminal; nas fases de cabos brancos e pretos os terminais estão cheios.
+- `TimePhoto_20240305_102017.jpg` (o outro transformador, 6 cabos por fase): as três fases cheias.
+- Leitura minha da foto, a confirmar com o Guilherme: 3 de 5 ligados numa fase do TR-01. Que a fase vermelha seja a fase A do analisador é PREMISSA (a medição aponta a A como a diferente).
+- A impedância medida pede algo entre 1,5 e 2 de 5 pela regra simples 1/n; 3 de 5 fica perto e é o dado de campo: entra 3 no cadastro, e a diferença restante vai para a calibração.
