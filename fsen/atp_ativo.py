@@ -1457,7 +1457,7 @@ def desenhar_atpdraw(out, nome, m_sem=None, m_com=None, log=print) -> List[str]:
     return feitos
 
 
-def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=5, relax=0.6, tol_conv=0.1, **kw):
+def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=12, relax=0.6, tol_conv=0.1, **kw):
     """Rodada 1 sem AHF → referência → rodada com AHF (+ refino). Devolve dict(sem, com, ref, arquivos)."""
     r0 = dataclasses.replace(r, ahf=False)
     p0, a0 = rodar_caso(r0, nome + "_0", pasta, None, log, **kw)
@@ -1550,6 +1550,9 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=5, relax=0.6, tol
     cv = out["convergencia"]
     out["convergiu"] = bool(len(cv) >= 2 and abs(cv[-1] - cv[-2]) <= tol_conv)
     out["divergiu"] = bool(len(cv) >= 2 and cv[-1] > min(cv) + 3 * tol_conv)
+    if len(cv) >= 3 and (cv[-1] - 2 * cv[-2] + cv[-3]) != 0:   # convergência geométrica lenta: limite estimado (Aitken) das 3 últimas rodadas
+        out["thdi_limite"] = cv[-1] - (cv[-1] - cv[-2]) ** 2 / (cv[-1] - 2 * cv[-2] + cv[-3])
+        log(f"  THDi da rede por iteração: {' → '.join(f'{x:.2f}' for x in cv)} %; limite estimado {out['thdi_limite']:.2f} %")
     if not out["convergiu"]:
         log(f"  ATENÇÃO: a iteração carga ↔ filtro NÃO convergiu ({' → '.join(f'{x:.2f}' for x in cv)} % de THDi): o resultado não vale como final")
     # o resultado é a ÚLTIMA rodada (o ponto fixo), não a de menor THDi; se divergiu, fica a melhor, marcada como não convergida

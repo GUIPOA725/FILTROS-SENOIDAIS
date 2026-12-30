@@ -300,7 +300,7 @@ def dividir(d, el, bases) -> Dict[tuple, Dict[str, Any]]:
         alvo["tacs"].append((len(d["tacs_in"]) + i + 1, n, e))
     for i, (tp, n) in enumerate(d["tacs_in"]):
         m = re.search(r"\d", n)
-        out[("inversor", 1 if unico else num(m.group() if m else ""))]["tin"].append((i + 1, tp, n))
+        out.get(("inversor", 1 if unico else num(m.group() if m else "")), comum)["tin"].append((i + 1, tp, n))   # sinal sem inversor (medição do filtro) → controle comum
     if d["models"] and _models_nativo(d, out):               # um MODEL do ATPDraw dentro de cada módulo (REQ-SIM-026)
         pass
     elif d["models"]:                                        # medição, referência e pulsos dos módulos: texto do MODELS inteiro, na ordem do deck
