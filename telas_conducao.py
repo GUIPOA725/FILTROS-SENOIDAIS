@@ -149,7 +149,7 @@ def tela_conducao(pasta_saida=None, tipo_menu=None):
         ss["cond_dec"] = {}
         st.rerun()
     grava = c[2].button("Gravar o estudo", key="cond_grava")
-    with st.expander("📂 Onde gravar este estudo", expanded=False):
+    with st.expander("📂 Onde gravar este estudo", expanded=True):
         from seletor import seletor_pasta as _sel
         destino = _sel("Pasta onde gravar (padrão: pasta de projetos da plataforma)", "cond_destino",
                        pasta_saida or os.path.join(SD.RAIZ, "gestao", "saida"), lembrar_escolha=False)
@@ -175,7 +175,7 @@ def tela_conducao(pasta_saida=None, tipo_menu=None):
 def _trab(pasta, pasta_saida):
     """Pasta de trabalho da condução: nunca dentro da pasta do cliente."""
     base = pasta_saida or os.path.join(SD.RAIZ, "gestao", "saida")
-    nome = os.path.basename(os.path.normpath(pasta)) or "manual"
+    nome = (os.path.basename(os.path.normpath(pasta)) if pasta else "") or "manual"
     return os.path.join(base, "conducao", nome)
 
 
