@@ -40,6 +40,8 @@ TR = {f: (RAMOS[0][0], RAMOS[0][1], RD.Rp_tr_fator * RAMOS[0][1] * w) for f in "
 CB = {str(k + 1): {f: (x[2], x[3]) for f in "ABC"} for k, x in enumerate(RAMOS)}
 BR = {f: (RD.serie_R, RD.serie_L) for f in "ABC"}
 DRV = RD.lista_drives()[0]
+if os.environ.get("P_INV_KW"):                                        # ponto de operação da etapa (potência medida por inversor)
+    DRV = dict(DRV, P=float(os.environ["P_INV_KW"]) * 1e3)
 RMOT, LMOT, _iN, _aN, _vpm = RD.motor_fcem(DRV)
 LM, RM = LMOT + 3.125e-6, RMOT + 9.425e-4
 _z = RMOT + 1j * w * LMOT

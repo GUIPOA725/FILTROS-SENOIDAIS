@@ -72,8 +72,11 @@ def _avaliar(ped, kvars, ordens, amort=None):
     pior_i = max(max(v for n_, v, lim in e.get("limites_cap", []) if "Corrente" in n_) for e in est) if est else 0
     pior_v = max(max(v for n_, v, lim in e.get("limites_cap", []) if "pico" in n_) for e in est) if est else 0
     viol = [a for a in r["avisos"] if "IEEE 18" in a]
-    i_rms = [(e["I1"] ** 2 + sum(x ** 2 for x in (e.get("espectro") or ([], []))[1])) ** 0.5 for e in est]
-    perdas = sum(3 * e["Xl"] / e["fq"] * i ** 2 for e, i in zip(est, i_rms)) / 1e3
+    # auditoria 29/12/2026: corrente pelo espectro de CORRENTE de projeto (Ih_projeto); antes somava o espectro de tensão do reator.
+    # Resistência do reator em cada ordem pelo mesmo z_ramo do dimensionamento (R de 60 Hz = XL/fq, crescendo com √h).
+    i_rms = [(e["I1"] ** 2 + sum(x ** 2 for x in (e.get("Ih_projeto") or {}).values())) ** 0.5 for e in est]
+    perdas = sum(3 * (e["R_ohm"] * e["I1"] ** 2 + sum(e["R_ohm"] * h ** 0.5 * x ** 2 for h, x in (e.get("Ih_projeto") or {}).items()))
+                 for e in est) / 1e3
     perdas += sum((e.get("resistor_amort") or {}).get("P_operacao_W", 0.0) for e in est) / 1e3   # v1.61.0: resistor do amortecido
     return dict(thd_sem=r["thd"]["sem"], thd_com=r["thd"]["com"], Q=r["Q_total_kvar"], pior_I_cap=pior_i, pior_Vpico=pior_v,
                 violacoes=viol, avisos=r["avisos"], perdas_kw=perdas, est=est, I_rms=i_rms,

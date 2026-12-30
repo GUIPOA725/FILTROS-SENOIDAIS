@@ -77,6 +77,7 @@ class PedidoBanco(TrafosParalelo):
     harm_tensao_pct: Dict[int, float] = field(default_factory=lambda: dict(HARM_PADRAO))
     harm_carga_a: Dict[int, float] = field(default_factory=dict)
     trafo_kva: float = 1000.0             # potência TOTAL (soma dos trafos em paralelo)
+    scc_rede_min_mva: float = 0.0         # auditoria 29/12/2026: curto MÍNIMO da rede (0 = não informado → aviso; só a rede nominal é verificada)
     trafo_qtd: int = 1                    # v1.64.0: transformadores IGUAIS em paralelo (cada um = trafo_kva / trafo_qtd)
     trafos_det: list = field(default_factory=list)   # v1.64.0: transformadores DIFERENTES em paralelo: [{nome, kva, z_pct, xr}]; vale se a soma = trafo_kva
     trafo_z_pct: float = 6.0
@@ -273,6 +274,46 @@ def varredura(ped, est_list, hmax=25, n=2400):
     return dict(h=h, Z=np.abs(Z), Zs=np.abs(Zs), picos=picos)
 
 
+def ressonancia_cenarios(ped, est_list, hmax=25, n=1200):
+    """Auditoria 29/12/2026 (P2): ressonâncias paralelas em TODOS os estados de operação, não só no nominal com tudo ligado.
+    Cenários: estágios ligados em sequência (1, 1+2, …) e cada estágio fora (N−1); tolerâncias de C e de L nos quatro cantos;
+    rede nominal e, se informada, rede mínima (scc_rede_min_mva) e um transformador fora (trafo_qtd > 1)."""
+    import copy
+    h = np.linspace(1.0, hmax, n)
+    redes = [("rede nominal", _x_rede(ped))]
+    Un = ped.tensao_v
+    xt = ped.trafo_z_pct / 100 * Un ** 2 / (ped.trafo_kva * 1e3)
+    if ped.scc_rede_min_mva > 0:
+        redes.append(("rede mínima", Un ** 2 / (ped.scc_rede_min_mva * 1e6) + xt))
+    if int(getattr(ped, "trafo_qtd", 1) or 1) > 1:
+        q = int(ped.trafo_qtd)
+        redes.append((f"{q - 1} de {q} transformadores", Un ** 2 / (ped.scc_rede_mva * 1e6) + xt * q / (q - 1)))
+    ne = len(est_list)
+    grupos = [("todos os estágios", list(range(ne)))]
+    grupos += [(f"estágios 1 a {k}", list(range(k))) for k in range(1, ne)]
+    grupos += [(f"sem o estágio {k + 1}", [i for i in range(ne) if i != k]) for k in range(ne) if ne > 2]
+    tc, tl = ped.tol_c_pct / 100, ped.tol_l_pct / 100
+    cantos = [("nominal", 0.0, 0.0)] + [(f"C {a * 100:+.0f} %, L {b * 100:+.0f} %", a, b) for a in (-tc, tc) for b in (-tl, tl) if tc or tl]
+    out, visto = [], set()
+    for nr_, Xs in redes:
+        Zs = 1j * h * Xs
+        for ng, idx in grupos:
+            for nc, dc, dl in cantos:
+                ee = []
+                for i in idx:
+                    e = dict(est_list[i])
+                    e["Xc"], e["Xl"] = e["Xc"] / (1 + dc), e["Xl"] * (1 + dl)
+                    ee.append(e)
+                Z = 1 / (1 / Zs + sum(1 / z_ramo(e, h) for e in ee))
+                pk = tuple(round(float(h[i]), 2) for i in range(1, n - 1)
+                           if abs(Z[i]) > abs(Z[i - 1]) and abs(Z[i]) > abs(Z[i + 1]) and abs(Z[i]) > 1.5 * abs(Zs[i]))
+                if (nr_, tuple(idx), nc) in visto:
+                    continue
+                visto.add((nr_, tuple(idx), nc))
+                out.append(dict(cenario=f"{nr_}; {ng}; {nc}", picos=list(pk)))
+    return out
+
+
 def thd_tensao(ped, est_list):
     if not ped.harm_carga_a:
         return None
@@ -422,6 +463,19 @@ def dimensionar(ped, cat=None):
         for h in hs_rel:
             if abs(pk - h) / h < tol_r:
                 avisos.append(f"Ressonância paralela em {pk:.2f}ª harmônica, a menos de 10 % da {h}ª presente na rede/carga.")
+    vr["cenarios"] = ressonancia_cenarios(ped, est)                # auditoria 29/12/2026 (P2): todos os estados de operação
+    _pior = {}
+    for c_ in vr["cenarios"][1:]:
+        for pk in c_["picos"]:
+            for h in hs_rel:
+                d_ = abs(pk - h) / h
+                if d_ < tol_r and not any(abs(p0 - h) / h < tol_r for p0 in vr["picos"]) and d_ < _pior.get(h, (1.0,))[0]:
+                    _pior[h] = (d_, pk, c_["cenario"])
+    for h, (d_, pk, cen) in sorted(_pior.items()):
+        avisos.append(f"Ressonância paralela em {pk:.2f}ª harmônica, a {d_ * 100:.0f} % da {h}ª presente, no cenário \"{cen}\" "
+                      f"(não aparece no nominal com todos os estágios).")
+    if ped.scc_rede_min_mva <= 0:
+        avisos.append("Ressonância verificada só com o curto nominal da rede: informar o curto mínimo da concessionária (scc_rede_min_mva).")
     if ped.tipo == "dessintonizado" and ped.harm_tensao_pct.get(3, 0) >= 1.0 and ped.nr > 3:
         avisos.append(f"3ª harmônica de {ped.harm_tensao_pct[3]:g} % com Nr {ped.nr:g}: usar FD 14 % (Nr 2,67, sintonia abaixo da 3ª).")
     if ped.tipo == "sintonizado":
