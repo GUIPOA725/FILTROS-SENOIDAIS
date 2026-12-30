@@ -57,12 +57,18 @@ calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o 
     - {nome: TR-01, kva: 1000, r_pct: 1.03, x_pct: 5.89, cabo_R: 0.001364, cabo_L: 0.00000956}   # 5 m + 50 m, 5 × 150 mm² por fase
     - {nome: TR-02, kva: 1000, r_pct: 1.03, x_pct: 5.89, cabo_R: 0.001137, cabo_L: 0.00000797}   # 5 m + 50 m, 6 × 150 mm² por fase
   serie_R: 0.000198         # Ω/fase – trecho comum QTA → CCM (10 m, 5 × 185 mm²); antes 0,82 mΩ com os ramos reduzidos
-  serie_L: 0.00000153          # H/fase – antes 5,9 µH
+  # serie_L = 1,53 µH do trecho QTA → CCM + 2,02 µH (0,76 mΩ em 60 Hz) IDENTIFICADOS pela medição em 29/12/2026:
+  # validacao/motores/casan_impedancia_medida.py (189 capturas, duas etapas de carga, resíduo 1,6 a 3 %) dá a reatância vista do DJ
+  # geral 6 a 14 % acima da soma de placa (rede 80 MVA + 2 trafos + cabos do PTW) em todas as ordens de 5 a 19. A medição em BT não
+  # diz onde está a diferença (curto real da Celesc menor que 2000 A, tolerância do trafo ou reatância dos cabos): entra como série.
+  serie_L: 0.00000355
+  trafo_modelo: nativo      # REQ-SIM-040: cada trafo como componente pronto do ATP (núcleo, ligação Dyn), nunca R-L simples
   # fase_tr retirado na auditoria de 29/12/2026: multiplicador de impedância por fase (1,25/1,127/1,04) não tem base física.
   # Com impedância de placa, derivação real e a sequência negativa medida a fundamental fecha em 0,7 % nas duas etapas de carga.
   deseq_pct: 0.5            # sequência negativa da tensão a vazio: 0,46 % ∠−173° (2 inversores) e 0,61 % ∠−170° (3 inversores)
   deseq_graus: -172.0
-  v_fundo: {5: [1.85, 172], 7: [1.55, -148]}   # distorção de fundo da Celesc (Thévenin medido), % e graus
+  # distorção de fundo da Celesc pelo mesmo ajuste (% da fase-neutro e graus, fundamental da fase A em 0°); antes 1,85/172 e 1,55/−148
+  v_fundo: {5: [1.51, 174.2], 7: [1.33, -164.0], 11: [0.20, 107.7]}
   C_mt_nf: 200.0             # PREMISSA ajustada: capacitância da rede de MT (Celesc) que forma a ressonância 2–3 kHz
   cabo_m: 30.0
   cabo_par: 4

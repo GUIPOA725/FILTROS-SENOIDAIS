@@ -90,6 +90,6 @@ T, D, info = c.simular(tmax, dt, ["BUSA", "BUSB", "BUSC", "q1", "n1"], ["I%s%s" 
                        t_ini=tmax - 0.2001, passo_saida=max(1, int(round(4e-6 / dt))))
 print("nós", len(c.nos), info, "%.0f s" % (time.time() - t0), "Vcc médio %.1f V" % np.mean(D["q1"] - D["n1"]))
 r = {f: (emt.ordens(T, D["BUS" + f]), emt.ordens(T, sum(D["I%s%s" % (d, f)] for d in INV))) for f in "ABC"}
-ref = "C:/ATP/work/cabo_nativo/vf_c2.pl4"
+ref = "C:/ATP/work/cabo_nativo/vf_c3.pl4"
 if os.path.exists(ref) and FUNDO:
     g = emt.comparar_pl4(ref, r)

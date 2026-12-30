@@ -271,13 +271,13 @@ def simular(nome_ou_caso, alternativa=None, pasta=None, rotulo=None, n_drv=None,
     r = rede(c, n_drv=n_drv, alternativa=alternativa)
     rot = slug(rotulo or (alternativa if isinstance(alternativa, str) else "sem_filtro") or "sem_filtro")[:24]
     pasta = pasta or os.path.join(os.path.dirname(PASTA), "..", "gestao", "saida", "estudos_rede", slug(c.get("nome", "caso")))
-    it = 3 if getattr(r, "g_tensao_s", 0) else 1
-    out = aa.caso_completo(r, rot, os.path.abspath(pasta), log=log, iteracoes=it, tmax=tmax)
+    out = aa.caso_completo(r, rot, os.path.abspath(pasta), log=log, tmax=tmax)   # auditoria 29/12/2026: itera até convergir (até 5)
     pl = out.get("com") or out["sem"]
     m = medir(pl, out["r"])
     des = aa.desenhar_atpdraw(out, f"{c.get('nome', 'caso')} {rot}"[:60], aa.metricas(out["sem"], out["r"]),
                               aa.metricas(out["com"], out["r"]) if out.get("com") else None, log)
-    return dict(rotulo=rot, fases=m, THDv_max=max(m[k]["THDv"] for k in "ABC"), arquivos=out["arquivos"], atpdraw=des, regime=out.get("regime"), conferencias=out.get("conferencias"))
+    return dict(rotulo=rot, fases=m, THDv_max=max(m[k]["THDv"] for k in "ABC"), arquivos=out["arquivos"], atpdraw=des, regime=out.get("regime"), conferencias=out.get("conferencias"),
+                convergencia=out.get("convergencia"), convergiu=out.get("convergiu"))
 
 
 def comparar_medicao(caso, fases):
