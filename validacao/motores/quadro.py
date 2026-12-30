@@ -18,6 +18,7 @@ from fsen import atp, atp_ativo as aa, emt, motores as M
 RAIZ = "C:/PlataformaFILTROS"
 pasta, pl_c, pl_f = sys.argv[1:4]
 pac = sys.argv[4] if len(sys.argv) > 4 else ""
+pac_f = sys.argv[5] if len(sys.argv) > 5 else ""                  # pacotes do ATPDraw da Fraport
 sai = RAIZ + "/gestao/saida/motores"
 os.makedirs(sai, exist_ok=True)
 
@@ -30,8 +31,47 @@ def do_pl4(arq, origem="caso do ATP"):
     return media(o, origem)
 
 
-def do_pacote(caso):
+def opendss_nativo(I, kva, vmt, vbt, r_pct, x_pct, rp_x, c_f):
+    """v1.64.0 (REQ-SIM-048) – segundo motor de fato na frequência: OpenDSS em modo harmônico (solve mode=harmonics), com o transformador
+    como elemento Transformer (triângulo-estrela, relação real) e uma fonte de corrente com espectro por fase. A dispersão, a resistência
+    e o resistor de alta frequência (rp_x vezes X, PREMISSA do caso do ATP) ficam num Reactor em série no lado de BT, que é o elemento do
+    OpenDSS com resistência em paralelo. I = {fase: {ordem: fasor de pico da corrente da carga}}. Devolve {fase: {ordem: V eficaz}}."""
+    import csv
+    import math
+    import py_dss_interface as pdi
+    d = pdi.DSS()
+    zb = vbt ** 2 / (kva * 1e3)
+    R, X = r_pct / 100 * zb, x_pct / 100 * zb
+    H = sorted(h for h in I["A"] if h % 2 == 1 and h < 50)
+    L = ["clear", "new circuit.f basekv=%g pu=1.0 phases=3 bus1=mt mvasc3=1000000 mvasc1=1000000" % (vmt / 1e3), "set defaultbasefrequency=60",
+         "new transformer.t1 phases=3 windings=2 buses=(mt,sec.1.2.3.0) conns=(delta,wye) kvs=(%g,%g) kvas=(%g,%g) xhl=0.001 %%loadloss=0 %%noloadloss=0 %%imag=0"
+         % (vmt / 1e3, vbt / 1e3, kva, kva),
+         "new reactor.disp phases=3 bus1=sec bus2=bt R=%.9g X=%.9g Rp=%.9g" % (R, X, rp_x * X),
+         "new capacitor.cb phases=3 bus1=bt kv=%g kvar=%.9g" % (vbt / 1e3, 2 * math.pi * 60 * c_f * vbt ** 2 / 1e3)]
+    for n, f in enumerate("ABC", 1):
+        a0, g0 = abs(I[f][1]), math.degrees(np.angle(I[f][1]))
+        L += ["new spectrum.s%d numharm=%d harmonic=(%s) %%mag=(%s) angle=(%s)" % (
+                  n, len(H), " ".join(map(str, H)), " ".join("%.6f" % (100 * abs(I[f][h]) / a0) for h in H),
+                  " ".join("%.4f" % (math.degrees(np.angle(I[f][h])) - h * g0 if h > 1 else 0.0) for h in H)),
+              "new isource.i%d bus1=bt.%d phases=1 amps=%.6f angle=%.4f frequency=60 spectrum=s%d" % (n, n, a0 / 2 ** .5, g0 + 180, n)]
+    L += ["new monitor.m element=reactor.disp terminal=2 mode=0", "set voltagebases=[%g %g]" % (vmt / 1e3, vbt / 1e3), "calcvoltagebases", "solve",
+          "solve mode=harmonics"]
+    for x in L:
+        e = d.text(x)
+        if e and "error" in str(e).lower():
+            raise RuntimeError("OpenDSS: %s -> %s" % (x[:60], e))
+    arq = d.text("export monitors m").strip()
+    out = {f: {} for f in "ABC"}
+    for w in list(csv.reader(open(arq)))[1:]:
+        h = int(round(float(w[1])))
+        for k, f in enumerate("ABC"):
+            out[f][h] = float(w[2 + 2 * k])
+    return out
+
+
+def do_pacote(caso, pac=None):
     """(ATP da plataforma, ATPDraw pelo F2) de um pacote, ou (None, None) se o ATPDraw ainda não rodou ou está mais antigo que a rede."""
+    pac = globals()["pac"] if pac is None else pac
     d = os.path.join(pac, caso)
     a, b, x = os.path.join(d, "plataforma", caso + ".pl4"), os.path.join(d, caso + ".pl4"), os.path.join(d, caso + ".xml")
     if not (pac and os.path.exists(a) and os.path.exists(b) and os.path.getmtime(b) >= os.path.getmtime(x)):
@@ -126,8 +166,10 @@ Rt = 0.00888 * zb                                                # R e X do caso
 Xt = 0.05932 * zb
 Lt = Xt / (2 * np.pi * 60)
 vf = {x: {} for x in ("python_f", "opendss")}
+I_FR = {}
 for fase in "ABC":
     i = emt.ordens(t[m][1:], np.asarray(aa._ser(q["dados"], f"I:BUS{fase}-FD{fase}"), float)[m][1:])
+    I_FR[fase] = i
     r = M.Rede()
     r.ramo("P", "", 1e-7, 380 ** 2 / 1e11 / (2 * np.pi * 60))
     r.ramo("P", "BUS", Rt, Lt)
@@ -140,4 +182,16 @@ for x, v in vf.items():
     V = {h: float(np.mean([v[a][h] for a in "ABC"])) for h in v["A"]}
     fr[x] = dict(V=V, V1=fr["atp"]["V1"], dht=M.dht(V, fr["atp"]["V1"]), origem=OFR,
                  fases={a: {**{1: abs(fr["atp"]["fases"][a][1])}, **v[a]} for a in "ABC"})
+try:                                                             # segundo motor de fato: OpenDSS em modo harmônico, transformador nativo
+    _n = opendss_nativo(I_FR, 2000, 13800.0, 380.0, 0.888, 5.932, 40.0, 11e-9)
+    _n = {a: {h: v for h, v in _n[a].items() if h > 1} for a in "ABC"}
+    _V = {h: float(np.mean([_n[a][h] for a in "ABC"])) for h in _n["A"]}
+    fr["opendss"] = dict(V=_V, V1=fr["atp"]["V1"], dht=M.dht(_V, fr["atp"]["V1"]),
+                         origem="OpenDSS em modo harmônico: transformador triângulo-estrela nativo e fontes de corrente com espectro (corrente tirada do ATP)",
+                         fases={a: {**{1: abs(fr["atp"]["fases"][a][1])}, **_n[a]} for a in "ABC"})
+except Exception as e:                                           # noqa: BLE001 – sem o OpenDSS nativo o quadro continua e a trava acusa a falta
+    print("OpenDSS nativo não rodou:", type(e).__name__, e)
+_a, _d = do_pacote("R_0", pac_f) if pac_f else (None, None)
+if _d:
+    fr["atpdraw"] = _d
 grava("fraport_sem_filtro", "Fraport – sem filtro", "sem_filtro", fr)

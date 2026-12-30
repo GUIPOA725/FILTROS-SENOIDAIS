@@ -332,3 +332,11 @@ Leitura: sem filtro, a corrente do ATP reproduz a fonte do PTW (a medição) em 
 Trava: com filtro e sem medição, a diferença tempo × frequência na distorção total vira faixa declarada (vale o maior), sem bloquear. `teste_trava.py`: falhas 0.
 
 Quadro refeito com a regra da faixa: CASAN sem filtro CALIBRADO; CASAN com o passivo VERIFICADO NUMERICAMENTE (faixa 6,02 a 6,85 %); Fraport sem filtro NÃO CONFERIDO.
+
+### Fraport no ATPDraw pelo F2 e OpenDSS em modo harmônico (30/12/2026, REQ-SIM-048)
+
+- Pacotes em `C:\ATP\work\aud164\fraport_atpdraw` (R_0 sem filtro; R_1 com 8 módulos ativos, primeira iteração da referência).
+- Sem filtro: ATPDraw (F2) × ATP IGUAL, 49 canais, 400001 pontos, maior diferença 0,045 %. DHT de tensão: ATP 8,50; ATPDraw 8,50; Python t 8,50; Python f 8,52; OpenDSS 8,52 %.
+- `quadro.py`: novo `opendss_nativo` – OpenDSS em `solve mode=harmonics`, elemento Transformer triângulo-estrela, fontes de corrente com espectro por fase; dispersão, resistência e resistor de alta frequência (40·X, PREMISSA do caso do ATP) num Reactor em série na BT. Bate com o Python na frequência (pior ordem 0,0 %). Fraport sem filtro: NÃO CONFERIDO → VERIFICADO NUMERICAMENTE (sem medição).
+- Com filtro ativo (R_1): ATPDraw × ATP NÃO fecha ponto a ponto (132 canais; nas correntes dos capacitores de RFI a diferença no ponto passa de 100 %), mas fecha no espectro: DHT de tensão 2,158/3,565/2,415 % (ATP) × 2,155/3,564/2,410 % (ATPDraw); fundamental igual; pior ordem de tensão 2,1 % (43ª, 0,56 V); corrente no trafo DHT 2,02/3,60/2,60 × 2,00/3,58/2,58 %, pior ordem 7,9 % numa componente de 2,5 A. Causa provável (não isolada): o ATPDraw regrava os números com um dígito a menos (415.2448859 × 415.24488591) e, com chaveamento em malha fechada a 40 kHz, um arredondamento desloca os instantes de comutação. A conferir: gravar na plataforma com os mesmos dígitos e repetir.
+- Atenção: o R_1 é a primeira iteração da referência do filtro ativo; o número de projeto da Fraport é o do caso convergido, não este.
