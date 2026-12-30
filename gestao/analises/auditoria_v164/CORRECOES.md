@@ -371,3 +371,14 @@ Correções na fonte:
 - Estudo completo da Fraport disparado pela tela: modelo completo do filtro, estudo de alta frequência "sim", casos extras P0, Rz, Rh, Rw, Ru → pasta `PROJETOS\FRAPORT\AHF-1200A-380V_20261230_1544`.
 - `telas_ativo.py`: depois de "Projeto gerado" a tela mostrava erro (`UnboundLocalError: os`) – um `import os` dentro do quadro "Abrir projeto" tornava `os` local na função. Removido (o módulo já importa `os` no topo). O projeto saiu completo; o erro era só na tela, depois de gerar.
 - Resultado do estudo pela tela (pasta de 30/12 15:44), caso real: DHT V 8,50 → 1,13 %; DHT I da rede 27,8 → 1,27 %; faixa sem medição completa, situação VERIFICADO NUMERICAMENTE; pior condição: drive sem reator (P0), DHT I da rede 21,1 % com filtro.
+
+### Fraport no ATPDraw pelo F2 depois da correção (30/12/2026, REQ-SIM-048)
+
+Pacotes gerados pela plataforma já corrigida (`C:\ATP\work\aud164\fraport_atpdraw2`), abertos no ATPDraw e rodados pelo F2, sem nenhum ajuste à mão:
+
+| Caso | Canais | Pontos | Maior diferença ATP × ATPDraw | Resultado |
+|---|---|---|---|---|
+| R_0 – sem filtro | 49 | 400 001 | 0,00001 % | IGUAL |
+| R_1 – com 8 módulos AHF (modelo completo) | 132 | 500 001 | 0,00001 % | IGUAL |
+
+Antes da correção: R_0 0,045 % e R_1 142 %. Observação: ao fim do R_1 o ATPDraw mostrou "Error in LIS-file. Access violation" (falha do próprio ATPDraw ao ler o .lis de 650 kB com "Auto-detect ATP errors" marcado); a simulação terminou e o .pl4 está completo. Pendente: mesma prova no AHF da CASAN.
