@@ -25,11 +25,12 @@ MOTORES = {
     "python_t": dict(nome="Python – transitórios", grupo="tempo"),
     "medicao": dict(nome="Medição de campo", grupo="medicao"),
 }
-LIMITES = dict(atp_atpdraw=1.0, ordem=5.0, ordem_abs=0.05, mesma_entrada=0.5, fundamental=1.0, fundamental_medicao=2.0,
+LIMITES = dict(atp_atpdraw=1.0, ordem=5.0, ordem_abs=0.05, angulo=5.0, mesma_entrada=0.5, fundamental=1.0, fundamental_medicao=2.0,
                instrumento=5.0, dht_medicao=10.0)
 # Critério próprio da Electric (não é limite de norma), em %:
 #   atp_atpdraw    – mesmo caso nos dois programas
 #   ordem          – entre motores, por ordem e por fase; ordem_abs (% da fundamental) vale para ordem abaixo de 1 %
+#   angulo         – graus, entre motores, com cada onda referida à própria fundamental (só quando os dois informam fasor)
 #   mesma_entrada  – motores lineares que recebem exatamente a mesma rede e as mesmas correntes (só confere a conta)
 #   fundamental    – tensão fundamental entre motores; fundamental_medicao contra a medição
 #   instrumento    – contra a medição: 5 % do valor ou ordem_abs da fundamental, exatidão do instrumento classe I
@@ -464,13 +465,13 @@ def comparar(res: Dict[str, Dict[str, Any]], tipo: str = "sem_filtro", minimo: f
                 else:
                     if isinstance(ya, complex) and isinstance(yb, complex) and isinstance(xa.get(1), complex) and isinstance(xb.get(1), complex) and ma > 0:
                         ra, rb = ya * cmath.exp(-1j * h * cmath.phase(xa[1])), yb * cmath.exp(-1j * h * cmath.phase(xb[1]))
-                        vet = 100 * abs(rb - ra) / ma           # erro vetorial, com as duas ondas referidas à própria fundamental
-                    ok_h = max(abs(rel), vet or 0.0) <= lim
+                        vet = abs(math.degrees(cmath.phase(rb / ra))) if abs(rb) > 0 else 180.0   # graus, ondas referidas à própria fundamental
+                    ok_h = abs(rel) <= lim and (vet or 0.0) <= LIMITES["angulo"]
                     if not ok_h and ma < a1 / 100 and mb < b1 / 100 and absoluto <= LIMITES["ordem_abs"]:
                         ok_h = True
                         pq.append((f, h))
                 if not ok_h:
-                    fora.append(f"fase {f}: ordem {h} {rel:+.1f} %" + (f" (erro vetorial {vet:.1f} %)" if not med and vet is not None and vet > abs(rel) else ""))
+                    fora.append(f"fase {f}: ordem {h} {rel:+.1f} %" + (f" (ângulo {vet:.1f}°)" if not med and vet is not None and vet > LIMITES["angulo"] else ""))
         da, db = A.get("dht"), B.get("dht")
         dd = 100 * (db / da - 1) if da and db else None
         if dd is None:

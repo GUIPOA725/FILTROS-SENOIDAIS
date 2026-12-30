@@ -115,8 +115,9 @@ def nativo(texto: str, v_mt: float, v_bt: float, vazio=None, lig: str = "Dyn", c
             continue
         if re.match(r"14SRC[ABC]", c):
             ch = (float(c[20:30]), c[5])
+            if ch not in fontes:                             # várias fontes na mesma frequência e fase (ex.: sequência negativa) somam
+                novo.append(ch)                              # num fasor só e saem como UMA fonte
             fontes[ch] = fontes.get(ch, 0) + cmath.rect(float(c[10:20]), math.radians(float(c[30:40])))
-            novo.append(ch)
             continue
         novo.append(c)
     if not tr:

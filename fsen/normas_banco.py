@@ -198,7 +198,9 @@ def folha_dados(ped, res, gab, prot, trans=None, inds=None, marca=""):
                       else ", ".join(dict.fromkeys(f"{e['ordem'] if 'ordem' in e else ''}ª – {e['f_sintonia']:.0f} Hz" for e in E)))),
         ("Distorção de tensão admissível", f"projeto com {sum(v_ ** 2 for v_ in ped.harm_tensao_pct.values()) ** 0.5:.1f} % de DHTv "
                                            "nos terminais – verificação dos limites do capacitor em todos os estágios"),
-        ("DHTv na barra com o banco", f"{thd['com']:.2f} % (sem banco {thd['sem']:.2f} %)" if thd else "–"),
+        ("DHTv na barra com o banco – ESTIMATIVA, não é valor garantido",
+         (f"{thd['com']:.2f} % (sem banco {thd['sem']:.2f} %) – só a corrente harmônica informada da carga, rede pela reatância de placa, "
+          "sem a distorção de fundo da concessionária; o atendimento a limite de norma exige estudo completo com medição") if thd else "–"),
         ("Capacitores", f"{e0['cap'][0]} × {e0['cap'][1]:g} kvar / {e0['U_cap_nom']} V por estágio – {B.texto_capacitor(ped)} "
                         "(75 V em ≤ 180 s)"
                         + (f" – {marca}" if marca and marca != "Padrão Electric" else "")),

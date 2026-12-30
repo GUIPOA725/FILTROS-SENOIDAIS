@@ -15,7 +15,10 @@ fontes:
   ptw: "1-ESTUDO/PTW/CASAN001/INPUT.RPT (lido pelo leitor de PTW da PlataformaPROTECAO, protecao/ptw_input.ler)"
   campo: "Eng-Tips 'VFD Resonance With AC Grid' (threads/vfd-resonance-with-ac-grid.517486, mar/2024) – relato e discussão da oscilação"
 rede:
-  V: 388.0                  # V medida no DJ geral (RT-131)
+  V: 388.0                  # V medida no DJ geral, SOB CARGA (RT-131) – não é a tensão a vazio
+  V_nom_bt: 380.0           # V nominal do secundário (placa). Com a derivação de −4,85 % a tensão a vazio é 380/(1−0,0485) = 399,4 V;
+                            # conferido pela medição: E = V + Z·I com Z de placa dá 398,5 V (3 inversores) e 399,3 V (2 inversores)
+  V_mt_pu: 1.0              # tensão da MT em pu de 23,1 kV (coerente com a conta acima)
   f1: 60.0
   concessionaria: {nome: Celesc, kV: 23.1, I3_A: 2000, xr: 8.0}   # PTW
   trafos: {n: 2, kva: 1000, z_pct: [1.03, 5.89], tap_pct: -4.85, ligacao: "D/Yg", seco: true}   # PTW + folha de dados
@@ -55,7 +58,10 @@ calibracao_atp:              # RedeHF (fsen/atp_ativo.py) – validado contra o 
     - {nome: TR-02, kva: 1000, r_pct: 1.03, x_pct: 5.89, cabo_R: 0.001137, cabo_L: 0.00000797}   # 5 m + 50 m, 6 × 150 mm² por fase
   serie_R: 0.000198         # Ω/fase – trecho comum QTA → CCM (10 m, 5 × 185 mm²); antes 0,82 mΩ com os ramos reduzidos
   serie_L: 0.00000153          # H/fase – antes 5,9 µH
-  fase_tr: {A: 1.25, B: 1.127, C: 1.04}    # assimetria por fase do Thévenin medido (h5–h13): L 26,8 / 24,65 / 23,1 µH
+  # fase_tr retirado na auditoria de 29/12/2026: multiplicador de impedância por fase (1,25/1,127/1,04) não tem base física.
+  # Com impedância de placa, derivação real e a sequência negativa medida a fundamental fecha em 0,7 % nas duas etapas de carga.
+  deseq_pct: 0.5            # sequência negativa da tensão a vazio: 0,46 % ∠−173° (2 inversores) e 0,61 % ∠−170° (3 inversores)
+  deseq_graus: -172.0
   v_fundo: {5: [1.85, 172], 7: [1.55, -148]}   # distorção de fundo da Celesc (Thévenin medido), % e graus
   C_mt_nf: 200.0             # PREMISSA ajustada: capacitância da rede de MT (Celesc) que forma a ressonância 2–3 kHz
   cabo_m: 30.0

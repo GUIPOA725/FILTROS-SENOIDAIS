@@ -198,6 +198,12 @@ class RedeHF:
     P_med_w: float = 0.0
     Q_med_var: float = 0.0
     # v1.60.0 (estudo CASAN, passivo × ativo): rede desequilibrada, capacitância da MT e filtro passivo sintonizado
+    # Auditoria de 29/12/2026 (REQ-SIM-042/043): V é a tensão A VAZIO na barra (o que a fonte entrega); a base da impedância do trafo e
+    # dos reatores do inversor é a tensão NOMINAL do enrolamento de BT. Com derivação no primário as duas diferem:
+    # V = V_nom_bt / (1 + derivação %/100) com a MT na nominal. V_nom_bt = 0 mantém V como base (casos sem derivação).
+    V_nom_bt: float = 0.0            # V de linha nominal do secundário do trafo (base de z %, lac % e ldc %)
+    deseq_pct: float = 0.0           # sequência negativa da tensão da rede, % da positiva (medida a vazio; 0 = rede equilibrada)
+    deseq_graus: float = 0.0         # ângulo da sequência negativa em relação à positiva, na fase A
     fase_tr: Dict[str, float] = dataclasses.field(default_factory=dict)   # multiplicador da impedância trafo→barra por fase
     #                                  ({"A": 1.3} = fase A com 30 % mais impedância – ex.: condutores em paralelo desligados)
     C_mt_nf: float = 0.0             # nF por fase à terra no lado de MT (cabos/rede da concessionária) – exige scc_mva > 0:
@@ -224,6 +230,11 @@ class RedeHF:
     def w1(self):
         return 2 * math.pi * self.f1
 
+    @property
+    def Vb(self):
+        """Tensão de linha que serve de base às impedâncias em % (nominal do secundário do trafo)."""
+        return self.V_nom_bt or self.V
+
     def trafo_RL(self):
         """R (Ω) e L (H) por fase do trafo + rede a montante referida à BT (v1.54.0, banca H2: Scc finita somada em série,
         RQ = 0,1·XQ como no cálculo de curto – IEC 60909-0)."""
@@ -237,7 +248,7 @@ class RedeHF:
         """Com `trafos`: lista de (R, L, cabo_R, cabo_L, C_tr) por transformador, referidos à BT; senão lista vazia."""
         out = []
         for t in self.trafos or []:
-            Zb = self.V ** 2 / (float(t["kva"]) * 1e3)
+            Zb = self.Vb ** 2 / (float(t["kva"]) * 1e3)
             out.append((float(t["r_pct"]) / 100 * Zb, float(t["x_pct"]) / 100 * Zb / self.w1, float(t.get("cabo_R", 0.0)),
                         float(t.get("cabo_L", 0.0)), float(t.get("C_tr", self.C_tr)) + float(t.get("cabo_C", 0.0)) / 2))
         return out
@@ -254,7 +265,7 @@ class RedeHF:
         if ramos:
             z = 1 / sum(1 / complex(R + cR, (L + cL) * self.w1) for R, L, cR, cL, _c in ramos)
             return z.real, z.imag
-        Zb = self.V ** 2 / self.S_tr
+        Zb = self.Vb ** 2 / self.S_tr
         Z = self.z_pct / 100 * Zb
         X = Z * self.xr_tr / math.sqrt(1 + self.xr_tr ** 2)
         return X / self.xr_tr, X
@@ -678,7 +689,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
         npar = nq * d["cabo_par"]
         Rc = r.cabo_R_mohm_m * 1e-3 * d["cabo_m"] / npar
         Lc = r.cabo_L_uh_m * 1e-6 * d["cabo_m"] / npar
-        Zb = r.V ** 2 / d["P"]                          # base ≈ potência (FP de deslocamento ~1 no lado CA)
+        Zb = r.Vb ** 2 / d["P"]                         # base ≈ potência (FP de deslocamento ~1 no lado CA), tensão nominal
         Lac = d["lac_pct"] / 100 * Zb / r.w1
         Cc = r.cabo_C_nf_m * 1e-9 * d["cabo_m"] * npar
         dcp2 = "DCP2" if not s_ else "DP2" + s_
@@ -829,6 +840,9 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     for k in ([] if vz else FASES):
         # ATP tipo 14 = cosseno → seno de referência com −90°
         a(_fonte(14, f"SRC{k}", Vp * r.fonte_amp, r.f1, math.degrees(DEFAS[k]) + r.fonte_fase_graus - 90.0))
+        if r.deseq_pct > 0 and not r.trafo_curto:          # sequência negativa da rede: mesma frequência, ordem de fases invertida
+            a(_fonte(14, f"SRC{k}", Vp * r.fonte_amp * r.deseq_pct / 100.0, r.f1,
+                     -math.degrees(DEFAS[k]) + r.fonte_fase_graus - 90.0 + r.deseq_graus))
         for h, pct in sorted((r.v_fundo or {}).items()):   # fundo da rede: fase 0° (premissa – ângulo não medido)
             if isinstance(pct, (list, tuple)):             # v1.60.0: [%, ângulo° em relação a h × fundamental] – medido (Thévenin)
                 pc, ang = float(pct[0]), float(pct[1])
@@ -1173,7 +1187,7 @@ def metricas(pl4, r: RedeHF) -> Dict[str, Any]:
     except KeyError:
         pass
     # perdas adicionais no trafo (IEEE C57.110: correntes parasitas ∝ (Ih/IR)² h²) – h² vale até ~3 kHz; acima é limite superior
-    In_tr = r.S_tr / (math.sqrt(3) * r.V)
+    In_tr = r.S_tr / (math.sqrt(3) * r.Vb)
     f, A, _ = espectro(t, ig, f1)
     h = f / f1
     Ih = A / math.sqrt(2)
@@ -1242,7 +1256,7 @@ def impedancias(r: RedeHF, f=None):
     npar = r.n_drv * r.cabo_par
     Zc = Z_cabo(r.cabo_R_mohm_m * 1e-3 * r.cabo_m / npar, r.cabo_L_uh_m * 1e-6 * r.cabo_m / npar, 0, r.k_pel, w, r.fs, r.f_pel)
     Cc = r.cabo_C_nf_m * 1e-9 * r.cabo_m * npar if r.Cx_uf or r.saida_igbt else 0.0
-    Zb = r.V ** 2 / r.P_drv
+    Zb = r.Vb ** 2 / r.P_drv
     Lac = r.lac_pct / 100 * Zb / r.w1
     Zcx = (0.01 + 1 / (1j * w * r.Cx_uf * 1e-6 * r.n_drv)) if r.Cx_uf else np.inf * np.ones_like(w)
     Zinv = Zc + 1j * w * Lac + Zcx                                    # diodos bloqueados em AF: o caminho é o Cx
@@ -1443,7 +1457,7 @@ def desenhar_atpdraw(out, nome, m_sem=None, m_com=None, log=print) -> List[str]:
     return feitos
 
 
-def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **kw):
+def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=5, relax=0.6, tol_conv=0.1, **kw):
     """Rodada 1 sem AHF → referência → rodada com AHF (+ refino). Devolve dict(sem, com, ref, arquivos)."""
     r0 = dataclasses.replace(r, ahf=False)
     p0, a0 = rodar_caso(r0, nome + "_0", pasta, None, log, **kw)
@@ -1504,6 +1518,10 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
         out.setdefault("convergencia", []).append(thd)
         if melhor is None or thd < melhor[0]:
             melhor = (thd, p1, ref, a1)
+        ultimo = (thd, p1, ref, a1)
+        cv = out["convergencia"]
+        if len(cv) >= 2 and abs(cv[-1] - cv[-2]) <= tol_conv:   # auditoria 29/12/2026 (A5): para quando a THDi muda menos de 0,1 ponto
+            break
         if it < iteracoes:
             # a carga muda quando o AHF limpa a tensão: nova referência = harmônicas da corrente dos inversores
             # nesta rodada (ponto fixo carga ↔ filtro, como o AHF real faz continuamente pelo TC), com relaxação
@@ -1529,7 +1547,13 @@ def caso_completo(r: RedeHF, nome, pasta, log=print, iteracoes=1, relax=0.6, **k
                     for k in FASES}
             ref, k_lim = limitar_ref(combinar_ref(mist, {k: [] for k in FASES}), r)
             out["fator_limite"] = min(out.get("fator_limite", 1.0), k_lim)
-    _thd, p1, ref, out["final"] = melhor
+    cv = out["convergencia"]
+    out["convergiu"] = bool(len(cv) >= 2 and abs(cv[-1] - cv[-2]) <= tol_conv)
+    out["divergiu"] = bool(len(cv) >= 2 and cv[-1] > min(cv) + 3 * tol_conv)
+    if not out["convergiu"]:
+        log(f"  ATENÇÃO: a iteração carga ↔ filtro NÃO convergiu ({' → '.join(f'{x:.2f}' for x in cv)} % de THDi): o resultado não vale como final")
+    # o resultado é a ÚLTIMA rodada (o ponto fixo), não a de menor THDi; se divergiu, fica a melhor, marcada como não convergida
+    _thd, p1, ref, out["final"] = melhor if out["divergiu"] else ultimo
     f, A, _ = espectro(p1["t"], _ser(p1["dados"], "I:BUSA-FDA"), r.f1)
     hh = A[4:2 * r.hmax + 1:2]
     out.update(com=p1, ref=ref, I_harm_necessaria=math.sqrt(float(np.sum(hh ** 2)) / 2), I_harm_barra_ideal=nec)
@@ -1745,6 +1769,8 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         if _par != "equivalente" and 1 < r.n_mod <= 10:
             _tx = float(getattr(ped, "atp_taxa_comp", 0.0) or 0.0) or (1.0 if _tec == "SiC" else 0.95)
             r = dataclasses.replace(r, grupos=r.n_mod, paralelo="mestre_can" if _tec == "SiC" else "independente", taxa_comp=_tx)
+            if _alt_igbt:                          # auditoria 29/12/2026: o caso "linha IGBT" roda como IGBT (módulos independentes, taxa
+                _alt_igbt.update(paralelo="independente", taxa_comp=0.95)   # 0,95 – PREMISSA), não com o mestre + CAN do SiC
             if len(_gab) > 1:                      # um alimentador por painel
                 _np = [int(g.get("n") or 0) for g in _gab]
                 if sum(_np) != r.n_mod or min(_np) < 1:       # há reserva desligada: módulos ligados repartidos entre os painéis
@@ -2215,7 +2241,8 @@ def casos_padrao(base: Dict[str, Any], extras=None) -> List[Dict[str, Any]]:
         _te = f"{ai['fs'] / 1e3:g} kHz, {ai['niveis']}-level" + (f" {ai['tipo']}" if ai.get("tipo") else "")
         out.append(dict(id="RI", nome=f"Real – linha IGBT do fabricante ({_t}), " + ("filtro de saída medido" if ai.get("lcl") else "mesmo filtro de saída"),
                         nome_en=f"Real – manufacturer's IGBT line ({_te}), " + ("measured output filter" if ai.get("lcl") else "same output filter"),
-                        r=dataclasses.replace(r, fs=ai["fs"], niveis=ai["niveis"], t_morto_us=2.0, **(ai.get("lcl") or {})), extra=True))
+                        r=dataclasses.replace(r, fs=ai["fs"], niveis=ai["niveis"], t_morto_us=2.0, **(ai.get("lcl") or {}),
+                                              **{k: ai[k] for k in ("paralelo", "taxa_comp") if k in ai}), extra=True))
     for k in ext:
         if k == "Rh" and base.get("harm_v_med"):
             continue                               # fundo medido: o caso de fundo alto não se aplica

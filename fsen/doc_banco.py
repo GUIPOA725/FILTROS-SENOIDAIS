@@ -739,7 +739,7 @@ def et_capacitor_sintonizado(ped, res, pasta, cod, cat, n_banco=1):
     _kv(doc, [("Norma", "IEC 60831-1/-2 (capacitor de potência autorregenerativo); aplicação de filtro conforme IEC 61642"),
               ("Tensão nominal (UN)", "≥ a tensão da tabela acima × 1,10 (sobretensão de rede) – a soma aritmética com as harmônicas "
                                       "deve ficar dentro de 1,2 × √2 × UN (pico)"),
-              ("Corrente", "≥ 1,35 × a corrente nominal da unidade (IEC 60831), considerando a corrente harmônica sintonizada"),
+              ("Corrente", "≥ 1,35 × a corrente nominal da unidade (critério de projeto da Electric, limite de contingência da IEEE 18), considerando a corrente harmônica sintonizada"),
               ("Tolerância de capacitância", "−5 % / +5 % por unidade e diferença entre fases ≤ 2 % – a sintonia depende de L × C"),
               ("Estabilidade", "perda de capacitância ao longo da vida declarada (a sintonia desloca com a perda de C)"),
               ("Categoria de temperatura", "−25/D (55 °C) ou melhor – o ar dentro do painel chega a 50 °C"),

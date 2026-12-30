@@ -471,7 +471,8 @@ def necessidade(ped: PedidoAtivo, cg, rd):
             Q_comp = max(0.0, Q_comp - float(b.get("kvar", 0)))
     I_q = Q_comp * 1000 / (RAIZ3 * V)
     I_d = ped.deseq_a if ped.compensar_deseq else 0.0
-    I_req = math.sqrt(I_harm ** 2 + I_q ** 2 + I_d ** 2)
+    I_req = math.sqrt(I_harm ** 2 + (I_q + I_d) ** 2)      # auditoria 29/12/2026: reativo e desequilíbrio são de 60 Hz e, na pior fase, somam em
+    #                                                        módulo (lado da segurança); só as harmônicas entram em quadratura com a fundamental
     tdd_meta = math.sqrt(sum(r * r for r in harm_res.values())) / IL * 100
     # v1.54.0 (banca H1): I_req/I_proj = corrente MÍNIMA para levar a carga à meta; tdd_meta é a meta (por construção), não uma
     # previsão. O "depois" (harm_res/comp/tdd_depois) é trocado em dimensionar() pelo DESEMPENHO PREVISTO com o instalado.

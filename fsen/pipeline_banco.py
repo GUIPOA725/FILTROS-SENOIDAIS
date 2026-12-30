@@ -630,6 +630,8 @@ def verificacoes_md(ped, res, grupos, inds):
         lim = 8.0 if ped.tensao_v <= 1000 else 5.0                            # IEEE 519-2022 (≤ 1 kV: 8 %)
         v = res["thd"]["com"]
         u = CK.utilizacao(v, lim)
-        L.append(f"| Barra | DHTv com o banco (IEEE 519) | {v:.2f} % | ≤ {lim:g} % | {u:.0f} % | {CK.texto(CK.check(v <= lim, u))} |")
+        # auditoria 29/12/2026 (P1): estimativa otimista (CASAN: 2,57 % aqui × 4,94 % no estudo completo) – não aprova contra a norma
+        L.append(f"| Barra | DHTv com o banco – ESTIMATIVA (só a corrente da carga, sem fundo da rede) | {v:.2f} % | referência {lim:g} % (IEEE 519) | "
+                 f"{u:.0f} % | {'REPROVADO' if v > lim else 'ATENÇÃO – não demonstra atendimento; exige estudo completo'} |")
     L += ["", "Check: APROVADO (< 90 % do limite), ATENÇÃO (90–100 % ou aviso), REPROVADO (acima do limite obrigatório)."]
     return L

@@ -59,6 +59,10 @@ def rede(nome, n_drv=None, alternativa=None, **sobrepor):
     n = int(n_drv or inv["n"])
     campos = {f.name for f in aa.dataclasses.fields(aa.RedeHF)}
     p = dict(V=c["rede"]["V"], f1=c["rede"].get("f1", 60.0), P_drv=inv["P_kw_cada"] * 1e3 * n, n_drv=n, lac_pct=0.0, ahf=False)
+    tf = c["rede"].get("trafos") or {}
+    if c["rede"].get("V_nom_bt"):                         # auditoria 29/12/2026: tensão a vazio pela derivação do trafo, não a medida sob carga
+        p["V_nom_bt"] = float(c["rede"]["V_nom_bt"])
+        p["V"] = p["V_nom_bt"] / (1 + float(tf.get("tap_pct", 0.0)) / 100) * float(c["rede"].get("V_mt_pu", 1.0))
     p.update(copy.deepcopy(c.get("calibracao_atp") or {}))
     if alternativa:
         alt = c["alternativas"][alternativa] if isinstance(alternativa, str) else alternativa
