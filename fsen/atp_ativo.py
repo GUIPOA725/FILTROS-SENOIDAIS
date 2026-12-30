@@ -485,7 +485,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     a(asc("C " + _assin(curta=True))[:80])
     a(asc(f"C fs AHF = {r.fs:.0f} Hz, n_mod = {r.n_mod}, Lac = {r.lac_pct:g} %, Cx = {r.Cx_uf:g} uF/inv")[:80])
     a("C  dT  >< Tmax >< Xopt >< Copt ><Epsiln>")
-    a(_f(dt, 8) + _f(tmax, 8) + _f(0, 8) + _f(0, 8))
+    a(_f(dt, 8) + _f(tmax, 8) + _f(0, 8) + _f(0, 8) + "  1.E-12")      # EPSILN igual ao que o ATPDraw grava: sem isso o caso com filtro ativo não fecha ponto a ponto (REQ-SIM-048)
     a(f"{999999:8d}{iplot:8d}{0:8d}{0:8d}{1:8d}{0:8d}{0:8d}{1:8d}{0:8d}")
     vz = bool(varredura)                         # v1.53.0: varredura de impedância (rede linear, fonte em curto, injeção na barra)
     usa_ahf = bool(r.ahf and ref) and not vz
@@ -499,11 +499,7 @@ def gerar_deck(r: RedeHF, ref: Optional[Dict[str, List]] = None, titulo="FSEN AH
     if usa_ahf or igbt or ahf_c:
         a("TACS HYBRID")
         a(_tacs98("TH", "TIMEX+" + f"{dt / 2:.4E}"))
-    if ahf_c:                                      # saídas do MODELS que comandam as chaves da ponte: fontes TACS tipo 27
-        for g_ in range(max(1, int(r.grupos))):
-            for k in FASES:
-                for p_ in (("GP", "GO", "GN") if r.niveis == 3 else ("GP", "GN")):
-                    a(f"27{p_}{'' if g_ == 0 else g_}{k}")
+    # saídas do MODELS comandam as chaves da ponte diretamente (sem fonte TACS tipo 27): é como o ATPDraw grava o MODEL dele (REQ-SIM-048)
     if igbt:
         # inversores dos motores: SVPWM regular simétrica (mesma lei de fsen/atp.py), partida em rampa após a pré-carga.
         # v1.63.0: um modulador por inversor (portadora, ângulo e frequência próprios)

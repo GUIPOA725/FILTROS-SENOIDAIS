@@ -109,7 +109,7 @@ def gerar_deck(p: ParamCircuito, op: PontoOperacao, ligacao: str, titulo: str = 
     a(asc("C " + _assin(curta=True))[:80])
     a(asc(f"C f1 = {op.f1:g} Hz, fs = {fs_ef:.1f} Hz (mf = {mf}), m = {m:.4f}, Vcc = {op.vdc:.1f} V, ligacao {ligacao}")[:80])
     a("C  dT  >< Tmax >< Xopt >< Copt ><Epsiln>")
-    a(_f(dt, 8) + _f(tmax, 8) + _f(0, 8) + _f(0, 8))
+    a(_f(dt, 8) + _f(tmax, 8) + _f(0, 8) + _f(0, 8) + "  1.E-12")      # EPSILN igual ao que o ATPDraw grava: sem isso o caso com filtro ativo não fecha ponto a ponto (REQ-SIM-048)
     a(f"{999999:8d}{iplot:8d}{0:8d}{0:8d}{1:8d}{0:8d}{0:8d}{1:8d}{0:8d}")
     # ---------------- TACS: SVPWM regular simétrica (idêntica ao Python)
     a("TACS HYBRID")

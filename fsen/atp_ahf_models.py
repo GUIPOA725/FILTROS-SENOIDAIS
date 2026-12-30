@@ -137,9 +137,10 @@ def fator_carga_modulo(r, g) -> int:
 
 
 def relogio(r, g, G, fs_ef):
-    """(tn0, fr0) do módulo g. Sem sincronismo, o relógio do módulo (amostragem e portadora) é deslocado por inteiro."""
+    """(tn0, fr0) do módulo g; tn0 em fração do período de chaveamento. Sem sincronismo, o relógio do módulo (amostragem e portadora) é deslocado por inteiro."""
     desl = fase_modulo(r, g) if getattr(r, "paralelo", "ideal") != "ideal" and G > 1 else 0.0
-    return desl / fs_ef, (1.0 - desl) if desl else fase_modulo(r, g)
+    desl = round(desl, 4)                                   # fração do período: o ATPDraw grava o dado do MODEL em 8 caracteres (REQ-SIM-048)
+    return desl, (1.0 - desl) if desl else round(fase_modulo(r, g), 4)
 
 
 def _parametros(r, G, hs, lg, ga, tx, t_ahf, rampa, Kp, kpv, kivs, lim_pico, Itot, fs_ef, Ts, N) -> List[str]:
@@ -214,7 +215,7 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     o = []
     a = o.append
     a(f"MODEL {nome}")
-    a("DATA tn0, fr0, nmod")                                   # início do relógio (s) e defasagem da portadora: só isto muda entre módulos; nmod: fator da corrente medida
+    a("DATA tn0, fr0, nmod")                                   # início do relógio (fração do período de chaveamento) e defasagem da portadora: só isto muda entre módulos; nmod: fator da corrente medida
     tx = float(getattr(r, "taxa_comp", 1.0))
     ga = float(getattr(r, "g_amort_s", 0.0)) * r.n_mod * r.I_mod / 150.0 / G      # S por fase do grupo
     lg = [(lambda x: x * math.sqrt(2) if x is not None else 1e9)(r.lim_ordem(h)) for h in hs]
@@ -241,7 +242,7 @@ def modelo(r, G, dt, t_ahf, rampa, nome) -> List[str]:
     a(f"  bd[1..{n6}]")
     a("INIT")
     a("  ns := 0")
-    a("  tnx := tn0")
+    a("  tnx := tn0 / Fpwm")
     a("  p := 0")
     a("  vf := 0")
     a("  xi := 0")
@@ -539,7 +540,7 @@ def secao_models(r, dt, t_ahf, rampa) -> List[str]:
         sg = "" if g == 0 else str(g)
         tn0, fr0 = relogio(r, g, G, fs_ef)
         L.append(f"USE AHFC AS AHFC{g}")
-        L += ["DATA", f"  tn0 := {tn0:.10E}", f"  fr0 := {fr0:.4f}",
+        L += ["DATA", f"  tn0 := {tn0:.4f}", f"  fr0 := {fr0:.4f}",
               f"  nmod := {fator_carga_modulo(r, g)}"]
         L.append("INPUT")
         for i, k in enumerate(FASES, 1):

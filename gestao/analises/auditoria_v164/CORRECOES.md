@@ -340,3 +340,24 @@ Quadro refeito com a regra da faixa: CASAN sem filtro CALIBRADO; CASAN com o pas
 - `quadro.py`: novo `opendss_nativo` – OpenDSS em `solve mode=harmonics`, elemento Transformer triângulo-estrela, fontes de corrente com espectro por fase; dispersão, resistência e resistor de alta frequência (40·X, PREMISSA do caso do ATP) num Reactor em série na BT. Bate com o Python na frequência (pior ordem 0,0 %). Fraport sem filtro: NÃO CONFERIDO → VERIFICADO NUMERICAMENTE (sem medição).
 - Com filtro ativo (R_1): ATPDraw × ATP NÃO fecha ponto a ponto (132 canais; nas correntes dos capacitores de RFI a diferença no ponto passa de 100 %), mas fecha no espectro: DHT de tensão 2,158/3,565/2,415 % (ATP) × 2,155/3,564/2,410 % (ATPDraw); fundamental igual; pior ordem de tensão 2,1 % (43ª, 0,56 V); corrente no trafo DHT 2,02/3,60/2,60 × 2,00/3,58/2,58 %, pior ordem 7,9 % numa componente de 2,5 A. Causa provável (não isolada): o ATPDraw regrava os números com um dígito a menos (415.2448859 × 415.24488591) e, com chaveamento em malha fechada a 40 kHz, um arredondamento desloca os instantes de comutação. A conferir: gravar na plataforma com os mesmos dígitos e repetir.
 - Atenção: o R_1 é a primeira iteração da referência do filtro ativo; o número de projeto da Fraport é o do caso convergido, não este.
+
+### Fraport com filtro ativo: por que o ATPDraw não dava igual, e a correção (30/12/2026, REQ-SIM-048)
+
+Isolado com cinco rodadas de prova em `C:\ATP\work\aud164\fraport_sens` (arquivo da plataforma alterado um item por vez, comparado com o pl4 do ATPDraw rodado pelo F2):
+
+| Alteração no arquivo da plataforma | Efeito |
+|---|---|
+| Curva de saturação com um dígito a menos | nenhum (0,00000 %) |
+| Ângulo da fonte C em zero exato (era −6,06E-15) | nenhum (0,00000 %) |
+| Todos os números com 10 algarismos (124 trocas) | nenhum (0,00001 %) |
+| Sem as 72 fontes TACS tipo 27 (MODELS direto na chave) | muda o ponto a ponto |
+| Relógio do módulo com os 4 algarismos do ATPDraw | muda o ponto a ponto |
+| EPSILN = 1E-12 (o ATPDraw grava; a plataforma deixava o padrão 1E-8) | com os dois acima: **IGUAL, 132 canais, 0,00000 %** |
+
+Correções na fonte:
+- `fsen/atp_ativo.py`: não grava mais as fontes TACS tipo 27; a saída do MODELS comanda a chave diretamente (como o MODEL nativo do ATPDraw).
+- `fsen/atp_ahf_models.py`: dado `tn0` do módulo passa a ser fração do período de chaveamento (4 casas; `tnx := tn0 / Fpwm`), porque o ATPDraw grava o dado do MODEL em 8 caracteres.
+- `fsen/atp_ativo.py`, `fsen/atp.py`, `fsen/transitorios.py`: carta de passo com EPSILN = 1E-12, o mesmo valor que os desenhos do ATPDraw já levavam.
+- `fsen/atpdraw_rede.py`: a conferência do desenho não espera mais cartões tipo 27 quando o deck não os tem.
+- Caso real refeito pela plataforma em `C:\ATP\work\aud164\fraport_igual`: DHT de tensão 8,50 → 1,13 %; DHT de corrente na rede 27,8 → 1,27 %. Pacotes do ATPDraw em `C:\ATP\work\aud164\fraport_atpdraw2`. **Pendente: rodar os dois pelo F2 e comparar; testes do senoidal e dos transitórios depois da mudança do EPSILN.**
+- Correção da nota anterior: `R_1` é o caso com filtro (sufixo 1 = com filtro), não "primeira iteração".

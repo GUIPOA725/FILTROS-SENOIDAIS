@@ -551,7 +551,7 @@ def deck_atp(rede: Rede, titulo):
     a("BEGIN NEW DATA CASE")
     a(asc(f"C {titulo} - Plataforma FSEN (transitorios, dupla checagem Python x ATP)")[:80])
     a("C  dT  >< Tmax >< Xopt >< Copt ><Epsiln>")
-    a(_f(rede.dt, 8) + _f(rede.tmax, 8) + _f(0, 8) + _f(0, 8))
+    a(_f(rede.dt, 8) + _f(rede.tmax, 8) + _f(0, 8) + _f(0, 8) + "  1.E-12")      # EPSILN igual ao que o ATPDraw grava: sem isso o caso com filtro ativo não fecha ponto a ponto (REQ-SIM-048)
     a(f"{999999:8d}{1:8d}{0:8d}{0:8d}{1:8d}{0:8d}{0:8d}{1:8d}{0:8d}")
     a("$VINTAGE,1")
     for r in rede.ramos:

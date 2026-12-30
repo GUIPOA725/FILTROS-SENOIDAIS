@@ -557,7 +557,7 @@ def conferir(deck: Dict[str, Any], arquivo: str) -> Dict[str, Any]:
                 chaves_tacs=(len(d["sw13"]), n("SW_TACS")), chave_tempo=(len(d["swt"]), n("SWITCHTC")),
                 fontes14=(len(d["f14"]), n("AC1PH")), fontes60=(len(d["f60"]), n("TACSSOUR")),
                 tacs98=(len(d["tacs98"]), n("FORTRAN1") + n("LO_PASS")), tacs_entradas=(len(d["tacs_in"]), n("EMTP_OUT")),
-                tacs27=(len(d["tacs27"]), 9 * n("MODEL") or sum(l.startswith("27") or "<datastring>27" in l for l in x.splitlines())),   # MODEL do ATPDraw: 3 saídas trifásicas, os cartões 27 são dele
+                tacs27=(len(d["tacs27"]), (9 * n("MODEL") if d["tacs27"] else 0) or sum(l.startswith("27") or "<datastring>27" in l for l in x.splitlines())),   # MODEL do ATPDraw: 3 saídas trifásicas, os cartões 27 são dele
                 models=(bool(d["models"]), "ENDMODEL" in x),
                 nos_encostados=curtos(arquivo),
                 ok=not curtos(arquivo) and all(a == b for a, b in ((bool(d["models"]), "ENDMODEL" in x),(len(d["ramos"]), ramos_xml), (len(d["med"]), med_xml), (len(d["diodos"]), n("DIODE")),
