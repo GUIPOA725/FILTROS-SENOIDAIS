@@ -273,3 +273,10 @@ Erro eficaz nessas 18 grandezas: 2,05 %. Antes (cabos iguais, 40 µF/kW) a corre
 O que NÃO fechou: sequência negativa da corrente 3,4 % (medido 4,7 %); ordens isoladas da fase A (7ª 106 A contra 84; 13ª 55 contra 44; 19ª 23 contra 17) e a 3ª (52/67/25 contra 4/75/76); bandas de 3 a 3,5 kHz. O quadro dos motores ainda não foi refeito com o cadastro novo.
 
 Mudanças na tela: campo "Onde gravar os estudos" (testado), campo de texto para a varredura (testado), coluna "erro sem bandas".
+
+Quadro dos motores refeito com o cadastro novo (30/12/2026, caso do ATP rodado pela tela):
+- DHT de tensão: medição 11,31 %; ATP 11,74; Python no tempo 11,74; Python na frequência e OpenDSS 11,66; PTW 11,73.
+- ATP × Python no tempo: agora DENTRO do limite (pior ordem 9, fase A, −4,1 %); antes estava fora nas ordens 44 e 46.
+- Frequência (PTW, Python, OpenDSS) entre si: dentro (≤ 0,7 %).
+- Medição × ATP: continua FORA no critério por ordem e por fase (5 %): fase A nas ordens 7 (+17,7 %), 13 (+18,0 %), 17 (−11,3 %), 19 (+26,7 %) e nas de valor pequeno (3, 9, 15); distorção total a 3,8 %.
+- Situação: CASAN sem filtro continua BLOQUEADO pela medição; a parte numérica (motores entre si) fechou. Falta ainda o par ATP × ATPDraw.
