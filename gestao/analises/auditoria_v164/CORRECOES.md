@@ -1,0 +1,132 @@
+# Auditoria v1.64.0 – andamento das correções
+
+Regra (REQ-SIM-042 e 043): cada achado é reproduzido antes de ser aceito; a correção é feita na fonte, vale para todos os casos e
+tipos de filtro, tem antes e depois, e passa por revisão independente no fim. Achado sem prova fica como "não confirmado".
+
+## Feito em 29/12/2026
+
+| Achado | O que foi feito | Prova |
+|---|---|---|
+| T2, T3, T6 – trava só olhava a distorção total, não via ordem ausente, usava a média das fases | `fsen/motores.py comparar`: por ordem e por fase, união das ordens, fundamental conferida, todos os pares de cada grupo, medição contra todos os motores, módulo e ângulo | `validacao/motores/teste_trava.py`: 22 tentativas de enganar, 22 barradas |
+| T3 – sem comparação saía "conferido com ressalva" | Situações novas: BLOQUEADO, NÃO CONFERIDO, VERIFICADO NUMERICAMENTE, CALIBRADO, VALIDADO COM MEDIÇÃO | idem |
+| T4 – ajuste e validação com a mesma medição | A medição declara o papel (`calibracao` ou `validacao`); sem papel declarado o máximo é CALIBRADO | idem |
+| T5 – pares de mesma entrada contavam como conferência | Cada motor declara a origem; mesma origem = "confere só a conta", limite de 0,5 %, e não vale como segundo motor da frequência | idem |
+| T1 – trava fora dos relatórios | `selo` e `texto_selo`; seção "Conferência entre motores de cálculo" em `doc_banco`, `doc_ativo`, `estudo_relatorio`, `relatorio_comparador`, `relatorio_final`; sem quadro gravado sai NÃO CONFERIDO | teste automático `trava_motores` em `gestao/verificar_requisitos.py` |
+| Rastreabilidade | Cada quadro grava data, versão, usuário, limites e a assinatura das entradas | campo `registro` |
+| M2 – tensão a vazio = tensão medida sob carga | `RedeHF.V` é a tensão a vazio; `V_nom_bt` é a base das impedâncias; o cadastro calcula V pela derivação (`casos_campo.rede`) | CASAN: E = V + Z·I com Z de placa dá 398,5 V (3 inversores) e 399,3 V (2 inversores); pela derivação, 399,4 V. Fundamental simulada × medida: de −3,3 % para +0,1 % |
+| M1 – impedância diferente por fase sem base física | `fase_tr` retirado do caso CASAN; entra a sequência negativa medida da rede (`deseq_pct`, `deseq_graus`) | sequência negativa a vazio 0,46 % ∠−173° e 0,61 % ∠−170° nas duas etapas |
+| Modelo em Python copiava números do caso do ATP | `validacao/motores/casan_emt.py` lê o cadastro pelas mesmas funções do gerador do ATP | ATP × Python no caso novo: até 2,3 % em módulo |
+| Defeito achado na correção | `trafo_atp.nativo` duplicava a fonte quando havia duas na mesma frequência | caso `vf_c2.atp`: uma fonte por fase e frequência |
+| A3 – caso "linha IGBT" com a lógica do SiC | `atp_ativo`: a linha IGBT roda com módulos independentes e taxa 0,95 | leitura do código; falta rodar |
+| A7 – reativo e desequilíbrio em quadratura | `ativo.py`: os dois são de 60 Hz e somam em módulo na pior fase | conta: 100 A + 100 A = 200 A (antes 141 A) |
+| P4 – "1,35 × In (IEC 60831)" | Texto corrigido: critério da Electric, limite de contingência da IEEE 18 | o valor da IEC (1,3) é de memória; conferir no texto da norma |
+| P1 – distorção "com o banco" como valor garantido | Rotulada ESTIMATIVA na folha de dados e no resumo; não aprova mais contra a IEEE 519 | fórmula: só a corrente da carga, reatância de placa, sem fundo |
+| A5 – nível referência do AHF com uma iteração e escolha da melhor rodada | `caso_completo`: até 5 iterações, para quando a THDi muda menos de 0,1 ponto, resultado = última rodada, aviso e marca `convergiu` | leitura do código; falta rodar |
+| Perdas dos reatores na tabela de opções do sintonizado | `opcoes_sintonizado._avaliar`: corrente pelo espectro de corrente (antes somava o espectro de tensão), resistência por ordem | 3 × 75 kvar na 5ª: 0,78 kW, 219 A por estágio |
+| P2 – ressonância só no nominal com tudo ligado | `banco.ressonancia_cenarios`: estágios em sequência, cada estágio fora, quatro cantos de tolerância de C e L, um trafo fora, rede mínima (`scc_rede_min_mva`); aviso quando o curto mínimo não foi informado | dessintonizado 4 estágios: 70 cenários, pico entre 3,04ª e 3,58ª (nominal 3,27ª); sintonizado 5ª: 50 cenários, 3,92ª a 4,70ª (nominal 4,28ª) |
+
+## CASAN – modelo físico × medição, nas duas etapas (`validacao/motores/casan_validacao.py`)
+
+Modelo sem nenhum multiplicador por fase: placa do trafo, derivação, cabos do PTW, sequência negativa e 5ª/7ª de fundo da rede,
+potência medida da etapa. A distorção de fundo saiu das duas etapas juntas, então isto é ajuste conferido, não validação independente.
+
+| Item | 3 inversores (58 capturas, 393 kW cada) | 2 inversores (131 capturas, 414 kW cada) |
+|---|---|---|
+| Tensão fundamental, por fase | +0,7 / 0,0 / +0,1 % | +0,2 / −0,1 / 0,0 % |
+| Corrente fundamental, por fase | +2,8 / −2,9 / −4,4 % | +2,8 / −2,8 / −4,4 % |
+| Distorção de tensão, medida → simulada | 12,09 / 10,84 / 10,64 → 10,90 / 10,68 / 10,65 % | 9,26 / 8,27 / 8,05 → 8,36 / 8,21 / 8,17 % |
+| Distorção de corrente, medida → simulada | 27,7 / 26,7 / 25,3 → 28,9 / 28,7 / 27,8 % | 30,7 / 30,0 / 28,4 → 32,0 / 31,9 / 30,9 % |
+| 5ª a 13ª, tensão: erro mediano / máximo | 9 % / 17 % (7 de 12 em ±10 %) | 11 % / 19 % (6 de 12) |
+| 5ª a 13ª, corrente: erro mediano / máximo | 6 % / 32 % (8 de 12) | 6 % / 27 % (8 de 12) |
+| 17ª a 25ª, tensão: erro mediano | 26 % | 18 % |
+| 29ª a 49ª, tensão: erro mediano | 61 % | 52 % |
+
+Leitura: a fundamental fecha; a distorção total das fases B e C fecha em 1 a 2 %; a fase A fica 10 % abaixo; a 5ª de tensão fica
+12 a 19 % abaixo nas duas etapas (a de corrente fica 4 a 7 % acima), o que aponta para a impedância ou o fundo na 5ª, não para a carga.
+O mesmo desvio aparece nas duas etapas, com os mesmos sinais por fase: é sistemático, não é ruído. Acima da 13ª o modelo não é prova.
+
+## CASAN – impedância da rede identificada pela medição (`validacao/motores/casan_impedancia_medida.py`)
+
+Ajuste de V_h = Vfundo_h − Z_h·I_h nas 189 capturas (as duas etapas de carga dão a variação de corrente), em componente de sequência,
+resíduo de 1,6 a 3,1 %.
+
+| Ordem | Z medida (mΩ) | Z de placa (mΩ) | X medida / X de placa | Fundo da rede |
+|---|---|---|---|---|
+| 5 | 7,2 + j48,0 | 1,8 + j42,3 | 1,14 | 1,51 % ∠174° |
+| 7 | 9,2 + j63,0 | 1,8 + j59,2 | 1,06 | 1,33 % ∠−164° |
+| 11 | 12,8 + j102,9 | 1,8 + j93,1 | 1,11 | 0,20 % ∠108° |
+| 13 | 15,6 + j119,8 | 1,8 + j110,0 | 1,09 | 0,07 % |
+| 17 | 19,2 + j154,9 | 1,8 + j143,8 | 1,08 | 0,03 % |
+| 19 | 23,6 + j170,3 | 1,8 + j160,7 | 1,06 | 0,05 % |
+
+- A reatância real é 6 a 14 % maior que a soma de placa. Entrou no cadastro como 0,76 mΩ em série (2,02 µH); a medição em BT não diz
+  se a diferença está no curto da Celesc, na tolerância do trafo ou nos cabos.
+- A resistência medida cresce na proporção da ordem (X/R perto de 7,4 em todas), de 7 para 24 mΩ. O modelo (resistor de 40·X em paralelo
+  com a dispersão do trafo) dá 4,5 mΩ na 5ª e 40 mΩ na 19ª: baixo nas ordens baixas, alto nas altas. Confirma o achado M4; a forma certa
+  é resistência em série proporcional à frequência – ainda NÃO implementada.
+- A distorção de fundo foi recalculada (antes 1,85 % e 1,55 %).
+- Com isso (caso `vf_c3`), 3 inversores: 5ª de tensão −7 / −3 / −2 % (antes −17 / −13 / −12 %); 5ª a 13ª de tensão com erro mediano de 6 %
+  (8 de 12 dentro de ±10 %), de corrente 3 %; distorção de tensão 11,63 / 11,39 / 11,37 % contra 12,09 / 10,84 / 10,64 % medidos.
+  2 inversores: 5ª −8 / −4 / −4 %; 5ª a 13ª mediano 7 %; distorção 8,84 / 8,68 / 8,64 % contra 9,26 / 8,27 / 8,05 %.
+- Continua sistemático e sem explicação: a fase A (7ª, 13ª de corrente 25 a 28 % acima; 11ª das fases B e C 10 a 19 % acima).
+- O ajuste usou todas as capturas: é identificação da rede, não validação independente.
+
+## CASAN com o filtro ativo (6 × 150 A SiC, nível referência) – primeira rodada com a iteração nova
+
+- THDi da rede a cada iteração: 6,60 → 5,60 → 4,83 → 4,23 → 3,80 → 3,46 %. Cai sempre, mas devagar: em 6 simulações NÃO convergiu
+  (critério: mudar menos de 0,1 ponto). Confirma o achado A5: o resultado de uma iteração só (6,6 ou 5,6 %) não é o resultado do filtro.
+- Na última rodada: THDv 5,29 % na fase A, 5ª de tensão 1,41 %, 5ª de corrente 31 A; a tensão que sobra está entre 2 e 3 kHz
+  (7,2 V e 6,5 V nas faixas de 2,0 e 2,5 kHz), que é a ressonância com a capacitância da MT (200 nF, PREMISSA).
+- Defeito achado: o desenho do ATPDraw do caso com filtro não saiu com o trafo completo (`unifilar: KeyError ('inversor', 0)`). A corrigir.
+- Rodada com até 15 iterações (`C:/ATP/work/aud164/ahf_it14_*`, 32 min): 6,60 → 5,60 → 4,83 → 4,23 → 3,80 → 3,46 → 3,20 → 2,99 → 2,83 →
+  2,71 → 2,60 → 2,51 %. Parou na 12ª pelo critério de 0,1 ponto, mas ainda caía; o limite estimado pelas três últimas é perto de 2,1 %.
+  Na 12ª: THDi 2,51 / 2,48 / 2,44 %, THDv 4,09 / 4,07 / 3,91 %, 5ª de tensão 1,6 %, 5ª de corrente 24 a 26 A (sem filtro: 452 A).
+  O que sobra na tensão está entre 1,5 e 4 kHz (5,5 V em 2 kHz). O padrão passou a 12 iterações e o programa informa o limite estimado.
+
+## Situação dos casos fixos com a trava nova
+
+| Caso | Situação | Motivo |
+|---|---|---|
+| CASAN sem filtro | BLOQUEADO | por ordem e por fase o modelo não reproduz a medição dentro da faixa das capturas + 5 % (5ª da fase A −17 %; ordens 9, 15 e acima da 17ª); falta o par ATP × ATPDraw |
+| CASAN passivo de 2024 | NÃO CONFERIDO | só há o grupo da frequência |
+| Fraport sem filtro | NÃO CONFERIDO | grupo da frequência só com motores de mesma entrada; falta ATP × ATPDraw; sem medição |
+
+## O que a medição da CASAN mostrou e o modelo NÃO reproduz (hipóteses, não provadas)
+
+- Corrente fundamental 1710 / 1807 / 1888 A (sequência negativa 4,7 %); o modelo com a sequência negativa de tensão medida dá cerca de 1,7 %.
+- 3ª harmônica de corrente 4 / 75 / 76 A; o modelo dá 31 / 29 / 10 A.
+- Na fase A as ordens 11, 17, 23, 29, 35, 41, 47 são maiores e as 7, 13, 19, 25 menores que nas fases B e C, na tensão e na corrente.
+- A corrente medida tem 1,4 % de sequência zero, proporcional à carga e com ângulo fixo nas duas etapas. Num alimentador a 3 fios isso
+  não existe: indica erro de ganho das sondas de corrente dessa ordem, que também contamina a sequência negativa medida.
+- Metade do indutor CC não muda o desequilíbrio nem a 3ª harmônica (testado).
+
+## Falta fazer
+
+1. Trava: gerar o quadro dentro de cada pipeline de filtro; incluir o ATPDraw no quadro; segundo motor independente na frequência da Fraport (OpenDSS nativo).
+2. Rede: M4 (resistor de alta frequência do trafo, 40·X = coeficiente 0,17, fora da faixa 0,01 a 0,10); M5 (curto da concessionária na Fraport – dado de fora);
+   F1 (distorção de fundo como entrada em todos os motores da frequência); F2 (resistência corrigida como padrão); efeito pelicular do cabo no ATP;
+   oscilação de alta frequência do filtro RFI no ATP.
+3. Validação: usar a etapa de 2 inversores e a medição no inversor de 500 cv, que não entraram no ajuste; a potência por inversor muda entre as etapas (414 × 393 kW).
+4. Passivos: P1 (cálculo com fundo e impedância real, não só o rótulo), P2 (ressonância por cenários), P3 (pior canto de tolerâncias), P5 (resistor do amortecido), perdas dos reatores na tabela de opções.
+5. AHF e SVG: A1 (refazer a tabela da CASAN e os casos de SVG e híbrido em regime), A2 (critério de regime com conteúdo entre harmônicas; par com e sem amortecimento),
+   A4 (IGBT independentes com TC na rede), A5 (convergência obrigatória no nível referência), A6 (textos de "calibrado" e "medido").
+6. Refazer CASAN e Fraport com filtro; revisão independente das correções; conferir normas no texto original.
+
+## Fraport com filtro – projeto inteiro refeito (30/12/2026)
+
+Projeto de teste em `gestao/saida/teste_fraport_v164_aud` (pedido original, AHF nível completo, trafo completo do ATP, 6085 s, sem erro).
+No nível completo o controle do filtro roda dentro da simulação: não há iteração carga ↔ filtro a convergir.
+
+| Caso | THDi rede sem → com (%) | THDv sem → com (%) | Corrente do filtro |
+|---|---|---|---|
+| R – projeto, SiC 40 kHz | 27,8 → 1,28 | 8,50 → 1,14 | 908 A de 1200 A |
+| RI – linha IGBT 20 kHz, módulos independentes | 27,8 → 5,38 | 8,50 → 3,27 | 900 A necessários |
+| P0 – inversores sem reator | 33,9 → 21,1 | 9,81 → 6,08 | 1702 A necessários: NÃO ATENDE |
+| Rz – trafo Z −10 % | 28,5 → 1,30 | 7,84 → 1,06 | 909 A |
+| Rh – fundo no nível de planejamento (PREMISSA) | 25,0 → 1,61 | 13,75 → 7,78 | 836 A |
+
+- Antes das correções o caso R dava THDi 0,90 %, THDv 0,77 % e 896 A. A conclusão de projeto não muda: 8 módulos, condicionado a reator ≥ 3 % nos inversores.
+- O caso IGBT com módulos independentes (A4) agora roda e fica acima de 5 % de THDi: a linha IGBT não atende a classe de 5 % neste ponto.
+- No caso Rh a THDv com filtro (7,8 %) é quase toda o fundo imposto pela rede (PREMISSA); o filtro em modo corrente não a remove.
+- O desenho do ATPDraw saiu para os 5 casos com filtro e trafo completo (a falha `KeyError ('inversor', 0)` não se repetiu).
+- A seção "Conferência entre motores de cálculo" saiu no relatório com situação NÃO CONFERIDO: o quadro ainda não roda dentro do pipeline (item 1 de "Falta fazer").
