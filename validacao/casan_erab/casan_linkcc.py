@@ -74,7 +74,7 @@ def main(nomes):
     res = json.load(open(arq, encoding="utf-8")) if os.path.exists(arq) else {}
     for nm in nomes:
         r = ca.base(3, **CASOS[nm])
-        out = aa.caso_completo(r, "LCC_" + nm, os.path.join(OUT, "atp"), log=lambda *a: None, iteracoes=0, tmax=0.15)
+        out = aa.caso_completo(r, "LCC_" + nm, os.path.join(OUT, "atp"), log=lambda *a: None, iteracoes=0, tmax=0.40)   # 0,15 s não chegava ao regime do barramento CC na rede do cadastro (pico falso em 40 Hz)
         p = out["sem"]
         res[nm] = analisar(p, out["r"])
         res[nm]["THDv_A"] = ca.medir(p, out["r"])["A"]["THDv"]

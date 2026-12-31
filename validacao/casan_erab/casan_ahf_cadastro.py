@@ -31,6 +31,9 @@ CASOS = {
     "igbt50": IGBT,
     "sic50_err": dict(erro_L=-0.2, erro_tc=-0.01),             # controle supõe indutância 20 % menor; TC com −1 % de relação
     "igbt50_err": dict(IGBT, erro_L=-0.2, erro_tc=-0.01),
+    # investigação da linha IGBT (31/12/2026): uso normal até a 25ª; e até a 50ª com o filtro de saída do SiC (separa filtro de saída × controle)
+    "igbt25": dict(IGBT, f_max_hz=1500.0),
+    "igbt50_lcl_sic": dict(fs=20e3, t_morto_us=2.0, paralelo="independente", taxa_comp=0.95),
     "hibrido": dict(n_mod=2, grupos=2, f_max_hz=780.0, passivo=P5 + [dict(kvar=75, h=6.8, q=50), dict(kvar=75, h=10.5, q=2.0, tipo="passa_alta")]),
 }
 

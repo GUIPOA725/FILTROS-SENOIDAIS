@@ -544,3 +544,24 @@ Com passo maior aparecem harmônicas que não existem (3ª, 5ª) e ruído de alt
   foram recuperados dos .pl4 com `--ler`, sem rodar de novo.
 - FALTA: terminar as filas (igbt50_err, híbrido, 29 de base), apontar o artigo para as pastas novas, rever cada frase de conclusão com os
   números novos e gerar PT e EN.
+
+### Artigo da CASAN gerado com todos os casos na rede do cadastro (31/12/2026, tarde)
+
+- Investigação da linha IGBT (CASAN, 6 módulos): até a 25ª 4,26 / 4,43 / 4,07 % (cumpre); até a 50ª com o filtro de saída do SiC
+  2,12 / 2,29 / 2,19 %; até a 50ª com o filtro de saída medido 5,34 / 5,36 / 5,08 %; com o controle supondo L 20 % menor 3,70 / 3,72 / 3,54 %.
+  Conclusão: o modelo IGBT funciona; o que falta é o amortecimento para o filtro de saída medido (32,3 µF) quando se compensa até a 50ª.
+  NÃO explicado: com o filtro de saída do SiC o IGBT deu melhor que o SiC (2,1 × 2,8 %) – conferir antes de usar. PENDENTE: amortecimento
+  da linha IGBT em função do filtro de saída (ATP, ATPDraw e Python), calibrado com as medições da unidade de 150 A.
+- Modelo simples do filtro ativo ("referencia", 5 iterações) NÃO converge na rede do cadastro (THDi ainda caindo: 6,56 → 4,58 %) e dá
+  DTT 4,9–8,1 %. Pela regra "resultado iterativo só vale convergido", saiu do artigo; a fila desses casos (A*, E3, E10) foi interrompida.
+  O artigo usa só o modelo completo. Saiu também a frase do modo resistor harmônico e a do filtro ligado sem injeção (não refeitos).
+- `casan_atp.py`: `base()` monta a rede pelo cadastro (`casos_campo.rede`); `K_REDE` vazio. Voltam a rodar `casan_linkcc.py` e os scripts antigos.
+- `casan_linkcc.py`: tmax 0,15 → 0,40 s. Com 0,15 s o barramento CC não chegava ao regime na rede do cadastro (pico falso em 40 Hz e
+  ondulação de 42 V); com 0,40 s o pico fica em 120 Hz sem filtro (desequilíbrio medido) e 360 Hz com filtro. Frase do artigo corrigida.
+- `casan_base_cadastro.py`: + D4, D5, D6 (última ordem amortecida q 5). `opcoes_casan.py` rodado com a pasta nova: só 5ª/7ª/11ª (3+1+1)
+  cumpre (4,71 %; amortecida 4,77 %).
+- `artigo_casan.py`: lê `base_cadastro` e `nivel_cadastro`, alternativa `ahf_sic_completo`; um `assert` impede gerar se os números mudarem
+  quem cumpre a meta. Conclusões novas: AHF até a 25ª cumpre com pouca folga (4,46–4,73 %); até a 13ª não; IGBT até a 25ª 4,07–4,43 %;
+  IGBT até a 50ª como sensibilidade. Gerados Artigo_CASAN_CBQEE_PT/EN (.docx e .pdf, 12 páginas) em gestao/saida/artigo_casan.
+- NÃO refeito: projetos físicos citados (painéis do sintonizado e do AHF de 27/12), figura 4 com rótulo sobreposto à linha da meta.
+- Limpeza do disco C: (pedido urgente do engenheiro): apagados 38 GB de .pl4/.lis/.dbg desta sessão; decks, .json e relatórios mantidos.
