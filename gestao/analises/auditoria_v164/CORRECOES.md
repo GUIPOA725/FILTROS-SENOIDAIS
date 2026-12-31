@@ -478,3 +478,21 @@ Com passo maior aparecem harmônicas que não existem (3ª, 5ª) e ruído de alt
   (não existe medição com filtro). Python de transitórios: 4 passos sem convergir em 250 000 e corrente de pico do módulo 1 informada como
   0,5 A – não investigado. `fraport_ahf_quadro.py` passou a usar `ahf_comum.py` (mesmas funções) e NÃO foi rodado de novo (o .pl4 da Fraport
   não fica guardado no projeto).
+
+### Complemento (31/12/2026, depois): ATPDraw pelo F2, trava e passo do Python
+
+- ATPDraw pelo F2 (pacote `C:/ATP/work/casan_ahf_c/atpdraw/casan_c_1`, caixa "Skip 'Same node name' test" marcada): IGUAL ao ATP,
+  105 canais, 500 001 pontos, maior diferença 0,00000 %.
+- O quadro com filtro passa agora pela trava de confiança (`fsen.motores.comparar`, tipo `ahf`; grava `<caso>_trava.json`), por ordem e por fase.
+  Com o Python de transitórios em 2 µs: BLOQUEADO (47ª de tensão, fase A, +13,8 % – 0,79 V no ATP contra 0,89 V). Com 1 µs (248 s): a diferença
+  cai (pior ordem 0,033 % de V1) e o caso sai VERIFICADO NUMERICAMENTE; as ordens 13, 23, 25, 29, 31, 43 e 47 passam pelo limite absoluto
+  (0,05 % da fundamental), não pelo relativo de 5 %. O padrão do caso passou a 1 µs. O limite da trava NÃO foi mexido.
+- Quadro final (5ª à 49ª, média das fases): ATP 2,64 / 1,04 %; ATPDraw 2,64 / 1,04 %; Python de transitórios 2,69 / 1,00 %; matrizes 2,63 / 1,04 %;
+  OpenDSS 2,63 / 1,04 % (DHT V / DHT I da rede). ATP x matrizes: pior ordem 5ª, fase B, -2,7 %.
+- "Corrente de pico 0,5 A" do Python: não era defeito, é a corrente ativa pedida pela malha de Vcc; o rótulo foi corrigido. Passos sem convergir:
+  13 em 500 000 (não investigado).
+- O caso ficou no cadastro: `CC.rede("casan_erab_chapeco", alternativa="ahf_sic_completo")` (antes era montado por script solto).
+- Também corrigido: figura de alta frequência do estudo (2 painéis vazios com inversores separados – `graf_hf` e `graf_ondas` passam a usar `_ser`);
+  fator KT com 4 casas (saía "1.009" sem vírgula); frase do N+1 só quando há módulo reserva.
+- NÃO feito: rodar de novo `fraport_ahf_quadro.py` depois de passar a usar `ahf_comum.py`; os casos parciais da CASAN (até a 25ª, até a 13ª, IGBT)
+  com o modelo de hoje; SVG; quadro com filtro dentro do pipeline do projeto.

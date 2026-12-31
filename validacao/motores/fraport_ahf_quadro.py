@@ -101,7 +101,7 @@ try:
     V, I = opendss(Ic, If)
     for f in "ABC":
         V[f][1], I[f][1] = A[f]["V"][1], A[f]["Ig"][1]            # fundamental: a do ATP (o modo harmônico não resolve a carga na fundamental)
-    res.append(linha("OpenDSS (modo harmônico)", V, I, OF, "opendss"))
+    res.append(linha("OpenDSS (modo harmônico)", V, I, OF + "; transformador nativo", "opendss"))
 except Exception as e:                                           # noqa: BLE001
     print("OpenDSS não rodou:", type(e).__name__, e)
 fechar("Fraport – com filtro ativo (8 módulos)", res, sai + "/fraport_com_ahf.json")

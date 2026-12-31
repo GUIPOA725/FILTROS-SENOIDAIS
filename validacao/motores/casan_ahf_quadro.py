@@ -5,7 +5,8 @@ Frequência: a corrente da carga e a do filtro (tiradas do ATP, por fase e por o
 fundo do cadastro entram na fonte de média tensão. A rede é a do cadastro do caso: rede de MT com a sua capacitância, DOIS transformadores
 separados (cada um com o seu cabo, por fase), cabo até o CCM. Python por matrizes e OpenDSS (transformador nativo) calculam a tensão da barra e
 a corrente da rede – conferem a conta da rede, não o controle do filtro (o controle só existe nos motores do tempo).
-uso: python casan_ahf_quadro.py <caso com filtro do ATP: ..._1.atp> [pasta do pacote ATPDraw]      (SEM_EMT=1 pula o Python de transitórios)
+uso: python casan_ahf_quadro.py <caso com filtro do ATP: ..._1.atp> [pasta do pacote ATPDraw]      (SEM_EMT=1 pula o Python de transitórios; DT_EMT_US = passo dele em µs, padrão 1:
+com 2 µs a 47ª de tensão fica 13,8 % acima do ATP na fase A e a trava bloqueia; com 1 µs passa)
 """
 import cmath
 import contextlib
@@ -140,7 +141,7 @@ if __name__ == "__main__":
         res.append(linha("ATPDraw", {f: B[f]["V"] for f in "ABC"}, {f: B[f]["Ig"] for f in "ABC"}, "mesma rede, rodada no ATPDraw pelo F2", "atpdraw"))
     if not os.environ.get("SEM_EMT"):
         os.environ["COM_AHF"] = deck
-        sys.argv = ["casan_emt.py", "2", "0.5"]
+        sys.argv = ["casan_emt.py", os.environ.get("DT_EMT_US", "1"), "0.5"]
         with contextlib.redirect_stdout(io.StringIO()) as _s:
             P = runpy.run_path(RAIZ + "/validacao/motores/casan_emt.py")["r"]
         print(_s.getvalue().strip().splitlines()[-1])
@@ -158,7 +159,7 @@ if __name__ == "__main__":
         V, I = opendss(Ic, If, arq=sai + "/casan_com_ahf.dss")
         for f in "ABC":
             V[f][1], I[f][1] = A[f]["V"][1], A[f]["Ig"][1]            # fundamental: a do ATP (o modo harmônico não resolve a carga na fundamental)
-        res.append(linha("OpenDSS (modo harmônico)", V, I, OF, "opendss"))
+        res.append(linha("OpenDSS (modo harmônico)", V, I, OF + "; OpenDSS em ABC com dois transformadores triângulo-estrela nativos", "opendss"))
     except Exception as e:                                           # noqa: BLE001
         print("OpenDSS não rodou:", type(e).__name__, e)
     fechar("CASAN – com filtro ativo (%d módulos)" % A["n_mod"], res, sai + "/casan_com_ahf.json", extra)
