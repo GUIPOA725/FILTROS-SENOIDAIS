@@ -1619,6 +1619,13 @@ def estudo_alta_frequencia(ped, res, cod, pasta_eng, t0, log=print):
     for c in est["casos"]:
         for a_ in c["decks"]:
             shutil.copy(a_, pasta_atp)
+    from . import motores as _MT                         # v1.64.0 (REQ-SIM-052): selo da conferência entre motores, se este mesmo
+    for c in est["casos"]:                               # caso (deck idêntico) já foi conferido nos cinco motores
+        _q = _MT.conferencia_registrada(c["decks"][-1]) if c.get("decks") else None
+        if _q:
+            _MT.gravar(os.path.dirname(pasta_eng), _q)
+            log(f"   Conferência entre motores registrada para o caso {c.get('id', '')}: {_q['situacao']}")
+            break
     from .atpdraw_pacote import montar as _mp            # v1.64.0: rede do ATPDraw pronta para abrir, rodar e comparar, com a referência
     for c in est["casos"]:
         for d_ in dict.fromkeys((c["decks"][0], next((x for x in c["decks"] if c.get("atpdraw") and x[:-4] + "_ATPDraw.xml" == c["atpdraw"][-1]), c["decks"][-1]))):

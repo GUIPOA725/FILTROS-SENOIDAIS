@@ -1,0 +1,238 @@
+{
+ "linhas": [
+  {
+   "a": "python_f",
+   "b": "opendss",
+   "pior_fase": "A",
+   "pior_ordem": 5,
+   "pior_pct": -0.046052183922518086,
+   "fundamental_pct": 0.0,
+   "dht_a": 1.127176781475139,
+   "dht_b": 1.126878986997699,
+   "dht_pct": -0.026419500679419894,
+   "limite": 5.0,
+   "ordens": 16,
+   "fases": [
+    "A",
+    "B",
+    "C"
+   ],
+   "criterio": "por ordem e por fase",
+   "independencia": "entradas de origens diferentes",
+   "ok": true,
+   "fora": [],
+   "pelo_absoluto": [],
+   "ressalva_ordens": []
+  },
+  {
+   "a": "atp",
+   "b": "atpdraw",
+   "pior_fase": "C",
+   "pior_ordem": 7,
+   "pior_pct": -3.758328981362524e-07,
+   "fundamental_pct": 8.210543356312883e-10,
+   "dht_a": 1.1278981236336103,
+   "dht_b": 1.1278981245775812,
+   "dht_pct": 8.369291926157985e-08,
+   "limite": 1.0,
+   "ordens": 16,
+   "fases": [
+    "A",
+    "B",
+    "C"
+   ],
+   "criterio": "por ordem e por fase",
+   "independencia": "entradas de origens diferentes",
+   "ok": true,
+   "fora": [],
+   "pelo_absoluto": [],
+   "ressalva_ordens": []
+  },
+  {
+   "a": "atp",
+   "b": "python_t",
+   "pior_fase": "C",
+   "pior_ordem": 41,
+   "pior_pct": 4.778623701121143,
+   "fundamental_pct": -0.0024589901563731864,
+   "dht_a": 1.1278981236336103,
+   "dht_b": 1.1576135534477878,
+   "dht_pct": 2.6345845596805306,
+   "limite": 5.0,
+   "ordens": 16,
+   "fases": [
+    "A",
+    "B",
+    "C"
+   ],
+   "criterio": "por ordem e por fase",
+   "independencia": "entradas de origens diferentes",
+   "ok": true,
+   "fora": [],
+   "pelo_absoluto": [],
+   "ressalva_ordens": []
+  },
+  {
+   "a": "atpdraw",
+   "b": "python_t",
+   "pior_fase": "C",
+   "pior_ordem": 41,
+   "pior_pct": 4.778623516864555,
+   "fundamental_pct": -0.0024589909774053176,
+   "dht_a": 1.1278981245775812,
+   "dht_b": 1.1576135534477878,
+   "dht_pct": 2.634584473782642,
+   "limite": 5.0,
+   "ordens": 16,
+   "fases": [
+    "A",
+    "B",
+    "C"
+   ],
+   "criterio": "por ordem e por fase",
+   "independencia": "entradas de origens diferentes",
+   "ok": true,
+   "fora": [],
+   "pelo_absoluto": [],
+   "ressalva_ordens": []
+  },
+  {
+   "a": "atp",
+   "b": "python_f",
+   "pior_fase": "B",
+   "pior_ordem": 5,
+   "pior_pct": -12.801908594371858,
+   "fundamental_pct": 0.0,
+   "dht_a": 1.1278981236336103,
+   "dht_b": 1.127176781475139,
+   "dht_pct": -0.06395454902854425,
+   "limite": 5.0,
+   "ordens": 16,
+   "fases": [
+    "A",
+    "B",
+    "C"
+   ],
+   "criterio": "por ordem e por fase",
+   "independencia": "entradas de origens diferentes",
+   "ok": true,
+   "fora": [],
+   "pelo_absoluto": [
+    [
+     "A",
+     5
+    ],
+    [
+     "A",
+     7
+    ],
+    [
+     "B",
+     5
+    ],
+    [
+     "B",
+     7
+    ],
+    [
+     "C",
+     5
+    ]
+   ],
+   "ressalva_ordens": []
+  }
+ ],
+ "faltas": [
+  "ATP × Python – frequência: ordem 5, 7 aceita pelo limite absoluto (0,05 % da fundamental)",
+  "sem medição de campo: o modelo não está validado"
+ ],
+ "fora": [],
+ "bloqueia": [],
+ "ressalvas": [
+  "ATP × Python – frequência: ordem 5, 7 aceita pelo limite absoluto (0,05 % da fundamental)",
+  "sem medição de campo: o modelo não está validado"
+ ],
+ "situacao": "VERIFICADO NUMERICAMENTE",
+ "significado": "os motores concordam entre si; isso confere a conta, não o modelo nem os dados de entrada",
+ "registro": {
+  "data": "2026-12-31T11:18:46",
+  "versao": "1.63.0",
+  "usuario": "guila",
+  "tipo": "ahf",
+  "limites": {
+   "atp_atpdraw": 1.0,
+   "ordem": 5.0,
+   "ordem_abs": 0.05,
+   "angulo": 5.0,
+   "mesma_entrada": 0.5,
+   "fundamental": 1.0,
+   "fundamental_medicao": 2.0,
+   "instrumento": 5.0,
+   "dht_medicao": 10.0,
+   "dominante_medicao": 10.0
+  },
+  "minimo": 0.1,
+  "entradas": "4aa7f039a030d395b8cef67ca6281be2a92d249562b6023cd1da30de7ff09a5c"
+ },
+ "caso": "Fraport – com filtro ativo (8 módulos)",
+ "tipo": "ahf",
+ "motores": {
+  "atp": {
+   "nome": "ATP",
+   "dht": 1.1278981236336103,
+   "dht_fases": {
+    "A": 1.1280637992691358,
+    "B": 1.1282759080394875,
+    "C": 1.1273546635922076
+   },
+   "origem": "conversor chaveado, controle em MODELS",
+   "V1": 305.61596868291684
+  },
+  "atpdraw": {
+   "nome": "ATPDraw",
+   "dht": 1.1278981245775812,
+   "dht_fases": {
+    "A": 1.1280638004383383,
+    "B": 1.1282759087632754,
+    "C": 1.1273546645311303
+   },
+   "origem": "mesma rede, rodada no ATPDraw pelo F2",
+   "V1": 305.61596868446014
+  },
+  "python_t": {
+   "nome": "Python – transitórios",
+   "dht": 1.1576135534477878,
+   "dht_fases": {
+    "A": 1.1574830948580586,
+    "B": 1.1570128832378848,
+    "C": 1.15834468224742
+   },
+   "origem": "mesmo controle do módulo; conversor em valor médio; integrador próprio",
+   "V1": 305.61228972618636
+  },
+  "python_f": {
+   "nome": "Python – frequência",
+   "dht": 1.127176781475139,
+   "dht_fases": {
+    "A": 1.1271294160297782,
+    "B": 1.1268771350470583,
+    "C": 1.1275237933485807
+   },
+   "origem": "correntes da carga e do filtro tiradas do ATP (mesma entrada: confere a conta da rede, não o controle)",
+   "V1": 305.61596868291684
+  },
+  "opendss": {
+   "nome": "OpenDSS",
+   "dht": 1.126878986997699,
+   "dht_fases": {
+    "A": 1.1267538852589352,
+    "B": 1.1266364937529245,
+    "C": 1.1272465819812372
+   },
+   "origem": "correntes da carga e do filtro tiradas do ATP (mesma entrada: confere a conta da rede, não o controle); transformador nativo",
+   "V1": 305.61596868291684
+  }
+ },
+ "assinatura_deck": "527bb51935f42d3a5df2a37be145b54a166d67af",
+ "deck": "R_1.atp"
+}

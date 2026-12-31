@@ -53,7 +53,7 @@ def linha(nome, V, I, origem, chave=""):
                 I={h: float(np.mean([abs(I[f][h]) for f in "ABC"])) / 2 ** .5 for h in [1] + H})
 
 
-def fechar(caso, res, arq, extra=None):
+def fechar(caso, res, arq, extra=None, deck=""):
     """Compara cada motor com o primeiro (ATP), imprime o quadro, grava o .json e passa o caso pela trava de confiança (tipo 'ahf')."""
     ref = res[0]
     print("%-30s %8s %8s | pior ordem em V (dif. %% do ATP) | pior ordem em I" % ("motor", "DHT V %", "DHT I %"))
@@ -72,6 +72,8 @@ def fechar(caso, res, arq, extra=None):
                                                V1=float(np.mean([abs(v[1]) for v in x["fases"].values()]))) for m, x in R.items()})
     json.dump(q, open(arq.replace(".json", "_trava.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
     print("trava:", q["situacao"], q["faltas"])
+    if deck:                                    # o projeto que gerar este mesmo deck recebe o selo (fsen/doc_ativo.py)
+        print("conferência registrada:", M.registrar_conferencia(deck, q))
     for y in q["linhas"]:
         print("  %-9s x %-9s pior ordem %s fase %s: %s | %s" % (y["a"], y["b"], y["pior_ordem"], y["pior_fase"],
               "-" if y["pior_pct"] is None else "%.1f %%" % y["pior_pct"], ("OK" if y["ok"] else "FORA") + " (%s <= %g %%)" % (y["criterio"], y["limite"])))

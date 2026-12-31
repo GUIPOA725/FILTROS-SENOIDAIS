@@ -598,3 +598,32 @@ def texto_selo(q: Dict[str, Any], maximo: int = 8) -> List[str]:
     if q["situacao"] != "VALIDADO COM MEDIÇÃO":
         out.append("Os resultados deste documento são previsão de cálculo com as premissas declaradas; não são desempenho garantido nem validado em campo.")
     return out
+
+
+# ---------------- conferência registrada por caso (v1.64.0, REQ-SIM-052)
+PASTA_CONF = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dados", "conferencias_motores")
+
+
+def assinatura_deck(arq: str) -> str:
+    """Identidade do caso: SHA-1 do deck do ATP sem a linha da data de geração e sem diferença de fim de linha."""
+    import hashlib
+    t = open(arq, "rb").read().decode("latin-1").replace("\r\n", "\n")
+    return hashlib.sha1("\n".join(x for x in t.split("\n") if "gerado em" not in x).encode("latin-1")).hexdigest()
+
+
+def registrar_conferencia(deck: str, quadro: Dict[str, Any]) -> str:
+    """Guarda o quadro da trava de um caso (ATP, ATPDraw pelo F2, Python de transitórios, matrizes, OpenDSS) pela assinatura do deck.
+    Só vale para o MESMO deck: qualquer dado ou versão que mude o caso muda a assinatura e o projeto volta a NÃO CONFERIDO."""
+    a = assinatura_deck(deck)
+    return gravar(PASTA_CONF, dict(quadro, assinatura_deck=a, deck=os.path.basename(deck)), a[:16] + ".json")
+
+
+def conferencia_registrada(deck: str) -> Optional[Dict[str, Any]]:
+    """Quadro registrado para este deck, ou None."""
+    import json
+    try:
+        a = assinatura_deck(deck)
+        q = json.load(open(os.path.join(PASTA_CONF, a[:16] + ".json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return q if q.get("assinatura_deck") == a and q.get("situacao") in SITUACOES else None

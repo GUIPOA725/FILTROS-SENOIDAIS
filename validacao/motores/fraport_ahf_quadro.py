@@ -104,4 +104,4 @@ try:
     res.append(linha("OpenDSS (modo harmônico)", V, I, OF + "; transformador nativo", "opendss"))
 except Exception as e:                                           # noqa: BLE001
     print("OpenDSS não rodou:", type(e).__name__, e)
-fechar("Fraport – com filtro ativo (8 módulos)", res, sai + "/fraport_com_ahf.json")
+fechar("Fraport – com filtro ativo (8 módulos)", res, sai + "/fraport_com_ahf.json", deck=deck)

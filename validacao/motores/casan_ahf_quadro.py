@@ -162,4 +162,4 @@ if __name__ == "__main__":
         res.append(linha("OpenDSS (modo harmônico)", V, I, OF + "; OpenDSS em ABC com dois transformadores triângulo-estrela nativos", "opendss"))
     except Exception as e:                                           # noqa: BLE001
         print("OpenDSS não rodou:", type(e).__name__, e)
-    fechar("CASAN – com filtro ativo (%d módulos)" % A["n_mod"], res, sai + "/casan_com_ahf.json", extra)
+    fechar("CASAN – com filtro ativo (%d módulos)" % A["n_mod"], res, sai + "/casan_com_ahf.json", extra, deck=deck)

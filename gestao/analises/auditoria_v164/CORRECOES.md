@@ -509,3 +509,17 @@ Com passo maior aparecem harmônicas que não existem (3ª, 5ª) e ruído de alt
   com filtro; a rodada isolada chamava `rodar_caso` direto e ficava com o motor 3,6 % mais fraco (f.c.e.m. 7696 x 7976). Conferido pela diferença
   dos dois decks: só mudam a impedância e a f.c.e.m. dos 4 motores. O número do projeto (1,13 %) é o correto; não havia defeito na plataforma.
 - Texto "x 240 mm²" de `painel_ativo.py:395`: é só o valor preliminar; `ativo_eletrico.py` (~552) grava por cima o cabo calculado. Não é defeito.
+
+### Selo da conferência entre motores no projeto com filtro ativo (REQ-SIM-052, 31/12/2026)
+
+- Achado: o memorial do filtro ativo (cap. 12) lia `trava_motores.json`, mas nada no projeto gravava esse arquivo – saía sempre NÃO CONFERIDO,
+  mesmo com o caso conferido nos cinco motores por fora.
+- Correção: `fsen/motores.py` ganhou `assinatura_deck`, `registrar_conferencia` e `conferencia_registrada` (pasta `dados/conferencias_motores/`).
+  O quadro com filtro (`validacao/motores/ahf_comum.fechar(..., deck=)`) registra a trava pela assinatura do deck do ATP (SHA-1 sem a linha da
+  data). `doc_ativo.estudo_alta_frequencia` procura a assinatura do deck que acabou de gerar e, se existir, grava `trava_motores.json` na pasta
+  do projeto antes do memorial. Deck diferente em qualquer dado = sem selo (volta a NÃO CONFERIDO), de propósito.
+- Registradas: Fraport caso R de 30/12 21:32 (527bb519…) e CASAN com 6 módulos (9b26ce42…), ambas VERIFICADO NUMERICAMENTE.
+- Testado: leitura pelo deck que está na pasta do projeto da Fraport (acha), por um deck de outro caso (não acha) e o texto do selo.
+  NÃO testado: uma geração completa do projeto pela tela com o selo saindo no memorial.
+- Limite: o Python de transitórios e o ATPDraw pelo F2 ainda são montados caso a caso (scripts em `validacao/motores`); para um projeto novo
+  a conferência não roda sozinha dentro do pipeline. Isso fica com o SineTransit (REQ-SIM-053) e com um montador genérico das redes de frequência.
