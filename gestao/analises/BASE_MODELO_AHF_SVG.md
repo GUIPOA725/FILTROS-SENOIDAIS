@@ -141,6 +141,17 @@ Medições próprias: bancada de 30/09/2024 (mala Conprove nas entradas de TC, 1
 - **Ponto aberto:** nas três manobras de liga/desliga com registro por minuto e potência parecida, o reativo do trafo mudou 45 a 54 kvar contra
   90 a 93 kvar do filtro (razão 0,48 a 0,59). A oscilação da carga pode explicar, mas a repetição não foi explicada. Não afeta a calibração,
   que usa só medições no próprio filtro.
+- **O que a medição cobre para o IGBT (31/12/2026):** os arquivos lidos vão de 03 a 13/04/2025: cerca de 198 h em modo reativo e só
+  28 min em modo harmônicas (09/04, 15:06 a 15:34; o medidor do ramal do filtro pegou os 3 últimos minutos e 7 capturas de onda).
+  Nesse trecho o filtro injetou só 5ª (22,6 A), 7ª (10,5 A) e 11ª (5,2 A); da 13ª à 49ª ficou entre 0,3 e 1,2 A por ordem, o mesmo
+  piso do modo reativo. **Não há medição do IGBT compensando acima da 11ª:** amortecimento e ganho nas ordens altas seguem PREMISSA.
+- **A corrente de 3 a 9 kHz é emissão do conversor, não absorção:** com a ponte parada (09/04, 14:04) o ramal tinha 0,1 A de 5 a 7 kHz
+  e a barra 0,2 V; em operação a 144 A, 4,6 a 5,2 A e 1,3 a 1,6 V. No modo harmônicas (27 A) o máximo desce para 3 a 4 kHz (3,5 a 4,1 A).
+  O modelo dá 0,1 a 0,2 A mesmo sem amortecimento ativo (os casos `m_lcl*` rodaram com `g_amort_s` = 0). Ou seja, na faixa da
+  ressonância do filtro de saída o equipamento real é menos amortecido que o modelo – o modelo é otimista ali.
+- **5ª da carga sobe com o filtro ligado:** o filtro injetava 23 A de 5ª com 3,4 A no trafo (15:34); um minuto depois de parar o trafo
+  tinha 9,1 A. A carga oscila, então é indício e não número; é o comportamento esperado de retificador sem reator diante de filtro
+  ativo em paralelo (mesma condição do reator ≥ 3 % adotada na Fraport).
 - **O que passa para o SiC:** tensão CC e queda residual, como PREMISSA (mesma rede e mesmo fabricante). O filtro de saída não passa: a 40 kHz
   tende a ser menor. O caso `sic50_lclmed` mede a sensibilidade.
 
