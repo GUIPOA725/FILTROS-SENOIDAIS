@@ -163,6 +163,10 @@ class RedeHF:
     # fração da corrente estimada da carga que o filtro compensa (nível "completo"). Com TC na rede e módulos independentes, 1,0 deixa a
     # divisão entre módulos sem força de retorno (cada um repete a própria corrente); o fabricante manda reduzir. 0,95 é PREMISSA.
     taxa_comp: float = 1.0
+    # indutância de L1 e L2 no ponto de carga ÷ indutância de pequeno sinal (1,0 = constante, o padrão). HIPÓTESE medida de fora: na
+    # unidade IGBT de 150 A o pico de ressonância sobe de 3,75 kHz (sem carga) para 6,25 kHz (144 A) → 0,23 se L1 e L2 caem juntos.
+    # Não há dado do fabricante; usar só como sensibilidade (faixa), nunca como resultado único. BASE_MODELO_AHF_SVG.md, seção 5A.
+    k_ind_carga: float = 1.0
     tc_lado: str = "rede"            # rede | carga: só muda o resultado com grupos > 1 e paralelo diferente de "ideal"
     comp_harm: bool = True           # compensa as harmônicas da carga (AHF)
     comp_reativo: bool = False       # compensa a corrente reativa fundamental da carga (SVG, ou AHF com correção de FP)
@@ -384,7 +388,8 @@ class RedeHF:
 
     def lcl(self):
         n = self.n_mod
-        return self.L1_mod / n, self.C_mod * n, self.Rd_mod / n, self.L2_mod / n
+        k = self.k_ind_carga
+        return self.L1_mod * k / n, self.C_mod * n, self.Rd_mod / n, self.L2_mod * k / n
 
     def f_res_lcl(self, com_rede=True):
         L1, C, _r, L2 = self.lcl()

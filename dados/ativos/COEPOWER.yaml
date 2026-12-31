@@ -4,7 +4,7 @@
 #         (BIBLIOTECA\FILTRO_ATIVO\COEPOWER_resposta_2026-12-22). Páginas antigas citadas abaixo = V1.2.
 #         Installation Guide V4.0 (2023-08). "pág" = página do PDF. conferir: true = dado conflitante/ausente no manual.
 fabricante: COEPOWER
-revisao: "2026-12-25b"   # v1.55.0: derating de temperatura PREMISSA de mercado nos SiC. v1.54.0 (banca H4): thdi_residual_pct nos E-AHF. v1.51.0: série SiC MOSFET (Edge) padrão, IGBT 2ª opção; cotação Fraport 24/12/2026
+revisao: "2026-12-29a"   # v1.64.0: medido_atp (unidade real 150 A IGBT). v1.55.0: derating de temperatura PREMISSA de mercado nos SiC. v1.54.0 (banca H4): thdi_residual_pct nos E-AHF. v1.51.0: série SiC MOSFET (Edge) padrão, IGBT 2ª opção; cotação Fraport 24/12/2026
 # v1.51.0 – SiC MOSFET (série "Edge", E-AHF/E-SVG): comparativo "CoEpower IGBT vs SiC MOSFET" e brochura "AHF&SVG (SiC-MOSFET)"
 #   (e-mail Flavia 24/12/2026, BIBLIOTECA\FILTRO_ATIVO\COEPOWER_cotacao_2026-12-24). SiC é o PADRÃO da plataforma; IGBT = 2ª opção
 #   (decisão do engenheiro 24/12/2026: "acho que a sic ganha em tudo"). Sem manual do SiC ainda: o que o comparativo não diz é PREMISSA.
@@ -32,6 +32,21 @@ freq_chaveamento_khz: 20        # v1.49.7: brochura AHF/SVG IGBT "IGBT Switching
 topologia:                      # v1.53.0 – topologia do conversor por tecnologia (estudo ATP)
   IGBT: {niveis: 3, tipo: NPC, confirmado: true, fonte: "brochura AHF/SVG IGBT: 'Topology Design – 3 level topology' (rack/gabinete); catálogo coepowers.com pág. 7: '3-level NPC topology'; SVG User Manual V1.6.3 §13.3: 'Our SVG is NPC topology', §13.4: 'LCL filter inside'"}
   SiC: {niveis: 3, tipo: NPC, confirmado: false, fonte: "PREMISSA – mesma plataforma da linha IGBT (3 níveis NPC); a brochura SiC Edge e o comparativo IGBT × SiC (24/12/2026) não informam o número de níveis – confirmar com o fabricante (RFQ B5)"}
+# v1.64.0 – VALORES MEDIDOS na unidade da Electric (AHF/150-0.4-D, IGBT, 3 fases 3 fios) – usados no estudo ATP dos módulos IGBT.
+# Conta e scripts: validacao/coepower_150a (lcl_parado.py, bancada_ganho.py, perdas.py). Valores por módulo de 150 A.
+medido_atp:
+  IGBT:
+    I_mod: 150
+    C_mod_uf: 32.3              # capacitor de saída (equivalente estrela)
+    L2_mod_uh: 51.0             # indutância do lado da rede, do ponto de medição até o capacitor (inclui cabo interno)
+    k_ind_carga_hipotese: 0.23  # HIPÓTESE (31/12/2026): pico de ressonância 3,75 kHz sem carga → 6,25 kHz a 144 A; não é dado do fabricante
+    Rd_mod_ohm: 0.06            # resistência série vista no ramal (pouco precisa: ±0,07)
+    Vcc: 738.0                  # IHM a 141 A (738,1 V, 04/04/2025); em bancada 739,8 V (30/09/2024)
+    comp_morto: 1.0             # calibrado: com v_cond 1,4 V o modelo entrega a mesma 5ª da bancada (fases A e C); vale como queda residual
+    v_cond: 1.4                 # total por fase (tempo morto não compensado + condução), não como dado de catálogo da chave
+    perda_kw: [0.088, 0.0067, 0.000097]   # P = a + b·I + c·I² (kW, I em A rms): 2,98 kW a 141 A = 3,2 % de 92,6 kvar
+    ganho_5a: [0.94, 0.97]      # 5ª entregue / 5ª injetada nos TCs, fases A e C (fase B 0,82 a 0,88), 7 A – só 5 % da corrente nominal
+    fonte: "medição própria: Dranetz HDPQ no ramal do filtro parado, 09/04/2025 14:04 (I/V por ordem, 1ª à 59ª); IHM; bancada com mala Conprove 30/09/2024"
 tempo_resposta_ms: 10           # v1.49.7 brochura: "Full Response Time <10ms" (resposta instantânea 50 us)
 manutencao: "inspeção diária (ventiladores, temperatura, CT, tensão) e periódica; encurtar o intervalo com calor, pó/pó metálico e corrosivos (AHF pág 190-198)"
 tc: {secundario_a: 5, classe: "0,5 split core", primario: "1,2 × corrente da barra", carga_va_por_modulo: 0.8,
@@ -70,7 +85,8 @@ montagem:
   # v1.51.0 – paralelo do SiC (comparativo 24/12/2026): "Units communicate over CAN. Connect the CTs only to the master unit"; um jogo
   #   de TC a 100 % de compensação. IGBT no mesmo comparativo: "Grid-side CTs for multiple AHFs: use two sets of CTs or reduce the
   #   compensation ratio" – CONFLITA com o e-mail Wayne 22/12/2026 ("One sets CT is enough"): perguntar à CoePower.
-  paralelo_sic: "CAN entre os módulos (CAN×2 por módulo); TC só no módulo mestre; RS485×2 Modbus RTU + Ethernet Modbus TCP por módulo; entrada de parada de emergência, contatos operando/falha e 1 contato programável (brochura SiC pág. 9-10)"
+  paralelo_igbt: "um jogo de TC em série por todos os módulos (recomendado no lado da carga); RS485 a 19200 bit/s só entre módulos e IHM, até 8 módulos (AHF V1.5.3 pág 151-154 e 267)"
+  paralelo_sic: "CAN entre os módulos (CAN×2 por módulo); TC da rede só no módulo mestre (confirmado por e-mail do fabricante em 29/12/2026); RS485×2 Modbus RTU + Ethernet Modbus TCP por módulo; entrada de parada de emergência, contatos operando/falha e 1 contato programável (brochura SiC pág. 9-10)"
   ihm: "IHM 7 pol. (até 8 módulos) ligada aos módulos em cadeia RS485 (7A/8B, mão a mão); 24 Vcc da IHM tirado de UM módulo só, sem paralelar as fontes (AHF V1.5.3 pág 149, 154)"
   contatos: "K1/K2/K3 + COM: em operação (NA), falha (NA) e falha (NF) – opcionais para supervisório (AHF pág 53)"
   # v1.49.7 – nomes dos bornes do módulo para o esquema (AHF User Manual 2603 V1.5.3 Fig. 4-2 e tabela de bornes pág 59-68)

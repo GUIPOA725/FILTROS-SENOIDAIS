@@ -36,7 +36,7 @@ CASOS = {
     "igbt50_lcl_sic": dict(fs=20e3, t_morto_us=2.0, paralelo="independente", taxa_comp=0.95),
     # HIPÓTESE (31/12/2026): na Ecoplan o pico de ressonância do módulo real sobe de 3,75 kHz (sem carga) para 6,25 kHz (144 A);
     # se for queda de indutância com a corrente, L1 e L2 valem ≈ 0,23 do valor de pequeno sinal. Caso de sensibilidade, não é resultado.
-    "igbt50_sat": dict(IGBT, L1_mod=57.5e-6, L2_mod=11.7e-6),
+    "igbt50_sat": dict(IGBT, k_ind_carga=0.23),
     "hibrido": dict(n_mod=2, grupos=2, f_max_hz=780.0, passivo=P5 + [dict(kvar=75, h=6.8, q=50), dict(kvar=75, h=10.5, q=2.0, tipo="passa_alta")]),
 }
 
