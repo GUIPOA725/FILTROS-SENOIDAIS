@@ -2,10 +2,12 @@
 alternativa ahf_sic_completo) – a mesma rede validada contra a medição (dois trafos separados, cabos por fase, fundo da MT).
 
 Substitui os casos de 29/12/2026 (gestao/saida/casan_erab/nivel_v164), que usavam a rede antiga do artigo (casan_atp.base).
-uso: python casan_ahf_cadastro.py [nome,nome,...] [--esperar ARQUIVO]     (um ATP por vez; --esperar: só começa quando ARQUIVO tiver conteúdo)
+uso: python casan_ahf_cadastro.py [nome,nome,...] [--esperar ARQUIVO] [--ler]    (--ler: refaz o .json dos .pl4 já calculados)
+         (um ATP por vez; --esperar: só começa quando ARQUIVO tiver conteúdo)
 Saída: gestao/saida/casan_erab/nivel_cadastro/<nome>.json (mesmo formato de casan_ahf.py) + deck; o .pl4 só fica no caso sic50.
 """
 import json
+import math
 import os
 import sys
 import time
@@ -13,6 +15,7 @@ import time
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, RAIZ)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
 from fsen import atp_ativo as aa, casos_campo as CC
 
 OUT = os.path.join(RAIZ, "gestao", "saida", "casan_erab", "nivel_cadastro")
@@ -33,31 +36,72 @@ CASOS = {
 
 
 def medir(pl4, r):
-    import casan_atp as ca                                   # mesma medida do artigo (THD até a 50ª, bandas de 500 Hz)
-    return ca.medir(pl4, r)
+    """Mesma medida do artigo (casan_atp.medir, copiada: aquele módulo monta a rede antiga ao ser importado): por fase, fundamental,
+    THD até a 50ª, ordens em % (V) e em A (I), bandas de 500 Hz de 1,5 a 14 kHz. Janela de 12 ciclos no fim."""
+    t, D = pl4["t"], pl4["dados"]
+    res = {}
+    for k in "ABC":
+        f, Av, _ = aa.espectro_rms(t, aa._ser(D, f"V:BUS{k}"), r.f1)
+        f, Ai, _ = aa.espectro_rms(t, aa._ser(D, f"I:TR{k}-BUS{k}"), r.f1)
+        v1, i1 = Av[2], Ai[2]
+        hs = (5, 7, 11, 13, 17, 19, 23, 25, 29, 31, 35, 37)
+        bandas = {str(lo): float(math.sqrt(np.sum(Av[(f >= lo) & (f < lo + 500)] ** 2) / 2)) for lo in range(1500, 14000, 500)}
+        sel = (f >= 1500) & (f < 14000)
+        res[k] = {"V1": v1 / math.sqrt(2), "I1": i1 / math.sqrt(2),
+                  "THDv": 100 * math.sqrt(sum(Av[2 * h] ** 2 for h in range(2, 51))) / v1,
+                  "THDi": 100 * math.sqrt(sum(Ai[2 * h] ** 2 for h in range(2, 51))) / i1,
+                  "Vh": {str(h): 100 * Av[2 * h] / v1 for h in hs}, "Ih": {str(h): Ai[2 * h] / math.sqrt(2) for h in hs},
+                  "Vhf_pct": 100 * math.sqrt(np.sum(Av[sel] ** 2) / 2) / (v1 / math.sqrt(2)), "bandas": bandas}
+    return res
+
+
+def i_modulos(pl4, r):
+    """Corrente eficaz de cada módulo (fase A, último ciclo de 60 Hz × 12) em A – para ver quem está no limite de corrente."""
+    t, D = pl4["t"], pl4["dados"]
+    m = t > t[-1] - 12 / r.f1
+    out = []
+    for g in range(max(1, int(r.grupos))):
+        try:
+            out.append(float(np.sqrt(np.mean(np.asarray(aa._ser_ahf(D, g), float)[m] ** 2))))
+        except KeyError:
+            pass
+    return out
+
+
+def gravar(nome, r, p_sem, p_com, extra):
+    sim = medir(p_com, r)
+    sim["sem"] = {k: {g: v[g] for g in ("V1", "I1", "THDv", "THDi")} for k, v in medir(p_sem, r).items()}
+    sim["regime"] = extra.pop("regime", None) or aa.regime(p_com, r)
+    sim["I_modulo_A"] = i_modulos(p_com, r)
+    sim["I_mod_nominal_A"] = float(r.I_mod) * int(r.n_mod) / max(1, int(r.grupos))
+    sim.update(extra)
+    sim["campos"] = {k: v for k, v in CASOS[nome].items() if k != "passivo"}
+    json.dump(sim, open(os.path.join(OUT, nome + ".json"), "w", encoding="utf-8"), indent=1, default=float)
+    print("%-11s %4s s | regime %s | THDv %s | THDi %s | módulo %s A de %.0f" % (
+        nome, sim.get("tempo_s", "-"), sim["regime"].get("ok"), " / ".join("%.2f" % sim[k]["THDv"] for k in "ABC"),
+        " / ".join("%.2f" % sim[k]["THDi"] for k in "ABC"), " ".join("%.0f" % x for x in sim["I_modulo_A"]), sim["I_mod_nominal_A"]), flush=True)
+
+
+def ler(nome):
+    """Refaz o .json de um caso a partir dos .pl4 que já estão na pasta (sem rodar o ATP)."""
+    from fsen import atp
+    r = CC.rede("casan_erab_chapeco", alternativa="ahf_sic_completo", **CASOS[nome])
+    gravar(nome, r, atp.ler_pl4(os.path.join(OUT, nome + "_0.pl4")), atp.ler_pl4(os.path.join(OUT, nome + "_1.pl4")), {})
 
 
 def rodar(nome):
     r = CC.rede("casan_erab_chapeco", alternativa="ahf_sic_completo", **CASOS[nome])
     t0 = time.time()
     out = aa.caso_completo(r, nome, OUT, log=lambda *a: None, tmax=0.40)
-    sim = medir(out["com"], out["r"])
-    sim["sem"] = {k: {g: v[g] for g in ("V1", "I1", "THDv", "THDi")} for k, v in medir(out["sem"], out["r"]).items()}
-    sim["convergencia_THDi"] = [float(x) for x in out.get("convergencia", [])]
-    sim["regime"] = out.get("regime") or aa.regime(out["com"], out["r"])
-    sim["conferencias"] = out.get("conferencias")
-    sim["I_harm_necessaria"], sim["fator_limite"], sim["tempo_s"] = out.get("I_harm_necessaria"), out.get("fator_limite"), round(time.time() - t0)
-    sim["campos"] = {k: v for k, v in CASOS[nome].items() if k != "passivo"}
-    json.dump(sim, open(os.path.join(OUT, nome + ".json"), "w", encoding="utf-8"), indent=1, default=float)
+    gravar(nome, out["r"], out["sem"], out["com"], dict(
+        regime=out.get("regime"), convergencia_THDi=[float(x) for x in out.get("convergencia", [])], conferencias=out.get("conferencias"),
+        I_harm_necessaria=out.get("I_harm_necessaria"), fator_limite=out.get("fator_limite"), tempo_s=round(time.time() - t0)))
     if nome != "sic50":                                      # .pl4 grande (120 a 340 MB): fica só o do caso principal
         for a in out["arquivos"]:
             try:
                 os.remove(os.path.splitext(a)[0] + ".pl4")
             except OSError:
                 pass
-    print("%-11s %4d s | regime %s | THDv %s | THDi %s | limite %.2f" % (
-        nome, sim["tempo_s"], sim["regime"].get("ok"), " / ".join("%.2f" % sim[k]["THDv"] for k in "ABC"),
-        " / ".join("%.2f" % sim[k]["THDi"] for k in "ABC"), sim["fator_limite"] or 0), flush=True)
 
 
 if __name__ == "__main__":
@@ -69,8 +113,11 @@ if __name__ == "__main__":
         while os.path.getsize(arq) == 0 and time.time() - t0 < 3600:
             time.sleep(10)
     os.makedirs(OUT, exist_ok=True)
+    fz = rodar
+    if "--ler" in a:                                         # só relê os .pl4 já calculados
+        a, fz = [x for x in a if x != "--ler"], ler
     for n in (a[0].split(",") if a else list(CASOS)):
         try:
-            rodar(n)
+            fz(n)
         except Exception as e:                               # noqa: BLE001 – um caso que falha não derruba a fila
             print("%-11s FALHOU: %s: %s" % (n, type(e).__name__, str(e)[:300]), flush=True)

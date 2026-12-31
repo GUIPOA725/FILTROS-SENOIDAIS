@@ -523,3 +523,24 @@ Com passo maior aparecem harmônicas que não existem (3ª, 5ª) e ruído de alt
   NÃO testado: uma geração completa do projeto pela tela com o selo saindo no memorial.
 - Limite: o Python de transitórios e o ATPDraw pelo F2 ainda são montados caso a caso (scripts em `validacao/motores`); para um projeto novo
   a conferência não roda sozinha dentro do pipeline. Isso fica com o SineTransit (REQ-SIM-053) e com um montador genérico das redes de frequência.
+
+### Artigo da CASAN: todos os casos refeitos na rede do cadastro (31/12/2026, em andamento)
+
+- Achado: `validacao/casan_erab/artigo_casan.py` não gera hoje. Lê 13 + 15 + 4 casos de `gestao/saida/casan_erab/conf_v164` (só existem 4,
+  de antes da auditoria de 29–30/12) e 8 de `nivel_v164` (faltam 4). `casan_atp.py`, que montava a rede desses casos, nem importa mais
+  (`KeyError: 'fase_tr'` – o campo saiu do cadastro na auditoria). O sem filtro antigo dava 12,73 / 11,76 / 11,18 %; o do cadastro, 12,23 / 11,53 / 11,42 %.
+- `validacao/casan_erab/casan_ahf_cadastro.py` (novo): 8 casos do filtro ativo no modelo completo pela alternativa `ahf_sic_completo` do cadastro,
+  saída em `gestao/saida/casan_erab/nivel_cadastro`. `--ler` refaz o .json dos .pl4 já calculados.
+- `validacao/casan_erab/casan_base_cadastro.py` (novo): 29 casos de base (sem filtro, passivos, sintonizados, amortecidos, híbridos e filtro ativo
+  no modelo simples com 5 iterações), saída em `gestao/saida/casan_erab/base_cadastro`. Fila rodando; retoma de onde parou.
+- Resultados do modelo completo (DTT A / B / C; sem filtro 12,23 / 11,53 / 11,42 %):
+  SiC até a 50ª 2,80 / 2,93 / 2,82; com erro de fase maior (eta 0,80) 3,48 / 3,57 / 3,38; com erro do controle (L −20 %, TC −1 %) 3,24 / 3,36 / 3,17;
+  até a 25ª 4,64 / 4,73 / 4,46 (antes 5,55 / 5,39 / 5,22 – a conclusão "perde a meta na 25ª" deixa de valer); até a 13ª 6,24 / 6,07 / 5,86.
+- Linha IGBT (20 kHz, tempo morto 2 µs, filtro de saída medido na unidade de 150 A, módulos independentes, taxa 0,95): só chegou ao regime com
+  0,8 s; DTT 5,34 / 5,36 / 5,08 %. O módulo injeta 46 A na 47ª e 35 A na 49ª (o SiC < 5 A): o filtro de saída medido (32,3 µF, 51 µH, 0,06 Ω)
+  com a indutância da rede por módulo ressoa perto de 2,8 kHz (conta de mão), dentro da faixa compensada. Vale como SENSIBILIDADE; não se sabe
+  se o equipamento real tem amortecimento ou redução nas ordens altas que o modelo não tem. Não entra no artigo como veredito.
+- Erro meu corrigido no caminho: a primeira versão do script importava `casan_atp` e falhava depois de cada rodada do ATP; os resultados
+  foram recuperados dos .pl4 com `--ler`, sem rodar de novo.
+- FALTA: terminar as filas (igbt50_err, híbrido, 29 de base), apontar o artigo para as pastas novas, rever cada frase de conclusão com os
+  números novos e gerar PT e EN.
