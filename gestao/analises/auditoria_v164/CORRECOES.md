@@ -452,3 +452,29 @@ Caso R da Fraport (8 módulos SiC, portadora 40 kHz), mesmo modelo e mesma medid
 | 1 µs | 233 s | 1,73 % | 3,72 % | 2,61 % (e 3ª 2,48 %) | 8,44 % | não |
 
 Com passo maior aparecem harmônicas que não existem (3ª, 5ª) e ruído de alta frequência 10 a 20 vezes maior; o ganho de tempo é de 2 a 3 vezes, não 5. Fica 0,2 µs. Não testado: passo menor que 0,2 µs. Esta rodada isolada deu 1,03 / 1,19 % e o pacote `_2132` 1,13 / 1,27 % no mesmo caso – diferença não investigada.
+
+## CASAN com filtro ativo no modelo completo e nos motores (REQ-SIM-052, 31/12/2026)
+
+- Caso: 6 x 150 A SiC, conversor chaveado e controle em MODELS (o mesmo modelo da Fraport), passo 0,2 µs, 0,5 s; campos do módulo trazidos
+  do caso R da Fraport (catálogo do fabricante). Alimentador do filtro: o da Fraport, PREMISSA (a CASAN não tem projeto do painel).
+  Pasta `C:/ATP/work/casan_ahf_c` (562 s). Regime: sim (corrente da rede varia 0,08 %, a do filtro 0,10 %).
+- ATP, por fase A / B / C (definição da medição, até a 50ª): THDv 12,23 / 11,53 / 11,42 % -> 2,80 / 2,93 / 2,82 %; THDi da rede
+  28,25 / 27,44 / 26,29 % -> 2,93 / 3,62 / 2,71 %; 5ª de corrente 467 / 460 / 459 A -> 10,8 / 10,0 / 11,5 A; 5ª de tensão 8,6 / 8,0 / 7,8 V -> 1,7 / 1,6 / 1,6 V.
+- Quadro (`validacao/motores/casan_ahf_quadro.py`, só ordens características da 5ª à 49ª, média das fases):
+
+| Motor | DHT V % | DHT I rede % | Pior ordem em V (dif. do ATP) | Pior ordem em I |
+|---|---|---|---|---|
+| ATP | 2,64 | 1,04 | – | – |
+| Python de transitórios | 2,71 | 1,01 | 47ª, +0,047 % de V1 | 7ª, −0,051 % de I1 |
+| Python por matrizes | 2,63 | 1,04 | 5ª, −0,040 % de V1 | 0,000 % |
+| OpenDSS (modo harmônico) | 2,63 | 1,04 | 5ª, −0,040 % de V1 | 0,000 % |
+
+- Os dois motores da frequência recebem as correntes da carga e do filtro do ATP: conferem a conta da rede (dois trafos separados, cabo de cada um
+  por fase, capacitância da MT, 5ª/7ª/11ª de fundo na fonte de MT), não o controle. Só com o fundo, sem carga, matrizes e OpenDSS dão a mesma
+  tensão na barra em módulo e ângulo nas três fases (diferença 0,00 %).
+- A DHT de corrente do quadro (1,04 %) é menor que a THDi por fase (2,7 a 3,6 %) porque o quadro soma só as ordens características; o resto
+  são ordens fora da série (desequilíbrio).
+- NÃO feito: ATPDraw pelo F2 (pacote montado em `C:/ATP/work/casan_ahf_c/atpdraw`, desenho conferido contra o deck); comparação com medição
+  (não existe medição com filtro). Python de transitórios: 4 passos sem convergir em 250 000 e corrente de pico do módulo 1 informada como
+  0,5 A – não investigado. `fraport_ahf_quadro.py` passou a usar `ahf_comum.py` (mesmas funções) e NÃO foi rodado de novo (o .pl4 da Fraport
+  não fica guardado no projeto).

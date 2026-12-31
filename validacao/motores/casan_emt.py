@@ -73,9 +73,14 @@ for k in "12":
         c.r("u" + k + f, "v" + k + f, CB[k][f][0])
         c.l("v" + k + f, "J" + f, CB[k][f][1])
 c.bloco("QTA", "BARRA CCM", "cabo", "Cabo QTA–CCM", ["R e X do estudo do PTW"])
+AHF = os.environ.get("COM_AHF", "")                                  # caminho do caso do ATP com filtro ativo (REQ-SIM-052)
+BT = "TB" if AHF else "BUS"
 for f in "ABC":
     c.r("J" + f, "j" + f, BR[f][0])
-    c.l("j" + f, "BUS" + f, BR[f][1])
+    c.l("j" + f, BT + f, BR[f][1])
+    if AHF:                                                          # medição da corrente da rede (o TC do filtro): shunt + indutor de leitura
+        c.r("TB" + f, "TC" + f, 1e-5)
+        c.l("TC" + f, "BUS" + f, 1e-9, nome="IG" + f)
 c.bloco("BARRA CCM", "", "capacitor", "Capacitância dos cabos", ["54 nF por fase"])
 for f in "ABC":
     c.c("BUS" + f, "", 54e-9)
@@ -94,13 +99,23 @@ for d in INV:
     at, am, an = PORT[int(d) - 1]
     emt.inversor6p(c, d, "BARRA CCM", cabo=(1.875e-6, 5.655e-4, None, None), rfi=(3e-6, 0.1e-6), Lcc=LCC, Rcc=LCC * w / 40, Ccc=RD.C_dc_uf_kw * 1e-6 * DRV["P"] / 1e3,
                    Rdes=69.459858 * (RD.V / 388.0) ** 2, Lm=LM, Rm=RM, E=EM, fe=FE, Vref=2 * _vpm, vmin=0.7 * 1.35 * RD.V, fc=2000.0, portadora=(at, am), angulo=an, notas=dict(cabo=["0,57 mΩ, 1,9 µH por fase"]))
+if AHF:                                                              # mesmo módulo de 150 A SiC da Fraport (filtro de saída medido no fabricante);
+    from fsen import emt_ahf                                         # alimentador do filtro: o da Fraport, PREMISSA (a CASAN não tem projeto do painel)
+    MODS = emt_ahf.montar(c, AHF, L1=0.25e-3, R1=3.1415926536e-3, Cf=10e-6, Rd=0.7, L2=0.05e-3, R2=6.2831853072e-4,
+                          cabo=(3.6946e-4, 1.1116031373e-6, 1.1339686265e-7, 4.0284382564e-3), Cdc=4700e-6, C_cabo=2.94e-9)
 if os.environ.get("SO_REDE"):
     raise SystemExit
 t0 = time.time()
-T, D, info = c.simular(tmax, dt, ["BUSA", "BUSB", "BUSC", "q1", "n1"], ["I%s%s" % (d, f) for d in INV for f in "ABC"],
-                       t_ini=tmax - 0.2001, passo_saida=max(1, int(round(4e-6 / dt))))
-print("nós", len(c.nos), info, "%.0f s" % (time.time() - t0), "Vcc médio %.1f V" % np.mean(D["q1"] - D["n1"]))
-r = {f: (emt.ordens(T, D["BUS" + f]), emt.ordens(T, sum(D["I%s%s" % (d, f)] for d in INV))) for f in "ABC"}
-ref = "C:/ATP/work/cabo_nativo/vf_c3.pl4"
-if os.path.exists(ref) and FUNDO and not ALT:
-    g = emt.comparar_pl4(ref, r)
+if AHF:
+    T, D, info = c.simular(tmax, dt, ["BUSA", "BUSB", "BUSC"], ["IG" + f for f in "ABC"] + ["IF" + f for f in "ABC"] + ["I%s%s" % (d, f) for d in INV for f in "ABC"],
+                           t_ini=tmax - 0.2001, passo_saida=max(1, int(round(4e-6 / dt))))
+    print("nós", len(c.nos), info, "%.0f s" % (time.time() - t0), "| Vcc módulo 1 %.1f V, ipk %.1f A" % (MODS[0].vdc, MODS[0].ipk))
+    r = {f: (emt.ordens(T, D["BUS" + f]), emt.ordens(T, D["IG" + f]), emt.ordens(T, D["IF" + f])) for f in "ABC"}
+else:
+    T, D, info = c.simular(tmax, dt, ["BUSA", "BUSB", "BUSC", "q1", "n1"], ["I%s%s" % (d, f) for d in INV for f in "ABC"],
+                           t_ini=tmax - 0.2001, passo_saida=max(1, int(round(4e-6 / dt))))
+    print("nós", len(c.nos), info, "%.0f s" % (time.time() - t0), "Vcc médio %.1f V" % np.mean(D["q1"] - D["n1"]))
+    r = {f: (emt.ordens(T, D["BUS" + f]), emt.ordens(T, sum(D["I%s%s" % (d, f)] for d in INV))) for f in "ABC"}
+    ref = "C:/ATP/work/cabo_nativo/vf_c3.pl4"
+    if os.path.exists(ref) and FUNDO and not ALT:
+        g = emt.comparar_pl4(ref, r)
