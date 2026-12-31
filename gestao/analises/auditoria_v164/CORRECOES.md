@@ -496,3 +496,16 @@ Com passo maior aparecem harmônicas que não existem (3ª, 5ª) e ruído de alt
   fator KT com 4 casas (saía "1.009" sem vírgula); frase do N+1 só quando há módulo reserva.
 - NÃO feito: rodar de novo `fraport_ahf_quadro.py` depois de passar a usar `ahf_comum.py`; os casos parciais da CASAN (até a 25ª, até a 13ª, IGBT)
   com o modelo de hoje; SVG; quadro com filtro dentro do pipeline do projeto.
+
+### Fraport: quadro com filtro refeito com as funções comuns e a trava (31/12/2026)
+
+- `validacao/motores/fraport_ahf_quadro.py` (agora sobre `ahf_comum.py`) rodado com o caso R do projeto de 30/12 21:32
+  (`C:/ATP/work/fsen_hf/AHF-1200A-380V_20261230_213241/R_1.atp`) e o resultado do ATPDraw pelo F2 (`C:/ATP/work/aud164/fraport_atpdraw2/R_1`,
+  deck igual ao do projeto, só muda a linha da data). Mesmo quadro de antes: DHT V 1,13 / 1,13 / 1,16 / 1,13 / 1,13 % e DHT I da rede
+  1,24 / 1,24 / 1,27 / 1,24 / 1,24 % (ATP, ATPDraw, Python de transitórios, matrizes, OpenDSS).
+- Trava: VERIFICADO NUMERICAMENTE. ATP x Python de transitórios: pior 41ª, fase C, 4,8 % (limite 5 %). ATP x matrizes: 5ª, fase B, -12,8 % em
+  relação ao valor da ordem, aceita pelo limite absoluto (0,015 % de V1 < 0,05 %) – a 5ª já é muito pequena com o filtro. Sem medição: não validado.
+- Diferença 1,03 x 1,13 % (rodada isolada x projeto) EXPLICADA: `caso_completo` calibra a carga do motor (`z_mot_fator`, aqui 0,965) antes do caso
+  com filtro; a rodada isolada chamava `rodar_caso` direto e ficava com o motor 3,6 % mais fraco (f.c.e.m. 7696 x 7976). Conferido pela diferença
+  dos dois decks: só mudam a impedância e a f.c.e.m. dos 4 motores. O número do projeto (1,13 %) é o correto; não havia defeito na plataforma.
+- Texto "x 240 mm²" de `painel_ativo.py:395`: é só o valor preliminar; `ativo_eletrico.py` (~552) grava por cima o cabo calculado. Não é defeito.
