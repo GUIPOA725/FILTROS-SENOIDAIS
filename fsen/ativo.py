@@ -186,6 +186,7 @@ class PedidoAtivo(TrafosParalelo):
     dist_qgbt_m: float = 20.0             # comprimento do alimentador QGBT → painel do filtro (m)
     dist_tc_m: float = 30.0               # comprimento do cabo dos TC (barramento do QGBT → bornes do painel) (m)
     bandeja_compartilhada: bool = True    # os alimentadores dos gabinetes na mesma bandeja (fator de agrupamento)
+    alimentador_secao_min_mm2: float = 0.0     # v1.64.0: seção mínima do alimentador escolhida pelo engenheiro (0 = a menor que passa)
     alimentador_sem_sobrecarga: bool = False   # v1.53.1 (REQ-ATV-036): cabo por Iz ≥ IB – os módulos limitam a própria corrente
     #                                            (IEC 60364-4-43 §433.3.1 b); o disjuntor do QGBT protege só contra curto
     # v1.47.0 – DOCUMENTO MESTRE: unifilar do cliente e dados de campo, cada valor com a sua FONTE (arquivo/página/foto);

@@ -408,6 +408,11 @@ def _fim(D, nsec, cli, pasta, nome_arq):
     _texto_par(t.find(qn("w:tr")).find(qn("w:tc")).find(qn("w:p")), f"DE ACORDO – {cli}")
     D.add(t)
     arq = os.path.join(pasta, nome_arq)
+    try:                                            # v1.64.0: título do arquivo = o desta proposta (o do modelo era de outro serviço)
+        D.d.core_properties.title = os.path.splitext(nome_arq)[0]
+        D.d.core_properties.subject = ""
+    except Exception:
+        pass
     D.d.save(arq)
     try:                                            # a proposta vai ao cliente em PDF (Word instalado ou LibreOffice)
         from .relatorio_final import _pdf
@@ -591,7 +596,7 @@ def gerar_ativo(ped, res, pn, pasta, cod, cat=None, figs=None):
     # --- 3. diagnóstico e solução
     D.h1("3.   Diagnóstico e solução")
     D.h2("3.1   Situação atual")
-    car = "; ".join(f"{c.get('qtd', 1)} × {n(c['kw'])} kW" for c in (getattr(ped, "cargas", None) or []))
+    car = "; ".join(f"{float(c.get('qtd', 1)):g} × {n(c['kw'])} kW" for c in (getattr(ped, "cargas", None) or []))
     D.p(f"Carga principal: {car or n(cg['P_kw']) + ' kW'} ({n(cg['P_kw'])} kW de projeto), alimentada em "
         f"{n(ped.tensao_v)} V / {n(ped.freq_hz)} Hz por transformador de {f'{ped.trafo_n} × ' if ped.trafo_n > 1 else ''}{n(ped.trafo_un_kva)} kVA. "
         f"Base do dimensionamento: {cg['origem']}.")
@@ -607,6 +612,12 @@ def gerar_ativo(ped, res, pn, pasta, cod, cat=None, figs=None):
                         "8 % (IEEE 519) / 10 % (PRODIST Mód. 8)"))
     if lin:
         D.tab("cab3", lin, cab=["Grandeza", "Antes", "Depois (previsto)", "Limite"], pesos=[2.2, 1, 1.2, 1.8])
+    _c0 = next((c_ for c_ in ((res.get("estudo_hf") or {}).get("casos") or []) if c_.get("id") == "R"), None)
+    if ahf and _c0 and _c0.get("sem") and _c0.get("com"):     # v1.64.0: o resultado da simulação aparece, com o que ele significa
+        D.p(f"Na simulação no domínio do tempo (ATP), com o filtro seguindo a referência sem atraso de medição, a distorção de "
+            f"tensão na barra vai de {n(_c0['sem']['THDv_%'], 1)} % para {n(_c0['com']['THDv_%'], 1)} % e a de corrente da rede de "
+            f"{n(_c0['sem']['THDi_rede_%'], 1)} % para {n(_c0['com']['THDi_rede_%'], 1)} %. Esse é o limite superior de desempenho; "
+            "os valores da tabela acima usam a distorção residual típica declarada pelo fabricante e são os adotados como previsão.")
     premissa = "PREMISSA" in str(cg.get("origem", "")) or bool(P.get("medicoes_existentes"))
     D.nota(("Pré-dimensionamento da Electric com o espectro típico da carga de projeto (PREMISSA) e simulação no domínio do "
             "tempo (ATP); confirmado pela campanha de medição e nova simulação (seção 3.3). " if premissa else

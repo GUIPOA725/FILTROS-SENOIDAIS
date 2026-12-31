@@ -189,7 +189,8 @@ def geometria(lay):
         pe = float(cb.get("pe") or sec / 2)
         D = _d_cabo(sec) / 1000
         Dpe = _d_cabo(pe) / 1000
-        larg_util = npar * 2 * D + (npar - 1) * D + 1.5 * Dpe + 0.04          # trifólios espaçados de Ø + PE + folgas
+        larg_util = 1.1 * (npar * 2 * D + (npar - 1) * D + (Dpe + D))   # v1.64.0: a MESMA conta do texto do pedido de instalação
+        #                                                                 (trifólio ≈ 2 Ø; 1 Ø entre trifólios; PE ao lado; + 10 %)
         W = next((w for w in LARG_LEITO if w >= larg_util), LARG_LEITO[-1])
         H = next((h for h in ALT_LEITO if h >= 1.87 * D + 0.004), ALT_LEITO[-1])
         feeders.append(dict(tag=r["tag"], sec=sec, npar=npar, pe=pe, D=D, Dpe=Dpe, W=W, H=H, R=max(0.30, k_raio * D), rota=r,

@@ -596,7 +596,8 @@ def projetar(ped, res):
             True, "NBR IEC 61439-1 §10.11 (Icc presumida > 10 kA: cálculo isolado não verifica) – exigido no RFQ da montadora", "ATENÇÃO")
     if not so_geral:                                # v1.49.7 (auditoria C1): só quando há disjuntor por módulo
         chk("Disjuntor de cada módulo", f"{dm[0]} A", f"{esc.get('disjuntor_fonte', '')}", True, m.get("fonte", "catálogo"), "INFO")
-    chk("Afastamentos na sala", "frente ≥ 1000 mm; trás ≥ 800 mm; acima ≥ 500 mm" if exaustao != "teto" else "frente ≥ 1000 mm; trás ≥ 100 mm",
+    chk("Afastamentos na sala", "frente ≥ {:.0f} mm; trás ≥ {:.0f} mm; acima ≥ {:.0f} mm".format(*[1000 * __import__("fsen.instalacao_local", fromlist=["_v"])._v(k)
+                                                                              for k in ("frente_m", "tras_m_acesso", "acima_m")]) if exaustao != "teto" else "frente ≥ 1000 mm; trás ≥ 100 mm",
         "saída de ar e manutenção", True, "frente: retirada dos módulos pela frente e manobra (NBR 5410 – passagens); trás: saída do ar quente e "
         "acesso aos barramentos; acima: PREMISSA (ar quente que sobe e acesso ao teto)", "INFO")
     if esc.get("n_sistemas", 1) > 1:
@@ -1138,6 +1139,9 @@ def lista_orcamento(ped, res, pn):
     c_man, c_rec = cabo_modulo(ped, m)
     c_rec = secao_ramal(ped, res, m) or c_rec          # v1.54.0 (banca 06 9.3): seção do ramal ESCOLHIDA pela memória elétrica
     pe_mod = next((x for x in BITOLAS if x >= (c_rec / 2 if c_rec > 35 else c_rec)), c_rec) if c_rec else 0
+    _pe_el = (((res or {}).get("eletrico") or {}).get("ramal") or {}).get("pe")     # v1.64.0: o PE da lista de compra é o da memória
+    if _pe_el:                                                                       # elétrica (adiabático), o mesmo do esquema e do executivo
+        pe_mod = int(_pe_el) if float(_pe_el) == int(_pe_el) else float(_pe_el)
     L_ramal = 1.0                                              # m por ramal barramento → módulo (estimado – medir no 2D)
     _L_f = _L_pe = None                                         # v1.53.2 (auditoria executivo): soma dos cortes da rota real do 3D
     try:

@@ -89,6 +89,10 @@ GLOSS = [
     ("Carga do TC", "CT burden"), ("carga do TC", "CT burden"), ("comprimento", "length"), ("Comprimento", "Length"),
     ("cabo", "cable"), ("Cabo", "Cable"), ("cabos", "cables"), ("Cabos", "Cables"), ("módulos", "modules"), ("Módulos", "Modules"),
     ("fornecimento do fabricante dos módulos", "supplied by the module manufacturer"),
+    ("dado do projeto", "project data"), ("furo quadrado", "square hole"), ("com abertura", "with opening"), ("abertura", "opening"),
+    ("maior individual", "highest individual"), ("faixas desenhadas", "drawn strips"), ("1 coluna", "1 column"),
+    ("de reserva, todos ligados", "spare, all running"),
+    ("mm de ar + chapa", "mm of air + sheet"), ("mm of ar + chapa", "mm of air + sheet"),
     ("N+1 ativo, todos ligados", "active N+1, all running"), ("N+1 ativo", "active N+1"), ("todos ligados", "all running"),
     ("Módulos redundantes", "Redundant modules"), ("redundante", "redundant"), ("necessários", "required"),
     ("módulo", "module"), ("Módulo", "Module"), ("reserva", "spare"), ("Reserva", "Spare"), ("painel", "panel"), ("Painel", "Panel"),
@@ -134,7 +138,7 @@ GLOSS = [
     ("módulo mestre", "master module"), ("mestre", "master"), ("escravo", "slave"), ("escravos", "slaves"),
     ("120 Ω nas 2 pontas", "120 Ω at both ends"), ("120 Ω nas pontas", "120 Ω at both ends"), ("nas pontas", "at both ends"),
     ("pontas", "ends"), ("compensam juntos", "compensate together"),
-    ("fornecimento Electric (não cotar)", "supplied by Electric Service (not to be quoted)"),
+    ("fornecimento Electric (não cotar)", "module manufacturer scope – item of this RFQ"),
     ("fornecimento Electric (módulos e IHM)", "supplied by Electric Service (modules and HMI)"),
     ("fornecimento Electric", "supplied by Electric Service"), ("(não cotar)", "(not to be quoted)"), ("não cotar", "not to be quoted"),
     ("fornecimento do fabricante do", "supplied by the manufacturer"), ("fornecimento", "supply"),
@@ -250,6 +254,12 @@ _NEUTRO = [   # frases conhecidas → texto genérico (EN e PT que sobra sem tra
      r"ABB −3[.,]5 %/°C; AccuSine −2 %/°C", r"active-filter manufacturers' manuals: \1, then −3 %/°C up to 50 °C (used; published values −2 to −3.5 %/°C)"),
     (r"assumption \(Sinexcel states (\d+) °C\)", r"assumption (typical published IGBT limit \1 °C)"),
     (r"min\. 3 % AC reactor or DC choke on all loads \(AccuSine\); “AC coils” on diode loads \(Danfoss AAF\)",
+     "min. 3 % AC reactor or DC choke on all loads; “AC coils” on diode-rectifier loads (active-filter manufacturers' manuals)"),
+    (r"Manuais de instalação de filtros ativos de mercado \(dois produtos\) – mínimo 3 % de reator CA ou indutor CC nas cargas\.",
+     "Active-filter installation manuals (two market products) – minimum 3 % AC reactor or DC choke on the loads."),
+    (r"Instruções de operação de filtro ativo de mercado – bobinas CA nas cargas com retificador a diodos\.",
+     "Active-filter operating instructions (market product) – AC coils on diode-rectifier loads."),
+    (r"mín\. 3 % de reator CA ou CC em todas as cargas; “bobinas CA” nas cargas a diodo \(manuais de filtros ativos de mercado\)",
      "min. 3 % AC reactor or DC choke on all loads; “AC coils” on diode-rectifier loads (active-filter manufacturers' manuals)"),
     (r"Schneider Electric, AccuSine PCSn Installation Manual PHA57270-03, p\. 14; AccuSine PCS\+ NHA41798-02, p\. 14\.",
      "Active-filter installation manuals (two market products) – minimum 3 % AC reactor or DC choke on the loads."),
@@ -655,9 +665,9 @@ def campo(ped, res, pn, lang):
         (T(lang, "Potência de curto-circuito no primário", "Primary short-circuit power"),
          _v(lang, rd.get("scc_mva") or getattr(ped, "scc_rede_mva", 0), "{:g}", "MVA") if (rd.get("scc_mva") or ped.scc_rede_mva)
          else T(lang, "não informada – barramento infinito: conservador para o curto (disjuntores); para a IEEE 519 dá a maior Isc/IL – "
-                      "faixa de TDD 8 % adotada por decisão de engenharia até o dado da concessionária (ponto de espera)",
+                      "no dimensionamento vale a classe de TDD mais severa até o dado da concessionária (ponto de espera)",
                       "not provided – infinite bus: conservative for short-circuit (breakers); for IEEE 519 it gives the highest Isc/IL – "
-                      "8 % TDD range adopted as an engineering decision until the utility data (hold point)"), F("rede.scc_mva", F("scc_rede_mva"))),
+                      "the design uses the most severe TDD class until the utility data (hold point)"), F("rede.scc_mva", F("scc_rede_mva"))),
     ]))
     secs.append((T(lang, "Transformador", "Transformer"), [
         (T(lang, "Identificação", "Tag"), _v(lang, tr.get("tag")), F("trafo.tag")),
@@ -1037,8 +1047,8 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                      ParagraphStyle("c2", parent=sH2, fontSize=12)), Spacer(1, 6 * mm)]
     capa = [[T(L, "Cliente", "Client"), ped.cliente or "–"], [T(L, "Projeto / local", "Project / site"), ped.projeto or "–"],
             [T(L, "Documento nº", "Document no."), f"MDD-{cod}"], [T(L, "Revisão", "Revision"), f"0 – {hoje:%Y-%m-%d}"],
-            [T(L, "Idioma", "Language"), T(L, "Português (versão de referência no Brasil; a versão em inglês tem o mesmo conteúdo)",
-                                             "English (master for manufacturers abroad; the Portuguese version has the same content)")],
+            [T(L, "Idioma", "Language"), T(L, "Português (versão interna de referência; ao fabricante vai a versão em inglês, sem os dados internos)",
+                                             "English (version for the module manufacturer)")],
             [T(L, "Gerado por", "Generated by"), f"Plataforma FSEN v{versao} – Electric Service / Electric Consultoria"],
             [T(L, "Status", "Status"), T(L, "Para análise – a fabricação começa depois de acertados os pontos em aberto (seção 13)",
                                           "For your review – manufacturing starts once the open points (section 13) are agreed")]]
@@ -1049,8 +1059,8 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
                   [["0", f"{hoje:%Y-%m-%d}", T(L, "Emissão para análise do fabricante e da montadora", "Issued for manufacturer and assembler review"),
                     "Electric", "", ""]], [12, 22, 70, 22, 22, 22]))
     st.append(Spacer(1, 6 * mm))
-    st.append(P(T(L, "Este é o documento mestre do filtro: fabricante dos módulos, montadora local e cliente trabalham sobre este mesmo "
-                     "documento, para que todos partam dos mesmos dados. Se outro documento mostrar um valor diferente, esclarecemos juntos, "
+    st.append(P(T(L, "Este é o documento mestre do filtro, de uso interno da Electric e base da consulta ao fabricante dos módulos. A montadora e a "
+                     "instaladora recebem pacotes próprios (pastas 04 e 07), sem a identificação do fabricante dos módulos. Se outro documento mostrar um valor diferente, esclarecemos juntos, "
                      "por escrito. Cada valor tem a fonte declarada (seção 14); o que ainda não tem fonte aparece como PREMISSA e os pontos em "
                      "aberto estão na seção 13.",
                   "This is the master document of the filter: the module manufacturer, the local assembler and the client work from this same "
@@ -1144,8 +1154,9 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
            [T(L, "Poeira / condensação", "Dust / condensation"), f"{traduzir(ped.poeira, L)} / " + (T(L, "sim", "yes") if ped.umidade_condensacao else T(L, "não", "no"))],
            [T(L, "Grau de proteção do painel", "Panel degree of protection"), traduzir(pn.get("ip", "IP20/21"), L)],
            [T(L, "Entrada de cabos", "Cable entry"), T(L, "por baixo", "bottom") if ped.entrada_cabos == "baixo" else T(L, "por cima", "top")],
-           [T(L, "Afastamentos mínimos", "Minimum clearances"), T(L, "frente ≥ 1000 mm, trás ≥ 800 mm, acima ≥ 500 mm (ar e retirada de módulo)",
-                                                                   "front ≥ 1000 mm, rear ≥ 800 mm, above ≥ 500 mm (air and module removal)")]]
+           [T(L, "Afastamentos mínimos", "Minimum clearances"), T(L, "frente ≥ {:.0f} mm, trás ≥ {:.0f} mm, acima ≥ {:.0f} mm (ar e retirada de módulo)",
+                                                                   "front ≥ {:.0f} mm, rear ≥ {:.0f} mm, above ≥ {:.0f} mm (air and module removal)").format(
+               *[1000 * __import__("fsen.instalacao_local", fromlist=["_v"])._v(k) for k in ("frente_m", "tras_m_acesso", "acima_m")])]]
     st.append(tab([T(L, "Grandeza", "Parameter"), T(L, "Valor", "Value")], loc, [80, 90]))
     req = dict(getattr(ped, "requisitos_cliente", {}) or {})
     if req:
@@ -1199,7 +1210,7 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
     st.append(P(T(L, "5. Medições de campo", "5. Design current spectrum" if _so_proj else "5. Field measurements"), sH1))
     if not um and not _so_proj:
         st.append(P(T(L, "A medição de campo NÃO foi usada neste projeto: a base da carga são os dados de placa (lista de cargas e "
-                         "tipo de conversor). Motivo: ", "The field measurement was NOT used in this design: the load basis is the "
+                         "tipo de conversor).", "The field measurement was NOT used in this design: the load basis is the "
                          "nameplate data (load list and converter type).")
                     + (" " + T(L, "Motivo: ", "") + traduzir((ped.origem_dados or {}).get("base_carga", ""), L) if L != "en" else ""), sN))
         if L != "en":                              # v1.53.1 (auditoria 2, achado 18): nova medição é assunto do cliente
@@ -1292,7 +1303,8 @@ def gerar(ped, res, pn, pasta, cod, arqs, versao, lang="en", log=print, desenhos
           [T(L, "Corrente de compensação requerida", "Required compensation current"),
            f"{nec.get('I_req', 0):.0f} A × {T(L, 'margem', 'margin')} {ped.margem:g} = {nec.get('I_proj', 0):.0f} A"],
           [T(L, "Seleção proposta", "Proposed selection"), f"{esc.get('n', 0)} × {mod.get('modelo', '')} ({esc.get('n_necessario', 0)} + "
-           f"{esc.get('n_reserva', 0)} {T(L, 'redundante, N+1 ativo, todos ligados', 'redundant, active N+1, all running')}) = "
+           f"{esc.get('n_reserva', 0)} " + (T(L, 'redundante, N+1 ativo, todos ligados', 'redundant, active N+1, all running') if esc.get('n_reserva')
+                                         else T(L, 'de reserva, todos ligados', 'spare, all running')) + ") = "
            f"{esc.get('I_total', 0):.0f} A {T(L, 'nominal', 'rated')}, {esc.get('n_sistemas', 1)} "
            + (T(L, "sistema", "system") if int(esc.get("n_sistemas", 1) or 1) == 1 else T(L, "sistemas", "systems"))],
           [T(L, "Posição dos TC", "CT position"), traduzir(tcd.get("local", ""), L)],
@@ -1666,7 +1678,27 @@ def virgula_pt(t):
     normas (IEC 61000-2-2), seções (§10.10), códigos com hífen/barra (150-0.4) e datas ficam como estão."""
     if not isinstance(t, str) or "." not in t:
         return t
-    return _DEC_PT.sub(lambda m: m.group(0) if (_REF_PT.search(t[max(0, m.start() - 14):m.start()]) or (m.group(0) in ("8.8", "10.9", "12.9") and re.search(r"class[e]?\s*$", t[max(0, m.start() - 8):m.start()], re.I))) else f"{m[1]},{m[2]}", t)
+    def _fica(m):
+        a, d = t[:m.start()], t[m.end():]
+        return bool(_REF_PT.search(a[-14:]) or (m.group(0) in ("8.8", "10.9", "12.9") and re.search(r"class[e]?\s*$", a[-8:], re.I))
+                    or (re.fullmatch(r"(?:\s|<[^>]*>)*", a) and re.match(r"\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]", d))      # título de seção
+                    or re.search(r"(?:\bver|\bGB|§[\d.]+\s*[–-])\s*$", a) or "Micrologic" in a[-28:]
+                    or (len(m[2]) == 3 and m[1] != "0" and re.match(r" (?:BTU|m³/h)", d)))                # milhar
+    return _DEC_PT.sub(lambda m: m.group(0) if _fica(m) else f"{m[1]},{m[2]}", t)
+
+
+def virgula_txt(t):
+    """v1.64.0: vírgula decimal em texto corrido PT (RESUMO.md, memorial, consulta) – como virgula_pt, mas o milhar com ponto
+    ('1.600 kW', '2.498 m³/h') fica: 3 casas depois do ponto com parte inteira diferente de 0 é milhar."""
+    if not isinstance(t, str) or "." not in t:
+        return t
+    return "\n".join(_DEC_PT.sub(lambda m: m.group(0) if ((len(m[2]) == 3 and m[1] != "0") or re.search(r"\bGB\s*$", m.string[:m.start()])) else f"{m[1]},{m[2]}", virgula_pt_milhar(x)) for x in t.split("\n"))
+
+
+def virgula_pt_milhar(x):
+    """Protege o milhar ('1.600') antes de virgula_pt e devolve com o ponto."""
+    p = re.sub(r"(?<![\d.,])([1-9]\d{0,2})\.(\d{3})(?![\d])", "\\1\uE0FF\\2", x)
+    return virgula_pt(p).replace("\uE0FF", ".")
 
 
 # números de seção/item/tabela/figura/norma ficam com ponto ("seção 3.5", "NBR 5410 6.2", "tab. B.52")
@@ -1835,9 +1867,9 @@ def base_tecnica(ped, res, L, T, P, tab, sH2=None):
         (T(L, "Entrada dos inversores (reator CA / indutor CC)", "Drive input (AC reactor / DC choke)"), T(L, "simulado: sem reator CA, reator CC 3 %",
          "simulated: no AC reactor, 3 % DC choke"), T(L, "plaqueta e manual do inversor – a confirmar em campo; CONDIÇÃO de fornecimento: "
          "reator ≥ 3 % (CA ou CC) em cada inversor", "drive nameplate and manual – to be confirmed on site; supply CONDITION: reactor ≥ 3 % "
-         "(AC or DC) on every drive"), PR, T(L, "caso sem nenhum reator NÃO está neste relatório (rodada preliminar saturou o filtro) – por isso o reator ≥ 3 % é condição; "
+         "(AC or DC) on every drive"), PR, T(L, "sem nenhum reator o filtro satura (caso \"inversores sem reator\" do estudo ATP) – por isso o reator ≥ 3 % é condição; "
               "reator maior só reduz a necessidade",
-         "the no-reactor case is NOT in this report (a preliminary run saturated the filter) – hence the ≥ 3 % reactor is a condition; a "
+         "with no reactor at all the filter saturates (case \"drives without reactor\" of the ATP study) – hence the ≥ 3 % reactor is a condition; a "
          "larger reactor only reduces the need")),
         (T(L, "Base de carga", "Load basis"), T(L, "dados de placa (medição de campo descartada)", "nameplate data (load list and converter type)"),
          T(L, "seção 5: inconsistências físicas da medição registradas", "section 5 (design by nameplate data)"), D,      # v1.53.1 achado 18

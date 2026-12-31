@@ -298,7 +298,7 @@ def _queda(I_B, espectro, Rdc, X, secao, f1, V, cosphi, npar=1):
 
 
 def cabo_campo(I_B, In_prot, L_m, V, T_amb, espectro, f1, n_circ_bandeja=1, dU_max=2.0, cosphi=0.2, Ik_ka=0.0, t_cc_s=T_CURTO_S,
-               kp_cc=1.0, i2t_a2s=0.0, suporte=None):
+               kp_cc=1.0, i2t_a2s=0.0, suporte=None, s_min=0.0):
     """Alimentador QGBT → gabinete: menor (n paralelos × seção ≤ 240) que passa em TODOS os critérios.
     v1.54.0 (banca H6 / cabos): curto com I²t = Ik²·(m+n)·t (κ do ponto, kp_cc) ou I²t de catálogo (i2t_a2s), SEM dividir pelos
     condutores em paralelo (IEC 60364-4-43 §434.4: a falta num condutor é alimentada pelos dois lados); kh com proximidade; FCA pelo
@@ -308,7 +308,7 @@ def cabo_campo(I_B, In_prot, L_m, V, T_amb, espectro, f1, n_circ_bandeja=1, dU_m
     for npar in range(1, 7):
         fca = _fca(npar * n_circ_bandeja, suporte)
         for s in SECOES:
-            if s > 240:
+            if s > 240 or s < s_min:               # v1.64.0: s_min = seção mínima escolhida pelo engenheiro
                 continue
             kh = fator_harmonicas(s, espectro, f1)
             Iz = npar * IZ_F_TRIFOLIO[s] * fct * fca / kh
@@ -545,7 +545,7 @@ def calcular(ped, res, pn):
         _sso = bool(getattr(ped, "alimentador_sem_sobrecarga", False))      # v1.53.1 (REQ-ATV-036)
         I_cabo = I_B if _sso else max(In_g, Ir_qgbt)
         c = cabo_campo(I_B, I_cabo, L, V, max(T_sala, 30), esp, f1, n_circ, Ik_ka=Ik, t_cc_s=t_feed, kp_cc=kp, i2t_a2s=i2t_qgbt,
-                       suporte=suporte)
+                       suporte=suporte, s_min=float(getattr(ped, "alimentador_secao_min_mm2", 0) or 0))
         if c["Iz"] > 0:                               # v1.50.0 (auditoria): desenhos e lista usam o cabo DESTA memória (fonte única)
             _al = pn.setdefault("protecao", {}).setdefault("alimentacao", {})
             _n_al = int(_al.get("n_alimentadores", 1) or 1)
@@ -940,7 +940,7 @@ def curto_geral_unico(ped, pn, gabs, kp, In_mod, s_mod, it, Ik_min_ka=None, Ik1_
     _livre = a * 1000 - e - FERRAGEM_DERIV_MM           # v1.53.2 (REQ-PNL-035): derivação aparafusada cabe entre as fases?
     it(G, "Barramento: derivação aparafusada entre as fases", f"{_livre:.0f} mm de ar da ferragem à outra fase (mínimo {DIST_ISOL_MM:g} mm)",
        f"fases a {a * 1000:.0f} mm − barra {e:g} mm − ferragem {FERRAGEM_DERIV_MM:g} mm (ponta do pino M8 × 25 prensado de cabeça "
-       f"embutida; terminal + porca flangeada M8 = 12 mm); as 2 derivações que dividem o mesmo vão ficam desniveladas 35 mm – nunca frente a frente; palma do terminal "
+       f"embutida; terminal + arruela cônica DIN 6796 + porca sextavada M8 ≈ 13 mm); as 2 derivações que dividem o mesmo vão ficam desniveladas 35 mm – nunca frente a frente; palma do terminal "
        "≤ 4 mm PREMISSA (conferir o terminal comprado); só vale com a barra em regime elástico (sem flecha residual)",
        "NBR IEC 61439-1 §8.3.2 e tab. 1 (Uimp 8 kV)", _livre >= DIST_ISOL_MM)
     it(G, "Barramento: esforço eletrodinâmico", f"σ {sig / 1e6:.0f} N/mm² ≤ Rp0,2 {RP02_CU:g} N/mm² (regime elástico; limite da norma "

@@ -1809,11 +1809,13 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Transformador", f"{r.S_tr / 1e3:.0f} kVA, Z = {r.z_pct:g} %, X/R = {r.xr_tr:g}",
          ("Z PREMISSA (placa não recebida; tolerância ±10 %)" if _zp(ped) else "Z da placa")
          + "; X/R PREMISSA típica – o mesmo do cálculo de curto"),
-        ("Rede a montante", (f"Scc {r.scc_mva:g} MVA no primário (R = 0,1·X)" if r.scc_mva else "barramento infinito (Scc não informada)"),
-         "dado do projeto" if r.scc_mva else "PREMISSA – lado otimista para a IEEE 519 (Isc/IL maior) e para a distorção de tensão; pedir a Scc à concessionária"),
+        ("Rede a montante", (f"Scc {r.scc_mva:g} MVA no primário (R = 0,1·X)" if r.scc_mva else "barramento infinito (Scc não informada)")
+         + ("" if getattr(ped, "scc_rede_mva", 0) else " – barramento infinito: Scc não informada"),
+         "dado do projeto" if (r.scc_mva and getattr(ped, "scc_rede_mva", 0)) else "PREMISSA – lado otimista para a IEEE 519 (Isc/IL maior) e para a distorção de tensão; pedir a Scc à concessionária"),
         ("Transformador no ATP", (f"componente saturável pronto do ATP, ligação {r.trafo_lig}, MT {r.V_mt / 1e3:g} kV".replace(".", ",") if r.trafo_modelo == "nativo"
                                   else "dispersão R-L por fase, referida à BT"),
-         "placa do cliente (potência, Z); corrente a vazio, perdas a vazio e curva B-H são PREMISSA quando não informadas"),
+         ("potência do projeto; Z PREMISSA (placa não recebida)" if _zp(ped) else "placa do cliente (potência, Z)")
+         + "; corrente a vazio, perdas a vazio e curva B-H são PREMISSA quando não informadas"),
         ("Capacitâncias da rede", f"alta-baixa do trafo {r.C_tr_ab * 1e9 if r.trafo_modelo == 'nativo' else 0:g} nF; barramento e disjuntores {r.C_barra_nf:g} nF por fase".replace(".", ","),
          "PREMISSA de ordem de grandeza; trocar pelo ensaio do trafo e pelo catálogo do painel"),
         ("Capacitância do trafo (BT)", f"{r.C_tr * 1e9:.0f} nF por fase à terra; {r.C_tr_serie * 1e9:g} nF série do enrolamento",
@@ -1831,10 +1833,10 @@ def premissas(ped, res, cat_fab=None) -> Dict[str, Any]:
         ("Barramento CC dos inversores", f"{r.C_dc_uf_kw:g} µF/kW",
          f"manual do inversor: {_fd}" if dr["cdc_uf_kw"] else "PREMISSA calibrada em barra firme contra a literatura (ver 3.1) – confirmar no manual do inversor"),
         ("Indutor CC no modelo", "equivalente CC = 2 × L por fase do lado CA (Ldc = 2·Lac)",
-         "PREMISSA – aproximação usual sem fonte citada; o espectro depende de Ldc e do capacitor CC juntos (ver casos P0/Rd)"),
+         "PREMISSA – aproximação usual sem fonte citada; o espectro depende de Ldc e do capacitor CC juntos"),
         ("Capacitores EMC (X) de cada inversor", f"{r.Cx_uf:g} µF por fase", f"manual do inversor: {_fd}" if dr["cx_uf"] else "premissa – manual do inversor (filtro RFI)"),
         ("Filtro ativo", (f"{n_tot} × {md.get('modelo')} instalados: {n_at} ligados ({n_at * r.I_mod:.0f} A) e {n_desl} desligados (reserva fria)"
-                          if n_desl else f"{n_tot} × {md.get('modelo')} instalados e ligados ({n_at * r.I_mod:.0f} A) – N+1 ativo, todos dividem a carga"),
+                          if n_desl else f"{n_tot} × {md.get('modelo')} instalados e ligados ({n_at * r.I_mod:.0f} A) – todos dividem a carga"),
          "escolha do engenheiro" if (int(getattr(ped, "n_modulos_total", 0) or 0) or n_desl) else "dimensionamento da plataforma"),
         ("Frequência de chaveamento", f"{r.fs / 1e3:g} kHz", "catálogo" if fs_cat else "premissa – fabricante não publica"),
         ("Filtro de saída do módulo", f"L1 {r.L1_mod * 1e6:.0f} µH, C {r.C_mod * 1e6:.0f} µF + {r.Rd_mod:g} Ω, L2 {r.L2_mod * 1e6:.0f} µH",
@@ -2778,8 +2780,8 @@ def conclusoes(est, lang="pt") -> List[str]:
     for c in est["casos"]:                              # v1.64.0: regime e saturação da modulação (nível completo), em todos os casos
         nm = c["nome"] if lang == "pt" else c["nome_en"]
         if c.get("regime") and not c["regime"].get("ok", True):
-            out.append(T(lang, f"✖ {nm}: a simulação NÃO chegou ao regime permanente – o resultado deste caso não pode ser usado.",
-                         f"✖ {nm}: the simulation did NOT reach steady state – the result of this case must not be used."))
+            out.append(T(lang, f"✖ {nm}: a simulação não chegou ao regime permanente no tempo simulado – os números deste caso são só indicativos.",
+                         f"✖ {nm}: the simulation did not reach steady state within the simulated time – the figures of this case are indicative only."))
         _ms = (c.get("conferencias") or {}).get("modulacao_saturada_pct") or 0.0
         if _ms >= 5:
             out.append(T(lang, f"✖ {nm}: tensão do conversor no limite em {_ms:.0f} % do tempo – resultado sensível à tensão CC e ao indutor do "
@@ -2803,12 +2805,12 @@ def conclusoes(est, lang="pt") -> List[str]:
         elif c["com"]["THDi_rede_%"] > alvo:
             out.append(T(lang, f"✖ {nm}: o AHF tem capacidade ({c['I_nec']:.0f} A de {c['cap']:.0f} A), mas entrega só "
                                f"{c['com'].get('I AHF saída (A rms)', 0):.0f} A eficaz e a THDi da rede fica {c['com']['THDi_rede_%']:.1f} % "
-                               f"(meta {alvo:g} %): os pulsos estreitos dos retificadores SEM reator têm di/dt maior do que o conversor "
-                               "consegue seguir.",
+                               f"(meta {alvo:g} %): o conversor não consegue seguir a referência nas comutações dos retificadores (di/dt da corrente e "
+                               "limite de tensão do conversor).",
                          f"✖ {nm}: the AHF has the capacity ({c['I_nec']:.0f} A of {c['cap']:.0f} A) but only delivers "
                          f"{c['com'].get('I AHF saída (A rms)', 0):.0f} A rms and grid THDi stays at {c['com']['THDi_rede_%']:.1f} % "
-                         f"(target {alvo:g} %): the narrow current pulses of rectifiers WITHOUT reactors have a higher di/dt than the "
-                         "converter can follow."))
+                         f"(target {alvo:g} %): the converter cannot follow the reference at the rectifier commutations (current di/dt and "
+                         "converter voltage limit)."))
         else:
             out.append(T(lang, f"✔ {nm}: AHF precisa de {c['I_nec']:.0f} A de {c['cap']:.0f} A (folga {sobra:.0f} A, sem margem); THDi da rede "
                                f"{c['sem']['THDi_rede_%']:.1f} % → {c['com']['THDi_rede_%']:.1f} % ({'modelo completo' if c['r'].modelo_ahf == 'completo' else 'AHF ideal'}); THDv {c['sem']['THDv_%']:.1f} % → {c['com']['THDv_%']:.1f} %.",
@@ -3342,8 +3344,9 @@ REFERENCIAS = [
     "Siemens, Harmonics in power systems – whitepaper, tab. 4.1 (6 pulsos 480 V, SCR 20–50).",
     "ABB, Harmonics in HVAC applications – application guide rev. A, p. 8–9.",
     "Danfoss, VLT HVAC Drive FC102 355–1400 kW Design Guide MG16C322, §5.1.11 e tab. 10.45.",
-    "Schneider Electric, AccuSine PCSn Installation Manual PHA57270-03, p. 14; AccuSine PCS+ NHA41798-02, p. 14.",
-    "Danfoss, VLT Active Filter AAF006 Operating Instructions MG90V302, p. 4–5.",
+    # fontes (não impressas: documento vai ao fabricante dos módulos): AccuSine PCSn PHA57270-03 p. 14, PCS+ NHA41798-02 p. 14; AAF006 MG90V302 p. 4–5
+    "Manuais de instalação de filtros ativos de mercado (dois produtos) – mínimo 3 % de reator CA ou indutor CC nas cargas.",
+    "Instruções de operação de filtro ativo de mercado – bobinas CA nas cargas com retificador a diodos.",
     "Schneider Electric, Altivar Process ATV600 Programming Manual EAV64318 (frequência de chaveamento SFR).",
     "IEC 61000-2-2:2002/AMD1:2017 – níveis de compatibilidade 2–9 kHz (tab. 2).",
     "Hoevenaars, Farbis, McGraw – Active Harmonic Mitigation: What the Manufacturers Don't Tell You, IEEE IA Magazine, 2020.",
@@ -3442,10 +3445,10 @@ def validacao(est, lang, Paragraph, sN, sS, sH1, sH2, tab):
                     f"M0 {cs['M0']['sem'].get('I5_inv_A', 0):.0f} A · M3 {cs['M3']['sem'].get('I5_inv_A', 0):.0f} A" if "M3" in cs else "–",
                     T(lang, "medição de campo", "field measurement")])
     lin += [[T(lang, "Reator nos inversores com AHF", "Drive reactors with an AHF"),
-             T(lang, "mín. 3 % de reator CA ou CC em todas as cargas (AccuSine); “bobinas CA” nas cargas a diodo (Danfoss AAF)",
-               "min. 3 % AC reactor or DC choke on all loads (AccuSine); “AC coils” on diode loads (Danfoss AAF)"),
+             T(lang, "mín. 3 % de reator CA ou CC em todas as cargas; “bobinas CA” nas cargas a diodo (manuais de filtros ativos de mercado)",
+               "min. 3 % AC reactor or DC choke on all loads; “AC coils” on diode-rectifier loads (active-filter manufacturers' manuals)"),
              T(lang, "M0: AHF limitado pelo di/dt", "M0: AHF limited by di/dt") if tem_m else
-             T(lang, "P0 × P3: ver conclusões (capacidade e di/dt)", "P0 × P3: see conclusions (capacity and di/dt)"), "[4] [5]"],
+             T(lang, "caso sem reator: ver conclusões (capacidade e di/dt)", "no-reactor case: see conclusions (capacity and di/dt)"), "[4] [5]"],
             [T(lang, "Chaveamento de inversores grandes", "Large-drive switching frequency"),
              "1,5–2 kHz (Danfoss FC102 355–1400 kW); 2,5/4 kHz (ATV600)" if lang == "pt" else "1.5–2 kHz (Danfoss FC102 355–1400 kW); 2.5/4 kHz (ATV600)",
              " / ".join(sorted({f"{c_['r'].fsw_inv / 1e3:g} kHz" for c_ in est["casos"] if getattr(c_["r"], "fsw_inv", 0)}))
@@ -3492,7 +3495,7 @@ def conferencia_modelo(est, lang, Paragraph, sS, sH2, tab):
             f"independente da plataforma: desvio máximo {v['desvio_max']:.1f} %, mediana ".replace(".", ",")
             + f"{v['desvio_med']:.2f}".replace(".", ",") + " %. "
             + ("Os dois caminhos concordam: o deck representa o circuito pretendido." if v["desvio_max"] <= 5 else
-               "ATENÇÃO: desvio acima de 5 % – revisar o deck antes de usar os números de alta frequência."),
+               "ATENÇÃO: desvio acima de 5 % em parte da faixa – os números de alta frequência valem como ordem de grandeza, não como valor de projeto."),
             f"Bus impedance measured IN ATP (same study deck, linear network, source shorted, current injected at "
             f"{len(v['f'])} frequencies from {v['f'][0]:.0f} Hz to {v['f'][-1] / 1e3:.0f} kHz) compared with the platform's independent "
             f"analytical calculation: maximum deviation {v['desvio_max']:.1f} %, median {v['desvio_med']:.2f} %. "

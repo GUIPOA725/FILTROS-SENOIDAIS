@@ -100,9 +100,10 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
              ("Quantidade em paralelo", f"{esc['n']} (máx. {esc['nmax']})"),
              ("Corrente instalada", f"{_f(esc['I_total'], 0)} A ({_f(esc['kvar_total'], 0)} kvar) – derating {_f(esc['derating'] * 100, 0)} %"),
              ("Folga sobre o necessário com margem", f"{_f(esc['sobra_pct'], 0)} %"),
-             ("Perdas totais", f"{_f(esc['perdas_kw'], 2)} kW → ventilação ≈ {_f(esc['vazao_m3h'], 0)} m³/h (ΔT 10 K)"),
-             ("Proteção por módulo", f"disjuntor {esc['disjuntor_a']} A ({esc.get('disjuntor_fonte', '')})"
-                                     + (f", cabo {esc['modulo']['cabo_mm2']} mm²" if esc["modulo"].get("cabo_mm2") else "")),
+             ("Perdas dos módulos (catálogo)", f"{_f(esc['perdas_kw'], 2)} kW – perdas e vazão de ar do painel montado: seção 9"),
+             ("Proteção e cabo por módulo (catálogo)", f"disjuntor {esc['disjuntor_a']} A ({esc.get('disjuntor_fonte', '')})"
+                 + (f", cabo {esc['modulo']['cabo_mm2']} mm²" if esc["modulo"].get("cabo_mm2") else "")
+                 + " – o adotado neste painel (com ou sem disjuntor por módulo, seção do ramal) está na seção 9"),
              ("Fonte dos dados", m.get("fonte", "catálogo"))], ["Item", "Valor"])
         for n in esc["notas_derating"]:
             d.add_paragraph(n, style="List Bullet")
@@ -141,6 +142,11 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
     d.add_heading("12. Conferência entre motores de cálculo", 1)
     for _t in _MT.texto_selo(_MT.selo(os.path.dirname(os.path.dirname(os.path.abspath(arq))))):
         d.add_paragraph(_t)
+    from .doc_mestre import virgula_txt as _vt        # v1.64.0: memorial em PT com vírgula decimal
+    for _p in list(d.paragraphs) + [p_ for tb_ in d.tables for r_ in tb_.rows for c_ in r_.cells for p_ in c_.paragraphs]:
+        for _r in _p.runs:
+            if "." in _r.text:
+                _r.text = _vt(_r.text)
     d.save(arq)
     return arq
 
@@ -977,9 +983,9 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
                  "Your SiC Edge brochure (p. 3) states more than eight 150 A units in one 800 × 800 × 2200 cabinet: please confirm the "
                  "maximum per cabinet and per HMI for this model.")] if sic else []),      # v1.53.1 (achado 31): lista única A/B
             *([L("Com os TCs ligados só ao módulo mestre, o que acontece se o módulo mestre falhar – outro módulo assume como mestre "
-                 "automaticamente, ou os demais param? Isso define se a nossa redundância N+1 é efetiva.",
+                 "automaticamente, ou os demais param?",
                  "With the CTs connected only to the master module, what happens if the master module fails – does another module take "
-                 "over as master automatically, or do the other modules stop? This defines whether our N+1 redundancy is effective.")]
+                 "over as master automatically, or do the other modules stop?")]
               if sic else []),                                                        # v1.53.1 (REQ-ATV-035): parte A (cotação)
             L(f"Sistema {ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios}: por favor, confirmem o ajuste do módulo para este sistema.",
               f"{ped.tensao_v:g} V {ped.freq_hz:g} Hz {ped.fios} system: please confirm the module setting for this system.")]))
@@ -1027,8 +1033,8 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
               "reactor, the current requested from the filter was above its capacity; therefore we adopted a reactor ≥ 3 % as a condition."),
             L("Experiência de vocês com inversores com filtro RFI (capacitores X/Y) na mesma barra.",
               "Your experience with drives fitted with RFI filters (X/Y capacitors) on the same bus."),
-            L("Com um módulo em falha, os demais continuam compensando (redundância N+1), com a corrente dividida igualmente?",
-              "With one module failed, do the others keep compensating (N+1 redundancy), sharing the current equally?")]))
+            L("Com um módulo em falha, os demais continuam compensando, com a corrente dividida igualmente?",
+              "With one module failed, do the others keep compensating, sharing the current equally?")]))
         if sic:
             _tcq = [L(f"Pelo comparativo de vocês, um único jogo de 3 TCs ({tc_rel}, classe {tc.get('classe', '')}) do lado da rede, ligado "
                       "só ao módulo mestre, atende a todos os módulos. Poderiam nos informar a carga (VA) da entrada de TC do mestre, a classe "
@@ -1135,7 +1141,7 @@ def consulta_fabricante(ped, res, pn, pasta, cod, cat):
     with open(arq, "w", encoding="utf-8") as fh:
         fh.write(texto("en"))
     with open(os.path.join(pasta, f"Consulta_Fabricante_{cod}.txt"), "w", encoding="utf-8") as fh:
-        fh.write("Consulta ao fabricante – versão em português (o e-mail em inglês está no pacote EN_English)\n\n" + texto("pt"))
+        fh.write(__import__("fsen.doc_mestre", fromlist=["virgula_txt"]).virgula_txt(texto("pt")))
     return arq
 
 
@@ -1554,7 +1560,7 @@ def _gerar(ped, res, pasta_base, cat=None, log=print, pasta_destino=None):
     with open(os.path.join(sub["01_Engenharia"], "resultado_ativo.json"), "w", encoding="utf-8") as fh:
         json.dump(res, fh, ensure_ascii=False, indent=1, default=str)
     with open(os.path.join(pasta, "RESUMO.md"), "w", encoding="utf-8") as fh:
-        fh.write(resumo_md(ped, res, pn, cod))
+        fh.write(__import__("fsen.doc_mestre", fromlist=["virgula_txt"]).virgula_txt(resumo_md(ped, res, pn, cod)))
     try:                                            # v1.40.3: relatório consolidado (tudo num PDF só), como nos outros tipos
         from . import consolidado as CONS
         arqs["consolidado"] = CONS.gerar(pasta, cod, f"{titulo(ped)} – {ped.tensao_v:g} V {ped.freq_hz:g} Hz",

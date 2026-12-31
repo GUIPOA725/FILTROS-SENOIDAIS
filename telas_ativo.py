@@ -451,6 +451,11 @@ def tela_ativo(tipo, pasta_saida, provedor=None, nome_ia="IA"):
                                   key=f"at_dtc_{tipo}", help="Do barramento do QGBT aos bornes -X1 do painel: define a seção do par e a carga (VA) do TC.")
     p.bandeja_compartilhada = c3b.checkbox("Alimentadores na mesma bandeja", bool(getattr(p, "bandeja_compartilhada", True)),
                                            key=f"at_band_{tipo}", help="Aplica o fator de agrupamento de todos os circuitos (IEC 60364-5-52 B.52.20).")
+    _smin = [0, 95, 120, 150, 185, 240]
+    _s0 = int(float(getattr(p, "alimentador_secao_min_mm2", 0) or 0))
+    p.alimentador_secao_min_mm2 = float(c1.selectbox("Seção mínima do alimentador (mm²)", _smin, index=_smin.index(_s0) if _s0 in _smin else 0,
+                                                     format_func=lambda x: "a menor que passa no cálculo" if not x else f"{x} mm² por condutor",
+                                                     key=f"at_smin_{tipo}", help="Escolha do engenheiro: o cálculo só aceita seção igual ou maior que esta."))
     c3.caption("Padrão CoePower (cotação 18/12/2026): gabinete 800 × 800 × 2200 IP20, IHM 7\" por gabinete, até 5 módulos de 400 V "
                "ou 4 de 690 V.")
 
@@ -805,7 +810,7 @@ def _painel(p, res, tipo):
                 + (" + base 100 mm" if pn["tipo"] == "rack" else ""))
     pr = pn["protecao"]
     st.caption(f"Disjuntor geral {pr['geral']['In']} A {pr['geral']['tipo']} · módulos {pr['modulo']['In']} A · Icu ≥ {pr['geral']['Icu_ka']} kA · "
-               f"barramento Cu {pr['barramento']['barra']} mm · alimentação {pr['alimentacao']['cabos']} · TC {pn['tc']['qtd']} × {pn['tc']['relacao']}")
+               f"barramento Cu {pr['barramento']['barra']} mm · alimentação preliminar {pr['alimentacao']['cabos']} (o cabo final sai da memória elétrica, ao gerar) · TC {pn['tc']['qtd']} × {pn['tc']['relacao']}")
     if pn.get("decisoes"):
         st.markdown("**Decisões de montagem** – recomendação da plataforma × o que está sendo usado (troque em '4. Painel')")
         _nome = dict(reserva="Módulos reserva", por_gabinete="Módulos por gabinete (máx.)", protecao="Disjuntores", tc_auxiliar="TC auxiliar")

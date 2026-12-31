@@ -469,6 +469,11 @@ def modelo(ped, res, pn):
             _cx(p, "base", x0 + 80, y_r, 30, Lc - 160, 2, 40, "#0b0b0b")
         xm = x0 + Lc - 80 if i % 2 == 0 else x0 + 50           # v1.50.0: puxador com fecho nas portas da FRENTE e de TRÁS
         for lado_, yv_ in (("porta_f", -19 - 14), ("porta_t", D + 18 + 4)):
+            if lado_ == "porta_t" and c["tipo"] == "modulos":       # v1.64.0: traseira DUPLA – junta no meio e puxador nas 2 folhas
+                _cx(p, lado_, x0 + Lc / 2 - 2, D + 18, BASE + 20, 4, 3, H - BASE - 40, "#3a3a3a")
+                for dx_ in (-60, 30):
+                    _cx(p, lado_, x0 + Lc / 2 + dx_, yv_, BASE + (H - BASE) * 0.5 - 100, 30, 14, 200, "#2a2a2a")
+                continue
             _cx(p, lado_, xm, yv_, BASE + (H - BASE) * 0.5 - 100, 30, 14, 200, "#2a2a2a")
     # ---------- barramento principal (à frente da placa recuada, no topo, todas as colunas)
     fases = ["L1", "L2", "L3"] + (["N"] if getattr(ped, "fios", "3P3W") == "3P4W" else [])
@@ -1127,7 +1132,8 @@ def _verificacoes(ver, ped, pn, md, cols, xs, y_pl, D, W, H, D_f, c_rec, c_man, 
         "trilhos + 4 × M6 frontais", "apoio lateral nos trilhos, não só nas orelhas", True,
         CK.ATENCAO if pn["modulo"].get("peso_estimado") else CK.APROVADO)
     add("Acesso", "frente: módulos, disjuntores e IHM; trás: bornes, canaletas e barra PE (portas com 90° livres)",
-        "frente ≥ 1000 / trás ≥ 700 / acima ≥ 200 mm", "IEC 60364-7-729 §729.513.2", True)
+        "frente ≥ {:.0f} / trás ≥ {:.0f} / acima ≥ {:.0f} mm".format(*[1000 * __import__("fsen.instalacao_local", fromlist=["_v"])._v(k)
+                                                                  for k in ("frente_m", "tras_m_acesso", "acima_m")]), "IEC 60364-7-729 §729.513.2", True)
 
 
 # ----------------------------------------------------------------------------------------------- folhas A3

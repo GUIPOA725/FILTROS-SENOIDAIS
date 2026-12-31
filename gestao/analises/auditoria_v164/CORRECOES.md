@@ -421,3 +421,22 @@ Impedem o envio:
 6. Alimentador: documentos saem com 2 × 150 mm² (Iz 611 A ≥ IB 600 A, critério Iz ≥ IB); a decisão registrada do engenheiro (24/12/2026) é 2 × 185 mm² – o pedido não tem campo que fixe a seção. A DECIDIR.
 7. Formatação: ponto decimal no RESUMO/Memorial/consulta; vírgula trocada em numeração e nomes ("3,1", "GB 14048,1", "49,000 BTU/h"); figura de alta frequência com 2 de 4 gráficos vazios; glifo "■"; "Motivo: Motivo:".
 A decidir pelo engenheiro: nome do cliente (FRAPORT) impresso nos documentos a montadora, instaladora e fabricante; consolidado (interno) traz a comparação entre fabricantes e um preço.
+
+## Fraport – correções da revisão e nova geração (30–31/12/2026)
+
+Pacote novo: `AHF-1200A-380V_20261230_2132`, gerado pela tela (abrir projeto, seção mínima 185 mm², 5 casos extras, "Gerar projeto completo"); 271 arquivos, 0 reprovado, 25 atenção. Conferido no texto dos PDF/DOCX:
+
+- Alimentador: campo novo "Seção mínima do alimentador" (pedido `alimentador_secao_min_mm2`); documentos saem com 2 × 185 mm² por fase + PE 95 mm² (Iz 673 A ≥ IB 600 A) em memória, RFQ de montagem e de instalação; leito de 300 mm por alimentador (199 mm ocupados).
+- PE do ramal do módulo 50 mm² na lista de compra, no esquema e no executivo; porta traseira dupla no texto e no 3D; ferragem M8 única (arruela cônica DIN 6796 + porca sextavada).
+- Memorial: selo dos motores "VERIFICADO NUMERICAMENTE – não validado em campo" (trava em `PROJETOS/FRAPORT/trava_motores.json`); "3.673 m³/h" e "NÃO CONFERIDO" não aparecem; proteção por módulo aponta para a seção 9.
+- Documento mestre: sem "faixa de TDD 8 %", sem "N+1 ativo", sem referência a produto de outro fabricante; afastamento traseiro ≥ 700 mm (regra da `instalacao_regras.yaml`); caso RI com a frase "não chegou ao regime permanente … só indicativos"; ATENÇÃO no desvio de alta frequência (35,2 % máximo).
+- Proposta: título do PDF correto, "4 × 400 kW", parágrafo com o resultado do ATP (THDv 8,5 → 1,1 %, corrente da rede 27,8 → 1,3 %).
+- RFQ ao fabricante em PT sem "PCSn" e sem "mesmo conteúdo"; RFQ de montagem e de instalação e executivo sem o nome do fabricante nem o código do módulo.
+- Vírgula decimal no RESUMO, memorial e consulta PT.
+
+Ajustes feitos depois desta geração (entram na próxima, não estão no pacote `_2132`):
+- "GB 14048.1" virava "GB 14048,1" no RESUMO (`virgula_txt`).
+- Inglês: "8 mm of ar + chapa 3 mm" e duas frases sem tradução (derivação M8; indutor CC) – glossário e `dados/traducao_en.json`.
+- Tela: o resumo do painel mostrava o cabo preliminar (2 × 240 mm²) como definitivo; agora diz "preliminar".
+
+Ficam abertos: preços e "A/C" da proposta (engenheiro); nome do cliente impresso nos documentos a terceiros (a decidir); RFQ PT ao fabricante ainda cita a empresa de medição e "preço provisório"; "IHM fornecimento Electric"; figura de alta frequência com gráficos vazios; textos sobrepostos no 2D; passo de integração do ATP (REQ-SIM-055).

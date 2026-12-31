@@ -238,7 +238,7 @@ def _folha_barramento(c, m, mm, W_, H_):
               + (" (manufacturer's IGBT-line manual – ASSUMPTION for the SiC module; final value in the module manual sent by Electric before "
                  "assembly)" if B.get("sic") else " (manufacturer manual)"))
               if B.get("torque") else "tightening per the module manufacturer manual"),
-             ("Bar × bar / bar × lug joints", "module tap-offs: M8 × 25 flush-head press-in stud + M8 serrated flange nut DIN 6923, 20 N·m (assembly drawings); other joints: "
+             ("Bar × bar / bar × lug joints", "module tap-offs: M8 × 25 flush-head press-in stud + conical spring washer DIN 6796 + M8 hex nut class 8, 20 N·m (assembly drawings); other joints: "
               "class 8.8 bolt with plain + conical washer DIN 6796; torque per DIN 43673 (M8 20 N·m, M10 40 N·m, "
               "M12 70 N·m) or the support/lug manufacturer's value – record in the routine test report and mark the bolt (IEC 61439-2 clause 11)"),
              ("Protection against contact", "insulating IP2X (IPXXB) cover over the full height, removable only with a tool (IEC 61439-1 §8.4.2)")]
@@ -255,7 +255,7 @@ def _folha_barramento(c, m, mm, W_, H_):
           + (" (manual da linha IGBT do fabricante – PREMISSA para o módulo SiC; valor final no manual do módulo, que a Electric envia antes "
              "da montagem)" if B.get("sic") else " (manual do fabricante)"))
           if B.get("torque") else "aperto conforme o manual do fabricante do módulo"),
-         ("Uniões barra × barra / barra × terminal", "derivações aos módulos: pino M8 × 25 prensado de cabeça embutida + porca flangeada serrilhada M8 DIN 6923, 20 N·m (projeto "
+         ("Uniões barra × barra / barra × terminal", "derivações aos módulos: pino M8 × 25 prensado de cabeça embutida + arruela cônica de mola DIN 6796 + porca sextavada M8 classe 8, 20 N·m (projeto "
           "executivo); demais uniões: parafuso classe 8.8 com arruela lisa + cônica DIN 6796; torque pela DIN 43673 (M8 20 N·m, "
           "M10 40 N·m, M12 70 N·m) ou o valor do fabricante do isolador/terminal – registrar no relatório de ensaio de rotina e marcar o "
           "parafuso (NBR IEC 61439-2 cap. 11)"),
