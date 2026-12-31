@@ -419,8 +419,8 @@ def projetar(ped, res):
             "como alarme do filtro); abrindo o outro (-Q02), a IHM continua acesa e mostra a falha; religação manual no local depois "
             "de verificar a causa (alimentar a IHM dos 2 alimentadores só com aprovação escrita do fabricante dos módulos)"
             + (" – com o filtro parado, não há metade operando sem o mestre (TC)" if m.get("tc_so_mestre") else ""),
-            "fabricante confirma que o sistema para (falha) ao perder metade dos módulos; a redundância N+1 vale para falha de um módulo, "
-            "não de um alimentador", True, "premissa do usuário 24/12/2026 – confirmar com o fabricante", "ATENÇÃO")
+            "fabricante confirma que o sistema para (falha) ao perder metade dos módulos"
+            + ("; a redundância N+1 vale para falha de um módulo, não de um alimentador" if esc.get("n_reserva") else ""), True, "premissa do usuário 24/12/2026 – confirmar com o fabricante", "ATENÇÃO")
     # verificações das decisões
     chk("Módulos por gabinete", " + ".join(str(q) for q in qtds) + f" em {n_gab} {'gabinete' if n_gab == 1 else 'gabinetes'} {larg:.0f} × {prof:.0f} × {alt:.0f} mm"
         + (f" – {len(gabs)} alimentadores (2 por gabinete)" if any(c.get("alim2") for c in colunas) else ""),

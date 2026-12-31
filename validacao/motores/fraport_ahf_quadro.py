@@ -78,11 +78,11 @@ def matrizes(Ic, If):
 
 
 A = espectros(deck.replace(".atp", ".pl4"))
-res = [linha("ATP", {f: A[f]["V"] for f in "ABC"}, {f: A[f]["Ig"] for f in "ABC"}, "conversor chaveado, controle em MODELS")]
+res = [linha("ATP", {f: A[f]["V"] for f in "ABC"}, {f: A[f]["Ig"] for f in "ABC"}, "conversor chaveado, controle em MODELS", "atp")]
 dd = os.path.join(pac, "R_1.pl4") if pac else ""
 if dd and os.path.exists(dd):
     B = espectros(dd)
-    res.append(linha("ATPDraw", {f: B[f]["V"] for f in "ABC"}, {f: B[f]["Ig"] for f in "ABC"}, "mesma rede, rodada no ATPDraw pelo F2"))
+    res.append(linha("ATPDraw", {f: B[f]["V"] for f in "ABC"}, {f: B[f]["Ig"] for f in "ABC"}, "mesma rede, rodada no ATPDraw pelo F2", "atpdraw"))
 if not os.environ.get("SEM_EMT"):
     os.environ["COM_AHF"] = deck
     os.environ["SAIDA"] = sai + "/fraport_emt_ahf.json"
@@ -90,18 +90,18 @@ if not os.environ.get("SEM_EMT"):
     with contextlib.redirect_stdout(io.StringIO()):
         P = runpy.run_path(RAIZ + "/validacao/motores/fraport_emt.py")["r"]
     res.append(linha("Python transitórios", {f: P[f][0] for f in "ABC"}, {f: P[f][1] for f in "ABC"},
-                     "mesmo controle do módulo; conversor em valor médio; integrador próprio"))
+                     "mesmo controle do módulo; conversor em valor médio; integrador próprio", "python_t"))
 Ic, If = {f: A[f]["Ic"] for f in "ABC"}, {f: A[f]["If"] for f in "ABC"}
 OF = "correntes da carga e do filtro tiradas do ATP (mesma entrada: confere a conta da rede, não o controle)"
 V, I = matrizes(Ic, If)
 for f in "ABC":
     V[f][1], I[f][1] = A[f]["V"][1], A[f]["Ig"][1]
-res.append(linha("Python harmônicas (matrizes)", V, I, OF))
+res.append(linha("Python harmônicas (matrizes)", V, I, OF, "python_f"))
 try:
     V, I = opendss(Ic, If)
     for f in "ABC":
         V[f][1], I[f][1] = A[f]["V"][1], A[f]["Ig"][1]            # fundamental: a do ATP (o modo harmônico não resolve a carga na fundamental)
-    res.append(linha("OpenDSS (modo harmônico)", V, I, OF + "; transformador nativo"))
+    res.append(linha("OpenDSS (modo harmônico)", V, I, OF, "opendss"))
 except Exception as e:                                           # noqa: BLE001
     print("OpenDSS não rodou:", type(e).__name__, e)
 fechar("Fraport – com filtro ativo (8 módulos)", res, sai + "/fraport_com_ahf.json")

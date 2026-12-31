@@ -103,10 +103,19 @@ alternativas:
                            limitado à 13ª/25ª/31ª dá 7,4–8,1 / 7,2–7,6 / 7,6–7,7 % e a faixa 2–2,5 kHz sobe a 7,6 / 9,6 / 12,5 V.
                            O valor antigo (8,6 %) era de 1 iteração e trafo equivalente – não convergido. Controle idealizado
                            (referência pelo espectro, erro de fase único) – falta o perfil real do fabricante"}
-  ahf_sic_completo: {ahf: true, modelo_ahf: completo, n_mod: 6, I_mod: 150.0, fs: 40000.0, niveis: 3, Vdc_ahf: 750.0, eta_comp: 0.95, t_morto_us: 0.5,
-                     THDv_pct: {A: 3.89, B: 3.83, C: 3.79}, I_ahf_rms_A: 810,
-                     obs: "v1.64.0, conversor e controle digital completos, sem validação de campo: até a 25ª dá 5,2–5,4 %, até a 13ª 6,2–6,7 %,
-                           com 11,5° de erro de fase na 50ª 4,4–4,5 %; IGBT 20 kHz 3,5–3,6 %. Base: gestao/analises/BASE_MODELO_AHF_SVG.md"}
+  ahf_sic_completo: {ahf: true, modelo_ahf: completo, n_mod: 6, I_mod: 150.0, fs: 40000.0, niveis: 3, Vdc_ahf: 738.0, eta_comp: 0.95, t_morto_us: 0.5,
+                     comp_morto: 1.0, v_cond: 1.4, grupos: 6, paralelo: mestre_can, g_amort_s: 0.25,
+                     cabo_ahf_R: 0.00036946, cabo_ahf_L: 1.225e-06, cabo_ahf_C: 5.88e-09, k_pel: 11.69, f_pel: 5654.0,
+                     THDv_pct: {A: 2.80, B: 2.93, C: 2.82}, THDi_rede_pct: {A: 2.93, B: 3.62, C: 2.71}, V5_V: {A: 1.68, B: 1.64, C: 1.64},
+                     I5_rede_A: {A: 10.8, B: 10.0, C: 11.5},
+                     obs: "31/12/2026, conversor chaveado e controle em MODELS, 6 módulos separados em mestre + CAN (como o fabricante faz no SiC),
+                           tempo morto, queda de condução e Vcc pelos mesmos valores do catálogo usados na Fraport; alimentador do filtro = o da
+                           Fraport (PREMISSA: a CASAN não tem projeto do painel). Sem filtro 12,23 / 11,53 / 11,42 %. Regime atingido em 0,5 s.
+                           Conferido em ATP, Python de transitórios, Python por matrizes e OpenDSS (validacao/motores/casan_ahf_quadro.py).
+                           Sem validação de campo (não há medição com filtro). Resultado anterior desta entrada (um grupo equivalente,
+                           Vcc 750 V, sem amortecimento): 3,89 / 3,83 / 3,79 %; até a 25ª 5,2–5,4 %, até a 13ª 6,2–6,7 %, com 11,5° de erro
+                           de fase na 50ª 4,4–4,5 %; IGBT 20 kHz 3,5–3,6 % – esses casos parciais NÃO foram refeitos com o modelo de hoje.
+                           Base: gestao/analises/BASE_MODELO_AHF_SVG.md"}
   ahf_sic_sem_injecao: {ahf: true, comp_harm: false, n_mod: 6, I_mod: 150.0, fs: 40000.0, niveis: 3, Vdc_ahf: 750.0,
                         THDv_pct: {A: 13.20, B: 12.49, C: 11.92}, V_2k_2k5_V: {A: 7.05, B: 7.25, C: 6.16},
                         obs: "AHF ligado sem injetar (só LCL + chaveamento 40 kHz): THDv 13,20 % contra 12,97 % sem filtro; faixa

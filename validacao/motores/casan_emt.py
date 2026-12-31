@@ -109,7 +109,7 @@ t0 = time.time()
 if AHF:
     T, D, info = c.simular(tmax, dt, ["BUSA", "BUSB", "BUSC"], ["IG" + f for f in "ABC"] + ["IF" + f for f in "ABC"] + ["I%s%s" % (d, f) for d in INV for f in "ABC"],
                            t_ini=tmax - 0.2001, passo_saida=max(1, int(round(4e-6 / dt))))
-    print("nós", len(c.nos), info, "%.0f s" % (time.time() - t0), "| Vcc módulo 1 %.1f V, ipk %.1f A" % (MODS[0].vdc, MODS[0].ipk))
+    print("nós", len(c.nos), info, "%.0f s" % (time.time() - t0), "| Vcc módulo 1 %.1f V, corrente ativa pedida pela malha de Vcc %.1f A (pico)" % (MODS[0].vdc, MODS[0].ipk))
     r = {f: (emt.ordens(T, D["BUS" + f]), emt.ordens(T, D["IG" + f]), emt.ordens(T, D["IF" + f])) for f in "ABC"}
 else:
     T, D, info = c.simular(tmax, dt, ["BUSA", "BUSB", "BUSC", "q1", "n1"], ["I%s%s" % (d, f) for d in INV for f in "ABC"],

@@ -1006,6 +1006,14 @@ def _ser(D, chave):
     raise KeyError(chave)
 
 
+def _ser_ou_nada(D, chave):
+    """_ser sem erro: None quando o caso não tem o canal."""
+    try:
+        return _ser(D, chave)
+    except KeyError:
+        return None
+
+
 def _ser_ahf(D, g=0):
     """Corrente injetada pelo grupo g do AHF (o medidor vai à barra ou ao alimentador do filtro – v1.53.0)."""
     sg = "" if not g else str(g)
@@ -2405,8 +2413,8 @@ def graf_ondas(c, arq, lang="pt"):
             ax[2, j].plot(tt, _ia, lw=0.6, color="#27ae60", label=T(lang, "saída do AHF", "AHF output"))
         except KeyError:
             pass
-        if "I:RCA-CXA" in D:
-            ax[3, j].plot(tt, g("I:RCA-CXA"), lw=0.5, color="#8e44ad", label=T(lang, "capacitores EMC dos inversores", "drive EMC capacitors"))
+        if _ser_ou_nada(D, "I:RCA-CXA") is not None:
+            ax[3, j].plot(tt, _ser_ou_nada(D, "I:RCA-CXA")[sel], lw=0.5, color="#8e44ad", label=T(lang, "capacitores EMC dos inversores", "drive EMC capacitors"))
         for a_ in ax[:, j]:
             a_.grid(alpha=0.3)
             if a_.get_legend_handles_labels()[0]:
@@ -2439,9 +2447,10 @@ def graf_hf(c, arq, lang="pt"):
             if k == "VAB":
                 y = D["V:BUSA"] - D["V:BUSB"]
             elif k == "ICM":
-                y = (D["I:JIA-OIA"] + D["I:JIB-OIB"] + D["I:JIC-OIC"]) if "I:JIA-OIA" in D else None
+                _cm = [_ser_ou_nada(D, f"I:JI{f_}-OI{f_}") for f_ in "ABC"]
+                y = sum(_cm) if all(x is not None for x in _cm) else None
             else:
-                y = D.get(k)
+                y = _ser_ou_nada(D, k)
             if y is None:
                 continue
             yy, dtg, tg = _ultimo(t, y, c["r"].f1)

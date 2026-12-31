@@ -76,7 +76,7 @@ def memorial(ped, res, arq, fig=None, cat=None, pn=None):
     tab([("Potência ativa", f"{_f(cg['P_kw'], 0)} kW"), ("Reativo", f"{_f(cg['Q_kvar'], 0)} kvar (FP desl. {_f(cg['fp_desl'], 3)})"),
          ("Corrente fundamental IL", f"{_f(cg['I1'], 0)} A"), ("Corrente harmônica total", f"{_f(cg['Ih'], 0)} A (THDi {_f(cg['thdi'])} %)"),
          ("Curto-circuito na barra", f"{_f(rd['Isc_a'] / 1000, 1)} kA ({_f(rd['Scc_mva'], 1)} MVA) – base da razão Isc/IL"
-          + (f"; Ik3 máximo IEC 60909 (c {rd['c_max']:g}, KT {rd['KT']:.3f}) {_f(rd['Ik_iec_a'] / 1000, 1)} kA para a suportabilidade"
+          + (f"; Ik3 máximo IEC 60909 (c {rd['c_max']:g}, KT {rd['KT']:.4f}) {_f(rd['Ik_iec_a'] / 1000, 1)} kA para a suportabilidade"
              if rd.get("Ik_iec_a") else "")),
          ("Isc / IL", f"{_f(nec['isc_il'], 0)} → TDD máx. {nec['tdd_lim']:g} % (IEEE 519-2022)")], ["Grandeza", "Valor"])
     if cg["harm"]:
