@@ -440,3 +440,15 @@ Ajustes feitos depois desta geração (entram na próxima, não estão no pacote
 - Tela: o resumo do painel mostrava o cabo preliminar (2 × 240 mm²) como definitivo; agora diz "preliminar".
 
 Ficam abertos: preços e "A/C" da proposta (engenheiro); nome do cliente impresso nos documentos a terceiros (a decidir); RFQ PT ao fabricante ainda cita a empresa de medição e "preço provisório"; "IHM fornecimento Electric"; figura de alta frequência com gráficos vazios; textos sobrepostos no 2D; passo de integração do ATP (REQ-SIM-055).
+
+## Passo de integração do ATP no caso com filtro ativo (REQ-SIM-055, 31/12/2026)
+
+Caso R da Fraport (8 módulos SiC, portadora 40 kHz), mesmo modelo e mesma medida, 0,5 s simulado:
+
+| Passo | Tempo | DHT V (até 50ª) | DHT I rede | 5ª da corrente da rede | V 9–150 kHz | Regime |
+|---|---|---|---|---|---|---|
+| 0,2 µs | 665 s | 1,03 % | 1,19 % | 0,45 % | 0,44 % | sim |
+| 0,5 µs | 346 s | 1,89 % | 3,18 % | 0,81 % | 5,05 % | não |
+| 1 µs | 233 s | 1,73 % | 3,72 % | 2,61 % (e 3ª 2,48 %) | 8,44 % | não |
+
+Com passo maior aparecem harmônicas que não existem (3ª, 5ª) e ruído de alta frequência 10 a 20 vezes maior; o ganho de tempo é de 2 a 3 vezes, não 5. Fica 0,2 µs. Não testado: passo menor que 0,2 µs. Esta rodada isolada deu 1,03 / 1,19 % e o pacote `_2132` 1,13 / 1,27 % no mesmo caso – diferença não investigada.
