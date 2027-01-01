@@ -442,7 +442,7 @@ def arcos_portas(lay, g):
 
 
 # ------------------------------------------------------------------ cena 3D (pyvista)
-def _cena(lay, g, vista):
+def _cena(lay, g, vista, arcos=True):
     import numpy as np
     import pyvista as pv
     from shapely.geometry import LineString
@@ -610,7 +610,7 @@ def _cena(lay, g, vista):
     else:
         _filtro(lay, caixa, add, tag, vista == "portas")
     # ---- giros de porta e zonas livres
-    for (cx, cy, r, a0, a1, cor) in arcos_portas(lay, g):
+    for (cx, cy, r, a0, a1, cor) in (arcos_portas(lay, g) if arcos else ()):   # arcos=False: planta limpa (artigo)
         if reg[0] - 0.5 <= cx <= reg[2] + 0.5 and reg[1] - 0.5 <= cy <= reg[3] + 0.5:
             _setor(p, cx, cy, r, a0, a1, cor)
     if vista in ("iso", "planta"):
@@ -773,11 +773,11 @@ def _dir_camera(lay, g, vista):
     return (v[0] / n, v[1] / n)
 
 
-def render(lay, g, arq, vista):
+def render(lay, g, arq, vista, arcos=True):
     """vista: iso | canaleta | planta | portas."""
     import numpy as np
     import pyvista as pv
-    p, tags = _cena(lay, g, vista)
+    p, tags = _cena(lay, g, vista, arcos)
     eq, q = lay["eq"], lay["qgbt"]
     b = lay["pegada"].bounds
     reg = g["regiao"]
