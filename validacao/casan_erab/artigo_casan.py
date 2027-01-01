@@ -438,12 +438,12 @@ def gerar(lang="pt"):
           "disjuntor geral, na entrada de um inversor de 500 cv e em um inversor alimentado por gerador (fora do escopo). "
           "Registraram-se as grandezas até a 50ª ordem e capturas de forma de onda, das quais se obteve o espectro até 14 kHz "
           "por bandas de 500 Hz. As capturas têm 512 amostras por ciclo (30,72 kHz), o que limita a análise a 15 kHz. "
-          f"O fabricante declara o analisador como classe A da IEC 61000-4-30 {c('iec61000_4_30')}.",
+          f"O fabricante declara o analisador como classe A da IEC 61000-4-30 {c('iec61000_4_30')}, que mede as harmônicas pelo método da IEC 61000-4-7 {c('iec61000_4_7')}.",
           "On 5 March 2024, from 09:37 to 11:07, three Dranetz HDPQ Visa analysers were installed simultaneously at the main "
           "breaker, at the input of a 500 hp drive and at a generator-fed drive (out of scope). Quantities up to the 50th "
           "order and waveform captures were recorded; the spectrum up to 14 kHz was obtained from the captures in 500 Hz "
           "bands. The captures have 512 samples per cycle (30.72 kHz), which limits the analysis to 15 kHz. "
-          f"The manufacturer declares the analyser as IEC 61000-4-30 Class A {c('iec61000_4_30')}."))
+          f"The manufacturer declares the analyser as IEC 61000-4-30 Class A {c('iec61000_4_30')}, which measures harmonics by the method of IEC 61000-4-7 {c('iec61000_4_7')}."))
     D.tab(T("Medição no disjuntor geral, três inversores em operação", "Measurement at the main breaker, three drives running"),
           [T("Fase", "Phase"), T("DTT (%)", "THDv (%)"), "V5 (%)", "I5 (A)", "THDi (%)", "I1 (A)"],
           [[f, n(m3[f]["THDv"]), n(m3[f]["Vh"]["5"]), n(m3[f]["Ih"]["5"], 0), n(m3[f]["THDi"], 1), n(m3[f]["I1"], 0)] for f in ph])
@@ -503,12 +503,14 @@ def gerar(lang="pt"):
           f"perdas e solicitação de isolação, e componentes de alta frequência entram no barramento CC de inversores a diodo "
           f"{c('moran')}. A relação causal com as falhas dos transformadores não foi provada neste trabalho. O Termo de Referência "
           f"registra apenas \"recorrentes falhas em transformadores\", sem datas nem laudos. As componentes de 12–14 kHz das fases B e C não foram "
-          f"explicadas (hipóteses: chaveamento dos inversores pelos capacitores de EMC ou uma segunda ressonância de cabos de BT).",
+          f"explicadas (hipóteses: chaveamento dos inversores pelos capacitores de EMC ou uma segunda ressonância de cabos de BT); a emissão e a "
+          f"propagação de distorção acima de 2 kHz são revistas em {c('ronnberg', 'cigre799')}.",
           f"D. Consequences. High-frequency voltage on the transformers and on the drive capacitors increases losses and "
           f"insulation stress, and high-frequency components enter the DC link of diode drives {c('moran')}. A causal link to "
           f"the transformer failures was not proven in this work. The Terms of Reference "
           f"only record \"recurrent transformer failures\", with no dates or failure reports. The 12–14 kHz components of phases B and C were not explained (hypotheses: drive switching through EMC "
-          f"capacitors or a second LV-cable resonance)."))
+          f"capacitors or a second LV-cable resonance); emission and propagation of distortion above 2 kHz are reviewed in "
+          f"{c('ronnberg', 'cigre799')}."))
 
     # ---------------- V modelo ----------------
     D.h(T("V. Equivalente da rede e modelo no ATP", "V. Network equivalent and ATP model"))
@@ -552,7 +554,7 @@ def gerar(lang="pt"):
            [T("3 inversores + 3 × 75 kvar na 5ª (h 4,8)", "3 drives + 3 × 75 kvar 5th (h 4.8)"), "–", n(PTW["3inv_5a"], 1), n(pas["A"]["THDv"])]])
     D.p(T(f"O estudo original {c('et133')} usou os mesmos dados de rede (Celesc 2000 A com X/R 8, dois trafos de 1000 kVA, "
           f"cabos) num programa comercial de rede estática no domínio da frequência, com os inversores como fontes de corrente "
-          f"harmônica e sem a capacitância da MT nem a tensão de fundo. Essa rede foi a referência de dados do modelo no ATP, "
+          f"harmônica, a representação usual nesse tipo de estudo {c('ranade')}, e sem a capacitância da MT nem a tensão de fundo. Essa rede foi a referência de dados do modelo no ATP, "
           f"que a refina para baixa e alta frequência, chaveamento e transitórios: capacitância da MT e do trafo, "
           f"ponte de diodos com indutor e capacitor CC, chaveamento dos inversores e tensão de "
           f"fundo medida. Sem filtro o PTW fica 0,4–0,8 ponto abaixo da medição ({n(PTW['3inv'],1)} "
@@ -563,7 +565,7 @@ def gerar(lang="pt"):
           f"Para o diagnóstico sem filtro os dois métodos concordam; para dimensionar o filtro com meta apertada (5 %), o "
           f"modelo no tempo calibrado na medição é o que decide.",
           f"The original study {c('et133')} used the same network data (utility 2000 A with X/R 8, two 1000 kVA transformers, "
-          f"cables) in a commercial static-network frequency-domain program, with the drives as harmonic current sources and "
+          f"cables) in a commercial static-network frequency-domain program, with the drives as harmonic current sources, the usual representation in this kind of study {c('ranade')}, and "
           f"without the MV capacitance or the background voltage. That network was the data reference for the ATP model, which "
           f"refines it for low and high frequency, switching and transients: MV and transformer capacitance, "
           f"diode bridge with DC choke and capacitor, drive switching and the measured background voltage. Without filter PTW is 0.4–0.8 point below the measurement "
@@ -664,21 +666,23 @@ def gerar(lang="pt"):
           f"da corrente da rede continue baixa ({L.faixa([c25[k]['THDi'] for k in 'ABC'],1)} e {L.faixa([c13[k]['THDi'] for k in 'ABC'],1)} %). "
           f"O que sobra é a faixa da ressonância, que o filtro limitado não compensa: a banda de 1,5–2,0 kHz tem {n(banda(s0,1500),1)} V "
           f"sem filtro, {n(banda(c50,1500),1)} V com o filtro até a 50ª e {n(banda(c25,1500),1)} V com o filtro até a 25ª. Um limite só de "
-          f"corrente não mostra esse efeito; a meta em tensão mostra.",
+          f"corrente não mostra esse efeito; a meta em tensão mostra. O filtro simulado detecta corrente; para amortecer ressonância de rede "
+          f"a literatura propõe o filtro ativo com detecção de tensão {c('akagi')}.",
           f"The order range decides the margin. Up to the 50th the THDv stays at {L.faixa(thd3(c50),2)} %. Limited to the 25th it stays at "
           f"{L.faixa(thd3(c25),2)} %, still within the target but with little margin, and to the 13th at {L.faixa(thd3(c13),2)} %, outside "
           f"it, although the grid-current THDi remains low ({L.faixa([c25[k]['THDi'] for k in 'ABC'],1)} and "
           f"{L.faixa([c13[k]['THDi'] for k in 'ABC'],1)} %). What remains is the resonance range, which the limited filter does not "
           f"compensate: the 1.5–2.0 kHz band has {n(banda(s0,1500),1)} V without filter, {n(banda(c50,1500),1)} V with the filter up to "
           f"the 50th and {n(banda(c25,1500),1)} V with the filter up to the 25th. A current-only limit does not reveal this effect; the "
-          f"voltage target does."))
+          f"voltage target does. The simulated filter detects current; to damp a network resonance the literature proposes the "
+          f"voltage-detection active filter {c('akagi')}."))
     D.p(T(f"O erro de fase e o erro de parâmetros do controle pesam menos que a faixa de ordens: com {n(FASE(0.80),1)}° na 50ª "
           f"({n(TDUS(0.80),1)} µs) a DTT passa a {L.faixa(thd3(c80),2)} %, e com a indutância suposta pelo controle 20 % menor e o TC com "
           f"−1 % ela fica em {L.faixa(thd3(cerr),2)} %. Com conversor IGBT de 20 kHz, usando o filtro de saída medido numa unidade de "
           f"150 A, o resultado até a 25ª é {L.faixa(thd3(cig25),2)} %, equivalente ao do SiC na mesma faixa. Até a 50ª o mesmo modelo dá "
           f"{L.faixa(thd3(cig),2)} %: o capacitor de saída maior, necessário para filtrar o chaveamento de 20 kHz, leva a ressonância do "
           f"filtro de saída com a rede para perto da 47ª, dentro da faixa compensada, e o módulo passa a injetar corrente nessas ordens. "
-          f"O amortecimento que o equipamento real aplica nessa condição não é publicado; por isso o número até a 50ª é uma "
+          f"A técnica usual é o amortecimento ativo por realimentação de corrente {c('wang')}, mas o ajuste do equipamento real não é publicado; por isso o número até a 50ª é uma "
           f"sensibilidade do modelo, e não um veredito sobre a tecnologia. Na prática, o ajuste por ordem deve ser verificado por medição "
           f"de tensão no comissionamento {c('xie', 'hou')}. Há filtros com função de prevenção de ressonância que desligam a injeção na "
           f"ordem ressonante {c('ahf_cat')}; nesta rede isso equivale a reduzir a faixa de ordens e, portanto, a folga sobre a meta.",
@@ -688,7 +692,7 @@ def gerar(lang="pt"):
           f"150 A unit, the result up to the 25th is {L.faixa(thd3(cig25),2)} %, equivalent to SiC over the same range. Up to the 50th "
           f"the same model gives {L.faixa(thd3(cig),2)} %: the larger output capacitor, needed to filter 20 kHz switching, brings the "
           f"resonance of the output filter with the network close to the 47th, inside the compensated range, and the module starts "
-          f"injecting current at those orders. The damping that the real equipment applies in this condition is not published; the "
+          f"injecting current at those orders. The usual technique is active damping by current feedback {c('wang')}, but the setting of the real equipment is not published; the "
           f"figure up to the 50th is therefore a model sensitivity, not a verdict on the technology. In practice the per-order setting "
           f"must be verified by voltage measurement at commissioning {c('xie', 'hou')}. Some filters have a resonance-avoidance function "
           f"that disables injection at the resonant order {c('ahf_cat')}; in this network that is equivalent to reducing the order range "
