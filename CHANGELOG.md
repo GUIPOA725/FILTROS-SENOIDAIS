@@ -1,5 +1,16 @@
 # Registro de atualizações – Plataforma FSEN
 
+## v1.64.0 – 01/01/2027 – Conferência entre motores de cálculo, ATPDraw com a rede completa, condução avançada e auditoria dos modelos
+- **Auditoria técnica dos modelos (29–31/12/2026):** cinco frentes (tempo, frequência, filtro ativo/SVG, passivos e trava), com as correções na fonte. Registro em `gestao/analises/auditoria_v164/`.
+- **Conferência entre motores de cálculo:** Python em frequência, OpenDSS e PTW gravado de um lado; ATP, ATPDraw e Python de transitórios (SineTransit) do outro. Fora do limite, a trava bloqueia; o selo sai nos relatórios. Com filtro e sem medição, o resultado sai como faixa.
+- **ATPDraw:** toda rede de estudo sai também em ATPDraw, com símbolos clássicos, dados preenchidos em cada componente e os parâmetros do controle comentados; botão ATPDraw nas telas. CASAN e Fraport conferidas pelo F2 contra o ATP.
+- **Rede sem equivalente:** cada transformador em paralelo em ramo próprio (modelo de transformador, não R-L), cada inversor em circuito separado até o motor; cabos por fase (CASAN: fase com número diferente de cabos).
+- **Filtro ativo no ATP:** referência só vale convergida; módulos em paralelo; TC no lado da rede como padrão; passo de integração revisto; indutância em carga como parâmetro opcional (padrão 1,0). **Modelo IGBT ainda PARCIAL** – falta calibrar com a unidade de 150 A.
+- **Medição e situação dos dados:** identificação da rede pela medição (com a PlataformaQEE), caminho próprio para caso sem medição (níveis de dados e faixa), tela Condução avançada e escolha da pasta onde gravar o estudo.
+- **Fraport:** projeto refeito pela tela com as correções da revisão dos documentos; oito textos da versão em inglês que ficavam em português foram traduzidos.
+- **Material de referência:** apostila "Harmônicas na prática" (39 p.) e artigo da CASAN, em `validacao/` – não fazem parte do programa dos colegas.
+- **Limites desta versão:** projeto de teste gerado sem o estudo ATP (os textos do estudo foram conferidos direto no tradutor); banco e senoidal sem projeto de teste novo; REQ-PNL-033 (exaustão) ficou em ATENÇÃO por isso; SVG e conferência automática em projeto novo continuam em aberto (REQ-SIM-052).
+
 ## v1.63.0 – 29/12/2026 – Modelo completo do filtro ativo no ATP (3 fases 3 fios), com escolha na tela
 - **Modelo do filtro ativo no estudo ATP (escolha na tela):** "referência calculada" (o de antes, continua sendo o padrão) ou "completo" – conversor de 3 níveis com chaves, barramento CC, filtro de saída e controle digital em MODELS (`fsen/atp_ahf_models.py`). Também disponível por alternativa nos estudos de rede.
 - **3 fases 3 fios:** sem caminho de neutro e referência de corrente sem sequência zero. O modelo de 4 fios não existe.

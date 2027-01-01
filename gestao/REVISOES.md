@@ -959,3 +959,21 @@ Continuam pendentes porque só terceiros resolvem:
 - Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
 - Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004, REQ-SIM-010, REQ-SIM-012, REQ-SIM-013, REQ-SIM-015, REQ-SIM-024, REQ-SIM-025, REQ-SIM-026, REQ-SIM-029, REQ-SIM-039, REQ-SIM-042, REQ-SIM-043, REQ-SIM-049, REQ-GER-022
 - Decisão: pode publicar
+
+## Revisão – v1.64.0 – 2027-01-01 09:22
+- Requisitos: 299 | APROVADO 146 | ATENÇÃO 97 | REPROVADO 56
+- Projetos conferidos: AHF-1200A-380V_20261230_2132, AHF-900A-380V_20261225_2346 (filtro ativo: AHF-1200A-380V_20261230_2132, AHF-900A-380V_20261225_2346 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-PNL-034 MELHOROU (ATENÇÃO→APROVADO); REQ-ATV-002 MELHOROU (ATENÇÃO→APROVADO); REQ-ATV-004 MELHOROU (ATENÇÃO→APROVADO); REQ-ATV-005 REGREDIU (ATENÇÃO→REPROVADO); REQ-ATV-006 MELHOROU (ATENÇÃO→APROVADO); REQ-ATV-015 MELHOROU (ATENÇÃO→APROVADO); REQ-ATV-016 MELHOROU (ATENÇÃO→APROVADO); REQ-ATV-017 MELHOROU (ATENÇÃO→APROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): REQ-ATV-005 | regredidos: REQ-ATV-005
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004, REQ-SIM-010, REQ-SIM-012, REQ-SIM-013, REQ-SIM-015, REQ-SIM-024, REQ-SIM-025, REQ-SIM-026, REQ-SIM-029, REQ-SIM-039, REQ-SIM-042, REQ-SIM-043, REQ-SIM-049, REQ-GER-022, REQ-GER-023, REQ-GER-025, REQ-DOC-022, REQ-DOC-023, REQ-DOC-024
+- Decisão: NÃO PUBLICAR
+
+## Revisão – v1.64.0 – 2027-01-01 09:36
+- Requisitos: 299 | APROVADO 147 | ATENÇÃO 97 | REPROVADO 55
+- Projetos conferidos: AHF-1200A-380V_20270101_0924, AHF-900A-380V_20261225_2346 (filtro ativo: AHF-1200A-380V_20270101_0924, AHF-900A-380V_20261225_2346 – testes próprios; testes de banco/senoidal sem projeto)
+- Mudanças: REQ-PNL-032 MELHOROU (REPROVADO→APROVADO); REQ-PNL-033 REGREDIU (APROVADO→ATENÇÃO); REQ-ATV-005 MELHOROU (REPROVADO→APROVADO)
+- Críticos que diziam ATENDIDO e falharam (bloqueiam): nenhum | regredidos: nenhum
+- Críticos pendentes conhecidos (prioridade): REQ-GER-003, REQ-PNL-002, REQ-REF-001, REQ-SEN-027, REQ-PNL-015, REQ-PNL-016, REQ-SEG-011, REQ-PNL-021, REQ-PNL-023, REQ-SOL-002, REQ-SOL-003, REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-004, REQ-SIM-010, REQ-SIM-012, REQ-SIM-013, REQ-SIM-015, REQ-SIM-024, REQ-SIM-025, REQ-SIM-026, REQ-SIM-029, REQ-SIM-039, REQ-SIM-042, REQ-SIM-043, REQ-SIM-049, REQ-GER-022, REQ-GER-023, REQ-GER-025, REQ-DOC-022, REQ-DOC-023, REQ-DOC-024
+- Decisão: pode publicar
+
+**Análise v1.64.0 (01/01/2027).** **Engenheiro:** "Acho que vc precisa fazer uma auditoria técnica com Fable rigorosa independente" / "Atpdraw com filtros sem filtros 100% igual ao Atp e python" / "Pode publicar" (01/01/2027). **Feito:** o que está no CHANGELOG da versão; detalhe das correções em `gestao/analises/auditoria_v164/CORRECOES.md`. **Verificação:** 1ª rodada (projeto da Fraport de 30/12) deu NÃO PUBLICAR por REQ-ATV-005: 8 textos sem tradução na versão EN. Corrigido em `dados/traducao_en.json`; projeto de teste novo (pedido da Fraport, sem estudo ATP, 686 s) saiu sem nenhum texto pendente; 2ª rodada: pode publicar (147 aprovados, 97 atenção, 55 reprovados, nenhum crítico regredido). **Limites:** o projeto de teste não rodou o ATP – os textos do estudo foram conferidos só no tradutor; REQ-PNL-033 caiu para ATENÇÃO (sem o estudo térmico do ATP no teste); banco e senoidal sem projeto de teste. **Pendente:** nova geração completa da Fraport (≈ 2,5 h) quando os documentos forem enviados; IGBT (REQ-SIM-056/057) depois de 18/01/2027.
