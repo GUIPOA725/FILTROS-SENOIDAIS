@@ -123,10 +123,11 @@ def figuras(L):
     ys = range(len(casos))
     for i, (k, lab, src) in enumerate(casos):
         v = thd3(src[k]); ax.barh(i, max(v), color="#b8c4d9"); ax.plot(v, [i] * 3, "k|", ms=6)
-        ax.text(max(v) + 0.15, i, L.n(max(v), 1), va="center", fontsize=6.5)
+        _d = 3.9 <= max(v) <= 5.0                                 # rótulo cruzaria a linha da meta: vai para dentro da barra
+        ax.text(min(v) - 0.25 if _d else max(v) + 0.15, i, L.n(max(v), 1), va="center", ha="right" if _d else "left", fontsize=6.5)
     ax.axvline(5, color="#b5452b", ls="--", lw=1); ax.text(5.05, len(casos) - 0.6, T("meta TR 5 %", "target 5 %"), color="#b5452b", fontsize=6.5)
     ax.set_yticks(list(ys)); ax.set_yticklabels([c[1] for c in casos], fontsize=6.5); ax.invert_yaxis()
-    ax.set_xlabel(T("DTT simulada no barramento (%) – barra = pior fase", "Simulated bus THDv (%) – bar = worst phase")); ax.grid(axis="x", alpha=.3)
+    ax.set_xlabel(T("DTT simulada no barramento (%)\nbarra = pior fase", "Simulated bus THDv (%)\nbar = worst phase"), fontsize=7); ax.grid(axis="x", alpha=.3)
     fig.tight_layout(); out["alt"] = os.path.join(FIG, f"fig_alternativas_{L.lang}.png"); fig.savefig(out["alt"]); plt.close(fig)
     # cálculo do banco × ATP
     tb = OPC["tabela"]
@@ -216,7 +217,7 @@ class Doc:
         return par
 
     def h(self, txt):
-        par = self.d.add_paragraph(); r = par.add_run(txt.upper()); r.bold = True
+        par = self.d.add_paragraph(); r = par.add_run(txt.upper().replace("KHZ", "kHz")); r.bold = True
 
     def h2(self, txt):
         par = self.d.add_paragraph(); r = par.add_run(txt); r.italic = True; r.bold = True
@@ -589,7 +590,7 @@ def gerar(lang="pt"):
     D.tab(T("Topologias do filtro sintonizado (75 kvar por ramo)", "Tuned-filter topologies (75 kvar per branch)"),
           [T("Topologia", "Topology"), T("Q (kvar)", "Q (kvar)"), T("DTT cálculo (%)", "THDv calc. (%)"), T("DTT ATP fase A (%)", "THDv ATP phase A (%)"),
            T("I cap./nominal", "Cap. I/rated"), T("Atende 5 %", "Meets 5 %")],
-          [[t["nome"] if lang != "en" else t["nome"].replace("ª", "th").replace("estágios", "steps"), n(t["Q"], 0), n(t["thd_banco"]), n(t["thd"]),
+          [[t["nome"] if lang != "en" else t["nome"].replace("ª", "th").replace("estágios", "steps").replace("última amortecida q 5", "last branch damped, q 5"), n(t["Q"], 0), n(t["thd_banco"]), n(t["thd"]),
             n(t["pior_I_cap"]), T("sim", "yes") if t["atende"] else T("não", "no")] for t in OPC["tabela"]])
     D.p(T(f"Duas lições. Primeira: o cálculo em frequência prevê que até a 5ª pura atende (4,1 %), mas o ATP mostra "
           f"{n(pas['A']['THDv'],1)} % – a ressonância da MT e os notches não estão no modelo indutivo. Segunda: só a topologia "
