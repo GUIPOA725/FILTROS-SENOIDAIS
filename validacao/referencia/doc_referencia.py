@@ -12,7 +12,8 @@ from PIL import Image
 from docx.enum.text import WD_BREAK
 
 A = os.path.dirname(os.path.abspath(__file__)); RAIZ = os.path.abspath(os.path.join(A, "..", ".."))
-sys.path.insert(0, os.path.join(RAIZ, "validacao", "casan_erab")); sys.path.insert(0, RAIZ)
+sys.path.insert(0, os.path.join(RAIZ, "validacao", "casan_erab")); sys.path.insert(0, RAIZ); sys.path.insert(0, A)
+import fig_impedancia as FZ
 import artigo_casan as AC                                    # números e figuras já rastreados do caso principal
 
 FIG = os.path.join(A, "figuras"); FAC = os.path.join(RAIZ, "validacao", "casan_erab", "figuras")
@@ -89,9 +90,11 @@ def gerar():
     t3 = lambda s: " / ".join(n(x, 2) for x in AC.thd3(s))
     pend = lambda t: D.p(f"[Em elaboração: {t}]", italic=True)
     # ================= capa =================
-    D.p("Filtros de harmônicas: do problema ao painel instalado", bold=True, center=True, size=20)
-    D.p("Guia prático com medições de campo, simulação em vários programas e projeto de filtros dessintonizados, sintonizados, "
-        "amortecidos, ativos e mistos", center=True, size=13)
+    D.p("Harmônicas na prática", bold=True, center=True, size=24)
+    D.p("Medição, diagnóstico, simulação e projeto de filtros passivos e ativos", bold=True, center=True, size=15)
+    D.p("Guia de engenharia com casos reais de campo", center=True, size=13)
+    D.p("Filtros dessintonizados, sintonizados, amortecidos, ativos (IGBT e SiC) e mistos, com modelos validados por medição e "
+        "conferidos em ATP, ATPDraw, Python e OpenDSS", center=True, size=10)
     D.p("Guilherme Schallenberger – Electric Consultoria e Serviços (electricservice.com.br)", center=True, size=11)
     D.p("Versão de trabalho. Os casos são identificados só pelo setor de atuação do cliente; os fabricantes aparecem como A, B e C.",
         center=True, italic=True, size=9)
@@ -141,6 +144,13 @@ def gerar():
            ["Filtro ativo", "Injeta a corrente harmônica em oposição", "Carga variável, várias ordens, pouco reativo a corrigir", "Capacidade em ampères; interação com ressonâncias da rede"],
            ["Compensador estático", "Injeta reativo indutivo ou capacitivo continuamente", "Reativo variável rápido, desequilíbrio", "Não é filtro: trata harmônicas só se tiver essa função"],
            ["Misto (passivo + ativo)", "Passivo tira as ordens baixas; ativo cuida do resto", "Muita 5ª e 7ª e ainda ordens altas a tratar", "Coordenar os dois para um não trabalhar contra o outro"]])
+    D.fig(FZ.gerar(os.path.join(FIG, "impedancia_familias.png")), "Impedância vista da barra de 380 V em função da frequência, para a mesma rede "
+          "sem capacitor, com banco puro, com banco dessintonizado, com filtro sintonizado na 5ª e com filtro amortecido (exemplo didático; "
+          "parâmetros na figura).", 15.5)
+    D.p("A figura resume o que separa as famílias passivas. O banco puro cria um pico de impedância (ressonância paralela) que pode "
+        "cair em cima de uma ordem presente. O reator de dessintonia leva esse pico para baixo da 5ª. O filtro sintonizado abre um vale "
+        "na ordem escolhida, mas mantém um pico logo abaixo dela. O amortecido troca a profundidade do vale por um comportamento suave "
+        "nas frequências altas.")
     D.p(f"A norma de aplicação de filtros passivos usada aqui é a IEEE 1531 {c('ieee1531')}. O capítulo 9 compara todas essas famílias "
         "no mesmo caso, com os mesmos critérios.")
     D.cap(4, "Como simular e como saber se a simulação está certa")
