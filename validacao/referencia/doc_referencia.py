@@ -14,6 +14,7 @@ from docx.enum.text import WD_BREAK
 A = os.path.dirname(os.path.abspath(__file__)); RAIZ = os.path.abspath(os.path.join(A, "..", ".."))
 sys.path.insert(0, os.path.join(RAIZ, "validacao", "casan_erab")); sys.path.insert(0, RAIZ); sys.path.insert(0, A)
 import fig_impedancia as FZ
+import cap_caso as CC
 import artigo_casan as AC                                    # números e figuras já rastreados do caso principal
 
 FIG = os.path.join(A, "figuras"); FAC = os.path.join(RAIZ, "validacao", "casan_erab", "figuras")
@@ -21,6 +22,7 @@ RED = os.path.join(RAIZ, "gestao", "saida", "motores", "redes")
 SAIDA = os.path.join(RAIZ, "gestao", "saida", "referencia_filtros"); os.makedirs(SAIDA, exist_ok=True)
 MR = json.load(open(os.path.join(A, "medicao_resumo.json"), encoding="utf-8"))
 OE = json.load(open(os.path.join(A, "onda_espectro_resumo.json"), encoding="utf-8"))
+CR = json.load(open(os.path.join(A, "campo_resumo.json"), encoding="utf-8"))
 L = AC.Idioma("pt"); n = L.n
 
 
@@ -39,6 +41,9 @@ def sem_titulo(origem, destino, corte=48):
 
 
 class Doc(AC.Doc):
+    def roman(self, n):
+        return str(n)          # apostila tem dezenas de tabelas: numeração arábica
+
     def parte(self, txt):
         self.d.add_paragraph().add_run().add_break(WD_BREAK.PAGE); self.d.add_heading(txt, level=0)
 
@@ -118,6 +123,7 @@ def gerar():
            ["Fator de potência baixo mesmo com banco ligado", "Fator de potência verdadeiro e de deslocamento", "Diferença entre os dois = efeito da distorção"]])
     D.p(f"Os limites que decidem o projeto são os do contrato ou, na falta dele, os do PRODIST {c('prodist')} e da IEEE 519 {c('ieee519')}. "
         "Antes de medir, é preciso saber contra qual limite o resultado será julgado.")
+    CC.fundamentos(D, c, n)
     D.cap(2, "Como conduzir a investigação")
     D.sec("2.1 O que pedir ao cliente antes de ir a campo")
     D.lista(["Diagrama unifilar atualizado, com potências e impedâncias dos transformadores.",
@@ -163,72 +169,8 @@ def gerar():
     D.p("O capítulo 8 aplica esse roteiro e mostra as diferenças encontradas.")
     # ================= PARTE II =================
     D.parte("Parte II – Caso completo: estação de bombeamento de água")
-    D.cap(5, "O problema do cliente")
-    D.p("Estação de bombeamento de água bruta de uma companhia de saneamento, no Sul do Brasil. O cliente relatava queima recorrente de "
-        "transformadores e contratou medição com três, dois e um motor em operação, diagnóstico e solução, e o projeto executivo do "
-        f"filtro, conforme NR 10, NBR 5410 {c('nbr5410')}, IEEE 519 e IEC 61000.")
-    D.fig(unifilar(os.path.join(FIG, "unifilar_geral.png")), "Diagrama unifilar geral e pontos de medição M1, M2 e M3.", 15.5)
-    D.p("Dois transformadores a seco de 1000 kVA, 23,1 kV/380 V, em paralelo. Três bombas de 500 cv com inversores de 6 pulsos (ponte de "
-        "diodos), inversores de 100 e 60 cv e duas partidas suaves. Não há capacitores.")
-    D.tab("Requisitos de desempenho contratados", ["Grandeza", "Limite"],
-          [["Distorção total de tensão (DHTv)", "≤ 5 %"], ["Tensão harmônica individual", "≤ 3 %"],
-           ["Corrente harmônica ímpar h < 11 / 11–17 / 17–23", "7 / 3,5 / 2,5 %"], ["Corrente harmônica par (mesmas faixas)", "3,5 / 1,8 / 1,3 %"]])
-    D.cap(6, "Medição")
-    D.p(f"Medição em {M1['inicio'][8:10]}/03/2024, das {M1['inicio'][11:]} às {M1['fim'][11:]}, com três analisadores classe A ligados ao "
-        f"mesmo tempo. Um registro a cada 30 s ({M1['n']} em M1) e capturas de forma de onda com 512 amostras por ciclo "
-        f"({OE['M1_3inv']['capturas']} capturas válidas em M1). O cliente operou com dois inversores de 500 cv e, às 10:39, ligou o terceiro.")
-    D.sec("6.1 Ponto M1 – disjuntor geral")
-    D.figs([("M1_tensao_corrente.png", "M1 – tensão fase-fase e corrente eficaz. O terceiro inversor entra às 10:39."),
-            ("M1_distorcao.png", "M1 – DHTv, DHTi e corrente harmônica total."),
-            ("M1_potencias.png", "M1 – potência ativa, reativa fundamental e fator de potência."),
-            ("M1_harmonicas_tempo.png", "M1 – tensões e correntes harmônicas de 5ª, 7ª, 11ª e 13ª ordem, fase A."),
-            ("M1_espectro_etapas.png", "M1 – espectro médio de tensão e de corrente com dois e com três inversores."),
-            ("M1_onda_espectro_2inv.png", "M1 – forma de onda e espectro de uma captura com dois inversores."),
-            ("M1_onda_espectro_3inv.png", "M1 – forma de onda e espectro de uma captura com três inversores. Os entalhes de comutação e a oscilação que os segue aparecem na tensão."),
-            ("M1_fator_k.png", "M1 – fator K da corrente dos transformadores.")])
-    D.tab("M1 – resumo por etapa de carga (médias dos registros de 30 s; fases A / B / C)",
-          ["Etapa", "I (A)", "DHTv (%)", "DHTi (%)", "V5 (%)", "I5 (A)", "P (kW)", "Q (kvar)", "FP", "Fator K"],
-          [[e["etapa"].split(" (")[0], " / ".join(n(x, 0) for x in e["I"]), " / ".join(n(x) for x in e["DHTv"]), " / ".join(n(x, 1) for x in e["DHTi"]),
-            " / ".join(n(x) for x in e["V5"]), " / ".join(n(x, 0) for x in e["I5"]), n(e["P"], 0), n(e["Q"], 0), n(e["FP"], 3),
-            " / ".join(n(x, 1) for x in e["K"])] for e in M1["etapas"]])
-    D.p(f"Com três inversores a DHTv fica em {fx(e3['DHTv'], 1)} %, mais que o dobro da meta. A 5ª harmônica de tensão sozinha "
-        f"({fx(e3['V5'], 1)} %) ultrapassa o limite de 3 % por ordem. A fase A é sempre a mais distorcida. O fator de potência verdadeiro "
-        f"({n(e3['FP'], 3)}) é reduzido pela distorção e não por falta de reativo.")
-    D.sec("6.2 Ponto M2 – entrada de um inversor de 500 cv")
-    D.figs([("M2_tensao_corrente.png", "M2 – tensão e corrente na entrada de um inversor."),
-            ("M2_distorcao.png", "M2 – DHTv, DHTi e corrente harmônica total."),
-            ("M2_harmonicas_tempo.png", "M2 – harmônicas individuais, fase A."),
-            ("M2_onda_espectro_2inv.png", "M2 – forma de onda e espectro com dois inversores na barra."),
-            ("M2_onda_espectro_3inv.png", "M2 – forma de onda e espectro com três inversores na barra.")])
-    D.tab("M2 – resumo (fases A / B / C)", ["Etapa na barra", "I (A)", "DHTv (%)", "DHTi (%)", "I5 (A)", "P (kW)", "FP"],
-          [[e["etapa"].split(" (")[0], " / ".join(n(x, 0) for x in e["I"]), " / ".join(n(x) for x in e["DHTv"]), " / ".join(n(x, 1) for x in e["DHTi"]),
-            " / ".join(n(x, 0) for x in e["I5"]), n(e["P"], 0), n(e["FP"], 3)] for e in M2["etapas"]])
-    D.p("A corrente do inversor medido quase não muda quando o terceiro entra, mas a tensão nos seus terminais fica mais distorcida: cada "
-        "inversor sofre a distorção que os outros produzem na impedância comum da rede.")
-    D.sec("6.3 Alta frequência")
-    D.fig(os.path.join(FAC, "fig_onda_medida_pt.png"), "M1, fase A, três inversores: detalhe dos entalhes de comutação e da oscilação de 2 a 3 kHz.", 15.5)
-    D.p(f"Na faixa de 2,0 a 2,5 kHz a fase A tem {n(AC.HF['A'][AC.HF['bandas_lo_Hz'].index(2000)], 1)} V eficazes, e há picos em ordens que "
-        "uma ponte de 6 pulsos não emite (33ª a 57ª).")
-    D.cap(7, "Diagnóstico")
-    D.sec("7.1 A impedância da rede tirada da medição")
-    D.p(f"Comparando os patamares de dois e três inversores, Z_h = −ΔV_h/ΔI_h, admitindo tensão de fundo constante {c('kasemuana')}. "
-        f"Para as ordens 5 a 13 a indutância resultou em {n(AC.Lmin, 1)} a {n(AC.Lmax, 1)} µH (21,9 µH pelos dados de placa), com tensão de "
-        f"fundo da distribuidora de V5 ≈ {n(AC.cal['v_fundo'][5][0], 2)} % e V7 ≈ {n(AC.cal['v_fundo'][7][0], 2)} %.")
-    D.tab("Indutância da rede por ordem, tirada da medição (µH)", ["Fase", "5ª", "7ª", "11ª", "13ª"],
-          [[f] + [n(x, 1) for x in AC.L_th[f]] for f in "ABC"])
-    D.sec("7.2 A oscilação de 2 a 3 kHz")
-    D.p(f"A indutância da distribuidora ({n(AC.L_rede_bt * 1e6, 2)} µH referida à baixa tensão) fica em paralelo com a capacitância da rede "
-        f"de média tensão. Para reproduzir a frequência medida o modelo precisou de {n(AC.cal['C_mt_nf'], 0)} nF na média tensão "
-        f"(PREMISSA ajustada à medição), o que dá {n(AC.f_res / 1e3, 2)} kHz. Cada comutação da ponte aplica um degrau de tensão "
-        f"{c('ieee519_92')} que excita esse circuito. O mecanismo está descrito em {c('hoevenaars', 'electrotek')}.")
-    D.fig(os.path.join(FAC, "fig_hf_medido_simulado_pt.png"), "Tensão por banda de 500 Hz, de 1,5 a 5,5 kHz: medido e simulado, com e sem a "
-          "capacitância da média tensão.", 12)
-    D.quadro("Diagnóstico em resumo",
-             [f"DHTv de {fx(e3['DHTv'], 1)} % com três inversores, contra meta de 5 %.",
-              "A 5ª harmônica domina; 7ª, 11ª e 13ª passam de 3 % ou ficam perto.",
-              "Ressonância paralela entre a rede e a capacitância da média tensão, em 2 a 3 kHz, excitada pelos entalhes de comutação.",
-              "Não falta reativo: o fator de potência de deslocamento é alto.",
-              "A relação com a queima dos transformadores não foi provada: não havia datas nem laudos das falhas."])
+    unifilar(os.path.join(FIG, "unifilar_geral.png"))
+    CC.cap5(D, c, n); CC.cap6(D, c, n, CR, MR, OE); CC.cap7(D, c, n, CR, AC)
     D.cap(8, "Modelo e conferência entre os programas")
     D.sec("8.1 Modelo contra medição, sem filtro")
     V = AC.CASO["validacao"]
@@ -249,26 +191,10 @@ def gerar():
         D.p("ATP e ATPDraw rodam o mesmo caso e dão o mesmo resultado. O motor próprio no tempo concorda na DHTv e tem diferença maior em "
             "uma ordem isolada (coluna 'Diferença'). Os programas no domínio da frequência concordam entre si e com o ATP.")
     pend("desenho da rede de cada programa (ATPDraw, OpenDSS, programa comercial e Python) sem a identificação do cliente.")
-    D.cap(9, "As soluções comparadas no mesmo modelo")
-    base = AC.SIM["PAS_C200"]
-    linhas = [["Sem filtro (base do modelo)", t3(base), "—"],
-              ["Sintonizado 5ª (3 estágios) + 7ª + 11ª", t3(AC.SOLS["T_5x3_7_11"]), "passivo"],
-              ["Sintonizado 5ª (2 estágios) + 7ª + 11ª", t3(AC.SOLS["T_5x2_7_11"]), "passivo"],
-              ["Sintonizado 5ª + amortecido", t3(AC.SOLS["E1_P5_HP25"]), "passivo"],
-              ["Filtro ativo SiC, 6 módulos, faixa até a 50ª", t3(AC.NC["sic50"]), "ativo"],
-              ["Filtro ativo SiC, faixa até a 25ª", t3(AC.NC["sic25"]), "ativo"],
-              ["Filtro ativo SiC, faixa até a 13ª", t3(AC.NC["sic13"]), "ativo"],
-              ["Filtro ativo IGBT, faixa até a 50ª (conservador)", t3(AC.NC["igbt50"]), "ativo"],
-              ["Misto: passivo + ativo", t3(AC.NC["hibrido"]), "misto"]]
-    D.tab("DHTv simulada com três inversores, fases A / B / C (%) – meta 5 %", ["Alternativa", "DHTv A / B / C (%)", "Família"], linhas)
-    D.fig(os.path.join(FAC, "fig_alternativas_pt.png"), "DHTv das alternativas nas três fases, contra a meta de 5 %.", 14)
-    D.fig(os.path.join(FAC, "fig_hf_alternativas.png"), "Efeito de cada alternativa na faixa de 1,5 a 5,5 kHz.", 12)
-    D.p("O resultado do filtro ativo com IGBT é apresentado como faixa: o valor da tabela é o conservador.")
-    pend("esforços nos componentes dos passivos, varredura de impedância com cada filtro, corrente por módulo do ativo e comparação de perdas, espaço e custo relativo.")
+    CC.cap9(D, c, n, CR, AC)
     D.cap(10, "Da simulação ao painel")
-    D.fig(os.path.join(FAC, "fig_banco_x_atp_pt.png"), "Filtro sintonizado: o que o dimensionamento do banco previa e o que o modelo completo mostrou.", 13)
     D.fig(os.path.join(FAC, "fig_planta_instalacao.png"), "Planta de instalação do painel, com as faixas livres de operação (sala = PREMISSA).", 13)
-    pend("vistas 2D e 3D dos painéis passivo e ativo, esquemas, lista de materiais, perdas e ventilação.")
+    pend("vistas 2D e 3D dos painéis passivo e ativo, esquemas, lista de materiais, perdas, ventilação, espaço e custo relativo.")
     # ================= PARTE III =================
     D.parte("Parte III – Outros casos de campo")
     for i, t in enumerate(["Indústria de têmpera de vidros – filtros sintonizados, medições antes e depois", "Indústria com banco dessintonizado – medições antes e depois",
@@ -279,7 +205,7 @@ def gerar():
     D.cap("B", "Exercícios"); pend("exercícios com os dados dos casos.")
     D.d.add_heading("Referências", level=1)
     for i, k in enumerate(c.ordem, 1):
-        D.p(f"[{i}] " + dict(AC.REFS)[k][0], size=9)
+        D.p(f"[{i}] " + (dict(AC.REFS) | CC.XREFS)[k][0], size=9)
     arq = os.path.join(SAIDA, "Referencia_Filtros_PT.docx"); D.d.save(arq); return arq, D.nfig, D.ntab
 
 
