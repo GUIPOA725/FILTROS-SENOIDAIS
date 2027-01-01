@@ -1,0 +1,182 @@
+{
+ "M1": {
+  "nome": "M1 – disjuntor geral de 380 V (dois transformadores em paralelo)",
+  "figuras": {
+   "v_i": "M1_tensao_corrente.png",
+   "thd": "M1_distorcao.png",
+   "pot": "M1_potencias.png",
+   "harm": "M1_harmonicas_tempo.png",
+   "kfat": "M1_fator_k.png",
+   "esp": "M1_espectro_etapas.png"
+  },
+  "etapas": [
+   {
+    "etapa": "2 inversores de 500 cv (≈ 1301 A no geral)",
+    "n": 123,
+    "I": [
+     1242.0,
+     1302.0,
+     1360.0
+    ],
+    "DHTv": [
+     9.54,
+     8.69,
+     8.55
+    ],
+    "DHTi": [
+     30.7,
+     30.0,
+     28.4
+    ],
+    "P": 825.0,
+    "Q": 174.0,
+    "FP": 0.931,
+    "K": [
+     4.19,
+     3.87,
+     3.57
+    ],
+    "V5": [
+     6.29,
+     5.84,
+     5.84
+    ],
+    "I5": [
+     347.0,
+     352.0,
+     351.0
+    ]
+   },
+   {
+    "etapa": "3 inversores de 500 cv (≈ 1861 A no geral)",
+    "n": 57,
+    "I": [
+     1772.0,
+     1868.0,
+     1945.0
+    ],
+    "DHTv": [
+     12.42,
+     11.49,
+     11.28
+    ],
+    "DHTi": [
+     27.7,
+     26.7,
+     25.4
+    ],
+    "P": 1172.0,
+    "Q": 260.0,
+    "FP": 0.932,
+    "K": [
+     3.51,
+     3.25,
+     3.0
+    ],
+    "V5": [
+     8.74,
+     8.05,
+     8.01
+    ],
+    "I5": [
+     452.0,
+     452.0,
+     449.0
+    ]
+   }
+  ],
+  "inicio": "2024-03-05 09:38",
+  "fim": "2024-03-05 11:07",
+  "n": 180
+ },
+ "M2": {
+  "nome": "M2 – entrada de um inversor de 500 cv",
+  "figuras": {
+   "v_i": "M2_tensao_corrente.png",
+   "thd": "M2_distorcao.png",
+   "pot": "M2_potencias.png",
+   "harm": "M2_harmonicas_tempo.png",
+   "kfat": "M2_fator_k.png",
+   "esp": "M2_espectro_etapas.png"
+  },
+  "etapas": [
+   {
+    "etapa": "2 inversores de 500 cv (≈ 1301 A no geral)",
+    "n": 111,
+    "I": [
+     615.0,
+     627.0,
+     645.0
+    ],
+    "DHTv": [
+     9.91,
+     9.03,
+     8.98
+    ],
+    "DHTi": [
+     32.5,
+     33.7,
+     32.0
+    ],
+    "P": 395.0,
+    "Q": 70.0,
+    "FP": 0.924,
+    "K": [
+     4.62,
+     4.8,
+     4.43
+    ],
+    "V5": [
+     6.57,
+     6.08,
+     6.18
+    ],
+    "I5": [
+     177.0,
+     185.0,
+     183.0
+    ]
+   },
+   {
+    "etapa": "3 inversores de 500 cv (≈ 1861 A no geral)",
+    "n": 56,
+    "I": [
+     606.0,
+     618.0,
+     631.0
+    ],
+    "DHTv": [
+     12.87,
+     11.89,
+     11.82
+    ],
+    "DHTi": [
+     29.4,
+     30.5,
+     29.2
+    ],
+    "P": 386.0,
+    "Q": 68.0,
+    "FP": 0.925,
+    "K": [
+     4.05,
+     4.19,
+     3.9
+    ],
+    "V5": [
+     9.09,
+     8.34,
+     8.43
+    ],
+    "I5": [
+     159.0,
+     166.0,
+     165.0
+    ]
+   }
+  ],
+  "inicio": "2024-03-05 09:44",
+  "fim": "2024-03-05 11:07",
+  "n": 167
+ }
+}
